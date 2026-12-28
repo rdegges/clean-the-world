@@ -367,12 +367,23 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 		var along := to.dot(dir)
 		if along < 0:
 			continue
-		var miss := maxf(0, (to - dir * along).length() - r * .8)
+		var off := (to - dir * along).length()
+		var miss := maxf(0, off - r * .8)
 		var gap := maxf(0, (c - body).length() - r)
-		var s := miss * 2.2 + gap * .7 + (0.0 if miss == 0 else .4)
+		# How centred the aim is matters most, so a big wreck cannot steal hits from the small thing in front of it.
+		var s := miss * 2.2 + minf(off / r, 1.0) * .55 + gap * .2 + (0.0 if miss == 0 else .3)
 		if miss < 1.1 and s < bs:
 			bs = s
 			best = i
+	if best < 0:   # nothing under the aim: take what lies right ahead, such as litter at the feet
+		var ahead := Vector2(dir.x, dir.z).normalized()
+		for i in near(body, reach):
+			var c := center(i) - body
+			var flat := Vector2(c.x, c.z)
+			var s := c.length() - rad[i]
+			if s < bs and flat.normalized().dot(ahead) > .35:
+				bs = s
+				best = i
 	return best
 
 
@@ -479,9 +490,17 @@ func sweep_zone(z: int) -> void:
 	_sweep.shuffle()
 
 
+var _settle := 0
+
+
 func _process(dt: float) -> void:
 	if not ready_:
 		return
+	# Slowly re-check everything, so nothing is left hanging after its support goes.
+	for n in 10:
+		_settle = (_settle + 1) % count
+		if alive[_settle] and not _falling.has(_settle) and pos[_settle].y > _support(_settle, pos[_settle].x, pos[_settle].z, rad[_settle], pos[_settle].y - .01) + .08:
+			_falling[_settle] = 0.0
 	# Falling items.
 	if not _falling.is_empty():
 		for i in _falling.keys():

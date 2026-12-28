@@ -15,6 +15,12 @@ var _auto := false
 var _target := -1
 var _t := 0.0
 var _buy_t := 0.0
+var _stuck := 0.0
+var _miss := 0.0
+var _smash := 0.0
+var _drift := Vector3.ZERO
+var _last_hp := 0.0
+var _side := 0.0
 var _frames: Array[float] = []
 var log_ := []
 
@@ -181,6 +187,29 @@ func _step(k: String, v: String) -> void:
 				if c != self and c.get_script():
 					c.set_process(false)
 					c.set_physics_process(false)
+		"where":
+			var tg := w.trash.center(_target) if _target >= 0 else Vector3.ZERO
+			print("WHERE pos=%s vel=%s battery=%.0f/%.0f carried=%.1f/%.1f near_base=%s watts=%.0f target=%s at %s dist=%.1f skills=%s" % [p.position, p.velocity, p.battery, Game.stat.battery, p.carried, p.capacity(), p.near_base, Game.watts,
+				w.trash.type[_target] if _target >= 0 else -1, tg, p.position.distance_to(tg), Game.skills])
+		"touching":
+			print("WHERE locked=%s dead=%s hold=%s stuck=%.1f yaw=%.2f input=%s slope=%.2f" % [p.locked(), p.dead, _hold, _stuck, p.cam.yaw, Input.get_vector("move_left", "move_right", "move_forward", "move_back"), p._slope])
+			for i in w.trash.near(p.position, 1.2):
+				print("WHERE item %s at %s rad %.2f hgt %.2f d %.2f" % [Data.trash[w.trash.type[i]].id, w.trash.pos[i], w.trash.rad[i], w.trash.hgt[i], Vector2(p.position.x - w.trash.pos[i].x, p.position.z - w.trash.pos[i].z).length()])
+			print("WHERE push=%s slides=%d %s" % [w.trash.collide(p.position, .45, .55), p.get_slide_collision_count(), p.get_last_slide_collision().get_collider() if p.get_slide_collision_count() else null])
+		"floaters":   # items whose bottom is far above whatever holds them up
+			var n := 0
+			for i in w.trash.count:
+				if w.trash.alive[i]:
+					var top := w.trash.floor_height(w.trash.pos[i].x, w.trash.pos[i].z)
+					for j in w.trash.near(w.trash.pos[i], 1.0):
+						var q := w.trash.pos[j]
+						if j != i and q.y < w.trash.pos[i].y and Vector2(q.x - w.trash.pos[i].x, q.z - w.trash.pos[i].z).length() < w.trash.rad[j] * .75 + w.trash.rad[i] * .25:
+							top = maxf(top, q.y + w.trash.hgt[j])
+					if w.trash.pos[i].y - top > .5:
+						n += 1
+						if n < 8:
+							print("WHERE floating %.1f m: %s at %s rad %.2f" % [w.trash.pos[i].y - top, Data.trash[w.trash.type[i]].id, w.trash.pos[i], w.trash.rad[i]])
+			print("WHERE floaters=%d of %d" % [n, w.trash.alive_total])
 		"cpu":   # milliseconds per call of each script's _process
 			for c in [main] + main.find_children("*", "", true, false):
 				if c != self and c.get_script() and c.has_method("_process"):
@@ -245,6 +274,30 @@ func _autopilot(dt: float) -> void:
 	p.cam.yaw += angle_difference(p.cam.yaw, want) * minf(1, dt * 5)
 	var pit := clampf(atan2(goal.y - p.position.y - 1.6, maxf(1, Vector2(d.x, d.z).length())), -.9, .3)
 	p.cam.pitch = lerpf(p.cam.pitch, pit * .75 - .05, minf(1, dt * 4))
+	if attack:   # aim along the camera ray, like a player with a crosshair
+		var a := goal - p.cam.cam.global_position
+		p.cam.yaw += angle_difference(p.cam.yaw, atan2(-a.x, -a.z)) * minf(1, dt * 6)
+		p.cam.pitch = lerpf(p.cam.pitch, clampf(atan2(a.y, Vector2(a.x, a.z).length()), -1.2, .5), minf(1, dt * 8))
 	_press("move_forward", not attack and absf(angle_difference(p.cam.yaw, want)) < .8)
-	_press("punch", attack)
+	if attack:
+		_miss = _miss + dt if is_equal_approx(w.trash.hp[_target], _last_hp) else 0.0
+		_last_hp = w.trash.hp[_target]
+		if _miss > 5:
+			var got := w.trash.pick(p.cam.cam.global_position, -p.cam.cam.global_basis.z, p.chest(), Game.stat.reach)
+			print("MISS wanted %s d=%.2f rad=%.2f reach=%.2f got %s battery=%.0f" % [Data.trash[w.trash.type[_target]].id, p.chest().distance_to(goal), w.trash.rad[_target], Game.stat.reach, Data.trash[w.trash.type[got]].id if got >= 0 else "nothing", p.battery])
+			_miss = 0
+			_side = 1.0
+			_target = -1
+			return
+	# Sidestep whatever blocks the way.
+	_drift = _drift.lerp(p.position, minf(1, dt * 1.5))
+	_stuck = _stuck + dt if not attack and _smash <= 0 and _drift.distance_to(p.position) < .3 else 0.0
+	_smash -= dt
+	if _stuck > .6:
+		_stuck = 0
+		_side = 1.2
+		_smash = 4.0
+	_side -= dt
+	_press("move_right", _side > 0)
+	_press("punch", attack or _smash > 0)
 	_press("sprint", not attack and d.length() > 14)

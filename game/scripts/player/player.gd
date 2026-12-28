@@ -46,6 +46,9 @@ var _slope := 1.0
 
 
 func _ready() -> void:
+	# Height comes from the height field, so slide along everything, even when hitting it nearly head-on.
+	motion_mode = MOTION_MODE_FLOATING
+	wall_min_slide_angle = deg_to_rad(2)
 	var c := CollisionShape3D.new()
 	c.shape = CapsuleShape3D.new()
 	c.shape.radius = .48
