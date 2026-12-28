@@ -1511,6 +1511,33 @@ def bale(kind):
     return make
 
 
+def bundle(n):
+    """Scrap left on the ground, tied up with wire: bent sheet, pipe and boards around a core that still glows. About .75 across."""
+    def make():
+        m = Model("bundle_%d" % n)
+        g = m.rng
+        m.ball(.21, (0, 0, .25), mat="plastic", color=(1, .42, .08), emit=.9)
+        PAL = [("rust", (.9, .8, .7)), ("steel", (.75, .75, .75)), ("steel", (.5, .5, .52)), ("paint", rgb("#6d3a30")), ("paint", rgb("#48606a")), ("plastic", rgb("#b9b4a6")), ("wood", (.7, .55, .4))]
+        for i in range(30):
+            a, e = i * 2.399 + g.uniform(-.2, .2), math.asin(1 - 2 * (i + .5) / 30)
+            if e < -.75:
+                continue
+            r = g.uniform(.24, .31)
+            at = (math.cos(a) * math.cos(e) * r * 1.12, math.sin(a) * math.cos(e) * r * 1.12, .27 + math.sin(e) * r * .86)
+            mt, c = g.choice(PAL)
+            rot = (g.uniform(-25, 25), 90 - math.degrees(e) + g.uniform(-22, 22), math.degrees(a))
+            m.box((g.uniform(.11, .25), g.uniform(.10, .22), g.uniform(.015, .04)), at, rot, mt, c, .006, cuts=1, dent=.03, dent_scale=7)
+        for i in range(7):
+            a = g.uniform(0, 6.28)
+            mt, c = g.choice(PAL[:3])
+            m.cyl(g.uniform(.014, .03), g.uniform(.45, .8), (math.cos(a) * .12, math.sin(a) * .12, .30 + g.uniform(-.08, .12)), (g.uniform(35, 100), 0, math.degrees(a)), mat=mt, color=c, seg=7)
+        for i, tilt in enumerate((8, 97)):
+            m.torus(.335, .012, (0, 0, .28), (90 + g.uniform(-9, 9), g.uniform(-8, 8), tilt), mat="steel", color=(.62, .60, .56), seg=22)
+        m.export_opts = dict(ao_dist=.2, ao_floor=.35)
+        return m
+    return make
+
+
 def scrap(kind):
     """Hand-sized loose scrap, one per material."""
     def make():
@@ -1541,7 +1568,7 @@ def scrap(kind):
     return make
 
 
-REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"scrap_{k}": scrap(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"hod_{k}_{t}": module(k, t) for k in ("body", "arms", "hopper") for t in range(5)},
+REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"bundle_{n}": bundle(n) for n in range(3)}, **{f"scrap_{k}": scrap(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"hod_{k}_{t}": module(k, t) for k in ("body", "arms", "hopper") for t in range(5)},
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
            picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,

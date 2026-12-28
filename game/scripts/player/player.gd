@@ -41,6 +41,7 @@ var _side := 1
 var _dash_t := 0.0
 var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
+var _take_t := 0.0
 var _low_warn := false
 var _low_told := 0
 var unloader: Unloader
@@ -271,10 +272,11 @@ func collect(m: int, u: float) -> bool:
 func _collect(_dt: float) -> void:
 	pulling = false
 	if carried >= capacity():
-		if _full_warn <= 0 and not world.scrap.near(position, Game.stat.magnet, 1).is_empty():
-			_full_warn = 9
-			Game.toast.emit("Hopper full. Unload at the Reclaimer.", "warn")
+		if _full_warn <= 0 and (not world.scrap.near(position, Game.stat.magnet, 1).is_empty() or world.bundles.closest(position, Game.stat.magnet) != null):
+			_full_warn = 14
+			Game.toast.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
 		return
+	var stash := world.bundles.closest(position, Game.stat.magnet + .5)
 	for i in world.scrap.near(position + Vector3(0, .5, 0), Game.stat.magnet, 24):
 		world.scrap.pull_to(i, self)
 	if Game.stat.pull > 0 and Input.is_action_pressed("magnet") and battery > 0:
@@ -285,6 +287,14 @@ func _collect(_dt: float) -> void:
 			var to := (world.scrap.p[i] - position)
 			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				world.scrap.pull_to(i, self)
+		for b in world.bundles.all:
+			var to := b.position - position
+			if stash == null and to.length() < Game.stat.pull_range and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
+				stash = b
+	_take_t -= _dt
+	if stash and _take_t <= 0:
+		_take_t = .07
+		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self))
 	Sfx.loop("magnet_loop", pulling, -10)
 
 

@@ -181,6 +181,7 @@ func _notification(what: int) -> void:
 func store() -> void:
 	if world and is_instance_valid(world.trash) and world.trash.ready_:
 		world.trash.store()
+		world.bundles.store()
 		Game.save()
 
 

@@ -248,6 +248,12 @@ func _draw() -> void:
 		if d.tier >= 2 or hp < 1:
 			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)
 			_bar(Rect2(c.x - 60, c.y + 68, 120, 4), hp, UiKit.AMBER)
+	var stash := world.bundles.closest(player.position, 7.0)
+	if stash:
+		var at := stash.position + Vector3(0, .75 * stash.size_ + .35, 0)
+		if not player.cam.cam.is_position_behind(at):
+			var fade := smoothstep(7.0, 5.0, stash.position.distance_to(player.position))
+			_text(player.cam.cam.unproject_position(at) * size / get_viewport_rect().size, "%s scrap" % Game.fmt(ceilf(stash.total)), 24, Color(UiKit.AMBER, fade), 1)
 	if player.unloader.busy():      # how much of the hopper is left to empty
 		var left := clampf(player.carried / maxf(1, player.unloader._full), 0, 1)
 		draw_arc(c, 26, 0, TAU, 48, Color(0, 0, 0, .35), 5, true)
@@ -317,6 +323,14 @@ func _compass(W: float, M: float) -> void:
 	for p in world.pads:
 		if Game.stat.relay > 0:
 			marks.append([p, "pad", UiKit.CORE, ""])
+	for b in world.bundles.all:      # scrap left behind
+		var d := b.position - player.position
+		var ang := angle_difference(atan2(-d.x, -d.z), player.cam.yaw) / 1.25
+		if absf(ang) < 1 and d.length() < 70:
+			var at := Vector2(cx + ang * cw * .5, y + 15)
+			var r := clampf(3.0 + b.size_ * 1.6, 3.5, 6.5)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]),
+				Color(UiKit.AMBER, (1.0 - absf(ang) * .55) * smoothstep(70, 45, d.length())))
 	for m in marks:
 		var d: Vector3 = m[0] - player.position
 		d.y = 0

@@ -1,0 +1,206 @@
+class_name ScrapBundles
+extends Node3D
+## Scrap that nobody could carry. Loose pieces that lie still pull together into a glowing bundle,
+## which waits until the robot or a picker bot takes it, also after saving. Taking only a part is fine.
+
+const JOIN := 3.2                    ## pieces this close go to the same bundle, m
+const WAIT := 2.6                    ## how long a piece lies loose before it joins, s
+const WAIT_FULL := .7                ## the same when the player's hopper is full
+const MOST := 140                    ## more than this many, and scrap joins the nearest bundle
+const LIGHTS := 6
+
+var world: CityWorld
+var all: Array[Bundle] = []
+var _lights: Array[OmniLight3D] = []
+var _t := 0.0
+var _light_t := 0.0
+var _glow_mesh: QuadMesh
+var _glow_mat: ShaderMaterial
+
+
+class Bundle extends Node3D:
+	var units := PackedFloat32Array([0, 0, 0, 0, 0])
+	var total := 0.0
+	var pop := 1.0
+	var drop := 0.0
+	var size_ := .4
+	var body: Node3D
+	var glow: MeshInstance3D
+
+	func collect_point() -> Vector3:
+		return global_position + Vector3(0, .25 * size_, 0)
+
+	func collect(m: int, u: float) -> bool:
+		if is_queued_for_deletion():
+			return false
+		units[m] += u
+		total += u
+		pop = 0.0
+		return true
+
+
+func _ready() -> void:
+	_glow_mesh = QuadMesh.new()
+	_glow_mesh.size = Vector2(1, 1)
+	_glow_mat = ShaderMaterial.new()
+	_glow_mat.shader = load("res://shaders/bundle_glow.gdshader")
+	for i in LIGHTS:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1, .60, .22)
+		l.omni_range = 4.2
+		l.light_energy = 0
+		l.light_volumetric_fog_energy = .6
+		add_child(l)
+		_lights.append(l)
+
+
+func closest(at: Vector3, most: float) -> Bundle:
+	var best: Bundle = null
+	for b in all:
+		var d := b.position.distance_to(at)
+		if d < most:
+			most = d
+			best = b
+	return best
+
+
+func _make(at: Vector3) -> Bundle:
+	var b := Bundle.new()
+	b.position = Vector3(at.x, world.trash.floor_height(at.x, at.z), at.z)
+	b.rotation.y = randf() * TAU
+	b.body = Mats.model("res://assets/models/robots/bundle_%d.glb" % (randi() % 3), Mats.surf("bundle", {"tex_scale": 2.0, "grime": .1}))
+	b.add_child(b.body)
+	b.glow = MeshInstance3D.new()
+	b.glow.mesh = _glow_mesh
+	b.glow.material_override = _glow_mat
+	b.glow.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 7, 4))
+	b.glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.glow.set_instance_shader_parameter("phase", randf())
+	b.add_child(b.glow)
+	b.scale = Vector3.ONE * .01
+	add_child(b)
+	all.append(b)
+	return b
+
+
+## The bundle for scrap at this place, a new one if there is none near.
+func _for(at: Vector3) -> Bundle:
+	var b := closest(at, JOIN)
+	if b == null and all.size() >= MOST:
+		b = closest(at, INF)
+	return b if b else _make(at)
+
+
+## Adds scrap at once, without pieces flying.
+func add(at: Vector3, m: int, u: float) -> void:
+	_for(at).collect(m, u)
+
+
+## Hand scrap to who, piece by piece. room: how much who can still take.
+func give(b: Bundle, who: Object, room: float) -> void:
+	var s := world.scrap
+	if room <= .01 or b.total <= .01 or s.is_full():
+		return
+	var u := minf(room, maxf(1.0, b.total * .12))
+	var roll := randf() * b.total
+	var m := 0
+	for k in 5:
+		m = k if b.units[k] > 0 else m
+		roll -= b.units[k]
+		if roll <= 0 and b.units[k] > 0:
+			break
+	u = minf(u, b.units[m])
+	var i := s.spawn(b.collect_point() + Vector3(randf_range(-.2, .2), .2, randf_range(-.2, .2)) * b.size_, Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1)), m, u)
+	if i < 0:
+		return
+	s.pull_to(i, who)
+	b.units[m] -= u
+	b.total -= u
+	if b.total <= .01:
+		all.erase(b)
+		b.queue_free()
+
+
+func _gather() -> void:
+	var p: Player = world.player
+	var s := world.scrap
+	var full: bool = p != null and p.carried >= p.capacity()
+	var made := 0
+	for i in s.MAX:
+		if s.state[i] != 2 or s.claimed[i]:
+			continue
+		if s.rest[i] < (WAIT_FULL if full and s.p[i].distance_to(p.position) < 14 else WAIT):
+			continue
+		if closest(s.p[i], JOIN) == null:
+			made += 1
+			if made > 4:       # spread the work after a big collapse
+				continue
+		s.pull_to(i, _for(s.p[i]))
+	if made and p and p.position.distance_to(closest(p.position, INF).position) < 16:
+		Sfx.play_at("bundle", closest(p.position, INF).position, -6)
+
+
+func _process(dt: float) -> void:
+	var p: Player = world.player
+	if p == null or world.trash == null or not world.trash.ready_:
+		return
+	_t -= dt
+	if _t <= 0:
+		_t = .25
+		_gather()
+	for b in all:
+		var y := world.trash.floor_height(b.position.x, b.position.z)
+		if b.position.y > y + .02:      # the pile below it went away
+			b.drop += 14.0 * dt
+			b.position.y = maxf(y, b.position.y - b.drop * dt)
+		else:
+			b.position.y = lerpf(b.position.y, y, 1.0 - exp(-8.0 * dt))
+			b.drop = 0
+		var want := clampf(.42 + pow(b.total, .36) * .24, .5, 2.4)
+		b.size_ = lerpf(b.size_, want, 1.0 - exp(-7.0 * dt))
+		b.pop = minf(1.0, b.pop + dt * 3.0)
+		b.scale = Vector3.ONE * b.size_ * (1.0 + sin(b.pop * PI) * .10)
+	_light_t -= dt
+	if _light_t <= 0:
+		_light_t = .4
+		var by := all.duplicate()
+		by.sort_custom(func(a, c): return a.position.distance_squared_to(p.position) < c.position.distance_squared_to(p.position))
+		for k in LIGHTS:
+			var l := _lights[k]
+			if k < by.size() and by[k].position.distance_to(p.position) < 45:
+				l.position = by[k].position + Vector3(0, .5 * by[k].size_ + .25, 0)
+				l.set_meta("e", .45 + .38 * by[k].size_)
+			else:
+				l.set_meta("e", 0.0)
+	var now := Time.get_ticks_msec() / 1000.0
+	for k in LIGHTS:
+		_lights[k].light_energy = lerpf(_lights[k].light_energy, _lights[k].get_meta("e", 0.0) * (1.0 + .18 * sin(now * 2.2 + k)), 1.0 - exp(-5.0 * dt))
+
+
+# ---- persistence ------------------------------------------------------------------------------
+## Loose pieces are saved as bundles too, so no scrap is lost.
+func store() -> void:
+	var out := []
+	for b in all:
+		out.append([snappedf(b.position.x, .01), snappedf(b.position.z, .01)] + Array(b.units))
+	var s := world.scrap
+	for i in s.MAX:
+		if s.state[i] == 0 or s.state[i] == 4:
+			continue
+		var into: Array = []
+		for o in out:
+			if Vector2(o[0] - s.p[i].x, o[1] - s.p[i].z).length() < JOIN:
+				into = o
+				break
+		if into.is_empty():
+			into = [snappedf(s.p[i].x, .01), snappedf(s.p[i].z, .01), 0.0, 0.0, 0.0, 0.0, 0.0]
+			out.append(into)
+		into[2 + s.mat[i]] += s.units[i]
+	Game.city_state(world.key).bundles = out
+
+
+func restore() -> void:
+	for o in Game.city_state(world.key).get("bundles", []):
+		var b := _make(Vector3(o[0], 0, o[1]))
+		for m in 5:
+			b.collect(m, float(o[2 + m]))

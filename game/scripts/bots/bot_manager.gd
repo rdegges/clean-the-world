@@ -77,6 +77,7 @@ class Bot extends Node3D:
 	var yaw := 0.0
 	var state := "seek"
 	var item := -1
+	var stash: ScrapBundles.Bundle      ## for pickers: the bundle it is after
 	var load_ := PackedFloat32Array([0, 0, 0, 0, 0])
 	var amount := 0.0
 	var _think := 0.0
@@ -245,10 +246,26 @@ class Bot extends Node3D:
 				_unload(dt)
 			return
 		_think -= dt
+		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
+			if _drive(stash.position, sp, dt) < 1.5:
+				_vel = 0
+				_hit_t -= dt
+				if _hit_t <= 0:
+					_hit_t = .22
+					_swing = 0
+					world.bundles.give(stash, self, Game.stat.bot_bin - amount - world.scrap.coming(self))
+			_swing = minf(1, _swing + dt * 3)
+			_claws()
+			return
+		stash = null
 		if item < 0 or world.scrap.state[item] != 2 or world.scrap.claimed[item]:
 			if _think <= 0:
 				_think = .7 / Game.stat.bot_speed
 				item = world.scrap.closest(position, 95)
+				stash = world.bundles.closest(position, 95.0 if item < 0 else position.distance_to(world.scrap.p[item]))
+				if stash:
+					item = -1
+					return
 			if item < 0:
 				if amount > Game.stat.bot_bin * .2:
 					state = "home"

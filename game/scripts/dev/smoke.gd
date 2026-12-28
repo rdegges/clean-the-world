@@ -20,6 +20,18 @@ func _check(what: String, ok: bool) -> void:
 		_failed += 1
 
 
+## Units of scrap that lie around, loose or in bundles.
+func _loose() -> float:
+	var s: ScrapSim = main.world.scrap
+	var n := 0.0
+	for i in s.MAX:
+		if s.state[i] in [1, 2, 3]:
+			n += s.units[i]
+	for b in main.world.bundles.all:
+		n += b.total
+	return n
+
+
 ## Trash left, without the street wreckage, which sinks by itself as a place heals.
 func _left() -> int:
 	var t: TrashField = main.world.trash
@@ -96,6 +108,28 @@ func _run() -> void:
 	var wr: int = w.trash.wreck.keys()[0]
 	w.trash.damage(wr, 1e6, w.trash.pos[wr])
 	_check("street wreckage breaks", w.trash.alive[wr] == 0)
+	# With a full hopper, broken trash waits in a bundle, and none of it gets lost.
+	p.hopper[2] = p.capacity()
+	p.carried = p.capacity()
+	var heavy := -1
+	for i in w.trash.near(p.position, 40):
+		if Data.trash[w.trash.type[i]].tier >= 3 and not w.trash.wreck.has(i) and w.trash.pos[i].distance_to(p.position) > 12 and (heavy < 0 or w.trash.pos[i].distance_to(p.position) < w.trash.pos[heavy].distance_to(p.position)):
+			heavy = i
+	var there := w.trash.pos[heavy]
+	var before := _loose()
+	w.trash.damage(heavy, 1e6, there + Vector3(1, 1, 0))
+	await _until(func(): return w.bundles.closest(there, 8) != null and w.bundles.closest(there, 8).total > 3, 12)
+	var b0 := w.bundles.closest(there, 8)
+	_check("scrap left behind becomes a bundle (%.1f units)" % (b0.total if b0 else 0.0), b0 != null and _loose() >= before + 3.9)
+	p.hopper.fill(0)
+	p.carried = 0
+	p.battery = Game.stat.battery
+	p.spawn_at(b0.position, 0)
+	await _until(func(): return p.carried > 3, 8)
+	_check("the bundle can be picked up (%.1f units)" % p.carried, p.carried > 3)
+	p.hopper.fill(0)
+	p.carried = 0
+	w.bundles.add(there + Vector3(20, 0, 0), 1, 7.0)
 	# Unloading: the hopper empties armful by armful.
 	p.spawn_at(w.reclaimer.to_global(Unloader.PLATE), 0)
 	p.hopper[2] = p.capacity()
@@ -165,6 +199,7 @@ func _run() -> void:
 	# Save, go to the title, continue: nothing may change.
 	main.store()
 	var left := _left()
+	var loose := _loose()
 	var had := [Game.watts, Game.cores, Game.skills.duplicate()]
 	await main.to_title()
 	Game.new_game()
@@ -173,6 +208,7 @@ func _run() -> void:
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
+	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
 

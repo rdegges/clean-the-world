@@ -227,6 +227,7 @@ func _step(k: String, v: String) -> void:
 		"top":   # x,z: height of the pile there
 			var n := v.split_floats(",")
 			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])
+		"bundles": print("WHERE bundles=%d units=%.0f loose=%d" % [w.bundles.all.size(), w.bundles.all.reduce(func(a, b): return a + b.total, 0.0), w.scrap.live])
 		"awake": print("WHERE awake=%d queued=%d slabs=%d hidden=%d items=%d" % [w.trash.bodies.awake(), w.trash.bodies._queue.size(), w.trash.slab.count(1), w.trash.hid.count(1), w.trash.count])
 		"load":   # share of the hopper to fill, mixed scrap
 			var full: float = p.capacity() * float(v)

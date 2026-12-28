@@ -406,6 +406,15 @@ def _(r, i):
     return room(soft(y, 1.9), .16, .7)
 
 
+@sfx("bundle", 3)
+def _(r, i):
+    # loose pieces clatter together, wire cinches tight, and it settles
+    zip_ = np.concatenate([click(r, 900, 5200, .003)[:int(.028 * SR)] for _ in range(6)])
+    y = mix(1.1, (0, .6, scatter(r, .45, 16, g_metal, .3)), (.26, .35, norm(zip_)), (.42, .8, thump(130 - 9 * i, 55, .09)),
+            (.42, .4, plate(r, 170 + 18 * i, 3200, 18, .35, .6, .6, .5, .02)))
+    return room(soft(y, 1.5), .10, .4)
+
+
 @sfx("press_loop", 1, True, False)
 def _(r, i):
     n = 4 * SR

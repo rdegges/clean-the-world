@@ -23,6 +23,7 @@ var reclaimer: Reclaimer
 var charge: ChargeZone                ## around the Reclaimer
 var pad_zones: Array[ChargeZone] = []
 var shards: Shards
+var bundles: ScrapBundles
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
 
@@ -103,6 +104,9 @@ func setup(city: String) -> void:
 	scrap = ScrapSim.new()
 	scrap.world = self
 	add_child(scrap)
+	bundles = ScrapBundles.new()
+	bundles.world = self
+	add_child(bundles)
 	shards = Shards.new()
 	shards.world = self
 	add_child(shards)
@@ -112,6 +116,7 @@ func setup(city: String) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	trash.generate()
+	bundles.restore()
 	flora.call("scatter_grass", Rect2(def.bounds.position - Vector2(10, 10), def.bounds.size + Vector2(20, 20)), .42, natural_at)
 	flora.call("commit")
 	var st := Game.city_state(key)

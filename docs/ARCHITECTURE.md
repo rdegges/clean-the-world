@@ -72,6 +72,8 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
    then one draw call: `shaders/surf_shard.gdshader` moves the pieces from their age alone. Items of tier 3 and up also lose pieces at
    75, 50 and 25 % HP.
 2. **Collect:** the same shader bends the pieces into `Player.collect_point()`. Real scrap pieces fly in through `ScrapSim`.
+   Scrap that nobody takes gathers into a glowing bundle (`world/scrap_bundles.gd`), which is saved with the city and can be
+   picked up in parts by the player or a picker bot.
 3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
 4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Reclaimer, or tips
    the whole hopper after the Tipping Frame upgrade. An armful counts when it lands.

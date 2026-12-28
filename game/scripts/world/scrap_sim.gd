@@ -15,16 +15,16 @@ var target: Array = []               ## collector callback owner for state 3
 var spin := PackedFloat32Array()
 var slot := PackedInt32Array()
 var claimed := PackedByteArray()
+var rest := PackedFloat32Array()      ## seconds since it came to rest
 var _free: Array[int] = []
 var _mm: Array[MultiMesh] = []
 var _slots: Array = []
 var live := 0
-var _last := 0
 
 
 func _ready() -> void:
 	p.resize(MAX); v.resize(MAX); target.resize(MAX)
-	mat.resize(MAX); units.resize(MAX); state.resize(MAX); spin.resize(MAX); slot.resize(MAX); claimed.resize(MAX)
+	mat.resize(MAX); units.resize(MAX); state.resize(MAX); spin.resize(MAX); slot.resize(MAX); claimed.resize(MAX); rest.resize(MAX)
 	for i in MAX:
 		_free.append(MAX - 1 - i)
 	for m in 5:
@@ -65,20 +65,17 @@ func burst(at: Vector3, r: float, mix: Dictionary, total: float, n: int, from: V
 		spawn(at + off, away + Vector3(randf_range(-1.6, 1.6), randf_range(2.0, 4.6), randf_range(-1.6, 1.6)), Data.MATERIALS.find(m), total / n)
 
 
-func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> void:
+func is_full() -> bool:
+	return _free.size() < 20 or _slots.any(func(s): return s.size() < 10)
+
+
+## Returns the number of the new piece, or -1 when there are too many and the scrap went straight into a bundle.
+func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> int:
 	if _free.is_empty() or _slots[m].is_empty():
-		# Full: merge into a resting piece of the same material nearby, or any.
-		var pick := -1
-		for t in 24:
-			var j := randi() % MAX
-			if state[j] == 2 and mat[j] == m:
-				pick = j
-				break
-		if pick >= 0:
-			units[pick] += u
-		return
+		world.bundles.add(at, m, u)
+		return -1
 	var i: int = _free.pop_back()
-	_last = i
+	rest[i] = 0
 	live += 1
 	p[i] = at
 	v[i] = vel
@@ -88,6 +85,7 @@ func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> void:
 	claimed[i] = 0
 	spin[i] = randf() * TAU
 	slot[i] = _slots[m].pop_back()
+	return i
 
 
 func remove(i: int) -> void:
@@ -109,8 +107,7 @@ func pull_to(i: int, who: Object) -> void:
 func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0) -> void:
 	if _free.size() < 40 or _slots[m].size() < 10:
 		return
-	spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2) * big)
-	var i: int = _last
+	var i := spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2) * big)
 	state[i] = 4
 	claimed[i] = 1
 	target[i] = {"a": a, "b": b, "t": 0.0, "dur": .42 + a.distance_to(b) * .07, "chew": chew}
@@ -143,6 +140,8 @@ func _physics_process(dt: float) -> void:
 		return
 	for i in MAX:
 		var s := state[i]
+		if s == 2:
+			rest[i] += dt
 		if s == 0 or s == 2:
 			continue
 		if s == 4:
@@ -177,6 +176,7 @@ func _physics_process(dt: float) -> void:
 			np.y = g
 			if absf(v[i].y) < 1.0:
 				state[i] = 2
+				rest[i] = 0
 			v[i] = Vector3(v[i].x * .5, -v[i].y * .32, v[i].z * .5)
 		if world.is_water(np.x, np.z):
 			np.x = p[i].x
@@ -185,6 +185,15 @@ func _physics_process(dt: float) -> void:
 			v[i].z *= -.4
 		p[i] = np
 		_draw_piece(i)
+
+
+## Units on their way to who.
+func coming(who: Object) -> float:
+	var n := 0.0
+	for i in MAX:
+		if state[i] == 3 and is_same(target[i], who):
+			n += units[i]
+	return n
 
 
 ## Resting or moving pieces near a point, nearest-ish first is not guaranteed.
