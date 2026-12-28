@@ -52,12 +52,6 @@ void fragment() {
 		if (whole ? rb_seam < 0. : rb_seam >= 0.) discard;
 	}
 #endif
-#ifdef NEAR_FADE
-	if (!IN_SHADOW_PASS) {
-		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
-		if (smoothstep(near_fade * .4, near_fade, -VERTEX.z) < dith) discard;
-	}
-#endif
 	float layer = clamp(floor(v_code.x * 16.), 0., 15.);
 	float code = v_code.y;
 	vec4 a, d;
@@ -140,4 +134,10 @@ void fragment() {
 	em += vec3(.75, .85, .30) * smoothstep(.011, .0, abs(rb_seam)) * .9;
 #endif
 	EMISSION = em;
+#ifdef NEAR_FADE   // last: a dropped neighbour ruins the mip level of texture reads
+	if (!IN_SHADOW_PASS) {
+		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
+		if (smoothstep(near_fade * .4, near_fade, -VERTEX.z) < dith) discard;
+	}
+#endif
 }

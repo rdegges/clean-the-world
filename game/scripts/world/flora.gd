@@ -235,6 +235,8 @@ static func leaf_material(grow := 1.0, fade := 0.0) -> ShaderMaterial:
 	m.set_shader_parameter("grow", grow)
 	m.set_shader_parameter("detail", grow == 1.0)
 	m.set_shader_parameter("fade_end", fade)
+	if fade > 0:   # small plants cannot block the view
+		m.set_shader_parameter("near_fade", 1.0)
 	_mats[key] = m
 	return m
 

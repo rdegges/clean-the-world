@@ -53,6 +53,7 @@ void vertex() {
 }
 
 void fragment() {
+	bool cut = false;   // discard only after the texture reads: a dropped neighbour ruins their mip level
 	if (!IN_SHADOW_PASS && near_fade > 0.) {
 		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
 		float keep = smoothstep(near_fade * .45, near_fade, length(VERTEX));
@@ -61,9 +62,7 @@ void fragment() {
 		if (p.z < -1. && p.z > -12. && VERTEX.z > p.z + .4) {
 			keep = min(keep, .12 + smoothstep(.7, 1.7, length(VERTEX.xy - p.xy * VERTEX.z / p.z) * p.z / min(VERTEX.z, -.1)));
 		}
-		if (keep < dith) {
-			discard;
-		}
+		cut = keep < dith;
 	}
 	vec4 t = texture(atlas, UV);
 	vec4 d = detail ? texture(atlas_data, UV) : vec4(.5, .5, .3, .6);
@@ -71,7 +70,7 @@ void fragment() {
 	float mip = max(0., .5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	// Leaves of one card open one after another; mips lose coverage, so give it back.
 	float gain = v_card.y < -1.5 ? .04 : .15;       // bare twigs must stay thin
-	if (t.a * (1. + mip * gain) < .45 || d.b * .55 > v_card.x * 1.2 + step(v_card.y, -.5)) {
+	if (cut || t.a * (1. + mip * gain) < .45 || d.b * .55 > v_card.x * 1.2 + step(v_card.y, -.5)) {
 		discard;
 	}
 	float ao = COLOR.a;
