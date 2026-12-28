@@ -179,6 +179,18 @@ func _step(k: String, v: String) -> void:
 			var n := v.split_floats(",")
 			p.cam.yaw = deg_to_rad(n[0])
 			p.cam.pitch = deg_to_rad(n[1])
+		"burst":   # id,x,z,collect(0/1): show one kind of trash breaking
+			var n := v.split(",")
+			for t in Data.trash.size():
+				if Data.trash[t].id == n[0]:
+					var o := Vector3(float(n[1]), 0, float(n[2]))
+					o.y = w.trash.floor_height(o.x, o.z)
+					w.shards.burst(t, Transform3D(Basis(Vector3.UP, .6), o), Vector3(.3, 0, -1) * 3.0, Vector2(.5, .5), p if n[3] == "1" else null)
+		"load":   # share of the hopper to fill, mixed scrap
+			var full: float = p.capacity() * float(v)
+			p.carried = full
+			for m in 5:
+				p.hopper[m] = full * [.3, .25, .25, .12, .08][m]
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
 		"time": Engine.time_scale = float(v)

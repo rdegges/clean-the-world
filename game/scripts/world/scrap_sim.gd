@@ -10,7 +10,7 @@ var p: Array[Vector3] = []
 var v: Array[Vector3] = []
 var mat := PackedByteArray()
 var units := PackedFloat32Array()
-var state := PackedByteArray()       ## 0 free, 1 moving, 2 resting, 3 flying to a collector
+var state := PackedByteArray()       ## 0 free, 1 moving, 2 resting, 3 flying to a collector, 4 only for show: thrown along an arc
 var target: Array = []               ## collector callback owner for state 3
 var spin := PackedFloat32Array()
 var slot := PackedInt32Array()
@@ -19,6 +19,7 @@ var _free: Array[int] = []
 var _mm: Array[MultiMesh] = []
 var _slots: Array = []
 var live := 0
+var _last := 0
 
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> void:
 			units[pick] += u
 		return
 	var i: int = _free.pop_back()
+	_last = i
 	live += 1
 	p[i] = at
 	v[i] = vel
@@ -103,6 +105,32 @@ func pull_to(i: int, who: Object) -> void:
 	claimed[i] = 1
 
 
+## A piece with no value that flies from a to b in an arc.
+func toss(a: Vector3, b: Vector3, m: int, chew: bool) -> void:
+	if _free.size() < 40 or _slots[m].size() < 10:
+		return
+	spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2))
+	var i: int = _last
+	state[i] = 4
+	claimed[i] = 1
+	target[i] = {"a": a, "b": b, "t": 0.0, "dur": .42 + a.distance_to(b) * .07, "chew": chew}
+
+
+func _fly(i: int, dt: float) -> void:
+	var q: Dictionary = target[i]
+	q.t += dt / q.dur
+	var k: float = q.t
+	if k >= 1.0:
+		var m := mat[i]
+		remove(i)
+		if q.chew:
+			world.reclaimer.chew(m)
+		return
+	p[i] = q.a.lerp(q.b, k) + Vector3(0, sin(k * PI) * (.35 + q.a.distance_to(q.b) * .22), 0)
+	spin[i] += dt * 10
+	_draw_piece(i)
+
+
 func _draw_piece(i: int, glow := 0.0) -> void:
 	var s := clampf(.75 + pow(units[i], .33) * .28, .7, 1.9)
 	_mm[mat[i]].set_instance_transform(slot[i], Transform3D(Basis.from_euler(Vector3(spin[i] * 1.3, spin[i], spin[i] * .7)).scaled(Vector3.ONE * s), p[i]))
@@ -117,6 +145,9 @@ func _physics_process(dt: float) -> void:
 		var s := state[i]
 		if s == 0 or s == 2:
 			continue
+		if s == 4:
+			_fly(i, dt)
+			continue
 		if s == 3:
 			var who = target[i]
 			if who == null or not is_instance_valid(who):
@@ -124,8 +155,8 @@ func _physics_process(dt: float) -> void:
 				claimed[i] = 0
 				continue
 			var goal: Vector3 = who.collect_point()
-			var d := goal - p[i]
-			var dist := d.length()
+			var dist := p[i].distance_to(goal)
+			var d := goal + Vector3(0, minf(dist * .45, 1.3) if dist > .8 else 0.0, 0) - p[i]   # come in from above
 			v[i] = v[i].lerp(d / maxf(dist, .01) * (7.0 + 5.0 / maxf(dist, .3)), 1.0 - exp(-9.0 * dt))
 			p[i] += v[i] * dt
 			spin[i] += dt * 9

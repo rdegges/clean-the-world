@@ -128,11 +128,21 @@ class Bot extends Node3D:
 		amount += u
 		return true
 
+	func _main_material() -> int:
+		var r := randf() * maxf(.01, amount)
+		for m in 5:
+			r -= load_[m]
+			if r <= 0:
+				return m
+		return 0
+
 	func home() -> Vector3:
 		return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 + (index % 3 - 1) * .8, 0, -2.6)
 
 	func _deliver() -> void:
 		world.press_add_all(load_)
+		for n in 7:
+			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), world.reclaimer.mouth(), _main_material(), true)
 		load_ = PackedFloat32Array([0, 0, 0, 0, 0])
 		amount = 0
 		if player and position.distance_to(player.position) < 25:

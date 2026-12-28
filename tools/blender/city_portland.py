@@ -123,7 +123,7 @@ def old_town(i):
         if i in (1, 2):
             for _ in range(16):
                 m.rock(g.uniform(.3, .9), (g.uniform(.2, .5) * w, g.uniform(.25, .5) * d, h + g.uniform(-.1, .5)), "brick", col)
-        m.export_opts = dict(ao_dist=2.5, rays=14, weighted=False)
+        m.export_opts = dict(ao_dist=2.5, rays=14, weighted=False, ao_floor=.4)
         return m
     return make
 
@@ -205,6 +205,100 @@ def railing():
         m.cyl(.028, 4, (0, 0, z), axis="x", color=C, seg=6)
     m.export_opts = dict(ao_dist=.5)
     return m
+
+
+def string_lights():
+    """Bulbs on a sagging wire, 10.4 m along X. Hangs across a street, hooked into the walls."""
+    m = Model("string_lights")
+    n, L = 17, 10.4
+    at = [(-L / 2 + L * k / (n - 1), 0, -.95 * (1 - (2 * k / (n - 1) - 1) ** 2)) for k in range(n)]
+    m.tube(at, .014, "rubber", (.12, .12, .12), 5)
+    for k, p in enumerate(at[1:-1]):
+        m.cyl(.03, .07, (p[0], 0, p[2] - .05), mat="rubber", color=(.1, .1, .1), seg=6)
+        m.ball(.062, (p[0], 0, p[2] - .13), mat="plastic", color=[(1, .78, .45), (1, .70, .36), (1, .84, .58)][k % 3], sub=1, wake=.98)
+    m.export_opts = dict(ao_dist=.2, ground=False)
+    return m
+
+
+def planter():
+    m = Model("planter")
+    for x, y, a in ((0, .33, 0), (0, -.33, 0), (.93, 0, 90), (-.93, 0, 90)):
+        for k in range(3):
+            m.box((1.9 if a == 0 else .62, .045, .155), (x, y, .13 + k * .165), (0, 0, a), "wood", (.66, .50, .36), vary=.16, bevel=.008)
+    for x in (-.93, .93):
+        for y in (-.33, .33):
+            m.box((.09, .09, .58), (x, y, .29), mat="wood", color=(.42, .32, .24), bevel=.01)
+    m.box((1.82, .62, .04), (0, 0, .46), mat="concrete", color=(.16, .11, .08))
+    m.export_opts = dict(ao_dist=.5, ao_floor=.4)
+    return m
+
+
+def cafe_set():
+    """Table, parasol and three stools."""
+    m = Model("cafe_set")
+    m.cyl(.42, .045, (0, 0, .74), mat="wood", color=(.72, .56, .40), seg=20, bevel=.01)
+    m.cyl(.035, 2.45, (0, 0, 1.22), mat="paint", color=(.88, .86, .80), seg=8)
+    m.cyl(.30, .06, (0, 0, .03), mat="steel", color=(.3, .3, .3), seg=16)
+    for k in range(8):   # panels, two colours
+        a0, a1 = TAU * k / 8, TAU * (k + 1) / 8
+        p = [(0, 0, 2.52), (math.cos(a0) * 1.25, math.sin(a0) * 1.25, 2.12), (math.cos(a1) * 1.25, math.sin(a1) * 1.25, 2.12)]
+        q = [(x, y, z - .03) for x, y, z in p]
+        m.poly(p + q, [(0, 1, 2), (3, 5, 4), (1, 4, 5, 2), (0, 3, 4, 1), (0, 2, 5, 3)], "fabric", rgb("#c4573a") if k % 2 else rgb("#efe6d0"))
+    for k in range(3):
+        a = TAU * k / 3 + .4
+        x, y = math.cos(a) * .85, math.sin(a) * .85
+        m.cyl(.17, .05, (x, y, .47), mat="wood", color=(.66, .50, .36), seg=14, bevel=.01)
+        for j in range(3):
+            b = TAU * j / 3 + a
+            m.beam((x + math.cos(b) * .10, y + math.sin(b) * .10, .46), (x + math.cos(b) * .17, y + math.sin(b) * .17, 0), .025, color=(.2, .2, .2))
+    m.export_opts = dict(ao_dist=.5)
+    return m
+
+
+CARTS = [("#2f8f86", "#f0e3c4", "TACOS"), ("#d2683c", "#f4e8cf", "COFFEE"), ("#d9a938", "#6b2f2a", "RAMEN")]
+
+
+def food_cart(i):
+    """Portland food cart, serving hatch on +Y."""
+    def make():
+        m = Model(f"food_cart_{i}")
+        A, B, name = CARTS[i]
+        A, B = rgb(A), rgb(B)
+        W, D, H = 3.7, 1.9, 2.15
+        z = .48
+        m.box((W, D, H * .42), (0, 0, z + H * .21), mat="plastic", color=A, bevel=.06)
+        m.box((W, D * .30, H * .58), (0, -D * .35, z + H * .71), mat="plastic", color=B, bevel=.03)
+        for s in (-1, 1):
+            m.box((.42, D, H * .58), (s * (W / 2 - .21), 0, z + H * .71), mat="plastic", color=B, bevel=.03)
+        m.box((W, D, .30), (0, 0, z + H - .10), mat="plastic", color=B, bevel=.04)
+        m.box((W + .14, D + .14, .09), (0, 0, z + H + .09), mat="plastic", color=A, bevel=.03)
+        m.box((W - .8, .03, H * .48), (0, -D * .16, z + H * .66), mat="plastic", color=(1, .74, .42), wake=.45)   # warm kitchen
+        for k in range(4):   # shelf goods
+            m.cyl(.07, .2, (-1.0 + k * .32, -.1, z + H * .42 + .36), mat="paint", color=[(.8, .3, .2), (.9, .8, .5), (.3, .5, .4), (.85, .6, .3)][k], seg=10)
+        m.box((1.35, .22, .03), (-.55, -.1, z + H * .42 + .25), mat="wood", color=(.6, .45, .3))
+        m.box((W - .5, .42, .05), (0, D / 2 + .16, z + H * .42 + .02), mat="wood", color=(.72, .55, .38), bevel=.01)
+        for k in range(9):   # striped awning
+            x = -(W - .5) / 2 + (k + .5) * (W - .5) / 9
+            m.box(((W - .5) / 9, 1.0, .03), (x, D / 2 + .46, z + H - .30), (-20, 0, 0), "fabric", A if k % 2 else (.93, .90, .82))
+            m.box(((W - .5) / 9, .02, .16), (x, D / 2 + .93, z + H - .55), (0, 0, 0), "fabric", A if k % 2 else (.93, .90, .82))
+        m.box((1.9, .07, .46), (0, D / 2 - .1, z + H + .38), mat="wood", color=(.26, .19, .14), bevel=.015)
+        m.text(name, .34, .03, (0, D / 2 - .05, z + H + .38), mat="plastic", color=(1, .80, .5), wake=.9)
+        m.box((.5, .03, .62), (W / 2 - .21, D / 2 + .02, z + H * .72), mat="paint", color=(.06, .07, .07))
+        for k in range(5):
+            m.box((.34 - (k % 2) * .08, .01, .03), (W / 2 - .21, D / 2 + .04, z + H * .82 - k * .09), mat="paint", color=(.85, .85, .8))
+        for x in (-.75, .75):
+            m.torus(.24, .085, (x, D / 2 - .16, .33), (0, 90, 90), seg=18, tseg=8, color=(.8, .8, .8))
+            m.torus(.24, .085, (x, -D / 2 + .16, .33), (0, 90, 90), seg=18, tseg=8, color=(.8, .8, .8))
+            m.cyl(.15, .1, (x, D / 2 - .14, .33), axis="y", mat="steel", color=(.8, .8, .8), seg=12)
+        m.box((W * .92, D * .8, .1), (0, 0, z - .03), mat="steel", color=(.3, .3, .3))
+        m.beam((W / 2, 0, z), (W / 2 + .75, 0, .4), .08, color=(.3, .3, .3))
+        m.cyl(.10, .55, (-1.2, -.4, z + H + .4), mat="steel", color=(.75, .75, .75), seg=12)
+        m.cyl(.17, .06, (-1.2, -.4, z + H + .72), mat="steel", color=(.75, .75, .75), seg=12)
+        for k in range(8):
+            m.ball(.05, (-W / 2 + .25 + k * (W - .5) / 7, D / 2 + .97, z + H - .66), mat="plastic", color=(1, .78, .45), sub=1, wake=.98)
+        m.export_opts = dict(ao_dist=.9, ao_floor=.3)
+        return m
+    return make
 
 
 def light_rail():
@@ -467,6 +561,8 @@ def skyline_ruin(i):
 
 REG = {"steel_bridge": steel_bridge, "stag_sign": stag_sign, "mast": ship_memorial, "lamp": promenade_lamp, "bench": bench, "railing": railing,
        "tram": light_rail, "fountain": fountain, "mount_hood": hood}
+REG.update({"string_lights": string_lights, "planter": planter, "cafe_set": cafe_set})
+REG.update({f"food_cart_{i}": food_cart(i) for i in range(3)})
 REG.update({f"old_town_{i}": old_town(i) for i in range(4)})
 REG.update({f"tower_{i}": skyline(i) for i in range(4)})
 REG.update({f"old_town_{i}_ruin": old_town_ruin(i) for i in range(4)})

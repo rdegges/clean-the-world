@@ -106,6 +106,10 @@ func build(w: CityWorld) -> void:
 	w.place("tram", Vector3(-5, 0, -58), 14, 1.0, "mesh")
 	w.place("mast", Vector3(30, 0, 34), 0, 1.0, "mesh")
 	w.place("fountain", Vector3(20, 0, 62), 0, 1.0, "none")
+	var water := Fountain.new()
+	water.world = w
+	water.position = Vector3(20, w.def.height(20, 62), 62)
+	w.add_child(water)
 	# Promenade
 	for i in 50:
 		var z := -98.0 + i * 4.0
@@ -120,6 +124,34 @@ func build(w: CityWorld) -> void:
 	for i in 6:
 		w.many("lamp", Vector3(3.2, 0, -80 + i * 32.0), 0, 1.15, .25)
 		w.lamp(Vector3(3.2, 4.4, -80 + i * 32.0), Color(1, .74, .42), 3.0, 14)
+	# Street life returns to Old Town: food carts, tables, planters and lights across 2nd Avenue and the side streets
+	for i in 15:
+		w.renew("string_lights", Vector3(-48.0, 6.2, -78 + i * 11.0))
+	for s in [-61.0, -19.0, 23.0, 65.0]:
+		for x in [-19.0, -26.0, -33.0, -40.0]:
+			w.renew("string_lights", Vector3(x, 6.0, s), 90)
+	var carts := [[-43.9, 34.0, 90], [-51.9, 12.0, -90], [-43.9, -6.0, 90], [-51.9, -34.0, -90], [-13.6, 8.0, -90], [-13.6, -34.0, -90], [-13.6, 47.0, -90]]
+	for i in carts.size():
+		var c: Array = carts[i]
+		var out := 1.0 if c[2] < 0 else -1.0
+		w.renew("food_cart_%d" % (i % 3), Vector3(c[0], 0, c[1]), c[2], 1.0, 1.35)
+		w.renew("cafe_set", Vector3(c[0] + out * .4, 0, c[1] + 3.4), i * 50.0, 1.0, .5)
+		w.renew("cafe_set", Vector3(c[0] - out * .1, 0, c[1] - 3.5), i * 80.0, 1.0, .5)
+		w.lamp(Vector3(c[0] + out * 1.6, 2.2, c[1]), Color(1, .72, .40), 1.6, 7)
+	for i in 12:
+		var z := -76.0 + i * 13.0
+		for x: float in [-43.6, -52.4, -14.9]:
+			var clear := true
+			for c in carts:
+				if absf(c[0] - x) < 2 and absf(c[1] - z) < 5.4:
+					clear = false
+			for s in [-62.0, -20.0, 22.0, 64.0]:
+				if absf(s - z) < 5.5:
+					clear = false
+			if clear:
+				w.renew("planter", Vector3(x, 0, z), 90, 1.0, .6)
+				w.plant("hydrangea" if i % 2 else "shrub", x, z - .4, .75)
+				w.plant("flowers_wild", x, z + .5, 1.1)
 	# Road paint
 	for i in 32:
 		w.strip(Vector2(-4.4, -96 + i * 6.0), Vector2(-4.4, -93 + i * 6.0), .16, Color(.70, .58, .22), 0, .012)

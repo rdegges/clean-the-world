@@ -329,7 +329,15 @@ func _xform(i: int, squash := 1.0) -> Transform3D:
 	return Transform3D(b, pos[i])
 
 
+## Nothing balances on a corner: what stands on bare ground stands nearly upright.
+func _level(i: int) -> void:
+	if Data.trash[type[i]].tier > 1 and pos[i].y - world.height_at(pos[i].x, pos[i].z) < .12:
+		tilt[i] = tilt[i].limit_length(.05)
+
+
 func _build_multimeshes() -> void:
+	for i in count:
+		_level(i)
 	var groups := {}
 	for i in count:
 		var k := "%d_%d_%d" % [type[i], int(floorf(pos[i].x / CHUNK)), int(floorf(pos[i].z / CHUNK))]
@@ -338,6 +346,8 @@ func _build_multimeshes() -> void:
 		groups[k].append(i)
 	var meshes := {}
 	var mat := Mats.surf("trash", {"tex_scale": 1.7, "grime": .85})
+	for i in count:
+		world.shards.prepare(type[i])
 	for k in groups:
 		var ids: Array = groups[k]
 		var t := type[ids[0]]
@@ -479,17 +489,42 @@ func item_mult(i: int) -> float:
 func damage(i: int, amount: float, from: Vector3, credit := true) -> bool:
 	if alive[i] == 0:
 		return false
+	var was := hp[i] / hp0[i]
 	hp[i] -= amount
 	if hp[i] <= 0.0:
 		_break(i, from, credit)
 		return true
+	var tier: int = Data.trash[type[i]].tier
+	if tier >= 3:   # big things lose parts on the way
+		var now := hp[i] / hp0[i]
+		for step in [.75, .5, .25]:
+			if was > step and now <= step:
+				_shed(i, from, .22, credit)
+				world.fx.shatter(center(i), rad[i] * .4, Data.trash[type[i]].sound, 1, from)
+				tilt[i] = (tilt[i] + Vector2(randf_range(-.07, .07), randf_range(-.07, .07))).limit_length(.8)
+				_level(i)
+				break
 	_shaking[i] = .22
 	return false
+
+
+## Shards fly off. They go to the player's hopper when the player is close and has room.
+func _shed(i: int, from: Vector3, part: float, credit: bool) -> void:
+	var c := center(i)
+	if world.player == null or world.player.position.distance_squared_to(c) > 70 * 70:
+		return
+	var away := c - from
+	away.y = 0
+	var p: Player = world.player
+	var near := credit and p.carried < p.capacity() and p.position.distance_to(c) < maxf(Game.stat.magnet, p.reach()) + rad[i] + .6
+	world.shards.burst(type[i], _xform(i, lerpf(.68, 1.0, maxf(0, hp[i]) / hp0[i])), away.limit_length(1.0) * 2.4, Vector2(tint[i], fmod(i * .618, 1.0) * 3), p if near else null, part)
 
 
 func _break(i: int, from: Vector3, credit := true, silent := false) -> void:
 	var d: Dictionary = Data.trash[type[i]]
 	var tier: int = d.tier
+	if not silent:
+		_shed(i, from, 1.0, credit)
 	_remove(i)
 	Game.broken_total += 1
 	if not silent:
@@ -594,6 +629,7 @@ func _process(dt: float) -> void:
 				_falling.erase(i)
 				if v < -1.5:
 					tilt[i] = (tilt[i] + Vector2(randf_range(-.25, .25), randf_range(-.25, .25))).limit_length(.8)
+					_level(i)
 					world.fx.thud(pos[i], rad[i], Data.trash[type[i]].sound, -v)
 				if drop > .01 or v < -1:
 					_wake_above(i)

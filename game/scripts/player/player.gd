@@ -42,6 +42,7 @@ var _dash_t := 0.0
 var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
 var _low_warn := false
+var _feed := 0.0
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -232,7 +233,7 @@ func _power(dt: float, moving: float) -> void:
 
 
 func _deposit(dt: float) -> void:
-	var rate := maxf(30.0, capacity() * 1.1) * dt
+	var rate := maxf(14.0, capacity() * .7) * dt
 	var give := minf(rate, carried)
 	var share := give / carried
 	for m in 5:
@@ -245,10 +246,16 @@ func _deposit(dt: float) -> void:
 		carried = 0
 		for m in 5:
 			hopper[m] = 0
-	if randf() < dt * 14:
-		var goal := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 1.3, -1.6)
+	_feed += dt * 26.0
+	while _feed >= 1.0:   # a stream of what is really in the hopper
+		_feed -= 1.0
 		if near_base:
-			world.toss(rig.hopper_pos(), goal)
+			var roll := randf() * maxf(.01, hopper[0] + hopper[1] + hopper[2] + hopper[3] + hopper[4])
+			var m := 0
+			while m < 4 and roll > hopper[m]:
+				roll -= hopper[m]
+				m += 1
+			world.toss(rig.hopper_pos() + Vector3(randf_range(-.2, .2), .3, randf_range(-.2, .2)) * rig.size, world.reclaimer.mouth(), m, true)
 	if Engine.get_physics_frames() % 34 == 0:
 		Sfx.play("deposit", -8)
 	load_changed.emit()
@@ -269,7 +276,7 @@ func take_from_hopper(n: float) -> PackedFloat32Array:
 
 
 func collect_point() -> Vector3:
-	return position + Vector3(0, 1.1 * rig.size, 0)
+	return position + Vector3(0, 1.1 * rig.size, 0) if rig.fp else rig.hopper_pos()
 
 
 func collect(m: int, u: float) -> bool:
@@ -279,6 +286,7 @@ func collect(m: int, u: float) -> bool:
 	hopper[m] += u
 	carried += u      # the last piece may overfill slightly, which feels better than leaving it
 	Sfx.pickup()
+	rig.gulp()
 	load_changed.emit()
 	return true
 

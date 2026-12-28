@@ -54,6 +54,17 @@ A city's `peaks` list places its trash mountains by hand; smaller heaps are scat
 a crust of scrap slabs (`tools/blender/junk.py`, no game function) with the real items on top. It sinks as items go, and
 collapses when less than 42 % of its mass is left. Raise `TrashField.LAYOUT` when placement changes, so old saves stay valid.
 
+## From trash to power
+
+Four steps, all for show; `CityWorld` and `Player` keep the real amounts.
+
+1. **Break:** `world/shards.gd` cuts each trash model into 9 to 29 pieces once, while the city loads. A broken object is
+   then one draw call: `shaders/surf_shard.gdshader` moves the pieces from their age alone. Items of tier 3 and up also lose pieces at
+   75, 50 and 25 % HP.
+2. **Collect:** the same shader bends the pieces into `Player.collect_point()`. Real scrap pieces fly in through `ScrapSim`.
+3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
+4. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
+   The watts count at once; the number appears when the bale burns.
 
 `game/data/trash_small.json` and `trash_large.json` list the catalogue. Thousands of items per city are drawn with MultiMeshes and simulated as
 plain data (position, HP, support), not as rigid bodies.

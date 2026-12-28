@@ -1364,7 +1364,11 @@ def sower_n(t):
 
 
 def reclaimer():
-    """Home base: an old recycling press. Hopper mouth at the front (+Y), chimney, charging cradle."""
+    """Home base: an old recycling press. Hopper mouth at the front (+Y), chimney, furnace at the side.
+
+    Moving parts, driven by game/scripts/world/reclaimer.gd: DrumA and DrumB (crushing drums in the mouth), Ram (press on
+    the roof, moves down .38), Wheel (flywheel). Bales leave the body at the right, slide down the chute and into the furnace.
+    """
     m = Model("reclaimer")
     C, H = rgb("#6d6a5c"), rgb("#c9a227")
     m.box((5.4, 4.2, .25), (0, 0, .125), mat="concrete", bevel=.04)
@@ -1375,6 +1379,18 @@ def reclaimer():
             m.box((.22, .22, 3.6), (-.6 + s * 1.45, y, 1.95), mat="rust", color=(.8, .7, .6), bevel=.02)
         m.box((.18, 2.6, .2), (-.6 + s * 1.45, -.5, 3.7), mat="rust", color=(.8, .7, .6))
     m.box((3.1, .2, .2), (-.6, -.5, 3.75), mat="steel", color=GUN)
+    # bale door in the side wall, and the furnace the bales burn in
+    m.box((.06, .95, .95), (.92, .9 - .28, 1.28), color=(.03, .03, .03))
+    m.box((.10, 1.15, .12), (.93, .62, 1.80), color=H, bevel=.02)
+    m.box((.62, 1.25, 1.75), (2.42, .9, 1.0), mat="rust", color=(.75, .66, .6), bevel=.05, seg=2)
+    m.box((.70, 1.33, .14), (2.42, .9, 1.92), color=DARK, bevel=.03)
+    m.box((.05, .86, .78), (2.10, .9, .86), color=(.03, .02, .02))
+    m.box((.03, .74, .66), (2.085, .9, .84), mat="plastic", color=(1, .30, .06), emit=.32)
+    for i in range(5):
+        m.box((.05, .05, .74), (2.065, .9 - .32 + i * .16, .86), mat="steel", color=GUN)
+    m.cyl(.15, 1.5, (2.5, .72, 2.7), mat="rust", color=(.8, .7, .6), seg=12)
+    m.cyl(.20, .12, (2.5, .72, 3.45), mat="rust", color=(.5, .45, .4), seg=12)
+    m.tube([(2.45, .4, 1.6), (2.45, -.2, 1.9), (1.7, -.6, 2.3), (.9, -.6, 2.3)], .08, "steel", (.8, .5, .3), 8)
     # intake hopper
     m.prism([(-1.0, 0), (1.0, 0), (1.35, 1.42), (-1.35, 1.42)], .08, (-.6, .8, .92), (18, 0, 0), mat="steel", color=GUN)
     for s in (-1, 1):
@@ -1382,22 +1398,18 @@ def reclaimer():
                [[0, 1, 2, 3]], "paint", H, two_sided=True)
         for i in range(4):
             m.box((.03, .12, .5), (-.6 + s * 1.33, 1.05 + i * .28, 1.45), (28, 0, 0), color=(.08, .08, .08))
-    m.box((2.0, .12, .75), (-.6, .82, 1.6), color=(.03, .03, .03))
+    m.box((2.0, .10, .95), (-.6, .80, 1.5), color=(.03, .03, .03))
     m.box((2.2, .16, .14), (-.6, .86, 2.05), color=H, bevel=.02)
     # flywheel, pipes, stack
-    m.cyl(.75, .16, (-2.25, -.5, 1.7), axis="x", mat="rust", color=(.9, .8, .7), bevel=.03, seg=28)
-    m.torus(.78, .07, (-2.25, -.5, 1.7), (0, 90, 0), mat="steel", color=GUN, seg=28)
-    for a in range(5):
-        m.box((.1, .12, 1.4), (-2.3, -.5, 1.7), (a * 36, 0, 0), mat="steel", color=GUN)
     m.cyl(.28, 3.4, (.3, -1.3, 4.5), mat="rust", color=(.9, .8, .7), seg=16, rings=3, dent=.02)
     m.cyl(.36, .2, (.3, -1.3, 6.2), mat="rust", color=(.5, .45, .4), seg=16)
     m.tube([(.95, -.9, .6), (1.5, -.9, .6), (1.6, -.9, 1.4), (1.6, -.9, 2.6), (.9, -.9, 2.8)], .11, "steel", GUN, 10)
     m.tube([(.95, -.2, .5), (1.35, -.2, .5), (1.4, -.2, 1.8), (.95, -.2, 2.0)], .07, "rust", (.9, .8, .7), 8)
     # bale chute at the side
-    m.box((1.3, 1.1, .1), (1.7, .9, .65), (0, 14, 0), mat="steel", color=GUN)
+    m.box((1.15, 1.0, .08), (1.42, .9, .66), (0, 14, 0), mat="steel", color=GUN)
     for s in (-1, 1):
-        m.box((1.3, .06, .35), (1.7, .9 + s * .55, .8), (0, 14, 0), color=H)
-    for x, y, z in ((2.35, .9, .55), (2.0, -.1, .55), (2.1, -.05, 1.12)):
+        m.box((1.15, .05, .16), (1.42, .9 + s * .50, .74), (0, 14, 0), color=H)
+    for x, y, z in ((1.95, -.45, .55), (2.05, -1.15, .55), (2.0, -.75, 1.12)):
         for i in range(14):
             mt, c = m.rng.choice([("rust", (.9, .8, .7)), ("steel", (.7, .7, .7)), ("plastic", rgb("#5b7480")), ("cardboard", (.8, .75, .7)), ("paint", rgb("#6d3a30"))])
             m.box((m.rng.uniform(.25, .5), m.rng.uniform(.25, .5), m.rng.uniform(.12, .3)),
@@ -1405,17 +1417,64 @@ def reclaimer():
         for s in (-1, 1):
             m.box((.6, .03, .58), (x, y + s * .16, z), mat="rust", color=(.5, .4, .3))
     # console and sign
-    m.box((.7, .4, 1.1), (1.35, 1.7, .8), color=DARK, bevel=.04)
-    m.box((.6, .05, .42), (1.35, 1.84, 1.42), (-28, 0, 0), color=(.05, .05, .05), bevel=.02)
-    m.box((.52, .02, .34), (1.35, 1.875, 1.43), (-28, 0, 0), mat="plastic", color=(1, .6, .2), emit=.45)
+    m.box((.7, .4, 1.1), (-2.3, 1.7, .8), color=DARK, bevel=.04)
+    m.box((.6, .05, .42), (-2.3, 1.84, 1.42), (-28, 0, 0), color=(.05, .05, .05), bevel=.02)
+    m.box((.52, .02, .34), (-2.3, 1.875, 1.43), (-28, 0, 0), mat="plastic", color=(1, .6, .2), emit=.45)
     m.box((2.4, .1, .5), (-.6, .85, 2.55), color=(.09, .09, .09), bevel=.02)
     m.text("RECLAIMER", .34, .04, (-.6, .92, 2.55), mat="plastic", color=(1, .62, .22), emit=.5)
     for s in (-1, 1):
         m.cyl(.10, .16, (-.6 + s * 1.45, .75, 3.9), mat="plastic", color=(1, .5, .1), seg=12, emit=.7)
         m.box((.3, .3, .25), (-.6 + s * 1.6, 1.0, 2.9), (30, 0, 0), color=DARK, bevel=.02)
         m.box((.24, .02, .18), (-.6 + s * 1.6, 1.13, 2.82), (30, 0, 0), mat="plastic", color=(1, .85, .6), emit=.9)
+    # crushing drums, turning towards each other
+    for name, y, z, k in (("DrumA", 1.02, 1.20, 0), ("DrumB", 1.46, 1.34, 1)):
+        m.part(name, (-.6, y, z))
+        m.cyl(.17, 1.94, (-.6, y, z), axis="x", mat="steel", color=GUN, seg=14)
+        for i in range(9):
+            for q in range(5):
+                a = math.radians(q * 72 + i * 31 + k * 36)
+                m.box((.13, .10, .16), (-.6 - .86 + i * .215, y + math.sin(a) * .20, z + math.cos(a) * .20), (-math.degrees(a), 0, 0),
+                      mat="steel", color=(.62, .60, .58), bevel=.02)
+    m.part("Wheel", (-2.25, -.5, 1.7))
+    m.cyl(.75, .16, (-2.25, -.5, 1.7), axis="x", mat="rust", color=(.9, .8, .7), bevel=.03, seg=28)
+    m.torus(.78, .07, (-2.25, -.5, 1.7), (0, 90, 0), mat="steel", color=GUN, seg=28)
+    for a in range(5):
+        m.box((.1, .12, 1.4), (-2.3, -.5, 1.7), (a * 36, 0, 0), mat="steel", color=GUN)
+    m.part("Ram", (-.6, -.5, 3.45))
+    m.box((2.1, 1.7, .22), (-.6, -.5, 3.45), mat="steel", color=GUN, bevel=.03)
+    m.box((2.2, .06, .10), (-.6, .36, 3.45), color=H, bevel=.01)
+    for s in (-1, 1):
+        m.cyl(.13, 1.5, (-.6 + s * .62, -.5, 4.25), mat="steel", color=(.75, .75, .75), seg=14, gloss=.3)
+        m.cyl(.19, .14, (-.6 + s * .62, -.5, 3.62), color=DARK, seg=14, bevel=.02)
     m.export_opts = dict(ao_dist=1.0)
     return m
+
+
+def bale(kind):
+    """A pressed block of one material with two steel straps. .62 wide (x), .55 deep, .5 high."""
+    PAL = dict(metals=[("rust", (.9, .8, .7)), ("steel", (.75, .75, .75)), ("paint", rgb("#6d3a30")), ("steel", (.5, .5, .52))],
+               polymers=[("plastic", rgb("#4f88a5")), ("plastic", rgb("#b9b4a6")), ("plastic", rgb("#9a4b3c")), ("plastic", rgb("#4d6b58"))],
+               glass=[("plastic", (.45, .68, .58)), ("plastic", (.62, .74, .72)), ("plastic", (.32, .48, .36))],
+               circuits=[("plastic", rgb("#2f6b46")), ("plastic", (.10, .10, .10)), ("steel", (1, .82, .35))],
+               organics=[("cardboard", (.8, .7, .55)), ("wood", (.7, .55, .4)), ("organic", (.55, .5, .3))])
+
+    def make():
+        m = Model("bale_" + kind)
+        g = m.rng
+        m.box((.50, .44, .40), (0, 0, .25), mat=PAL[kind][0][0], color=PAL[kind][0][1], cuts=2, dent=.03, dent_scale=5)
+        for i in range(34):
+            mt, c = g.choice(PAL[kind])
+            f = i % 6
+            u, v = g.uniform(-.2, .2), g.uniform(-.16, .16)
+            at = [(u, .23, .25 + v), (u, -.23, .25 + v), (.27, u, .25 + v), (-.27, u, .25 + v), (u, v, .46), (u, v, .06)][f]
+            rot = [(90, 0, 0), (90, 0, 0), (0, 90, 0), (0, 90, 0), (0, 0, 0), (0, 0, 0)][f]
+            m.box((g.uniform(.14, .28), g.uniform(.12, .24), .07), at, [r + g.uniform(-9, 9) for r in rot], mt, c, .01, cuts=1, dent=.03, dent_scale=7,
+                  gloss=.8 if kind == "glass" else 0)
+        for s in (-1, 1):
+            m.box((.035, .58, .55), (s * .15, 0, .255), mat="rust", color=(.45, .38, .32))
+        m.export_opts = dict(ao_dist=.25)
+        return m
+    return make
 
 
 def scrap(kind):
@@ -1448,7 +1507,7 @@ def scrap(kind):
     return make
 
 
-REG = dict({f"scrap_{k}": scrap(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"hod_{k}_{t}": module(k, t) for k in ("body", "arms", "hopper") for t in range(5)},
+REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"scrap_{k}": scrap(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"hod_{k}_{t}": module(k, t) for k in ("body", "arms", "hopper") for t in range(5)},
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
            picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,

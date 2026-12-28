@@ -75,7 +75,7 @@ func _next(k: String) -> Node3D:
 	return q.n[q.i]
 
 
-func _particles(n: int, life: float, tex: Texture2D, col: Color, size: float, speed: float, grav: Vector3, damp: float, add: bool, grow: bool) -> GPUParticles3D:
+static func _particles(n: int, life: float, tex: Texture2D, col: Color, size: float, speed: float, grav: Vector3, damp: float, add: bool, grow: bool) -> GPUParticles3D:
 	var g := GPUParticles3D.new()
 	g.amount = n
 	g.lifetime = life

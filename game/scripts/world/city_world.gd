@@ -19,7 +19,8 @@ var fx: Fx
 var flora: Node3D
 var fauna: Node3D
 var player: Node3D
-var reclaimer: Node3D
+var reclaimer: Reclaimer
+var shards: Shards
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
 
@@ -73,11 +74,16 @@ func setup(city: String) -> void:
 	def.build(self)
 	_flush_many()
 	_flush_wreckage()
-	reclaimer = Mats.model("res://assets/models/robots/reclaimer.glb")
+	reclaimer = Reclaimer.new()
+	reclaimer.world = self
+	reclaimer.burned.connect(func(text: String):
+		if player and player.position.distance_to(reclaimer.position) < 30:
+			fx.number(reclaimer.to_global(Vector3(2.0, 2.3, -1.0)), text, Color(1, .78, .35), true))
 	reclaimer.position = Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z)
 	reclaimer.rotation_degrees.y = def.base_yaw
 	add_child(reclaimer)
-	block(reclaimer.position + reclaimer.basis * Vector3(-.6, 1.5, .5), Vector3(3.2, 3, 2.8), def.base_yaw)
+	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
+		block(reclaimer.position + reclaimer.basis * b[0], b[1], def.base_yaw)      # body, furnace, chute
 	for s in [-1, 1]:
 		var spot := SpotLight3D.new()
 		spot.position = reclaimer.position + reclaimer.basis * Vector3(-.6 + s * 1.6, 2.8, -1.1)
@@ -93,6 +99,9 @@ func setup(city: String) -> void:
 	scrap = ScrapSim.new()
 	scrap.world = self
 	add_child(scrap)
+	shards = Shards.new()
+	shards.world = self
+	add_child(shards)
 	trash = TrashField.new()
 	trash.world = self
 	add_child(trash)
@@ -128,6 +137,7 @@ func setup(city: String) -> void:
 var queue := PackedFloat32Array([0, 0, 0, 0, 0])
 var queued := 0.0
 var _paid := 0.0
+var _batch := PackedFloat32Array([0, 0, 0, 0, 0])   ## in the next bale
 var _paid_t := 0.0
 var _income_t := 0.0
 
@@ -135,6 +145,7 @@ var _income_t := 0.0
 func press_add(m: int, u: float) -> void:
 	queue[m] += u
 	queued += u
+	_batch[m] += u
 
 
 func press_add_all(a: PackedFloat32Array) -> void:
@@ -150,6 +161,7 @@ func _press(dt: float) -> void:
 		if w > 0:
 			Game.add_watts(w)
 	Sfx.loop("press_loop", queued > .01 and player != null and player.position.distance_to(reclaimer.position) < 26, -14)
+	reclaimer.busy = queued > .01
 	if queued > .001:
 		var n := minf(queued, Game.stat.press * dt)
 		var share := n / queued
@@ -163,26 +175,21 @@ func _press(dt: float) -> void:
 	_paid_t += dt
 	if _paid > 0 and (_paid_t > .8 or queued <= .001):
 		Game.add_watts(_paid)
-		if player and player.position.distance_to(reclaimer.position) < 30:
-			fx.number(reclaimer.position + reclaimer.basis * Vector3(-.6, 3.4, -1), "+%s W" % Game.fmt(_paid), Color(1, .78, .35), true)
-			Sfx.play_at("bale_done", reclaimer.position + Vector3(0, 1.5, 0), -9)
+		var m := 0   # the bale shows what most of the load was
+		var sum := 0.0
+		for q in 5:
+			sum += _batch[q]
+			if _batch[q] > _batch[m]:
+				m = q
+		reclaimer.bale(m, clampf(log(1.0 + sum) / 5.0, 0, 1), "+%s W" % Game.fmt(_paid))
+		_batch.fill(0)
 		_paid = 0
 		_paid_t = 0
 
 
-## Cosmetic: a bit of scrap arcing from a to b.
-func toss(a: Vector3, b: Vector3) -> void:
-	var m := MeshInstance3D.new()
-	m.mesh = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.MATERIALS[randi() % 5])
-	m.material_override = Mats.surf("scrap1", {"tex_scale": 2.5, "grime": .1})
-	add_child(m)
-	m.global_position = a
-	var t := m.create_tween()
-	var q := b + Vector3(randf_range(-.6, .6), 0, 0)
-	t.tween_method(func(k: float):
-		m.global_position = a.lerp(q, k) + Vector3(0, sin(k * PI) * 1.1, 0)
-		m.rotation = Vector3(k * 7, k * 5, 0), 0.0, 1.0, .5)
-	t.tween_callback(m.queue_free)
+## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the press.
+func toss(a: Vector3, b: Vector3, m := -1, chew := false) -> void:
+	scrap.toss(a, b, m if m >= 0 else randi() % 5, chew)
 
 
 func add_pad(zi: int) -> void:
@@ -299,6 +306,30 @@ func place(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, collide := "b
 	return n
 
 
+## Something people bring back: absent in the ruins, it comes up once the place has healed. radius: collision, 0 for none.
+func renew(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius := 0.0) -> void:
+	var n := Mats.model(city_model(model), Mats.surf("street", {"grime": .4}))
+	n.position = Vector3(pos.x, height_at(pos.x, pos.z) + pos.y, pos.z)
+	n.rotation_degrees.y = yaw
+	n.visible = false
+	add_child(n)
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		mi.visibility_range_end = 120
+	var body: StaticBody3D
+	if radius > 0:
+		body = StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = CylinderShape3D.new()
+		cs.shape.radius = radius
+		cs.shape.height = 3
+		cs.position.y = 1.5
+		body.add_child(cs)
+		body.position = n.position
+		body.process_mode = Node.PROCESS_MODE_DISABLED
+		add_child(body)
+	_renewed.append({"n": n, "size": scale_, "v": 0.0, "body": body})
+
+
 ## A building that stands in ruins until its surroundings heal. Uses <model>_ruin next to <model>.
 func place_ruined(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Node3D:
 	var whole := place(model, pos, yaw, scale_)
@@ -312,6 +343,7 @@ func place_ruined(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Nod
 	_set_built(_rebuilds[-1], 0.0)
 	return whole
 
+var _renewed: Array[Dictionary] = []
 var _rebuilds: Array[Dictionary] = []
 var _mend_hold := false   ## development only
 
@@ -398,6 +430,15 @@ func _mend(dt: float, snap := false) -> void:
 			if not snap and r.built <= .001 and h > 0 and player and player.position.distance_to(r.at) < 60:
 				Sfx.play_at("bot_build", r.at + Vector3(0, 4, 0), -6, .6)
 			_set_built(r, h if snap else move_toward(r.built, h, dt * .16))
+	for r in _renewed:
+		var h := smoothstep(.72, .90, heal_at(r.n.position.x, r.n.position.z))
+		if absf(h - r.v) < .002:
+			continue
+		r.v = h if snap else move_toward(r.v, h, dt * .7)
+		r.n.visible = r.v > .01
+		r.n.scale = Vector3.ONE * r.size * maxf(.01, r.v + sin(r.v * PI) * .12)      # a little past its size, then settles
+		if r.body:
+			r.body.process_mode = Node.PROCESS_MODE_INHERIT if r.v > .5 else Node.PROCESS_MODE_DISABLED
 	for path in _wreck_mm:
 		var l: Array = _wreckage[path]
 		for i in l.size():
@@ -641,12 +682,12 @@ func _build_terrain() -> void:
 	# Skirt so the horizon never shows an edge.
 	var base_i := st.size()
 	for c in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
-		for e in [HALF, 1400.0]:
+		for e in [HALF - 1.0, 1400.0]:      # starts below the terrain, so no gap can show
 			var x: float = c[0] * e
 			var z: float = c[1] * e
 			var hx := clampf(x, -HALF, HALF)
 			var hz := clampf(z, -HALF, HALF)
-			st.append(Vector3(x, def.height(hx, hz) - (.02 if e == HALF else 0.0), z))
+			st.append(Vector3(x, def.height(hx, hz) - (.02 if e < HALF else 0.0), z))
 			nr.append(Vector3.UP)
 	for k in 4:
 		var a := base_i + k * 2

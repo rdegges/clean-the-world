@@ -28,6 +28,8 @@ var _side := 1
 var _slam := 1.0
 var _lean := 0.0
 var _load := 0.0
+var _pile: LoadPile
+var _was := Vector3.ZERO     ## velocity last frame, for the jostling load
 var _slump := 0.0
 var _breath := 0.0
 var _pose := {}
@@ -105,6 +107,9 @@ func _build() -> void:
 	for n in _pose:
 		if parts.has(n):
 			parts[n].rotation = _pose[n]
+	_pile = LoadPile.new()
+	parts.Hopper.add_child(_pile)
+	_pile.setup(parts.Load)
 	_shadows()
 	rebuilt.emit()
 
@@ -161,6 +166,11 @@ func pop(k: String) -> float:
 func eye_height() -> float:
 	var h: float = rest.Hips.y + rest.Torso.y + rest.Head.y + .145 * HEAD_SIZE[tiers.body]
 	return h * size / Data.BODY_SIZE[tiers.body] + (parts.Hips.position.y - rest.Hips.y) * .7 * size - _slump * .45 * size
+
+
+## A piece of scrap landed in the hopper.
+func gulp() -> void:
+	_pile.gulp()
 
 
 func hopper_pos() -> Vector3:
@@ -295,7 +305,13 @@ func _process(dt: float) -> void:
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
 	parts.Load.visible = _load > .02 and not fp
-	parts.Load.scale = Vector3(1, maxf(.05, _load), 1)
+	parts.Load.scale = Vector3(1, maxf(.05, minf(.92, _load * 1.3)), 1)
+	_pile.visible = not fp
+	if not fp:
+		var acc := (p.velocity - _was) / maxf(dt, .004)
+		var side_g := acc.rotated(Vector3.UP, -body_yaw)
+		_pile.update(dt, _load, p.hopper, Vector2(-side_g.x, -side_g.z).limit_length(14.0) * .10 + Vector2(sin(phase) * gait, 0), phase * 2.0)
+	_was = p.velocity
 	var blink := 0.0 if fmod(_breath, 4.7) < .09 else 1.0
 	parts.Eye.scale = Vector3(1, maxf(.08, blink * (1.0 - _slump)), 1)
 	parts.Eye.visible = _slump < .9
