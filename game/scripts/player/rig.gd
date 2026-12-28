@@ -36,6 +36,7 @@ var _model: Node3D
 var _eye: OmniLight3D
 var _core: OmniLight3D
 var _lamp: SpotLight3D
+var _fill: OmniLight3D   ## keeps the robot readable in the dark, third person only
 
 
 func _ready() -> void:
@@ -43,9 +44,12 @@ func _ready() -> void:
 	_mat = Mats.surf("robot", {"grime": .25, "tex_scale": 1.6})
 	_eye = _omni(2.2)
 	_core = _omni(3.0)
+	_fill = _omni(6.5)
+	_fill.light_color = Color(.80, .82, .88)
+	add_child(_fill)
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1, .84, .62)
-	_lamp.spot_angle = 34
+	_lamp.spot_angle = 42
 	_lamp.light_energy = 3.2
 	_lamp.shadow_enabled = false
 	_lamp.rotation_degrees.x = -8
@@ -140,8 +144,8 @@ func _celebrate(k: String) -> void:
 		fx._fire("spark", parts[n].global_position, 1.0 + size * .4)
 	fx._fire("dust", parts["Hopper" if k == "hopper" else "Torso"].global_position, .7 * size)
 	fx._fire("dust", player.position, size)
-	Sfx.play("upgrade_major", -5)
-	Sfx.play("bot_build", -3, .8)
+	Sfx.play("upgrade_major", -11)
+	Sfx.play("bot_build", -10, .8)
 	player.cam.kick(.10)
 	Controls.rumble(.4, .7, .25)
 	Game.toast.emit("%s rebuilt: %s" % [Data.EVOLVE[k].title, Evolution.mark(tiers[k])], "watts")
@@ -298,7 +302,9 @@ func _process(dt: float) -> void:
 	var lit := (1.0 - _slump) * (.5 + .5 * clampf(p.battery / 25.0, 0, 1))
 	_eye.light_energy = .35 * lit
 	_core.light_energy = .22 * tiers.body * lit
-	_lamp.light_energy = (3.2 - 2.4 * p.world.heal) * lit
+	_lamp.light_energy = (6.5 - 5.6 * p.world.heal) * lit
+	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
+	_fill.light_energy = (.0 if fp else .8) * (1.0 - p.world.heal)
 
 
 func _step(gait: float) -> void:

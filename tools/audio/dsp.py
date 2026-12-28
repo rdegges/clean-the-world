@@ -11,7 +11,7 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
 SR = 48000
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "game", "assets", "audio")
+OUT = os.environ.get("CTW_AUDIO_OUT") or os.path.join(ROOT, "game", "assets", "audio")
 
 
 def rng_for(*key):
@@ -262,7 +262,7 @@ def seam(x):
     return max(a, b)
 
 
-def encode(path, x, q=5.0, loop=False):
+def encode(path, x, q=5.0, loop=False, tries=5):
     """Write Ogg Vorbis. Loops are exact before encoding, but the codec quantises the two file ends
     independently. So measure the join, bend the last/first 10 ms by the (tiny) error, vary the quality
     setting slightly, and keep the cleanest result."""
@@ -281,7 +281,9 @@ def encode(path, x, q=5.0, loop=False):
     L = 480
     ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(1, L + 1) / L)
     best = None
-    for k in range(5):
+    for k in range(tries):
+        if k >= 5 and best[0] < 1.2:
+            break
         qk, z = q - .05 * k, x.copy()
         for _ in range(4):
             y = run(z, qk)

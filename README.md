@@ -6,11 +6,15 @@ Single-player, open source, made with [Godot](https://godotengine.org).
 
 | Before | After |
 |---|---|
-| ![A dark street full of trash](docs/img/ruin.jpg) | ![The same waterfront with cherry blossom and a clean river](docs/img/river.jpg) |
+| ![First person: both fists in front of a canyon of trash](docs/img/ruin.jpg) | ![The rebuilt robot in a green park with cherry blossom](docs/img/park.jpg) |
+
+The robot grows with your upgrades:
+
+![Five stages of the robot, from a small salvage unit to a horned giant](docs/img/robot.jpg)
 
 ## Status
 
-**Early preview (v0.1).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.2).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 

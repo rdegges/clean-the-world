@@ -1,4 +1,6 @@
-"""Arranges and renders every music track.  usage: music.py [name ...]  e.g. music.py portland_0 title"""
+"""Arranges and renders every music track.  usage: music.py [name ...]  e.g. music.py portland_0 title
+The title and Portland are written in portland.py; the cities below still use the older ensemble in `Arr`."""
+import json
 import sys
 import time
 from multiprocessing import Pool
@@ -9,13 +11,15 @@ from dsp import (SR, OUT, rng_for, add_wrap, pan, circ_reverb, circ_noise, circ_
 import instruments as I
 import theory as th
 from scores import CITIES, parsed
+import film
+import portland
 
 TARGET = [-18.0, -17.3, -16.7, -16.0]
 HALLS = {
-    "portland": dict(low=4.6, mid=3.6, high=1.0, seed=11), "los_angeles": dict(low=4.0, mid=3.4, high=1.3, seed=12),
+    "los_angeles": dict(low=4.0, mid=3.4, high=1.3, seed=12),
     "san_francisco": dict(low=6.5, mid=5.2, high=1.1, pre=.035, build=.06, seed=13),
     "miami": dict(low=3.2, mid=2.9, high=1.2, seed=14), "washington_dc": dict(low=6.0, mid=4.8, high=1.4, pre=.03, build=.05, seed=15),
-    "hong_kong": dict(low=3.6, mid=3.2, high=1.4, seed=16), "title": dict(low=6.0, mid=4.6, high=1.2, pre=.03, seed=17),
+    "hong_kong": dict(low=3.6, mid=3.2, high=1.4, seed=16),
     "finale": dict(low=5.0, mid=4.0, high=1.5, pre=.028, seed=18),
 }
 
@@ -181,57 +185,6 @@ def ember_harmony(a, from_bar):
 
 
 # ------------------------------------------------------------------------------- cities
-def portland(a):
-    """Rain-soaked felt piano and low cello."""
-    m = a.mood
-    a.stem("rain", [-40, -41, -43, -45][m], .1)
-    a.noise("rain", [("hp", 900, 1), ("lp", 5000, 1), ("pk", 2200, 4, .6)], .3, .5)
-    a.stem("drip", [-34, -34, -36, -38][m], 1.2)
-    r = a.nv["drip"]
-    ch = a.dark if m < 2 else a.light
-    a.strike("drip", I.bell, [(b, 1, int(r.choice(th.at(ch, b)[2])) + 72) for b in np.sort(r.uniform(0, a.total, [14, 18, 22, 26][m]))], .25)
-    a.stem("cello", [-21, -21, -21.5, -21][m], .5, "cello")
-    a.stem("piano", [-20, -19, -18.5, -19.5][m], .45, wow_=[14, 9, 5, 3][m], trim=[("pk", 350, -2, .5)])
-    if m == 0:
-        arc(a, (1, .7), (6, .4), (10, .9), (13, .4), (17, .7), (24, .5))
-        a.stem("sub", -26, .1)
-        a.sing("sub", "horns", [(b, 14, 26) for b in range(0, a.total, 16)], .4, bright=-.1, att=2.5, rel=1.5, vib=0)
-        a.stem("metal", -29, .9, trim=[("hp", 200, 1), ("lp", 2500, 1)])
-        a.sing("metal", "cables", [(6, 9, 62), (26, 8, 57), (46, 9, 64), (70, 10, 57), (88, 6, 62)], .4)
-        a.strike("piano", I.felt_piano, a.s["frag"], .42, ring=5)
-        a.strike("piano", I.felt_piano, [(b, 4, x, .8) for b, x in ((0, 38), (16, 33), (32, 38), (44, 33), (52, 31), (64, 38), (92, 33))], .4, ring=5)
-        bl = th.bass_line(a.dark, 38)
-        a.sing("cello", "cello", a.bars_of(bl, 3, 7) + a.bars_of(bl, 11, 15) + a.bars_of(bl, 18, 23), .45, vib=.4, bright=-.08)
-    if m == 1:
-        arc(a, (1, .6), (6, .85), (9, .55), (12, .8), (16, .6), (21, 1), (24, .6))
-        h = ember_harmony(a, 20)
-        a.strike("piano", I.felt_piano, a.s["ember"], .5, ring=1.5)
-        a.arp("piano", I.felt_piano, h, 3, 48, 62, ["b", None, 0, None, 1, None, 2, None], .5, .3, bass=36, ring=3)
-        a.sing("cello", "cello", th.bass_line(h, 38), .45, vib=.7)
-        a.stem("strings", -26, .7, "violins")
-        a.pad("strings", "violas", h, 3, 53, 69, .35, bars=(9, 24), bright=-.05)
-    if m >= 2:
-        arc(a, (1, .55), (7, .75), (9, .65), (14, .9), (16, .7), (22, 1.05), (24, .65))
-        cp = th.counterpoint(a.light, a.mel, 4, 45, 62, a.total)
-        a.sing("cello", "cello" if m == 2 else "cellos", cp, .55)
-        a.stem("strings", -25 if m == 2 else -22.5, .7, "violins")
-        a.pad("strings", "violas", a.light, 4, 53, 72, .4)
-        a.stem("bass", -25, .2, "cello")
-        a.sing("bass", "basses", th.bass_line(a.light, 34), .5)
-        pat = [0, 1, 2, 1, 3, 2, 1, 2] if m == 2 else [0, 2, 1, 3, 2, 4, 3, 1]
-        a.arp("piano", I.felt_piano, a.light, 4, 50, 67, pat, .5, .3, bass=36, ring=1.2, skip=.08 if m == 2 else 0)
-        a.strike("piano", I.felt_piano, a.mel, .62 if m == 2 else .6, ring=.6)
-    if m == 3:
-        a.strike("piano", I.felt_piano, a.bars_of(a.mel, 17, 24), .5, ring=.6, oct=12)
-        a.stem("violins", -19.5, .55, "violins")
-        a.sing("violins", "violins", a.mel, .55)
-        a.sing("violins", "violins", a.bars_of(a.mel, 17, 24), .4, oct=12)
-        a.stem("choir", -26, .9, "ah")
-        a.pad("choir", "choir", a.light, 3, 60, 77, .4, bars=(9, 24))
-        a.stem("timp", -29, .6)
-        a.strike("timp", lambda q, v, d, r: I.drum(v, r, float(th.np.round(I.mtof(q), 1)), tau=.7), [(c[0], 1, c[3] % 12 + 36) for c in a.light if c[0] % 8 == 0], .5)
-
-
 def los_angeles(a):
     """A drowned pier carousel: faded detuned reed organ over surf-like pads."""
     m = a.mood
@@ -520,39 +473,6 @@ def hong_kong(a):
         a.strike("drum", lambda q, v, d, r: I.drum(v, r, 61.7, tau=.5), [(b * 4 + o, 1, 40, w) for b in range(32) for o, w in ((0, 1), (2.5, .5))], .5)
 
 
-def title(a):
-    """Ruin, a slow climb, a major third breaking through, and the ruin again."""
-    arc(a, (1, .45), (8, .5), (12, .75), (16, .85), (20, 1.0), (21, 1.1), (22, .75), (24, .4))
-    h = a.dark
-    a.stem("wind", -40, .2)
-    a.noise("wind", [("hp", 150, 1), ("lp", 800, 1)], .12, .2)
-    a.stem("piano", -18.5, .5, wow_=7, trim=[("pk", 350, -2, .5)])
-    a.strike("piano", I.felt_piano, a.mel, .58, ring=1.5)
-    a.arp("piano", I.felt_piano, h, 3, 48, 63, ["b", None, None, None, 1, None, 2, None], .5, .3, bars=(1, 8), bass=36, ring=4)
-    a.arp("piano", I.felt_piano, h, 4, 50, 67, [0, 1, 2, 3, 2, 1, 3, 1], .5, .32, bars=(9, 22), bass=36, ring=1.5, skip=.06)
-    a.arp("piano", I.felt_piano, h, 3, 48, 63, ["b", None, None, None, 1, None, 2, None], .5, .3, bars=(23, 24), bass=36, ring=4)
-    a.stem("sub", -25, .1)
-    a.sing("sub", "horns", th.bass_line(h, 28), .45, bright=-.08, att=1.4, rel=1.2, vib=0)
-    a.stem("cello", -20.5, .55, "cello")
-    a.sing("cello", "cello", a.bars_of(th.bass_line(h, 38), 1, 8), .5, vib=.6)
-    a.sing("cello", "cellos", a.bars_of(th.counterpoint(h, a.mel, 4, 46, 62, a.total), 9, 22), .5)
-    a.stem("metal", -30, 1.0, trim=[("hp", 200, 1), ("lp", 2500, 1)])
-    a.sing("metal", "cables", [(4, 8, 67), (22, 8, 60), (90, 6, 67)], .4)
-    a.stem("strings", -22, .7, "violins")
-    a.pad("strings", "violas", h, 4, 53, 72, .4, bars=(5, 24))
-    a.stem("violins", -20.5, .6, "violins")
-    a.sing("violins", "violins", a.bars_of(a.mel, 9, 22), .5)
-    a.sing("violins", "violins", a.bars_of(a.mel, 17, 21), .4, oct=12)
-    a.stem("choir", -24, .9, "ah")
-    a.pad("choir", "choir", h, 4, 58, 77, .4, bars=(13, 22))
-    a.stem("horns", -24.5, .8, "brass")
-    a.sing("horns", "horns", a.bars_of(a.mel, 13, 21), .42, oct=-12)
-    a.stem("harp", -28, .7)
-    a.arp("harp", I.harp, h, 4, 60, 79, [0, 1, 2, 3, 4, 5, 6, 7], .25, .4, bars=(21, 22), ring=2)
-    a.stem("timp", -29, .8)
-    a.strike("timp", lambda q, v, d, r: I.drum(v, r, float(np.round(I.mtof(q), 1)), tau=.8), [((b - 1) * 4, 1, h[0][3] % 12 + 36) for b in (1, 5)] + [((b - 1) * 4, 1, th.at(h, (b - 1) * 4)[3] % 12 + 36) for b in (9, 13, 15, 17, 19, 21)], .55)
-
-
 def finale(a):
     """Minor ruin, C major growing, a lift to E flat, and one small piano left at the end."""
     arc(a, (1, .45), (4, .5), (5, .55), (12, .75), (13, .7), (18, .95), (20, .95), (21, 1.1), (26, 1.15), (27, .5), (30, .35))
@@ -591,32 +511,58 @@ def finale(a):
 
 
 def build(job):
+    """-> (report, name, bar cues or None)"""
     name, mood = job
     t = time.time()
-    fn = globals()[name]
-    if name in CITIES:
+    out = name if mood is None else f"{name}_{mood}"
+    cues, bpm = None, 0
+    if out == "portland_bridge":
+        y, report = film.room(portland.bridge(), -23.0), ""
+    elif out in portland.PIECES:
+        p, target, tilt = portland.PIECES[out]()
+        y = p.master(target, tilt)
+        cues, report, bpm = p.cues(), p.report, p.bars * 240 * SR / p.n
+    elif name in CITIES:
         a = Arr(name, mood)
-        fn(a)
+        globals()[name](a)
         y = a.render(TARGET[mood], DARK_TILT[mood])
-        out = f"{name}_{mood}"
+        report, bpm = a.report, 60 / a.spb
     else:
-        a = Arr(name, 9, tail=8.0 if name == "finale" else 0.0)
-        fn(a)
-        y = a.render(-17.0 if name == "title" else -16.0, [("hs", 3500, 1.0)] if name == "finale" else [])
-        if name == "finale":
-            k = 5 * SR
-            y[:, -k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
-            y[:, :480] *= np.linspace(0, 1, 480)
-        out = name
-    encode(f"{OUT}/music/{out}.ogg", y, 4.0, loop=name != "finale")
-    return f"{out:18s} {y.shape[1]} smp {y.shape[1] / SR:6.2f}s {60 / a.spb:6.2f}bpm {time.time() - t:4.0f}s  {a.report}"
+        a = Arr(name, 9, tail=8.0)
+        globals()[name](a)
+        y = a.render(-16.0, [("hs", 3500, 1.0)])
+        k = 5 * SR
+        y[:, -k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+        y[:, :480] *= np.linspace(0, 1, 480)
+        report, bpm = a.report, 60 / a.spb
+    film_ = out in portland.PIECES      # quiet joins: allow the encoder more attempts at a clean one
+    encode(f"{OUT}/music/{out}.ogg", y, 5.0 if film_ else 4.0, loop=out not in ("finale", "portland_bridge"), tries=16 if film_ else 5)
+    return f"{out:18s} {y.shape[1]} smp {y.shape[1] / SR:6.2f}s {bpm:6.2f}bpm {time.time() - t:4.0f}s  {report}", out, cues
+
+
+def save_cues(new):
+    """Seconds at which a phrase starts, per track: the game only leaves a track there (see sfx.gd)."""
+    path = f"{OUT}/music/cues.json"
+    try:
+        with open(path) as f:
+            old = json.load(f)
+    except FileNotFoundError:
+        old = {}
+    old.update(new)
+    with open(path, "w") as f:
+        f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(old[k])}" for k in sorted(old)) + "\n}\n")
 
 
 if __name__ == "__main__":
-    jobs = [(c, m) for c in CITIES for m in range(4)] + [("title", 9), ("finale", 9)]
+    jobs = [(c, m) for c in CITIES for m in range(4)] + [("title", None), ("portland_bridge", None), ("finale", None)]
     want = sys.argv[1:]
     if want:
-        jobs = [j for j in jobs if j[0] in want or f"{j[0]}_{j[1]}" in want]
+        jobs = [q for q in jobs if q[0] in want or f"{q[0]}_{q[1]}" in want or (q[0] == "portland_bridge" and "portland" in want)]
+    cues = {}
     with Pool(min(7, len(jobs)), maxtasksperchild=1) as p:
-        for r in p.imap_unordered(build, jobs):
+        for r, out, c in p.imap_unordered(build, jobs):
             print(r, flush=True)
+            if c:
+                cues[out] = c
+    if cues:
+        save_cues(cues)

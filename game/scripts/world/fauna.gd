@@ -634,7 +634,7 @@ func _walk(s: Species, dt: float) -> void:
 				a.r = move_toward(a.r, top * maxf(.25, 1.0 - absf(off) * .5), dt * top * 2.5)
 				var nx := a.pos.x - sin(a.yaw) * a.r * dt
 				var nz := a.pos.z - cos(a.yaw) * a.r * dt
-				if world.is_water(nx, nz):
+				if _wet(nx, nz) and not _wet(a.pos.x, a.pos.z):
 					a.goal = a.home
 					a.yaw += dt * 6.0
 				else:
@@ -663,7 +663,7 @@ func _escape(a: Animal, dx: float, dz: float, flee: float) -> Vector3:
 		var ang := _rng.randf_range(-.35, .35) * (1 + i)
 		var o := Vector2(dx, dz).rotated(ang) * flee * _rng.randf_range(1.2, 1.9)
 		best = Vector3(a.pos.x + o.x, 0, a.pos.z + o.y)
-		if not world.is_water(best.x, best.z) and not _blocked(a.pos + Vector3.UP * .5, Vector3(best.x, a.pos.y + .5, best.z)):
+		if not _wet(best.x, best.z) and not _blocked(a.pos + Vector3.UP * .5, Vector3(best.x, a.pos.y + .5, best.z)):
 			break
 	return best
 
@@ -1045,3 +1045,8 @@ static func mesh(model: String) -> ArrayMesh:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
 	_meshes[model] = am
 	return am
+
+
+## Water, or so close to it that a walking animal would step off the bank.
+func _wet(x: float, z: float) -> bool:
+	return world.is_water(x, z) or world.is_water(x + 1.8, z) or world.is_water(x - 1.8, z) or world.is_water(x, z + 1.8) or world.is_water(x, z - 1.8)

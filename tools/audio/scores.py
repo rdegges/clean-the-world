@@ -1,19 +1,9 @@
-"""All composed material. `dark` and `light` are two harmonisations of the same bars: each dark chord is
+"""Composed material of the finale and of the five cities that are not in the game yet (portland.py has the rest). `dark` and `light` are two harmonisations of the same bars: each dark chord is
 (almost) contained in its light partner, so any crossfade between moods stays consonant.
 Notation: NOTE:beats, '|' = bar line, 'r' = rest, '.' = empty bar."""
 from theory import line, chords, lint
 
 SCORES = {
-    "portland": dict(
-        key="D minor -> F major", bpm=58, beats=4, bars=24, phrase=16,
-        dark="Dm|Am|Dm|Dm|Am|Gm|Gm|Am| Dm|Am|Bb|Dm/A|Gm|Dm/F|Gm|C5| Dm|Am|Dm|Dm|Am|Gm|Gm|Am",
-        light="Fadd9|C/E|Dm7|Bbmaj9|F/A|Bb|Gm7|C| Dm7|Am7|Bbmaj7|F/A|Gm7|Dm/F|Ebmaj7|C7sus4 C| Fadd9|C/E|Dm7|Bbmaj9|F/A|Bbmaj7|Gm7|Csus4 C",
-        theme="""r:1 A4:1 C5:1 F5:1|E5:2.5 D5:.5 C5:1|D5:3 A4:1|C5:2 A4:2|r:1 A4:1 C5:1 G5:1|F5:2.5 E5:.5 D5:1|D5:1.5 F5:.5 Bb4:2|C5:1 G4:3|
-                 F5:1.5 E5:.5 D5:1 A4:1|C5:1.5 D5:.5 E5:2|D5:1.5 C5:.5 Bb4:1 A4:1|C5:1 A4:3|Bb4:1 D5:1 G5:2|F5:1.5 E5:.5 F5:1 A5:1|G5:2 F5:1 D5:1|D5:1 F5:1 E5:2|
-                 r:1 A4:1 C5:1 F5:1|E5:1.5 F5:.5 G5:2|D5:1 F5:1 A5:2|A5:1 G5:1 F5:2|r:1 C5:1 F5:1 A5:1|Bb5:2 A5:1 F5:1|G5:2 F5:1 D5:1|F5:1 E5:3""",
-        frag="""r:1 A4:1 C5:2|.|.|r:2 A4:2|.|r:2 D4:2|.|.|r:1 A4:1 C5:1 F5:1|E5:4|.|.|.|r:2 D5:1 A4:1|.|.|r:1 A4:3|.|r:3 F4:1|E4:4|.|r:1 A4:1 C5:2|.|.""",
-        ember="""r:1 A4:1 C5:1 F5:1|E5:2.5 D5:.5 C5:1|D5:4|.|r:1 A4:1 C5:1 G5:1|F5:4|.|r:2 C5:1 G4:1|.|.|D5:1.5 C5:.5 Bb4:1 A4:1|C5:1 A4:3|.|.|r:2 D5:2|E5:4|
-                 r:1 A4:1 C5:1 F5:1|E5:2.5 D5:.5 C5:1|D5:4|.|r:1 C5:1 E5:1 A5:1|G5:4|.|r:2 E5:2"""),
     "los_angeles": dict(
         key="E minor -> G major", bpm=62, beats=3, bars=32, phrase=12,
         dark="Em|Bm|Em|Em|Bm|Am|D5|Bm| Em|Bm|Em|Em/B|Am|Em/G|Am|D5| Em|Bm|Em|Em|Bm|Am|D5|Bm| Em|D5|Bm|Em|Am|Em/B|Am|Bm",
@@ -66,12 +56,6 @@ SCORES = {
         frag="""F#5:1.5 E5:.5 D5:2|.|.|r:2 A4:2|.|.|.|E4:1 B3:.5 A3:2.5|.|.|F#4:1 E4:3|.|.|.|B4:1 G4:1 E4:2|.|F#5:1.5 E5:.5 D5:1 B4:1|A4:4|.|.|.|D5:.5 E5:.5 A4:3|.|.|.|.|.|B4:4|.|F#4:1.5 E4:.5 D4:2|.|.""",
         ember="""F#5:1.5 E5:.5 D5:1 B4:1|A4:.5 B4:.5 E5:3|.|F#5:.5 E5:.5 A4:3|B4:1.5 D5:.5 F#5:1 E5:1|D5:4|.|.|B5:2 A5:1 F#5:1|A5:1.5 F#5:.5 E5:2|.|B4:1 D5:1 F#5:2|.|.|B5:1 G5:1 E5:2|.|
                  F#5:1.5 E5:.5 D5:1 B4:1|A4:.5 B4:.5 E5:3|D5:1.5 E5:.5 F#5:1 A5:1|F#5:.5 E5:.5 A4:3|.|A5:1 F#5:.5 E5:.5 D5:2|E5:1 G5:.5 E5:.5 B4:2|.|.|A5:3 E5:1|.|B4:1 D5:3|.|F#5:1.5 E5:.5 D5:2|.|A4:4"""),
-    "title": dict(
-        key="C minor, glimpse of C major", bpm=56, beats=4, bars=24, phrase=16,
-        dark="Cm|Cm|Ab|Abmaj7|Fm|Cm/Eb|Gsus4|Gm| Ab|Eb/G|Fm7|Cm7|Abmaj7|Bb|Eb|Bb/D| Abmaj7|Eb/G|Fm7|Bbsus4 Bb|Cadd9|C|Fm/C|Gsus4",
-        theme="""r:2 G4:1 C5:1|Eb5:3 D5:1|C5:3 G4:1|Bb4:1 C5:3|r:1 Ab4:1 C5:1 F5:1|Eb5:3 D5:1|C5:2 D5:2|Bb4:4|
-                 Eb5:2 C5:1 Eb5:1|G5:3 F5:1|Eb5:1 F5:1 Ab5:2|G5:3 Eb5:1|C5:1 Eb5:1 C6:2|Bb5:2 F5:2|G5:3 Eb5:1|F5:4|
-                 C5:1 Eb5:1 G5:2|Bb5:3 G5:1|Ab5:2 G5:1 F5:1|Eb5:2 D5:2|E5:4|r:2 G4:1 C5:1|Ab4:4|G4:4"""),
     "finale": dict(
         key="C minor -> C major -> Eb major", bpm=62, beats=4, bars=30, phrase=16,
         dark="""Ab|Eb/G|Fm7|Gsus4 G| Cadd9|G/B|Am7|Fmaj7|C/E|F|Dm7|Gsus4 G| Am7|Em7|Fmaj7|C/E|Dm7|Am/C|Bbmaj7|Bbsus4 Bb|

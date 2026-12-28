@@ -1,5 +1,6 @@
 """Measures every expected file and fails loudly. usage: check.py [--pitch]
 --pitch also compares the rendered harmony with the written score."""
+import json
 import os
 import re
 import subprocess
@@ -7,17 +8,29 @@ import sys
 from multiprocessing import Pool
 import numpy as np
 import scipy.fft as sf
+import scipy.signal as ss
 from dsp import SR, OUT, decode, seam
 from scores import CITIES, parsed
+import film
+import portland
 import sfx
 import amb
 
 LU = {0: -18.0, 1: -17.3, 2: -16.7, 3: -16.0}
+LU_FILM = {"title": -17.2, "portland_0": -18.2, "portland_1": -17.7, "portland_2": -17.2, "portland_3": -16.9}
+
+
+try:
+    with open(f"{OUT}/music/cues.json") as _f:
+        CUES = json.load(_f)
+except FileNotFoundError:
+    CUES = {}
 
 
 def expected():
     e = [(f"music/{c}_{m}.ogg", "music", True, m) for c in CITIES for m in range(4)]
-    e += [("music/title.ogg", "music", True, None), ("music/finale.ogg", "music", False, None)]
+    e += [("music/title.ogg", "music", True, None), ("music/finale.ogg", "music", False, None),
+          ("music/portland_bridge.ogg", "bridge", False, None)]
     e += [(f"sfx/{f}.ogg", "sfx", loop, peak) for f, _, _, loop, peak in sfx.files()]
     return e + [(f"amb/{a}.ogg", "amb", True, None) for a in amb.A]
 
@@ -59,13 +72,22 @@ def one(e):
     need(s < 1.6, f"seam {s:.2f}")
     if kind == "music":
         need(x.shape[0] == 2, "not stereo")
-        tgt = LU.get(arg, -16.5)
+        tgt = LU_FILM.get(rel[6:-4], LU.get(arg, -16.5))
         need(abs(I - tgt) < 1.0, f"loudness {I}")
-        need(90 <= n / sr <= 130, "length")
+        need(90 <= n / sr <= 185, "length")
+        if rel[6:-4] in LU_FILM:
+            low = ss.sosfiltfilt(ss.butter(4, 120, fs=sr, output="sos"), x)
+            need(np.corrcoef(low)[0, 1] > .8, "wide bass")
+            need(pk - 10 * np.log10((x ** 2).mean()) > 14, "squashed")
+            c = CUES.get(rel[6:-4], [])
+            need(len(c) > 6 and max(np.diff(c + [n / sr + c[0]])) < 20, "cues.json missing or too sparse")
         need(hi < .02, f"harsh highs {hi:.3f}")
         need(sub < .35, f"sub heavy {sub:.2f}")
         w = np.sqrt((x[:, :n // SR * SR] ** 2).mean(0).reshape(-1, SR).mean(1))
         need(20 * np.log10(w.min() + 1e-9) > -62 or not loop, "goes silent")
+    elif kind == "bridge":
+        need(x.shape[0] == 2 and 6 < n / sr < 9 and abs(I + 23) < 1.5, f"bridge {I}")
+        need(np.abs(x[:, -480:]).max() < .003, "cut tail")
     elif kind == "sfx":
         need(x.shape[0] == 1 or loop, "not mono")
         need(abs(pk - arg) < 2.0, f"peak {pk:.1f}")
@@ -95,9 +117,23 @@ def chroma(x, a, b):
     return c
 
 
+def film_pitch(name):
+    film.SCORE_ONLY = True
+    p = portland.PIECES[name]()[0]
+    x, _ = decode(f"{OUT}/music/{name}.ogg")
+    ok = 0
+    for b in range(p.bars):
+        a, z = (int((float(p.T(q * 4)) + film.LEAD_IN) * SR) for q in (b, b + 1))
+        written = {m % 12 for _, t, d, m in p.events if t < b * 4 + 4 and t + d > b * 4} | {q for c in p.ch if b * 4 <= c[0] < b * 4 + 4 for q in c[2]}
+        ok += len(set(np.argsort(chroma(x, a, z))[::-1][:3]) & written) >= min(3, len(written))
+    return f"{name}: bars whose 3 loudest notes are written {ok}/{p.bars}, clashes in the score {len(portland.lint(p))}"
+
+
 def pitch(job):
     """Share of chords whose loudest classes are the written ones, and of long melody notes that are audible."""
     name, m = job
+    if name in portland.PIECES or f"{name}_{m}" in portland.PIECES:
+        return film_pitch(name if m is None else f"{name}_{m}")
     s = parsed(name)
     x, _ = decode(f"{OUT}/music/{name}{'' if m is None else f'_{m}'}.ogg")
     total = s["beats"] * s["bars"]
@@ -130,7 +166,7 @@ if __name__ == "__main__":
         by = {r["rel"]: r for r in res}
         for c in CITIES:
             rs = [by[f"music/{c}_{m}.ogg"] for m in range(4)]
-            if len({r["n"] for r in rs}) != 1:
+            if c != "portland" and len({r["n"] for r in rs}) != 1:
                 rs[0]["err"].append("mood lengths differ")
             if all("cen" in r for r in rs) and not rs[0]["cen"] < rs[3]["cen"]:
                 rs[0]["err"].append("ruin is not darker than bloom")
@@ -139,7 +175,7 @@ if __name__ == "__main__":
         have = {os.path.relpath(os.path.join(d, f), OUT) for d, _, fs in os.walk(OUT) for f in fs if f.endswith(".ogg")}
         extra = have - {e[0] for e in ex}
         size = sum(os.path.getsize(f"{OUT}/{f}") for f in have) / 1e6
-        bad = sum(bool(r["err"]) for r in res) + len(extra) + (size > 45)
+        bad = sum(bool(r["err"]) for r in res) + len(extra) + (size > 52)
         if extra:
             print("unexpected files:", sorted(extra))
         print(f"{len(ex)} expected, {len(have)} present, {size:.1f} MB, {bad} problem(s)")

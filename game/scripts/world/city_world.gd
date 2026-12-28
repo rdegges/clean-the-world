@@ -202,19 +202,32 @@ func add_pad(zi: int) -> void:
 	c.height = .16
 	m.mesh = c
 	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(.12, .12, .12)
-	mt.metallic = .6
-	mt.roughness = .5
-	mt.emission_enabled = true
-	mt.emission = Color(.2, .7, .75)
-	mt.emission_energy_multiplier = .25
+	mt.albedo_color = Color(.075, .07, .065)
+	mt.metallic = .5
+	mt.roughness = .55
 	m.material_override = mt
 	m.position = at + Vector3(0, .06, 0)
 	add_child(m)
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 1.22
+	t.outer_radius = 1.30
+	t.rings = 48
+	t.ring_segments = 6
+	ring.mesh = t
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color.BLACK
+	glow.emission_enabled = true
+	glow.emission = Color(.25, .85, .9)
+	glow.emission_energy_multiplier = 1.6
+	ring.material_override = glow
+	ring.position.y = .075
+	m.add_child(ring)
 	var l := OmniLight3D.new()
 	l.light_color = Color(.3, .9, .95)
-	l.omni_range = 5
-	l.position.y = 1
+	l.light_energy = .35
+	l.omni_range = 3.5
+	l.position.y = .7
 	m.add_child(l)
 
 

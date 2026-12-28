@@ -263,6 +263,11 @@ func _step(k: String, v: String) -> void:
 				if c != self and c.get_script():
 					c.set_process(false)
 					c.set_physics_process(false)
+		"wrecks":   # wreckage that has not sunk yet
+			for path in w._wreckage:
+				for q in w._wreckage[path]:
+					if q.gone < .99:
+						print("WRECK %s %s gone=%.2f heal=%.2f" % [path.get_file(), q.x.origin, q.gone, w.heal_at(q.x.origin.x, q.x.origin.z)])
 		"where":
 			var tg := w.trash.center(_target) if _target >= 0 else Vector3.ZERO
 			print("WHERE pos=%s vel=%s battery=%.0f/%.0f carried=%.1f/%.1f near_base=%s watts=%.0f target=%s at %s dist=%.1f skills=%s" % [p.position, p.velocity, p.battery, Game.stat.battery, p.carried, p.capacity(), p.near_base, Game.watts,
@@ -309,8 +314,28 @@ func _step(k: String, v: String) -> void:
 				print("FILM no ", n[0])
 				return
 			p.cam.override = true
+			# The animal and the side with the clearest view.
 			var an = sp.list[0]
-			var ang: float = an.yaw + 2.3
+			var ang: float = an.yaw + .85
+			var best := -INF
+			for a in sp.list:
+				for q in 12:
+					var g := q * TAU / 12
+					var from: Vector3 = a.pos + Vector3(sin(g), 0, cos(g)) * float(n[1])
+					from.y = maxf(maxf(a.pos.y, w.water_level), w.trash.floor_height(from.x, from.z)) + float(n[2])
+					var score: float = -absf(angle_difference(g, a.yaw + .85)) - .02 * a.pos.distance_to(Vector3(24, 0, -10))
+					if w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, a.pos + Vector3(0, .5, 0))):
+						score -= 9
+					for sp2 in w.fauna._species:
+						for o in sp2.list:
+							if "pos" in o and o != a and o.pos.distance_to(from) < 2.5:
+								score -= 2
+					if absf(from.x + 4.4) < 9:
+						score -= 3   # the road
+					if score > best:
+						best = score
+						an = a
+						ang = g
 			var at: Vector3 = an.pos
 			var t := 0.0
 			while t < float(n[3]):
@@ -324,7 +349,11 @@ func _step(k: String, v: String) -> void:
 				p.cam.cam.fov = float(n[4]) if n.size() > 4 else 45.0
 				await get_tree().process_frame
 		"env": w._env.set(v.split("=")[0], str_to_var(v.split("=")[1]))
-		"hud": main.hud.bare = v == "0"
+		"hud":
+			main.hud.bare = v == "0"
+			main.hud._cards.clear()
+			main.hud._card = {}
+			main.hud._toasts.clear()
 		"stats":
 			var vp := get_viewport().get_viewport_rid()
 			RenderingServer.viewport_set_measure_render_time(vp, true)
@@ -344,6 +373,8 @@ func _step(k: String, v: String) -> void:
 func _melt(n: PackedFloat64Array) -> void:
 	var w: CityWorld = main.world
 	var from := Vector3(n[0], 0, n[1])
+	for h in w.trash._heaps:
+		h.fell = true   # no collapses, they would leave scrap everywhere
 	var ids := []
 	for i in w.trash.count:
 		if w.trash.alive[i]:

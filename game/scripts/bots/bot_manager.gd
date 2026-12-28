@@ -27,7 +27,7 @@ func _process(_dt: float) -> void:
 		for b in mine:
 			b.rebuild(t, better)
 		if better and mine.size():
-			Sfx.play("bot_build", -7)
+			_clank(player.position)
 			Game.toast.emit("%s rebuilt: %s" % [Data.BOT_EVOLVE[k].title, Evolution.mark(t)], "watts")
 
 
@@ -56,7 +56,16 @@ func _add(kind: String, n: int) -> void:
 	b.position = o + Vector3(cos(a), 0, sin(a)) * 1.6
 	add_child(b)
 	bots.append(b)
-	Sfx.play_at("bot_build", b.position, -4)
+	_clank(b.position)
+
+
+var _clanked := 0
+
+## One sound, however many bots are built at once.
+func _clank(at: Vector3) -> void:
+	if Time.get_ticks_msec() - _clanked > 900:
+		_clanked = Time.get_ticks_msec()
+		Sfx.play_at("bot_build", at, -9)
 
 
 class Bot extends Node3D:

@@ -37,6 +37,17 @@ The ruin shows until the street in front heals, then the whole building rises fr
 `shaders/surf.gdshader` must stay free of `discard`, or every shadow and depth pass becomes expensive. Effects that need
 it are separate small shaders around the same `surf_body.gdshaderinc`; `Mats.surf()` picks one by key.
 
+## Robot and bots
+
+HOD-7 is put together from three modules (body, arms, hopper; tiers 0 to 4) by `player/robot_parts.gd`. `player/evolution.gd`
+works out each tier from the upgrades bought; the thresholds are `EVOLVE` and `BOT_EVOLVE` in `core/data.gd`. Bots have
+tiers 0 to 3, one model each.
+
+## Music
+
+One mood plays at a time. `core/sfx.gd` picks it from the city's healing, waits for the next phrase (`music/cues.json`),
+and covers the change with a short bridge. Never layer two moods: they are in different keys.
+
 ## Trash
 
 A city's `peaks` list places its trash mountains by hand; smaller heaps are scattered. A heap is a mound mesh covered by
