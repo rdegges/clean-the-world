@@ -267,7 +267,9 @@ func _settings() -> void:
 func apply_video() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	# SteamOS Game Mode shows one game at a time on the TV, so a small window would only be stretched and blurry.
+	var on_tv := OS.get_environment("SteamGamepadUI") == "1" or "gamescope" in OS.get_environment("XDG_CURRENT_DESKTOP")
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen or on_tv else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Game.settings.vsync else DisplayServer.VSYNC_DISABLED)
 	get_viewport().scaling_3d_scale = [.7, .85, 1.0, 1.0][Game.settings.quality]
 	for w in get_tree().get_nodes_in_group("city"):

@@ -50,7 +50,7 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 
 Some actions need an upgrade first.
 
-**Steam Controller:** add the game to Steam as a non-Steam game and start it from there. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
+**Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 
 ## Develop
 
