@@ -7,6 +7,7 @@ const MAX_TP := 9.0
 
 var player: Player
 var cam: Camera3D
+var hands: Hands
 var yaw := 0.0
 var pitch := -.12
 var blend := 1.0          ## 0 = first person, 1 = third person
@@ -26,6 +27,9 @@ func _ready() -> void:
 	cam.far = 1800
 	add_child(cam)
 	cam.current = true
+	hands = Hands.new()
+	hands.player = player
+	cam.add_child(hands)
 	blend = 1.0 if Game.third_person else 0.0
 	dist = Game.cam_dist
 
@@ -89,7 +93,7 @@ func _clear_of_wrecks(from: Vector3, back: Vector3, d: float) -> float:
 		var along := (c - from).dot(back)
 		var off := (c - from - back * along).length()
 		if along > 0 and off < r:
-			d = minf(d, maxf(1.3, along - sqrt(r * r - off * off)))
+			d = minf(d, maxf(1.3 * player.rig.size, along - sqrt(r * r - off * off)))
 	return d
 
 
@@ -112,12 +116,16 @@ func _process(dt: float) -> void:
 	player.rig.set_first_person(blend < .35)
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var base := player.shown_pos()
-	var tor: Node3D = player.rig.parts.Torso
-	var eye := tor.global_transform * Vector3(0, .98, -.30)
-	var piv := base + Vector3(0, 1.72, 0) + Basis(Vector3.UP, yaw) * Vector3(.62, .12, 0)
-	var goal := dist
-	var from := base + Vector3(0, 1.7, 0)
-	var back := piv + rot * Vector3(0, 0, dist)
+	# The boom, the shoulder offset and the pivot grow with the robot, so it keeps the same place in the frame.
+	var size := player.rig.size
+	var heading := Basis(Vector3.UP, yaw)
+	var eye_h := player.rig.eye_height()
+	var eye := base + Vector3(0, eye_h, 0) + heading * Vector3(0, 0, -.30 * size)
+	var piv := base + Vector3(0, 1.84 * size, 0) + heading * Vector3(.62 + (size - 1.0) * .9 + player.rig.tiers.arms * .05, 0, 0)
+	var boom := dist * (1.0 + (size - 1.0) * .45)
+	var goal := boom
+	var from := base + Vector3(0, 1.7 * size, 0)
+	var back := piv + rot * Vector3(0, 0, boom)
 	var q := PhysicsRayQueryParameters3D.create(from, back)
 	q.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -126,6 +134,10 @@ func _process(dt: float) -> void:
 	goal = minf(goal, _clear_of_wrecks(piv, rot * Vector3.BACK, goal))
 	_shown = goal if goal < _shown else lerpf(_shown, goal, 1.0 - exp(-5.0 * dt))
 	var tp := piv + rot * Vector3(0, 0, _shown)
+	# Backed against a wall: rise over the robot instead of ending up inside its hopper.
+	var room := 1.15 * size + .25
+	if _shown < room:
+		tp.y += (1.0 - _shown / room) * 1.3 * size
 	var fl := maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .3
 	tp.y = maxf(tp.y, fl)
 	cam.global_position = eye.lerp(tp, b)

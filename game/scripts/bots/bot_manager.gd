@@ -5,11 +5,30 @@ extends Node3D
 var world: CityWorld
 var player: Player
 var bots: Array[Bot] = []
+var _tiers := {}
 
 
 func _ready() -> void:
+	for k in Data.BOT_EVOLVE:
+		_tiers[k] = Evolution.bot_tier(k)
 	Game.stats_changed.connect(sync)
 	sync.call_deferred()
+
+
+## Upgrades are bought while the game is paused, so the rebuild plays when the player is back to see it.
+func _process(_dt: float) -> void:
+	for k in _tiers:
+		var t := Evolution.bot_tier(k)
+		if t == _tiers[k]:
+			continue
+		var better: bool = t > _tiers[k]
+		_tiers[k] = t
+		var mine := bots.filter(func(b): return b.kind == k)
+		for b in mine:
+			b.rebuild(t, better)
+		if better and mine.size():
+			Sfx.play("bot_build", -7)
+			Game.toast.emit("%s rebuilt: %s" % [Data.BOT_EVOLVE[k].title, Evolution.mark(t)], "watts")
 
 
 func sync() -> void:
@@ -28,6 +47,7 @@ func sync() -> void:
 func _add(kind: String, n: int) -> void:
 	var b := Bot.new()
 	b.kind = kind
+	b.tier = _tiers[kind]
 	b.world = world
 	b.player = player
 	b.index = n
@@ -41,6 +61,7 @@ func _add(kind: String, n: int) -> void:
 
 class Bot extends Node3D:
 	var kind := ""
+	var tier := 0
 	var index := 0
 	var world: CityWorld
 	var player: Player
@@ -59,13 +80,28 @@ class Bot extends Node3D:
 	var _parts := {}
 	var _swing := 1.0
 	var _vel := 0.0
+	var _pop := 1.0
+	var _ram_z := 0.0
 
 	func _ready() -> void:
-		_model = Mats.model("res://assets/models/robots/%s.glb" % kind, Mats.surf("bot", {"grime": .2, "tex_scale": 1.6}))
+		rebuild(tier, false)
+		_goal = position
+
+	func rebuild(t: int, show: bool) -> void:
+		tier = t
+		if _model:
+			_model.queue_free()
+		_parts = {}
+		_model = Mats.model("res://assets/models/robots/%s_%d.glb" % [kind, tier], Mats.surf("bot", {"grime": .2, "tex_scale": 1.6}))
 		add_child(_model)
 		for n in _model.find_children("*", "MeshInstance3D", true, false):
 			_parts[String(n.name)] = n
-		_goal = position
+		if _parts.has("ArmC"):
+			_ram_z = _parts.ArmC.position.z
+		if show:
+			_pop = 0
+			world.fx._fire("spark", global_position + Vector3(0, .6, 0), 1.2)
+			world.fx._fire("dust", global_position, .8)
 
 	func eff() -> float:
 		var e: float = Game.stat.bot_eff
@@ -95,6 +131,9 @@ class Bot extends Node3D:
 
 	func _process(dt: float) -> void:
 		_t += dt
+		if _pop < 1:   # spring from small to full size
+			_pop = minf(1, _pop + dt / .8)
+			_model.scale = Vector3.ONE * (1.0 - exp(-5.0 * _pop) * cos(_pop * 13.0) * .5 * (1.0 - _pop))
 		match kind:
 			"picker": _picker(dt)
 			"breaker": _breaker(dt)
@@ -182,6 +221,10 @@ class Bot extends Node3D:
 		_swing = minf(1, _swing + dt * 3)
 		if _parts.has("Arm"):
 			_parts.Arm.rotation.x = sin(_swing * PI) * .5
+		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:   # the claws reach down in turn, then rest
+			if _parts.has(q[0]):
+				var w := sin(clampf(_swing * 1.6 - (.6 if q[1] < 0 else 0.0), 0, 1) * PI)
+				_parts[q[0]].rotation = Vector3(-w * .55 + sin(_t * 1.3 + q[1]) * .04, q[1] * w * .25, 0)
 
 	func _breaker(dt: float) -> void:
 		_think -= dt
@@ -196,7 +239,7 @@ class Bot extends Node3D:
 				_drive(home() + Vector3(4 + index, 0, -2), 1.5, dt)
 				return
 		var tf := world.trash
-		var reach := tf.rad[item] + 1.3
+		var reach := tf.rad[item] + 1.3 + tier * .28
 		if Vector2(position.x - tf.pos[item].x, position.z - tf.pos[item].z).length() > reach:
 			if _drive(tf.pos[item], 2.4 * Game.stat.bot_speed * eff(), dt) > 1 and _stuck > 9:
 				item = -1
@@ -221,6 +264,10 @@ class Bot extends Node3D:
 		_swing = minf(1, _swing + dt * 4)
 		if _parts.has("Arm"):
 			_parts.Arm.rotation.x = -sin(_swing * PI) * .45 + .1
+		if _parts.has("ArmB"):   # the second hammer strikes half a beat later
+			_parts.ArmB.rotation.x = -sin(fposmod(_swing + .5, 1.0) * PI) * .45 * (1.0 if _swing < 1 else 0.0) + .1
+		if _parts.has("ArmC"):
+			_parts.ArmC.position.z = _ram_z - sin(_swing * PI) * .30 + .1
 
 	## Nearest trash, preferring what is loose and small enough to finish.
 	func _find() -> int:
@@ -247,7 +294,8 @@ class Bot extends Node3D:
 				state = "seek"
 		else:
 			var a := _t * .5 + index * TAU / 4
-			to = player.position + Vector3(cos(a) * 2.6, 3.6 + index * .4, sin(a) * 2.6)
+			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other
+			to = player.position + Vector3(cos(a) * orbit, 2.6 + player.rig.size + tier * .35 + index * .4, sin(a) * orbit)
 			var cap: float = Game.stat.bot_bin * 3.0 * eff()
 			if position.distance_to(to) < 2.6 and player.carried > minf(player.capacity() * .45, cap) and not player.near_base:
 				load_ = player.take_from_hopper(cap)
@@ -265,9 +313,12 @@ class Bot extends Node3D:
 		if Vector2(d.x, d.z).length() > .6:
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-4.0 * dt))
 		rotation = Vector3(-minf(.35, _vel * .03), yaw, sin(_t * 1.7) * .04)
-		for i in 4:
+		for i in 8:
 			if _parts.has("Rotor%d" % i):
 				_parts["Rotor%d" % i].rotation.y += dt * 38 * (1 if i % 2 else -1)
+		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:
+			if _parts.has(q[0]):
+				_parts[q[0]].rotation = Vector3(sin(_t * 1.4 + q[1]) * .12 - (.35 if state == "home" else 0.0), 0, 0)
 
 	func _sower(dt: float) -> void:
 		_think -= dt
@@ -292,7 +343,7 @@ class Bot extends Node3D:
 			world.boost_heal(position.x, position.z, 7.0, .05 * eff())
 			if player and position.distance_to(player.position) < 45:
 				world.fx.life(position + Vector3(0, .4, 0))
-		for i in 4:
+		for i in 6:
 			if _parts.has("Leg%d" % i):
 				_parts["Leg%d" % i].rotation = Vector3(sin(_t * 5 + i * PI * .5) * .12, 0, cos(_t * 5 + i * PI * .5) * .08)
 

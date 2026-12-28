@@ -1,12 +1,27 @@
 class_name Rig
 extends Node3D
-## Poses HOD-7's rigid parts in code: walk cycle, punches, slam, aim, shutdown slump.
+## Builds HOD-7 from the modules the player has earned and poses its rigid parts in code:
+## walk cycle, punches, slam, aim, shutdown slump, and the moment when a module is rebuilt.
+
+signal rebuilt
+
+const POP_TIME := .8
+const HEAD_SIZE := [1.0, 1.05, 1.12, 1.20, 1.30]
 
 var player: Player
 var parts := {}
 var rest := {}
+var tiers := {}           ## arms, body, hopper: 0..4
+var size := 1.0           ## height relative to the first body; everything physical follows it
 var body_yaw := 0.0
 var phase := 0.0
+var fp := false
+var gait := 0.0
+var _extras := []
+var _dirty := false
+var _wait := 0.0
+var _pops := {}           ## module -> 0..1 progress of its rebuild moment
+var _scales := {}
 var _punch := 1.0
 var _punch_len := .5
 var _side := 1
@@ -17,57 +32,160 @@ var _slump := 0.0
 var _breath := 0.0
 var _pose := {}
 var _mat: ShaderMaterial
+var _model: Node3D
 var _eye: OmniLight3D
+var _core: OmniLight3D
 var _lamp: SpotLight3D
-var fp := false
 
 
 func _ready() -> void:
 	top_level = true
 	_mat = Mats.surf("robot", {"grime": .25, "tex_scale": 1.6})
-	var m := Mats.model("res://assets/models/robots/hod.glb", _mat)
-	add_child(m)
-	for n in m.find_children("*", "MeshInstance3D", true, false):
-		parts[String(n.name)] = n
-		rest[String(n.name)] = n.position
-	_eye = OmniLight3D.new()
-	_eye.light_color = Color(1, .6, .2)
-	_eye.omni_range = 2.2
-	_eye.light_energy = .35
-	_eye.position = Vector3(0, .1, -.55)
-	parts.Head.add_child(_eye)
+	_eye = _omni(2.2)
+	_core = _omni(3.0)
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1, .84, .62)
-	_lamp.spot_range = 20
 	_lamp.spot_angle = 34
 	_lamp.light_energy = 3.2
 	_lamp.shadow_enabled = false
-	_lamp.position = Vector3(-.07, .15, -.45)
 	_lamp.rotation_degrees.x = -8
+	tiers = _wanted()
+	_extras = Evolution.extras()
+	_build()
+	size = _goal_size()
+	Game.stats_changed.connect(func(): _dirty = true)
+
+
+func _omni(r: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1, .6, .2)
+	l.omni_range = r
+	l.light_energy = .35
+	return l
+
+
+func _wanted() -> Dictionary:
+	return {"arms": Evolution.tier("arms"), "body": Evolution.tier("body"), "hopper": Evolution.tier("hopper")}
+
+
+func _gain() -> float:
+	return 1.0 + Data.SIZE_GAIN * (tiers.arms + tiers.body + tiers.hopper) / 12.0
+
+
+func _goal_size() -> float:
+	return Data.BODY_SIZE[tiers.body] * _gain()
+
+
+func _build() -> void:
+	for l in [_eye, _core, _lamp]:
+		if l.get_parent():
+			l.get_parent().remove_child(l)
+	if _model:
+		_model.queue_free()
+	_model = Node3D.new()
+	add_child(_model)
+	parts = RobotParts.build(_model, _mat, tiers.body, tiers.arms, tiers.hopper, _extras)
+	rest = {}
+	_scales = {}
+	for n in parts:
+		rest[n] = parts[n].position
+		_scales[n] = parts[n].scale
+	var h: float = HEAD_SIZE[tiers.body]
+	parts.Head.add_child(_eye)
+	_eye.position = Vector3(0, .1, -.55) * h
 	parts.Head.add_child(_lamp)
+	_lamp.position = Vector3(-.07, .15, -.45) * h
+	_lamp.spot_range = 20.0 + tiers.body * 2.0
+	parts.Torso.add_child(_core)
+	_core.position = Vector3(0, .5, -.62) * h
+	for n in _pose:
+		if parts.has(n):
+			parts[n].rotation = _pose[n]
+	_shadows()
+	rebuilt.emit()
+
+
+## Swaps in what the upgrades have earned, one module at a time, so each gets its own moment.
+func _evolve(dt: float) -> void:
+	for k in _pops.keys():
+		_pops[k] += dt / POP_TIME
+		if _pops[k] >= 1:
+			_pops.erase(k)
+	_wait -= dt
+	if not _dirty or _wait > 0:
+		return
+	var want := _wanted()
+	for k in ["arms", "body", "hopper"]:
+		if want[k] == tiers[k]:
+			continue
+		var better: bool = want[k] > tiers[k]
+		tiers[k] = want[k]
+		_build()
+		if better:
+			_wait = .55
+			_celebrate(k)
+			return
+	_dirty = false
+	var x := Evolution.extras()
+	if x != _extras:
+		_extras = x
+		_build()
+		player.world.fx._fire("spark", hopper_pos(), 1.0)
+
+
+func _celebrate(k: String) -> void:
+	_pops[k] = 0.0
+	var fx := player.world.fx
+	for n in {"arms": ["ForearmL", "ForearmR", "UpperArmL", "UpperArmR"], "body": ["Torso", "ThighL", "ThighR", "Head"], "hopper": ["Hopper"]}[k]:
+		fx._fire("spark", parts[n].global_position, 1.0 + size * .4)
+	fx._fire("dust", parts["Hopper" if k == "hopper" else "Torso"].global_position, .7 * size)
+	fx._fire("dust", player.position, size)
+	Sfx.play("upgrade_major", -5)
+	Sfx.play("bot_build", -3, .8)
+	player.cam.kick(.10)
+	Controls.rumble(.4, .7, .25)
+	Game.toast.emit("%s rebuilt: %s" % [Data.EVOLVE[k].title, Evolution.mark(tiers[k])], "watts")
+
+
+## 1 when at rest. A rebuilt module starts small, springs past its size and settles.
+func pop(k: String) -> float:
+	var x: float = _pops.get(k, 1.0)
+	return 1.0 - exp(-5.0 * x) * cos(x * 13.0) * .45 if x < 1 else 1.0
+
+
+## Height of the eye above the feet, for the first-person camera.
+func eye_height() -> float:
+	var h: float = rest.Hips.y + rest.Torso.y + rest.Head.y + .145 * HEAD_SIZE[tiers.body]
+	return h * size / Data.BODY_SIZE[tiers.body] + (parts.Hips.position.y - rest.Hips.y) * .7 * size - _slump * .45 * size
 
 
 func hopper_pos() -> Vector3:
-	return parts.Hopper.global_position + Vector3(0, .5, 0)
+	return parts.Hopper.global_position + Vector3(0, .5 * size, 0)
 
 
 func punch(side: int, time: float) -> void:
 	_side = side
 	_punch = 0
 	_punch_len = clampf(time * .95, .09, .55)
+	player.cam.hands.punch(side, _punch_len)
 
 
 func slam() -> void:
 	_slam = 0
+	player.cam.hands.slam()
 
 
-## Hide what would block the lens in first person, but keep its shadow.
+## In first person the body is only a shadow. Hands draws the arms in front of the lens.
 func set_first_person(on: bool) -> void:
 	if on == fp:
 		return
 	fp = on
-	for n in ["Head", "Eye", "Torso", "Hopper", "Load", "Hips", "ThighL", "ThighR", "ShinL", "ShinR", "FootL", "FootR"]:
-		parts[n].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shadows()
+
+
+func _shadows() -> void:
+	for n in _model.find_children("*", "MeshInstance3D", true, false):
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func _rot(n: String, v: Vector3, k: float) -> void:
@@ -79,6 +197,11 @@ func _rot(n: String, v: Vector3, k: float) -> void:
 
 func _process(dt: float) -> void:
 	var p := player
+	_evolve(dt)
+	size = move_toward(size, _goal_size(), dt * .8)
+	_model.scale = Vector3.ONE * (size / Data.BODY_SIZE[tiers.body]) * lerpf(1.0, pop("body"), .5)
+	for q in [["UpperArmL", "arms"], ["UpperArmR", "arms"], ["Hopper", "hopper"]]:
+		parts[q[0]].scale = _scales[q[0]] * pop(q[1])
 	position = p.shown_pos()
 	var hv := Vector2(p.velocity.x, p.velocity.z)
 	var spd := hv.length()
@@ -97,9 +220,10 @@ func _process(dt: float) -> void:
 
 	var fwd := hv.dot(Vector2(-sin(body_yaw), -cos(body_yaw)))
 	var side := hv.dot(Vector2(cos(body_yaw), -sin(body_yaw)))
-	var gait := clampf(spd / 4.3, 0, 1.5)
+	var leg: float = rest.Hips.y / .86      # longer legs take longer, slower steps
+	gait = clampf(spd / 4.3, 0, 1.5)
 	var old := phase
-	phase += spd * dt * (1.75 - .28 * gait) * (signf(fwd) if absf(fwd) > .3 else 1.0)
+	phase += spd * dt * (1.75 - .28 * gait) / (leg * _gain()) * (signf(fwd) if absf(fwd) > .3 else 1.0)
 	if spd > .5 and not p._air and floorf(phase / PI) != floorf(old / PI):
 		_step(gait)
 	_breath += dt
@@ -117,16 +241,17 @@ func _process(dt: float) -> void:
 		_rot("Thigh" + q[0], Vector3(sw + lift * .35 + air * .5 + _slump * .55, 0, side * .03 * s), k)
 		_rot("Shin" + q[0], Vector3(-lift * 1.0 - .10 - air * .8 - _slump * 1.05, 0, 0), k)
 		_rot("Foot" + q[0], Vector3(-sw * .55 + lift * .35 + air * .25 + _slump * .5, 0, 0), k)
-	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -absf(sin(phase)) * .06 * gait - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0)
+	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -absf(sin(phase)) * .06 * gait - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
 	# Torso: leans into motion, sways with weight, twists into punches
 	_lean = lerpf(_lean, fwd * .022 * (1.5 if p.sprinting else 1.0), ks)
 	var twist := 0.0
 	var pu := {"L": Vector3.ZERO, "R": Vector3.ZERO}
 	var fo := {"L": Vector3.ZERO, "R": Vector3.ZERO}
 	var guard := 1.0 if fp or busy else 0.0
+	var wide: float = .10 + .02 * tiers.arms
 	for q in [["L", 1.0], ["R", -1.0]]:
 		var sw := sin(phase + (PI if q[1] > 0 else 0.0)) * .42 * minf(gait, 1.2)
-		pu[q[0]] = Vector3(lerpf(sw + .08, .55 + sw * .12, guard), 0, q[1] * lerpf(-.10, .06, guard))
+		pu[q[0]] = Vector3(lerpf(sw + .08, .55 + sw * .12, guard), 0, q[1] * lerpf(-wide, .06 - .03 * tiers.arms, guard))
 		fo[q[0]] = Vector3(lerpf(.28 + maxf(0, sw) * .7, 1.25, guard), 0, 0)
 	if _punch < 1:
 		_punch = minf(1, _punch + dt / _punch_len)
@@ -158,9 +283,11 @@ func _process(dt: float) -> void:
 		_rot("UpperArm" + S, pu[S].lerp(Vector3(.12, 0, -.05 if S == "L" else .05), _slump), k)
 		_rot("Forearm" + S, fo[S].lerp(Vector3(.15, 0, 0), _slump), k)
 	var pitch := p.cam.pitch
-	_rot("Torso", Vector3((pitch * .85 if fp else -_lean + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
+	_rot("Torso", Vector3((pitch * .5 if fp else -_lean + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
 		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010), k)
 	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump), 0), ks)
+	if parts.has("Crane"):
+		parts.Crane.rotation = Vector3(sin(_breath * 1.1) * .02 + gait * sin(phase * 2.0) * .02, sin(_breath * .55) * .10 - clampf(turn, -.5, .5) * .5, 0)
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
 	parts.Load.visible = _load > .02 and not fp
@@ -170,12 +297,15 @@ func _process(dt: float) -> void:
 	parts.Eye.visible = _slump < .9
 	var lit := (1.0 - _slump) * (.5 + .5 * clampf(p.battery / 25.0, 0, 1))
 	_eye.light_energy = .35 * lit
+	_core.light_energy = .22 * tiers.body * lit
 	_lamp.light_energy = (3.2 - 2.4 * p.world.heal) * lit
 
 
 func _step(gait: float) -> void:
 	var h := player.world.heal_at(player.position.x, player.position.z)
-	Sfx.play("step_grass" if h > .6 and player.world.natural_at(player.position.x, player.position.z) > .5 else "step_robot", -13 + gait * 3, randf_range(.92, 1.06))
-	player.cam.kick(.006 + .006 * gait)
+	Sfx.play("step_grass" if h > .6 and player.world.natural_at(player.position.x, player.position.z) > .5 else "step_robot", -13 + gait * 3, randf_range(.92, 1.06) / lerpf(1.0, size, .6))
+	player.cam.kick((.006 + .006 * gait) * size * size)
+	if size > 1.25:   # a heavy body adds a low thump under the servo step
+		Sfx.play("land", -24 + (size - 1.25) * 22, .8)
 	if h < .6:
-		player.world.fx._fire("dust", player.position, .28 + gait * .1)
+		player.world.fx._fire("dust", player.position, (.28 + gait * .1) * size * size)

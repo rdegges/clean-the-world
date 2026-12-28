@@ -1,0 +1,60 @@
+class_name RobotParts
+## Puts HOD-7 together from three modules (body, arms, hopper; tiers 0..4) and small extras.
+## See the note above SHOULDER in tools/blender/robots.py for how the modules fit.
+
+const DIR := "res://assets/models/robots/"
+const FIST_WIDTH := [1.0, 1.22, 1.52, 1.85, 2.26]   ## of each arms tier, relative to tier 0
+const EXTRA_SOCKET := {
+	"x_antenna_1": "SockMast", "x_antenna_2": "SockMast", "x_garden_1": "SockRear", "x_garden_2": "SockRear", "x_garden_3": "SockRear",
+	"x_smelt": "SockRim", "x_over": "SockRim", "x_jug": "SockBelt", "x_cour": "Head",
+	"x_sledge": "SockFist", "x_flurry": "SockFist"}
+
+
+## Builds the robot under root. Returns every named part (Hips, Torso, UpperArmL, Load ...).
+static func build(root: Node3D, mat: Material, body: int, arms: int, hopper: int, extras: Array = []) -> Dictionary:
+	var parts := {}
+	var b := _load("hod_body_%d" % body, mat, parts)
+	_hang(_load("hod_arms_%d" % arms, mat, parts), {"UpperArmL": "SockArmL", "UpperArmR": "SockArmR"}, parts)
+	_hang(_load("hod_hopper_%d" % hopper, mat, parts), {"Hopper": "SockHopper"}, parts)
+	root.add_child(b)
+	for x in extras:
+		var sock: String = EXTRA_SOCKET[x]
+		var on := ["SockFistL", "SockFistR"] if sock == "SockFist" else [sock]
+		for s in on:
+			var n := Mats.model(DIR + x + ".glb", mat)
+			n.name = x
+			if sock == "SockFist":
+				n.scale = Vector3.ONE * FIST_WIDTH[arms]
+			parts[s].add_child(n)
+	return parts
+
+
+static func _load(file: String, mat: Material, parts: Dictionary) -> Node3D:
+	var m := Mats.model(DIR + file + ".glb", mat)
+	for n in m.find_children("*", "Node3D", true, false):
+		if n.name != "Body":
+			parts[String(n.name)] = n
+	return m
+
+
+## Moves the top parts of a module to the sockets of the body, scaled halfway to fit a bigger body, fully to fit a smaller one.
+static func _hang(module: Node3D, on: Dictionary, parts: Dictionary) -> void:
+	for k in on:
+		var n: Node3D = parts[k]
+		var s: Node3D = parts[on[k]]
+		var r := _height(s) / n.position.y
+		n.get_parent().remove_child(n)
+		n.owner = null
+		s.get_parent().add_child(n)
+		n.position = s.position
+		n.scale = Vector3.ONE * (lerpf(1.0, r, .5) if r > 1.0 else r)
+	module.free()
+
+
+static func _height(n: Node3D) -> float:
+	var y := 0.0
+	var c: Node = n
+	while c is Node3D:
+		y += c.position.y
+		c = c.get_parent()
+	return y

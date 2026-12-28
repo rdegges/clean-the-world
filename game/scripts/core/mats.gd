@@ -8,7 +8,7 @@ static func surf(key := "default", params := {}) -> ShaderMaterial:
 	if _cache.has(key):
 		return _cache[key]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/surf_fade.gdshader" if params.has("near_fade") else "res://shaders/surf.gdshader")
+	m.shader = load("res://shaders/surf_crust.gdshader" if key.begins_with("crust") else "res://shaders/surf_rebuild.gdshader" if key.begins_with("rebuild") else "res://shaders/surf_fade.gdshader" if params.has("near_fade") else "res://shaders/surf.gdshader")
 	m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
 	m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
 	for k in params:

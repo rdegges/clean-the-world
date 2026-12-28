@@ -477,7 +477,7 @@ class Model:
     def tris(self):
         return sum(sum(len(f.verts) - 2 for f in p.bm.faces) for p in self.parts.values())
 
-    def _bake_ao(self, p, tree, rays, dist, ground):
+    def _bake_ao(self, p, tree, rays, dist, ground, floor=0.0):
         g = random.Random(7)
         dirs = []
         for i in range(rays):
@@ -505,12 +505,13 @@ class Model:
                         hit += 1 - r[3] / dist * .7
                     elif ground and w.z < -.05 and org.z / -w.z < dist:
                         hit += .8 * (1 - org.z / -w.z / dist)
-                ao = max(0.0, 1 - hit / rays * 1.15)
+                ao = max(floor, 1 - hit / rays * 1.15)
                 for l in ls:
                     x = l[p.col]
                     l[p.col] = (x[0], x[1], x[2], ao)
 
-    def export(self, path, ao=True, ao_dist=None, rays=20, ground=True, angle=38, weighted=True):
+    def export(self, path, ao=True, ao_dist=None, rays=20, ground=True, angle=38, weighted=True, ao_floor=0.0):
+        """ao_floor keeps large faces with tucked-in corners from going black."""
         bpy.ops.wm.read_factory_settings(use_empty=True)
         allb = [v.co for p in self.parts.values() for v in p.bm.verts]
         ext = max((max(c[i] for c in allb) - min(c[i] for c in allb)) for i in range(3))
@@ -524,7 +525,7 @@ class Model:
         if ao:
             for p in self.parts.values():
                 if p.bm.faces:
-                    self._bake_ao(p, BVHTree.FromBMesh(p.bm), rays, ao_dist, ground)
+                    self._bake_ao(p, BVHTree.FromBMesh(p.bm), rays, ao_dist, ground, ao_floor)
         for n, p in self.parts.items():
             piv = p.pivot
             for v in p.bm.verts:

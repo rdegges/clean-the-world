@@ -43,27 +43,36 @@ var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
 var _low_warn := false
 var _slope := 1.0
+var _shape := CapsuleShape3D.new()
+var _body: CollisionShape3D
 
 
 func _ready() -> void:
 	# Height comes from the height field, so slide along everything, even when hitting it nearly head-on.
 	motion_mode = MOTION_MODE_FLOATING
 	wall_min_slide_angle = deg_to_rad(2)
-	var c := CollisionShape3D.new()
-	c.shape = CapsuleShape3D.new()
-	c.shape.radius = .48
-	c.shape.height = 1.9
-	c.position.y = 1.0
-	add_child(c)
+	_body = CollisionShape3D.new()
+	_body.shape = _shape
+	add_child(_body)
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	battery = Game.stat.battery
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
+	_fit_body()
 	cam = CamRig.new()
 	cam.player = self
 	add_child(cam)
 	Game.stats_changed.connect(func(): battery = minf(battery, Game.stat.battery))
+
+
+## The collision capsule follows the size of the robot.
+func _fit_body() -> void:
+	var r := .48 + (rig.size - 1.0) * .40
+	if absf(_shape.radius - r) > .002 or _shape.height < 1:
+		_shape.radius = r
+		_shape.height = 1.9 * rig.size
+		_body.position.y = _shape.height * .5 + .05
 
 
 func spawn_at(p: Vector3, yaw: float) -> void:
@@ -89,6 +98,7 @@ func shown_pos() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	prev_pos = position
+	_fit_body()
 	var wish := Vector2.ZERO if locked() else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Vector3(wish.x, 0, wish.y).rotated(Vector3.UP, cam.yaw)
 	var amt := minf(1.0, wish.length())
@@ -112,7 +122,7 @@ func _physics_process(dt: float) -> void:
 	hv = Vector3(velocity.x, 0, velocity.z)
 	speed_now = hv.length()
 	# Vertical motion follows the height field, heaps and item tops. There is no ground collider.
-	var hit: Array = world.trash.collide(position, .45, .55)
+	var hit: Array = world.trash.collide(position, _shape.radius - .03, .55 * minf(rig.size, 1.4))
 	position += hit[1] * minf(1.0, dt * 14)
 	ground_y = maxf(hit[0], world.water_level - .55)
 	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
@@ -123,9 +133,9 @@ func _physics_process(dt: float) -> void:
 	if position.y <= ground_y:
 		if _air and _vy < -4.5:
 			Sfx.play("land", -4 + minf(-_vy, 12) * .5)
-			cam.kick(minf(-_vy * .012, .16))
+			cam.kick(minf(-_vy * .012, .16) * rig.size)
 			Controls.rumble(.2, .5, .12)
-			world.fx._fire("dust", position, .9)
+			world.fx._fire("dust", position, .9 * rig.size)
 		position.y = lerpf(position.y, ground_y, minf(1, dt * 18)) if ground_y - position.y < .7 else ground_y
 		_vy = 0
 		_air = false
@@ -141,7 +151,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), Game.stat.reach) if world.trash.ready_ else -1
+	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ else -1
 	_punch_cd -= dt
 	wave_cd = maxf(0, wave_cd - dt)
 	dash_cd = maxf(0, dash_cd - dt)
@@ -181,7 +191,12 @@ func _process(dt: float) -> void:
 
 
 func chest() -> Vector3:
-	return position + Vector3(0, 1.25, 0)
+	return position + Vector3(0, 1.25 * lerpf(1.0, rig.size, .6), 0)
+
+
+## Punches start higher on a big robot. The extra length keeps the ground as far within reach as before.
+func reach() -> float:
+	return Game.stat.reach + (chest().y - position.y - 1.25) * .9
 
 
 # ---- power and hopper ---------------------------------------------------------------
@@ -254,7 +269,7 @@ func take_from_hopper(n: float) -> PackedFloat32Array:
 
 
 func collect_point() -> Vector3:
-	return position + Vector3(0, 1.1, 0)
+	return position + Vector3(0, 1.1 * rig.size, 0)
 
 
 func collect(m: int, u: float) -> bool:
@@ -305,7 +320,7 @@ func _damage_now() -> float:
 
 func _land_punch() -> void:
 	var tf := world.trash
-	var i := tf.pick(cam.aim_from(), cam.aim_dir(), chest(), Game.stat.reach)
+	var i := tf.pick(cam.aim_from(), cam.aim_dir(), chest(), reach())
 	if i < 0:
 		return
 	var at := tf.center(i)
@@ -351,7 +366,7 @@ func _do_slam(dt: float) -> void:
 	if not is_inside_tree():
 		return
 	var r: float = Game.stat.slam_radius * (.55 + .45 * c)
-	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2
+	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
 	var d: float = _damage_now() * Game.stat.slam_power * c * c
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)

@@ -7,6 +7,9 @@ signal item_broken(tier: int)
 
 const GRID := 3.0
 const CHUNK := 52.0
+const LAYOUT := 2                    ## raise it when trash is placed differently, so old saves do not clear the wrong items
+const COLLAPSE := .42                ## share of a heap's mass below which the rest gives way
+const JUNK := 9                      ## crust models
 const VIS := [48.0, 85.0, 150.0, 0.0, 0.0, 0.0]
 
 var world: CityWorld
@@ -39,6 +42,7 @@ var _falling := {}                   ## item -> velocity
 var _shaking := {}                   ## item -> time left
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
+var _slides: Array[Dictionary] = []  ## collapsing heaps
 var _mass_cache := {}
 
 
@@ -67,7 +71,13 @@ func generate() -> void:
 	zone_mass0.resize(def.zones.size())
 	zone_mass.resize(def.zones.size())
 	zone_left.resize(def.zones.size())
-	# 1. heaps
+	# 1. heaps: the mountains first, then mounds between them
+	for p in def.peaks:
+		var zi := 0
+		for k in def.zones.size():
+			if Vector2(p[0], p[1]).distance_to(def.zones[k].pos) / def.zones[k].radius < Vector2(p[0], p[1]).distance_to(def.zones[zi].pos) / def.zones[zi].radius:
+				zi = k
+		_add_heap(p[0], p[1], p[2], p[3], rng.randf() * 100, zi)
 	for zi in def.zones.size():
 		var zn: Dictionary = def.zones[zi]
 		var made := 0
@@ -87,7 +97,7 @@ func generate() -> void:
 					clash = true
 			if clash:
 				continue
-			_add_heap(x, z, r, r * rng.randf_range(.30, .52), rng.randf() * 100, zi)
+			_add_heap(x, z, r, r * rng.randf_range(.45, .75), rng.randf() * 100, zi)
 			made += 1
 	# 2. items: 78% on heaps, the rest scattered
 	var heap_w := 0.0
@@ -109,7 +119,7 @@ func generate() -> void:
 				var d: float = h.r * 1.12 * pow(rng.randf(), .62)
 				var x: float = h.x + cos(a) * d
 				var z: float = h.z + sin(a) * d
-				if Data.trash[t].tier >= 4 and not free.call(x, z, _radius(t) * .8):
+				if not free.call(x, z, minf(_radius(t) * .8, 2.0)):
 					continue
 				if world.is_water(x, z) or not def.bounds.has_point(Vector2(x, z)):
 					continue
@@ -162,13 +172,13 @@ func _pick(types: Array, rng: RandomNumberGenerator, bias: float, room: float) -
 
 func _add_heap(x: float, z: float, r: float, h: float, sd: float, zi: int) -> void:
 	var n := MeshInstance3D.new()
-	n.mesh = world.heap_mesh(r, h, sd)
+	n.mesh = world.heap_mesh(r, h, sd, clampi(int(r * 4), 28, 60), clampi(int(r * 1.4), 10, 22))
 	n.material_override = world._heap_mat(false)
 	n.position = Vector3(x, world.height_at(x, z) + .02, z)
 	n.set_instance_shader_parameter("frac", 1.0)
 	add_child(n)
 	var i := _heaps.size()
-	_heaps.append({"x": x, "z": z, "r": r, "h": h, "sd": sd, "zone": zi, "frac": 1.0, "shown": 1.0, "mass0": .0, "mass": .0, "items": [], "node": n})
+	_heaps.append({"x": x, "z": z, "r": r, "h": h, "sd": sd, "zone": zi, "frac": 1.0, "shown": 1.0, "mass0": .0, "mass": .0, "items": [], "node": n, "crust": _crust(x, z, r, h, sd)})
 	var R := r * 1.3
 	for gx in range(int(floorf((x - R) / GRID)), int(floorf((x + R) / GRID)) + 1):
 		for gz in range(int(floorf((z - R) / GRID)), int(floorf((z + R) / GRID)) + 1):
@@ -176,6 +186,56 @@ func _add_heap(x: float, z: float, r: float, h: float, sd: float, zi: int) -> vo
 			if not _heap_grid.has(k):
 				_heap_grid[k] = []
 			_heap_grid[k].append(i)
+
+
+## Covers a heap with slabs of packed scrap. They have no game function and sink with the heap.
+func _crust(x: float, z: float, r: float, h: float, sd: float) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(sd * 1000) + 5
+	var s := clampf(r / 8.5, .75, 1.45)
+	var step := 1.75 * s
+	var lists := []
+	for k in JUNK:
+		lists.append([])
+	var foot := world.height_at(x, z)
+	var n := int(ceilf(r * 1.1 / step))
+	for a in range(-n, n + 1):
+		for b in range(-n, n + 1):
+			var dx := (a + rng.randf_range(-.38, .38)) * step
+			var dz := (b + rng.randf_range(-.38, .38)) * step
+			var y := world.heap_profile(dx, dz, r, sd) * h
+			if y < .12:
+				continue
+			var e := .8
+			var up := Vector3(world.heap_profile(dx - e, dz, r, sd) - world.heap_profile(dx + e, dz, r, sd), 2 * e / h,
+				world.heap_profile(dx, dz - e, r, sd) - world.heap_profile(dx, dz + e, r, sd)).normalized()
+			var side := up.cross(Vector3(cos(rng.randf() * TAU), .01, sin(rng.randf() * TAU))).normalized()
+			var k := rng.randi() % 6 if rng.randf() < .86 or r < 6 else 6 + rng.randi() % 3
+			var q := s * rng.randf_range(.85, 1.15) * (1.0 if y > .8 else .75)
+			lists[k].append(Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3.ONE * q), Vector3(dx, y - .22 * s, dz)))
+	var out := []
+	for k in JUNK:
+		if lists[k].is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = Mats.mesh("res://assets/models/junk/junk_%d.glb" % k)
+		mm.instance_count = lists[k].size()
+		for i in lists[k].size():
+			mm.set_instance_transform(i, lists[k][i])
+			mm.set_instance_custom_data(i, Color(rng.randf_range(-.25, .15), 0, rng.randf() * 3, 0))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = Vector3(x, foot, z)
+		mi.lod_bias = .14
+		mi.material_override = Mats.surf("crust", {"tex_scale": 1.1, "grime": .95})
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_instance_shader_parameter("frac", 1.0)
+		mi.set_instance_shader_parameter("base_y", foot)
+		add_child(mi)
+		out.append(mi)
+	return out
 
 
 ## Height of compacted garbage above the terrain.
@@ -299,6 +359,7 @@ func _build_multimeshes() -> void:
 		var tier: int = Data.trash[t].tier
 		if VIS[tier - 1] > 0:
 			mi.visibility_range_end = VIS[tier - 1] + CHUNK * .5
+		mi.lod_bias = .5
 		if tier <= 2:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
@@ -463,9 +524,26 @@ func _remove(i: int) -> void:
 		var h := _heaps[heap[i]]
 		h.mass -= m
 		h.frac = clampf(h.mass / h.mass0, 0, 1)
+		if ready_ and h.frac < COLLAPSE and not h.has("fell"):
+			_collapse(h)
 	world.add_mass(pos[i].x, pos[i].z, sqrt(m), false)
 	if ready_:
 		_wake_above(i)
+
+
+## A heap that lost most of its mass cannot hold itself up: the rest breaks loose, and the player gets all of it.
+func _collapse(h: Dictionary) -> void:
+	h.fell = true
+	var left := []
+	for i in h.items:
+		if alive[i] and not Data.trash[type[i]].tier >= 5:
+			left.append(i)
+	if left.size() < 5:
+		return
+	left.sort_custom(func(a, b): return pos[a].y < pos[b].y)   # taken from the back: the top goes first
+	_slides.append({"items": left, "rate": left.size() / 2.2, "due": 0.0})
+	var top := Vector3(h.x, world.height_at(h.x, h.z) + h.h * .5, h.z)
+	Sfx.play_at("break_huge_%d" % (randi() % 2), top, 2, .7)
 
 
 func _wake_above(i: int) -> void:
@@ -545,9 +623,21 @@ func _process(dt: float) -> void:
 			h.shown = maxf(goal, h.shown - dt * .35)
 			h.node.set_instance_shader_parameter("frac", h.shown)
 			h.node.visible = h.shown > .01
+			for c in h.crust:
+				c.set_instance_shader_parameter("frac", h.shown)
+				c.visible = h.node.visible
 			for i in h.items:
-				if alive[i] and not _falling.has(i) and (i + Engine.get_process_frames()) % 6 == 0:
+				if alive[i] and not _falling.has(i) and (h.shown <= goal or (i + Engine.get_process_frames()) % 6 == 0):
 					_falling[i] = 0.0
+	for s in _slides.duplicate():
+		s.due += dt * s.rate
+		while s.due >= 1.0 and not s.items.is_empty():
+			s.due -= 1.0
+			var i: int = s.items.pop_back()
+			if alive[i]:
+				_break(i, center(i) + Vector3(randf_range(-1, 1), 1, randf_range(-1, 1)), true, randf() > .3)
+		if s.items.is_empty():
+			_slides.erase(s)
 	if not _sweep.is_empty():
 		for n in mini(ceili(dt * 60 * maxf(1, _sweep.size() / 160.0)), _sweep.size()):
 			var i: int = _sweep.pop_back()
@@ -577,16 +667,24 @@ func dead_bits() -> String:
 
 func _load_dead() -> void:
 	var st := Game.city_state(world.key)
-	if not st.dead is String or st.get("count", -1) != count:
+	if not st.dead is String:
 		return
-	var b := Marshalls.base64_to_raw(st.dead)
-	for i in count:
-		if i >> 3 < b.size() and b[i >> 3] & (1 << (i & 7)):
-			_remove(i)
+	if st.get("count", -1) == count and st.get("layout", 1) == LAYOUT:
+		var b := Marshalls.base64_to_raw(st.dead)
+		for i in count:
+			if i >> 3 < b.size() and b[i >> 3] & (1 << (i & 7)):
+				_remove(i)
+	else:   # saved by a version with other trash: finished districts stay clean, the rest starts over
+		for i in count:
+			if zone[i] < st.restored.size() and st.restored[zone[i]]:
+				_remove(i)
 	for h in _heaps:
 		h.shown = clampf((h.frac - .08) / .92, 0, 1)
 		h.node.set_instance_shader_parameter("frac", h.shown)
 		h.node.visible = h.shown > .01
+		for c in h.crust:
+			c.set_instance_shader_parameter("frac", h.shown)
+			c.visible = h.node.visible
 	var order := []
 	for i in count:
 		if alive[i]:
@@ -601,3 +699,4 @@ func store() -> void:
 	var st := Game.city_state(world.key)
 	st.dead = dead_bits()
 	st.count = count
+	st.layout = LAYOUT

@@ -6,6 +6,7 @@ extends Node
 ##         cam:x,y,z,yaw,pitch[,fov]   free camera      free     back to the player camera
 ##         shot:name        save a PNG                  wait:s   let the game run
 ##         play:s           the autopilot cleans, hauls and buys upgrades
+##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id  hud:0/1  ui:pause  stats  quit is implied
 
 var main: Node
@@ -110,6 +111,21 @@ func _step(k: String, v: String) -> void:
 			p.cam.cam.rotation_degrees = Vector3(n[4], n[3], 0)
 			p.cam.cam.fov = n[5] if n.size() > 5 else 60.0
 			await _wait(.4)
+		"glide":   # x,y,z,yaw,pitch,fov, then the same six for the end, then seconds
+			var n := v.split_floats(",")
+			p.cam.override = true
+			p.rig.set_first_person(false)
+			var t := 0.0
+			while t < n[12]:
+				var f := smoothstep(0.0, 1.0, t / n[12])
+				var c := p.cam.cam
+				c.global_position = Vector3(n[0], n[1], n[2]).lerp(Vector3(n[6], n[7], n[8]), f)
+				c.rotation_degrees = Vector3(lerpf(n[4], n[10], f), lerpf(n[3], n[9], f), 0)
+				c.fov = lerpf(n[5], n[11], f)
+				await get_tree().process_frame
+				t += get_process_delta_time()
+		"melt": _melt(v.split_floats(","))   # x,z,seconds: clears the whole city outwards from a point, does not wait
+		"view": Game.third_person = v == "3"
 		"free":
 			p.cam.override = false
 		"shot":
@@ -147,6 +163,22 @@ func _step(k: String, v: String) -> void:
 				Game.skills[q[0]] = mini(Game.rank(q[0]) + 1, Data.SKILLS[q[0]][3])
 			Game.recompute()
 			p.battery = Game.stat.battery
+		"tiers":   # arms,body,hopper[,extra+extra]: robot tiers without buying upgrades
+			var n := v.split(",")
+			Evolution.force.merge({"arms": int(n[0]), "body": int(n[1]), "hopper": int(n[2]), "extras": Array(n[3].split("+")) if n.size() > 3 else []}, true)
+			Game.stats_changed.emit()
+		"bots":   # tier[,count]: one tier for every bot, and count of each kind
+			var n := v.split(",")
+			for b in Data.BOT_EVOLVE:
+				Evolution.force[b] = int(n[0])
+			if n.size() > 1:
+				for b in ["pickers", "breakers", "haulers", "sowers"]:
+					Game.stat[b] = float(n[1])
+			Game.stats_changed.emit()
+		"look":   # yaw,pitch in degrees, without moving
+			var n := v.split_floats(",")
+			p.cam.yaw = deg_to_rad(n[0])
+			p.cam.pitch = deg_to_rad(n[1])
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
 		"time": Engine.time_scale = float(v)
@@ -177,7 +209,51 @@ func _step(k: String, v: String) -> void:
 			main.menus.apply_video()
 			await _wait(1.0)
 		"scale": get_viewport().scaling_3d_scale = float(v)
+		"prims":   # triangles in the world per group, at full detail, ignoring what the camera sees
+			var sum := {}
+			for g in main.find_children("*", "GeometryInstance3D", true, false):
+				var m: Mesh = null
+				var n := 1
+				if g is MultiMeshInstance3D and g.multimesh:
+					m = g.multimesh.mesh
+					n = g.multimesh.instance_count
+				elif g is MeshInstance3D:
+					m = g.mesh
+				if m == null or not g.is_visible_in_tree():
+					continue
+				var tri := 0
+				for q in m.get_surface_count():
+					var a := m.surface_get_arrays(q)
+					tri += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
+				var key: String = m.resource_path.get_file() if m.resource_path else str(m)
+				key = "%s | %s" % [m.resource_path.get_base_dir().get_file(), key.get_slice("::", 0)] if m.resource_path else "%s generated" % g.get_parent().name
+				if g is MultiMeshInstance3D and m.resource_path.contains("/trash/"):
+					key = "trash"
+				var e: Array = sum.get_or_add(key, [0, 0, 0, g.cast_shadow])
+				e[0] += tri * n
+				e[1] += n
+				e[2] += 1
+			var ks := sum.keys()
+			ks.sort_custom(func(a, b): return sum[a][0] > sum[b][0])
+			for q in ks.slice(0, 28):
+				print("PRIMS %7dk n=%d draws=%d shadow=%d %s" % [sum[q][0] / 1000, sum[q][1], sum[q][2], sum[q][3], q])
+		"lod": get_viewport().mesh_lod_threshold = float(v)
 		"sunshadow": w._sun.shadow_enabled = v == "1"
+		"built":   # from,to,seconds: rebuild every house, whatever the healing says
+			var n := v.split_floats(",")
+			w._mend_hold = true
+			var t := 0.0
+			while true:
+				for r in w._rebuilds:
+					w._set_built(r, lerpf(n[0], n[1], minf(t / maxf(n[2], .01), 1)))
+				if t >= n[2]:
+					break
+				await get_tree().process_frame
+				t += get_process_delta_time()
+		"crust":
+			for h in w.trash._heaps:
+				for c in h.crust:
+					c.visible = v == "1"
 		"hide":
 			for c in w.get_children():
 				if c.name.to_lower().contains(v) or c.get_class().to_lower() == v:
@@ -219,6 +295,34 @@ func _step(k: String, v: String) -> void:
 					var ms := (Time.get_ticks_usec() - t0) / 30000.0
 					if ms > .03:
 						print("CPU %.2f ms %s %s" % [ms, c.get_script().resource_path.get_file(), c.name])
+		"animals":   # every species of the healed city, at once
+			w.fauna.set_seen(w.fauna.get_all_species())
+			for q in 900:
+				w.fauna.tick(.1)
+		"film":   # film:species,distance,height,seconds[,fov]   follows one animal
+			var n := v.split(",")
+			var sp = null
+			for q in w.fauna._species:
+				if q.id == n[0]:
+					sp = q
+			if sp == null or sp.list.is_empty():
+				print("FILM no ", n[0])
+				return
+			p.cam.override = true
+			var an = sp.list[0]
+			var ang: float = an.yaw + 2.3
+			var at: Vector3 = an.pos
+			var t := 0.0
+			while t < float(n[3]):
+				var dt := get_process_delta_time()
+				t += dt
+				at = at.lerp(an.pos, 1.0 - exp(-5.0 * dt))
+				var c := at + Vector3(sin(ang + t * .07), 0, cos(ang + t * .07)) * float(n[1])
+				c.y = maxf(maxf(at.y, w.water_level), w.trash.floor_height(c.x, c.z)) + float(n[2])
+				p.cam.cam.global_position = c
+				p.cam.cam.look_at(at + Vector3(0, an.size * .45, 0))
+				p.cam.cam.fov = float(n[4]) if n.size() > 4 else 45.0
+				await get_tree().process_frame
 		"env": w._env.set(v.split("=")[0], str_to_var(v.split("=")[1]))
 		"hud": main.hud.bare = v == "0"
 		"stats":
@@ -237,6 +341,30 @@ func _step(k: String, v: String) -> void:
 
 
 ## A competent but not perfect player: nearest trash, unload when full, buy the cheapest upgrade.
+func _melt(n: PackedFloat64Array) -> void:
+	var w: CityWorld = main.world
+	var from := Vector3(n[0], 0, n[1])
+	var ids := []
+	for i in w.trash.count:
+		if w.trash.alive[i]:
+			ids.append(i)
+	ids.sort_custom(func(a, b): return w.trash.pos[a].distance_squared_to(from) > w.trash.pos[b].distance_squared_to(from))
+	var per := ids.size() / n[2]
+	var due := 0.0
+	while not ids.is_empty():
+		due += per * get_process_delta_time()
+		while due >= 1 and not ids.is_empty():
+			due -= 1
+			var i: int = ids.pop_back()
+			if w.trash.alive[i]:
+				if randf() < .12:
+					w.fx.dissolve(w.trash.center(i), w.trash.rad[i])
+				w.trash._remove(i)
+		await get_tree().process_frame
+	for z in w.def.zones.size():
+		w.trash.zone_mass[z] = 0.0
+
+
 func _autopilot(dt: float) -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world

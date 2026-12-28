@@ -72,6 +72,7 @@ func setup(city: String) -> void:
 		flora.set("world", self)
 	def.build(self)
 	_flush_many()
+	_flush_wreckage()
 	reclaimer = Mats.model("res://assets/models/robots/reclaimer.glb")
 	reclaimer.position = Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z)
 	reclaimer.rotation_degrees.y = def.base_yaw
@@ -262,7 +263,7 @@ func city_model(model: String) -> String:
 
 ## Place one model. collide: "box" (its bounding box), "mesh" (exact) or "none". y is above the ground unless absolute.
 func place(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, collide := "box", absolute := false) -> Node3D:
-	var n := Mats.model(city_model(model), Mats.surf("arch", {"ivy": 1.0}))
+	var n := Mats.model(city_model(model), Mats.surf("arch", {"ivy": .84}))
 	n.position = pos if absolute else Vector3(pos.x, height_at(pos.x, pos.z) + pos.y, pos.z)
 	n.rotation_degrees.y = yaw
 	n.scale = Vector3.ONE * scale_
@@ -285,8 +286,133 @@ func place(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, collide := "b
 	return n
 
 
+## A building that stands in ruins until its surroundings heal. Uses <model>_ruin next to <model>.
+func place_ruined(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Node3D:
+	var whole := place(model, pos, yaw, scale_)
+	if not ResourceLoader.exists(city_model(model + "_ruin")):
+		return whole
+	var ruin := place(model + "_ruin", pos, yaw, scale_, "none")
+	var bb: AABB = Mats.mesh(city_model(model)).get_aabb()
+	# Look up the healing in front of the facade: the cells below the house itself never held trash.
+	var at := whole.position + whole.basis * Vector3(bb.get_center().x, 0, bb.position.z - 5.0)
+	_rebuilds.append({"at": at, "whole": whole, "ruin": ruin, "tall": bb.size.y * scale_, "built": -1.0, "far": false})
+	_set_built(_rebuilds[-1], 0.0)
+	return whole
+
+var _rebuilds: Array[Dictionary] = []
+var _mend_hold := false   ## development only
+
+
+func _built_mat(far: bool, half: String) -> Material:
+	var p := {"tex_scale": .35} if far else {"ivy": .84}
+	if half == "":
+		return Mats.surf("far" if far else "arch", p)
+	p.whole = half == "rebuild_whole"
+	return Mats.surf(half + ("_far" if far else ""), p)
+
+
+func _set_built(r: Dictionary, v: float) -> void:
+	if is_equal_approx(r.built, v):
+		return
+	var was: float = r.built
+	r.built = v
+	var mid := v > .001 and v < .999
+	for q in [[r.ruin, "rebuild_ruin", v < .999], [r.whole, "rebuild_whole", v > .001]]:
+		q[0].visible = q[2]
+		for m in q[0].find_children("*", "MeshInstance3D", true, false) + ([q[0]] if q[0] is MeshInstance3D else []):
+			if mid != (was > .001 and was < .999) or was < 0:
+				m.material_override = _built_mat(r.far, q[1] if mid else "")
+			if mid:
+				m.set_instance_shader_parameter("built", v)
+				m.set_instance_shader_parameter("foot", r.at.y)
+				m.set_instance_shader_parameter("tall", r.tall)
+
+
+## Wreckage on the ground: broken slabs, toppled lamps. Sinks away as the place heals. y is above the ground, tilt in degrees.
+## model: a name in assets/models/ruins, or a full path. radius: cylinder collider, 0 = none, -1 = the shape of the mesh.
+func ruin_prop(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius := 0.0, tilt := Vector2.ZERO) -> void:
+	var path := model if model.begins_with("res://") else "res://assets/models/ruins/%s.glb" % model
+	if not _wreckage.has(path):
+		_wreckage[path] = []
+	var b := Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, deg_to_rad(tilt.x)) * Basis(Vector3.BACK, deg_to_rad(tilt.y))
+	var p := Vector3(pos.x, height_at(pos.x, pos.z) + pos.y, pos.z)
+	var body: StaticBody3D = null
+	if radius != 0:
+		body = StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		if radius < 0:
+			cs.shape = Mats.mesh(path).create_trimesh_shape()
+			body.basis = b.scaled(Vector3.ONE * scale_)
+		else:
+			cs.shape = CylinderShape3D.new()
+			cs.shape.radius = radius
+			cs.shape.height = 3
+			cs.position.y = 1.5
+		body.add_child(cs)
+		body.position = p
+		add_child(body)
+	_wreckage[path].append({"x": Transform3D(b.scaled(Vector3.ONE * scale_), p), "body": body, "gone": 0.0})
+
+var _wreckage := {}
+var _wreck_mm := {}
+
+
+func _flush_wreckage() -> void:
+	for path in _wreckage:
+		if not ResourceLoader.exists(path):
+			push_warning("Missing ruin model " + path)
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Mats.mesh(path)
+		mm.instance_count = _wreckage[path].size()
+		for i in _wreckage[path].size():
+			mm.set_instance_transform(i, _wreckage[path][i].x)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Mats.surf("arch", {"ivy": .84})
+		add_child(mi)
+		_wreck_mm[path] = mm
+
+
+## Buildings rise and wreckage sinks. Called a few times per second.
+func _mend(dt: float, snap := false) -> void:
+	if _mend_hold:
+		return
+	for r in _rebuilds:
+		var h := smoothstep(.25, .85, heal) if r.far else smoothstep(.42, .80, heal_at(r.at.x, r.at.z))
+		if absf(h - r.built) > .002:
+			if not snap and r.built <= .001 and h > 0 and player and player.position.distance_to(r.at) < 60:
+				Sfx.play_at("bot_build", r.at + Vector3(0, 4, 0), -6, .6)
+			_set_built(r, h if snap else move_toward(r.built, h, dt * .16))
+	for path in _wreck_mm:
+		var l: Array = _wreckage[path]
+		for i in l.size():
+			var w: Dictionary = l[i]
+			var goal := smoothstep(.30, .62, heal_at(w.x.origin.x, w.x.origin.z))
+			if absf(goal - w.gone) < .004:
+				continue
+			w.gone = goal if snap else move_toward(w.gone, goal, dt * .3)
+			var x: Transform3D = w.x
+			x.origin.y -= w.gone * 3.5
+			x.basis = x.basis.scaled(Vector3.ONE * maxf(.001, 1.0 - w.gone * w.gone))
+			_wreck_mm[path].set_instance_transform(i, x)
+			if w.body:
+				w.body.process_mode = Node.PROCESS_MODE_DISABLED if w.gone > .4 else Node.PROCESS_MODE_INHERIT
+
+
 ## Distant scenery: no collision, no shadow, no ivy.
+## With a <model>_ruin next to it, it starts as the ruin and is rebuilt as the whole city heals.
 func backdrop(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Node3D:
+	var n := _far(model, pos, yaw, scale_)
+	if ResourceLoader.exists(city_model(model + "_ruin")):
+		var tall: float = Mats.mesh(city_model(model)).get_aabb().size.y * scale_
+		_rebuilds.append({"at": pos, "whole": n, "ruin": _far(model + "_ruin", pos, yaw, scale_), "tall": tall, "built": -1.0, "far": true})
+		_set_built(_rebuilds[-1], 0.0)
+	return n
+
+
+func _far(model: String, pos: Vector3, yaw: float, scale_: float) -> Node3D:
 	var n := Mats.model(city_model(model), Mats.surf("far", {"tex_scale": .35}), false)
 	n.position = pos
 	n.rotation_degrees.y = yaw
@@ -323,7 +449,7 @@ func _flush_many() -> void:
 			mm.set_instance_transform(i, _many[m][i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = Mats.surf("arch", {"ivy": 1.0})
+		mi.material_override = Mats.surf("arch", {"ivy": .84})
 		add_child(mi)
 
 
@@ -604,10 +730,10 @@ func apply_quality() -> void:
 	_env.volumetric_fog_length = 70
 	_env.volumetric_fog_gi_inject = .6
 	_env.volumetric_fog_ambient_inject = .25
-	_sun.directional_shadow_max_distance = [45, 70, 95, 150][q]
+	_sun.directional_shadow_max_distance = [40, 58, 95, 150][q]
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q <= 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if is_inside_tree():
-		get_viewport().mesh_lod_threshold = [4.0, 2.0, 1.0, 1.0][q]
+		get_viewport().mesh_lod_threshold = [4.0, 2.5, 1.0, 1.0][q]
 
 
 func _weather(kind: String) -> GPUParticles3D:
@@ -632,6 +758,9 @@ func _weather(kind: String) -> GPUParticles3D:
 			quad.size = Vector2(.008, .42)
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 			mat.albedo_color = Color(.7, .75, .8, .22)
+			mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA   # drops next to the lens would be thick bars
+			mat.distance_fade_min_distance = 1.5
+			mat.distance_fade_max_distance = 4.5
 		"ash":
 			p.amount = 900
 			p.lifetime = 9
@@ -765,6 +894,7 @@ func _warm_heal() -> void:
 			n += 1
 	heal = s / maxf(1, n)
 	_push_heal()
+	_mend(1, true)
 
 
 func _push_heal() -> void:
@@ -811,6 +941,7 @@ func _process(dt: float) -> void:
 			Game.city_state(key).heal = heal
 	_t += dt
 	if _t > .2:
+		_mend(_t)
 		_t = 0
 		if _dirty:
 			_push_heal()

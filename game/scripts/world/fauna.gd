@@ -13,6 +13,8 @@ signal splashed(pos: Vector3, size: float)
 
 ## Least time (s) between two species returning.
 const PAUSE := 6.5
+## Scales the size of every herd and flock that returns.
+const CROWD := 1.7
 const DIR := "res://assets/models/fauna/"
 const PARTS := {"Body": 0, "Head": 1, "LegL": 2, "LegR": 3, "LegFL": 2, "LegFR": 3, "LegBL": 4, "LegBR": 5, "Tail": 6, "WingL": 7, "WingR": 8,
 	"Fold": 9, "ShinFL": 12, "ShinFR": 13, "ShinBL": 14, "ShinBR": 15}
@@ -49,10 +51,10 @@ const SPECIES := {
 	"flies": {"model": "fly", "name": "Blowflies", "at": 0.0, "count": 90, "how": "insect", "size": 1.4},
 	"crow": {"model": "crow", "name": "American crow", "at": 0.0, "count": 7, "how": "flock", "speed": 9.0, "flee": 7.0, "spot": "perch", "first": 3, "flaps": 3.6},
 	"rat": {"model": "rat", "name": "Brown rat", "at": 0.02, "count": 8, "how": "walk", "speed": 1.0, "run": 3.4, "flee": 4.5, "stride": .16, "roam": 7.0, "size": 1.15, "gone": .75, "still": Vector2(.4, 2.5)},
-	"butterfly": {"model": "butterfly", "name": "Butterflies", "at": .35, "count": 46, "how": "insect", "size": 1.0,
+	"butterfly": {"model": "butterfly", "name": "Butterflies", "at": .35, "count": 120, "how": "insect", "size": 1.0,
 		"tints": [Color(1.0, .50, .12), Color(.97, .95, .85), Color(.42, .60, .95), Color(.98, .85, .30)]},
 	"songbird": {"model": "songbird", "name": "American robin", "at": .40, "count": 14, "how": "flock", "speed": 8.0, "flee": 5.0, "spot": "perch", "hops": true, "flaps": 9.0, "size": 1.15},
-	"finch": {"model": "songbird", "name": "Goldfinch", "at": .50, "count": 9, "how": "flock", "speed": 8.5, "flee": 5.0, "spot": "meadow", "hops": true, "flaps": 11.0, "size": .92, "tints": [Color(1.25, 1.9, .45)]},
+	"finch": {"model": "songbird", "name": "Goldfinch", "at": .50, "count": 9, "how": "flock", "speed": 8.5, "flee": 5.0, "spot": "meadow", "hops": true, "flaps": 11.0, "size": .92, "tints": [Color(2.0, 1.45, .30)]},
 	"pigeon": {"model": "pigeon", "name": "Rock pigeon", "at": .42, "count": 14, "how": "flock", "speed": 11.0, "flee": 4.0, "spot": "meadow", "flaps": 6.5,
 		"tints": [Color(1, 1, 1), Color(.8, .8, .84), Color(1.15, 1.05, .98), Color(.65, .64, .68)]},
 	"duck": {"model": "duck", "name": "Mallard", "at": .45, "count": 7, "how": "swim", "speed": .45, "flee": 6.0, "sink": .09},
@@ -166,8 +168,10 @@ func setup(world_, city_key: String, spots: Dictionary = {}) -> void:
 	for id: String in Array(COMMON) + city.get("add", []):
 		var s := Species.new()
 		s.id = id
-		s.d = SPECIES[id]
+		s.d = SPECIES[id].duplicate()
 		s.how = s.d.how
+		if not s.how in ["soar", "insect"] and not s.d.has("gone"):
+			s.d.count = ceili(s.d.count * CROWD)
 		s.at = city.get("at", {}).get(id, s.d.at)
 		s.title = city.get("names", {}).get(id, s.d.name)
 		s.tints = city.get("tints", {}).get(id, s.d.get("tints", [Color.WHITE]))

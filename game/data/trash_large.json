@@ -54,5 +54,18 @@
   {"id": "bamboo_bundle", "name": "Bamboo scaffolding", "tier": 4, "sound": "wood", "mix": {"organics": 0.86, "polymers": 0.14}, "cities": ["hong_kong"], "dims": [2.912, 0.48, 1.479]},
   {"id": "hk_neon", "name": "Neon sign fragment", "tier": 4, "sound": "glass", "mix": {"metals": 0.5, "glass": 0.32, "circuits": 0.18}, "cities": ["hong_kong"], "dims": [1.449, 2.053, 0.625]},
   {"id": "red_taxi", "name": "Red city taxi", "tier": 5, "sound": "metal", "mix": {"metals": 0.62, "polymers": 0.18, "glass": 0.08, "circuits": 0.12}, "cities": ["hong_kong"], "dims": [1.853, 1.61, 4.837]},
-  {"id": "minibus", "name": "Light minibus", "tier": 5, "sound": "metal", "mix": {"metals": 0.62, "polymers": 0.18, "glass": 0.08, "circuits": 0.12}, "cities": ["hong_kong"], "dims": [2.673, 2.625, 5.681]}
+  {"id": "minibus", "name": "Light minibus", "tier": 5, "sound": "metal", "mix": {"metals": 0.62, "polymers": 0.18, "glass": 0.08, "circuits": 0.12}, "cities": ["hong_kong"], "dims": [2.673, 2.625, 5.681]},
+  {"id": "fallen_tree", "name": "Fallen tree", "tier": 6, "sound": "wood", "mix": {"organics": 1.0}, "cities": [], "dims": [3.683, 2.192, 7.486]},
+  {"id": "fallen_tree_2", "name": "Snapped tree", "tier": 5, "sound": "wood", "mix": {"organics": 1.0}, "cities": [], "dims": [3.075, 1.622, 6.972]},
+  {"id": "tree_stump", "name": "Torn-out stump", "tier": 4, "sound": "wood", "mix": {"organics": 1.0}, "cities": [], "dims": [1.72, 1.405, 1.526]},
+  {"id": "concrete_slab", "name": "Concrete slab", "tier": 4, "sound": "stone", "mix": {"metals": 0.62, "glass": 0.38}, "cities": [], "dims": [3.608, 1.325, 3.663]},
+  {"id": "concrete_slab_2", "name": "Cracked floor slab", "tier": 4, "sound": "stone", "mix": {"metals": 0.62, "glass": 0.28, "organics": 0.1}, "cities": [], "dims": [3.226, 1.016, 2.532]},
+  {"id": "rubble_pile", "name": "Brick rubble", "tier": 4, "sound": "stone", "mix": {"glass": 0.5, "metals": 0.24, "organics": 0.26}, "cities": [], "dims": [2.827, 1.204, 2.531]},
+  {"id": "rubble_pile_2", "name": "Concrete rubble", "tier": 4, "sound": "stone", "mix": {"glass": 0.42, "metals": 0.48, "organics": 0.1}, "cities": [], "dims": [3.187, 1.248, 2.651]},
+  {"id": "rebar_tangle", "name": "Rebar tangle", "tier": 3, "sound": "metal", "mix": {"metals": 0.9, "glass": 0.1}, "cities": [], "dims": [1.738, 0.823, 1.344]},
+  {"id": "collapsed_wall", "name": "Collapsed wall", "tier": 5, "sound": "stone", "mix": {"glass": 0.52, "metals": 0.28, "organics": 0.2}, "cities": [], "dims": [4.952, 1.658, 3.842]},
+  {"id": "steel_girder", "name": "Bent steel girder", "tier": 5, "sound": "metal", "mix": {"metals": 1.0}, "cities": [], "dims": [2.664, 1.305, 5.164]},
+  {"id": "broken_column", "name": "Broken column", "tier": 4, "sound": "stone", "mix": {"metals": 0.6, "glass": 0.4}, "cities": [], "dims": [1.755, 1.194, 3.373]},
+  {"id": "fallen_sign", "name": "Fallen road sign", "tier": 4, "sound": "metal", "mix": {"metals": 0.82, "polymers": 0.18}, "cities": [], "dims": [3.57, 1.162, 1.729]},
+  {"id": "crushed_container", "name": "Crushed container", "tier": 6, "sound": "metal", "mix": {"metals": 0.82, "organics": 0.12, "polymers": 0.06}, "cities": [], "dims": [3.85, 2.692, 8.063]}
 ]

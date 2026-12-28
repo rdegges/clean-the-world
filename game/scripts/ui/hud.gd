@@ -142,7 +142,7 @@ func _text(p: Vector2, s: String, size_: int, col: Color, al := 0, font: Font = 
 	size_ = int(size_ * Game.settings.text_scale)
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
 	var q := p - Vector2(w * [0.0, .5, 1.0][al], 0)
-	draw_string_outline(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 6, Color(0, 0, 0, col.a * shadow * .6))
+	draw_string_outline(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 8, Color(.02, .02, .02, col.a * shadow))
 	draw_string(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, col)
 
 

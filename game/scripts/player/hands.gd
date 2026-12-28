@@ -1,0 +1,174 @@
+class_name Hands
+extends Node3D
+## First-person arms. Copies of the robot's own arms, posed in camera space with two-bone IK, so both fists sit
+## at the lower left and right of the frame at every arms tier and field of view.
+## Screen positions: x and y from -1 to 1, then distance. The whole node is shrunk towards the lens, which looks the
+## same but keeps the fists out of nearby walls.
+
+const SHRINK := .42
+const LAYER := 2                                   ## only our own lamp uses this render layer
+const DIST := [1.02, 1.12, 1.28, 1.48, 1.66]       ## per arms tier
+const REST := [Vector2(.56, -.76), Vector2(.56, -.76), Vector2(.57, -.75), Vector2(.58, -.74), Vector2(.60, -.73)]
+const PUNCH := [1.62, 1.55, 1.46, 1.38, 1.32]      ## how far a punch goes, times the distance
+
+var player: Player
+var _tier := 0
+var _arms := {}            ## -1 / 1 -> {upper, fore, hand, out, a, b, h}
+var _at := {-1: Vector3.ZERO, 1: Vector3.ZERO}
+var _dir := {-1: Vector3.FORWARD, 1: Vector3.FORWARD}
+var _punch := 1.0
+var _punch_len := .5
+var _side := 1
+var _slam := 1.0
+var _t := 0.0
+var _lag := Vector2.ZERO
+var _look := Vector2.ZERO
+var _drop := 0.0
+var _light: OmniLight3D
+
+
+func _ready() -> void:
+	scale = Vector3.ONE * SHRINK
+	_light = OmniLight3D.new()
+	_light.light_color = Color(1, .86, .68)
+	_light.omni_range = 2.4
+	_light.omni_attenuation = .6
+	_light.light_cull_mask = LAYER
+	_light.position = Vector3(.25, .9, .1)
+	add_child(_light)
+	player.rig.rebuilt.connect(_copy)
+	_copy()
+
+
+func punch(side: int, time: float) -> void:
+	_side = side
+	_punch = 0
+	_punch_len = time
+
+
+func slam() -> void:
+	_slam = 0
+
+
+func _copy() -> void:
+	for s in _arms:
+		for k in ["upper", "fore", "hand"]:
+			_arms[s][k].queue_free()
+	var parts: Dictionary = player.rig.parts
+	_tier = player.rig.tiers.arms
+	for q in [[-1, "L"], [1, "R"]]:
+		var u: Node3D = parts["UpperArm" + q[1]].duplicate()
+		var f: Node3D = u.find_child("Forearm" + q[1], true, false)
+		var h: Node3D = f.find_child("Hand" + q[1], true, false)
+		var fist: Node3D = h.find_child("SockFist" + q[1], true, false)
+		_arms[q[0]] = {"upper": u, "fore": f, "hand": h, "out": f.position.x, "a": -f.position.y, "b": -h.position.y, "h": -fist.position.y}
+		var pad := u.find_child("Pad" + q[1], true, false)
+		if pad:   # shoulder armour would swing through the corner of the frame
+			pad.free()
+		f.get_parent().remove_child(f)
+		h.get_parent().remove_child(h)
+		for n in [u, f, h]:
+			n.scale = Vector3.ONE
+			add_child(n)
+			for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
+				if m is MeshInstance3D:
+					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					m.layers = LAYER
+
+
+## A limb is modelled hanging along -Y with its front at -Z. Point it along d, front towards up.
+static func _aim(d: Vector3, up: Vector3) -> Basis:
+	var z := -(up - d * up.dot(d)).normalized()
+	return Basis((-d).cross(z), -d, z)
+
+
+func _process(dt: float) -> void:
+	var p := player
+	var rig := p.rig
+	visible = rig.fp and not p.cam.override
+	_t += dt
+	_punch = minf(1, _punch + dt / _punch_len)
+	_slam = minf(1, _slam + dt / .55)
+	var look := Vector2(p.cam.yaw, p.cam.pitch)
+	var turn := Vector2(angle_difference(_look.x, look.x), look.y - _look.y) / maxf(dt, .001)
+	_look = look
+	_lag = _lag.lerp(turn.limit_length(6.0), 1.0 - exp(-9.0 * dt))
+	if not visible:
+		return
+	var th := tan(deg_to_rad(p.cam.cam.fov) * .5)
+	var size := get_viewport().get_visible_rect().size
+	var asp := minf(size.x / maxf(1, size.y), 1.9)
+	var d0: float = DIST[_tier]
+	var g := 0.0 if p._air else minf(rig.gait, 1.4)
+	# Out of the way while the robot is down, and while the arms are being swapped.
+	_drop = lerpf(_drop, 1.0 if p.dead else 0.0, 1.0 - exp(-5.0 * dt))
+	var low := _drop * 1.2 + (1.0 - minf(1.0, rig.pop("arms"))) * 1.6
+	for s in [-1, 1]:
+		var home: Vector2 = REST[_tier]
+		var step := rig.phase + (0.0 if s > 0 else PI)
+		var q := Vector3(home.x, home.y, d0)
+		var aim := Vector3(-.16, .16, -1)
+		q.x += sin(_t * .9 + s) * .006 + sin(rig.phase) * .018 * g * s
+		q.y += sin(_t * 1.7 + s * .5) * .012 - absf(cos(step)) * .035 * g + (.05 if p._air else 0.0)
+		q.z += sin(step) * .10 * g * (1.6 if p.sprinting else 1.0)
+		if p.sprinting:
+			q.y -= .05
+		if p.pulling and s > 0:
+			q = Vector3(.36, -.46, d0 * 1.35)
+			q.y += sin(_t * 47.0) * .004
+			aim = Vector3(-.10, .12, -1)
+		if p.slam_charge >= 0:
+			var c := smoothstep(0, .5, p.slam_charge)
+			q = q.lerp(Vector3(.50, .66, d0 * .95), c)
+			q.x += sin(_t * 60.0 + s) * .006 * p.slam_charge
+			aim = aim.lerp(Vector3(-.25, .9, -.35), c)
+		var fast := 14.0
+		if _slam < 1:
+			var h := smoothstep(0, .16, _slam) * (1.0 - smoothstep(.5, 1.0, _slam))
+			q = q.lerp(Vector3(.27, -.52, d0 * 1.25), h)
+			aim = aim.lerp(Vector3(-.1, -.55, -.8), h)
+			fast = 34.0
+		if _punch < 1 and s == _side:
+			var w := smoothstep(0, .22, _punch) * (1.0 - smoothstep(.22, .38, _punch))
+			var h := smoothstep(.20, .38, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
+			q = q.lerp(Vector3(home.x + .10, home.y - .06, d0 * .78), w).lerp(Vector3(.15, -.33, d0 * PUNCH[_tier]), h)
+			aim = aim.lerp(Vector3(-.10, .10, -1), h)
+			fast = 60.0
+		elif _punch < 1:   # the other fist pulls back a little, like a boxer
+			q.z -= .10 * sin(_punch * PI)
+			q.y -= .03 * sin(_punch * PI)
+		q.x *= s
+		aim.x *= s
+		q.x += _lag.x * .012
+		q.y -= _lag.y * .010 + low + p.cam._kick * .25
+		var goal := Vector3(q.x * th * asp * q.z, q.y * th * q.z, -q.z)
+		_at[s] = _at[s].lerp(goal, 1.0 - exp(-fast * dt))
+		_dir[s] = _dir[s].lerp(aim.normalized(), 1.0 - exp(-fast * dt))
+		_pose(s, _at[s], _dir[s].normalized())
+	_light.light_energy = lerpf(1.5, 1.0, p.world.heal)
+
+
+## fist = centre of the fist, d = where the knuckles point.
+func _pose(s: int, fist: Vector3, d: Vector3) -> void:
+	var m: Dictionary = _arms[s]
+	var a: float = m.a
+	var b: float = m.b
+	var len := a + b
+	var wrist: Vector3 = fist - d * m.h * .55
+	var shoulder := Vector3(s * .62 * len, -1.0 * len, .10 * len)
+	var to := wrist - shoulder
+	var far := len * .97
+	if to.length() > far:   # the shoulder follows a long punch
+		shoulder = wrist - to.normalized() * far
+		to = wrist - shoulder
+	var l := to.length()
+	var n := to / l
+	var x := (a * a - b * b + l * l) / (2 * l)
+	var pole := Vector3(s * .75, -.8, .5)
+	pole = (pole - n * pole.dot(n)).normalized()
+	var elbow := shoulder + n * x + pole * sqrt(maxf(0, a * a - x * x))
+	var up := Vector3(-s * .22, 1, .25)
+	var bu := _aim((elbow - shoulder).normalized(), up)
+	m.upper.transform = Transform3D(bu, shoulder - bu.x * m.out)
+	m.fore.transform = Transform3D(_aim((wrist - elbow).normalized(), up), elbow)
+	m.hand.transform = Transform3D(_aim(d, up), wrist)

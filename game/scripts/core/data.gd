@@ -132,6 +132,24 @@ const SKILLS := {
 	"b_storm": ["biosphere", "Doctrine: Bloomstorm", "Each district you restore makes you hit 6% harder, for good.", 1, 2000, 1, 1, [["b_photo", 5]], {"zone_power": ["+", .06]}, [4, 1]],
 	"b_mem": ["biosphere", "Remembrance", "+2% scrap value per rank for every memory you have found.", 5, 1600, 1.9, 0, [["b_canopy", 2]], {"memory": ["+", .02]}, [4, 2]],
 }
+## How HOD-7 and the bots rebuild themselves. Points = ranks bought in the branch (plus the listed upgrades);
+## every number in "at" that the points reach raises the tier by one. See scripts/player/evolution.gd.
+const EVOLVE := {
+	"arms": {"title": "Arms", "branch": "demolition", "plus": [], "at": [6, 20, 44, 80]},
+	"body": {"title": "Chassis", "branch": "chassis", "plus": [], "at": [6, 16, 30, 48]},
+	"hopper": {"title": "Hopper", "branch": "logistics", "plus": ["c_carry", "c_carry2", "c_jug"], "at": [7, 22, 44, 78]},
+	"antenna": {"branch": "swarm", "plus": [], "at": [4, 20]},
+	"garden": {"branch": "biosphere", "plus": [], "at": [3, 12, 30]},
+}
+const BOT_EVOLVE := {
+	"picker": {"title": "Pickers", "from": ["s_bin", "s_speed"], "at": [3, 8, 14]},
+	"breaker": {"title": "Breakers", "from": ["s_power"], "at": [3, 8, 14]},
+	"hauler": {"title": "Haulers", "from": ["s_bin", "s_brain"], "at": [5, 10, 16]},
+	"sower": {"title": "Sowers", "from": ["s_speed", "s_brain"], "at": [4, 8, 13]},
+}
+const BODY_SIZE := [1.0, 1.07, 1.18, 1.29, 1.42]   ## height of each body tier relative to the first (2.07 m)
+const SIZE_GAIN := .12                             ## extra scale once every module is at its top tier
+
 const FORKS := [["d_sledge", "d_flurry"], ["c_jug", "c_cour"], ["l_smelt", "l_over"], ["s_hive", "s_over"], ["b_rewild", "b_storm"]]
 
 var trash: Array[Dictionary] = []

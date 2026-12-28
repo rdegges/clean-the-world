@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
 from robots import piston
+import ruins as rn
 
 OUT, DATA = "game/assets/models/trash", "game/data/trash_large.json"
 BUDGET = {1: 350, 2: 700, 3: 1100, 4: 1700, 5: 3800, 6: 6500}
@@ -3013,6 +3014,278 @@ def minibus():
     return m
 
 
+# ---- broken city ---------------------------------------------------------
+def fallen_tree(i):
+    """Dead tree with its root plate torn out (0), or snapped off above the stump and split (1)."""
+    def make():
+        m = Model("fallen_tree" + ("" if i == 0 else "_2"))
+        if i == 0:
+            rn.dead_tree(m, 7.4, .34, .22, branches=7, reach=2.2)
+        else:
+            C = (.44, .40, .36)
+            rn.dead_tree(m, 6.2, .40, .10, branches=7, roots=False, color=C, reach=1.7)
+            rn.splinters(m, (0, -3.05, .46), (.1, -1, .12), .40, 11, 1.0)
+            rn.limb(m, [(.75, -2.6, .16), (1.15, -.9, .20), (1.05, .7, .13)], .17, .08, 7, C)   # a limb split off along the trunk
+            rn.splinters(m, (.75, -2.6, .16), (-.1, -1, .05), .16, 6, .5)
+            for k in range(5):
+                m.box((.5, .10, .05), (m.rng.uniform(-1.1, 1), -3 + k * .5, .03), (0, m.rng.uniform(-5, 5), m.rng.uniform(0, 180)), "wood", rn.HEART, vary=.2, smooth=False)
+        m.export_opts = dict(ao_dist=.9, rays=16)
+        return m
+    return make
+
+
+def tree_stump():
+    """Stump heaved out of the ground, roots in the air on one side."""
+    m = Model("tree_stump")
+    C = (.40, .35, .30)
+    with m.push((0, 0, .30), (24, 9, 0)):
+        m.lathe([(.56, -.12), (.46, .10), (.37, .36), (.34, .72)], mat="dirt", color=C, seg=12, dent=.05, dent_scale=2.4)
+        m.cyl(.315, .03, (0, 0, .73), mat="wood", color=rn.HEART, seg=12)
+        rn.splinters(m, (0, 0, .72), (0, 0, 1), .30, 13, .26)
+        rn.root_plate(m, (0, 0, -.02), .82, (0, 0, -1), n=11, color=C)
+    pose(m, (0, 0, 0), .10)
+    m.export_opts = dict(ao_dist=.5, rays=18)
+    return m
+
+
+def concrete_slab(i):
+    """Floor slab torn out of a building, mesh and all."""
+    def make():
+        m = Model("concrete_slab" + ("" if i == 0 else "_2"))
+        g = m.rng
+        if i == 0:
+            with m.push((0, 0, .60), (15, -9, 0)):
+                rn.slab(m, 2.9, 2.2, .28, .42, .32, bars=12, bar=.75, bend=.05)
+            for p in ((.6, -.75, .16), (-.7, .55, .26), (.7, .6, .3)):
+                rn.chunk(m, .62, p)
+        else:   # two plates, still joined by their bars
+            with m.push((-.62, 0, .52), (4, -23, 5)):
+                rn.slab(m, 1.8, 2.1, .26, .42, .3, bars=8, bar=.6)
+            with m.push((.82, .1, .46), (-6, 19, -4)):
+                rn.slab(m, 1.6, 1.9, .26, .42, .3, ("wood", (.55, .46, .38)), bars=7, bar=.6)
+            for k in range(5):
+                m.tube([(-.35, -.7 + k * .33, .62), (.05, -.68 + k * .34, .84), (.45, -.66 + k * .34, .60)], .015, "rust", rn.IRON, 4)
+            rn.chunk(m, .5, (.1, -.3, .16))
+            rn.chunk(m, .42, (.0, .6, .14))
+        rn.heap(m, lambda x, y: (.44 if i == 0 else .40) * (1 - (x / 1.35) ** 2 - (y / 1.05) ** 2) + rn.nz((x, y, 0), 1.6, i) * .16, -1.4, 1.4, -1.1, 1.1, .4)
+        for _ in range(12):
+            s = g.uniform(.10, .26)
+            rn.chunk(m, s, (g.uniform(-1.3, 1.3), g.uniform(-1.1, 1.1), s * .3))
+        pose(m, (0, 0, 0), .05)
+        m.export_opts = dict(ao_dist=.7, rays=18, weighted=False)
+        return m
+    return make
+
+
+def rubble_pile(i):
+    """Knocked-down masonry: 0 mostly brick, 1 mostly concrete with a boiler door and pipe."""
+    def make():
+        m = Model("rubble_pile" + ("" if i == 0 else "_2"))
+        g = m.rng
+        rx, ry, hh = ((1.35, 1.15, .62), (1.55, 1.25, .75))[i]
+        H = lambda x, y: hh * (1 - (x / rx) ** 2 - (y / ry) ** 2) + rn.nz((x, y, 0), 1.6, i * 5) * .22
+        rn.heap(m, H, -rx, rx, -ry, ry, .34, [(("dirt", (.68, .43, .34)), 5 if i == 0 else 1), (("dirt", (.5, .45, .4)), 3), (("concrete", rn.CONC_D), 1 if i == 0 else 5)])
+
+        def at(k=.42):
+            for _ in range(20):
+                x, y = g.gauss(0, k) * rx, g.gauss(0, k) * ry
+                if (x / rx) ** 2 + (y / ry) ** 2 < .95:
+                    return x, y, max(.04, H(x, y) + .03)
+            return 0, 0, hh
+        for k in range(20 if i == 0 else 34):
+            s = g.uniform(.16, .5) * (1.35 if k < 4 else 1)
+            b = g.random() < (.65 if i == 0 else .15)
+            x, y, z = at()
+            rn.chunk(m, s, (x, y, z + s * .08), None, "brick" if b else "concrete", (.92, .76, .69) if b else rn.CONC)
+        rn.brick_bits(m, 46 if i == 0 else 12, at, (.22, .105, .075), (.95, .78, .70))
+        if i == 0:   # a corner of wall that held together
+            with m.push((-.35, .1, .66), (24, -16, 30)):
+                m.box((.8, .26, .62), (0, 0, 0), mat="brick", color=(.95, .80, .73), cuts=1, dent=.05, smooth=False)
+        else:
+            m.cyl(.09, 1.5, (.4, -.25, .72), (8, -26, 35), "rust", RUST, 9, axis="x", cap=False)
+            m.cyl(.075, 1.49, (.4, -.25, .72), (8, -26, 35), "rust", (.06, .05, .05), 9, axis="x")
+            for _ in range(8):
+                rn.rebar(m, at(), (g.uniform(-1, 1), g.uniform(-1, 1), 1.2), g.uniform(.4, .8), .014, .3)
+        for _ in range(3):
+            x, y, z = at(.3)
+            a = g.uniform(0, 6)
+            m.beam((x, y, z), (x + math.cos(a) * .8, y + math.sin(a) * .8, z + g.uniform(.05, .5)), .07, .12, mat="wood", color=(.45, .37, .29), smooth=False)
+        pose(m, (0, 0, 0), 0)
+        m.export_opts = dict(ao_dist=.5, rays=18, weighted=False)
+        return m
+    return make
+
+
+def rebar_tangle():
+    """Reinforcing cage crumpled into a ball around a few lumps of concrete."""
+    m = Model("rebar_tangle")
+    g = m.rng
+    I = (.62, .46, .37)
+    for k in range(11):
+        a = TAU * k / 11 + g.uniform(-.2, .2)
+        c, s = math.cos(a), math.sin(a)
+        r = g.uniform(.55, .85)
+        m.tube([(c * r, s * r * .8, .02), (c * r * .7, s * r * .75, .30 + g.uniform(0, .3)), (-s * .3, c * .3, g.uniform(.45, .8)), (-c * r * .8 + g.uniform(-.3, .3), -s * r * .8, g.uniform(.1, .7))],
+               .013, "rust", I, 3)
+    for k in range(4):
+        m.torus(.42 - k * .03, .011, (g.uniform(-.12, .12), g.uniform(-.1, .1), .30 + k * .11), (g.uniform(-35, 35), g.uniform(-35, 35), 0), "rust", I, 9, 3)
+    for p, s in (((-.25, .1, .22), .46), ((.36, -.18, .16), .36), ((.1, .32, .48), .26), ((.0, -.35, .1), .24)):
+        rn.chunk(m, s, p)
+    pose(m, (0, 0, 0), 0)
+    m.export_opts = dict(ao_dist=.35, rays=16, weighted=False)
+    return m
+
+
+def collapsed_wall():
+    """A piece of facade that came down in one go, window and all, on its own rubble."""
+    m = Model("collapsed_wall")
+    g = m.rng
+    B = (.92, .78, .72)
+
+    def F(p):
+        e = min(2.15 - abs(p[0]), 1.55 - abs(p[1]), 3.0 - abs(p[0]) - abs(p[1]))
+        return e + rn.nz(p, .9, 3) * .75 + rn.nz(p, 2.3, 8) * .4 - .12
+    cols, rows = [(-2.2, -.55), (-.55, .55), (.55, 2.2)], [(-1.65, -.75), (-.75, .75), (.75, 1.65)]
+    quads = [q for i, a in enumerate(cols) for j, b in enumerate(rows) if (i, j) != (1, 1) for q in rn.grid(*a, *b, .5)]
+    bend = lambda p: Vector((p.x, p.y, p.z + .16 * math.cos(p.x * 1.1) + rn.nz((p.x, p.y, 0), .8, 6) * .12))
+    with m.push((0, .1, .95), (17, 7, 0)):
+        rn.ragged(m, quads, lambda u, v: (u, v, 0), (0, 0, 1), .30, F, ("brick", B), ("plaster", (.58, .54, .48)), ("brick", (1, .86, .8)), disp=bend)
+        m.box((1.3, .22, .12), (0, -.82, .22), mat="plaster", color=rgb("#8f8878"), bevel=.02, smooth=False)
+        for s in (-1, 1):   # sash frame
+            m.box((.06, 1.5, .08), (s * .50, 0, .02), color=(.17, .18, .17), smooth=False)
+        m.box((.05, 1.5, .06), (.03, 0, .02), (0, 0, 5), color=(.17, .18, .17), smooth=False)
+        m.box((1.0, .05, .06), (0, .05, .02), (0, 0, -4), color=(.17, .18, .17), smooth=False)
+        shard_pane(m, (-.47, -.73, .03), (.47, -.73, .03), (.47, .73, .03), (-.47, .73, .03), 5, .7)
+    H = lambda x, y: .48 + .26 * y - .12 * x - (x / 2.3) ** 2 * .45 - (y / 1.75) ** 2 * .5 + rn.nz((x, y, 0), 1.4, 2) * .16
+    rn.heap(m, H, -2.3, 2.3, -1.8, 1.8, .46)
+    for _ in range(24):
+        a, q = g.uniform(0, TAU), g.uniform(.72, 1)
+        s = g.uniform(.14, .44)
+        x, y = math.cos(a) * 2.2 * q, math.sin(a) * 1.7 * q
+        b = g.random() < .6
+        rn.chunk(m, s, (x, y, max(0, H(x, y)) + s * .22), None, "brick" if b else "concrete", B if b else rn.CONC)
+    rn.brick_bits(m, 26, lambda: (g.gauss(0, 1.1), g.gauss(-1.1, .4), .07), (.22, .105, .075), B)
+    pose(m, (0, 0, 0), 0)
+    m.export_opts = dict(ao_dist=.9, rays=18, weighted=False)
+    return m
+
+
+def steel_girder():
+    """Bent I-beams still bolted to a splice plate."""
+    m = Model("steel_girder")
+    A, B = (.62, .47, .38), rgb("#6b5a4c")
+    rn.ibeam(m, [(-.25, -2.7, .22), (-.18, -1.4, .24), (.05, -.2, .52), (.0, .9, .42), (-.35, 2.4, .20)], .40, .24, .035, "rust", A)
+    rn.ibeam(m, [(.95, -2.0, .13), (.62, -.7, .30), (.36, .5, .74), (.62, 1.9, 1.12)], .26, .17, .03, "rust", B)
+    rn.ibeam(m, [(-1.15, -.6, .11), (-.5, .1, .16), (.4, .55, .13), (1.35, .8, .10)], .20, .14, .025, "rust", A)
+    m.box((.05, .62, .46), (.17, .35, .55), (0, 6, 4), "steel", (.52, .47, .42), smooth=False)
+    for y in (.12, .35, .58):
+        for z in (.42, .66):
+            m.cyl(.028, .10, (.20, y, z), axis="x", mat="rust", color=(.5, .38, .3), seg=6)
+    m.sheet(.9, .7, (-.75, 1.4, .10), (8, -9, 20), "rust", (.6, .5, .42), n=4, wave=.10, thick=.015)
+    pose(m, (0, 0, 0), 0)
+    m.export_opts = dict(ao_dist=.6, rays=18, weighted=False)
+    return m
+
+
+def broken_column():
+    """Two drums of a concrete column, cage showing where it sheared."""
+    m = Model("broken_column")
+    g = m.rng
+    C = rn.CONC
+    with m.push((0, -.55, .40), (90, 0, 9)):
+        m.lathe([(.05, -1.0), (.37, -.95), (.40, -.80), (.40, .55), (.36, .72), (.20, .84), (.0, .80)], mat="concrete", color=C, seg=14, dent=.045, dent_scale=2.6, smooth=False)
+        for k in range(9):
+            a = TAU * k / 9
+            for s, z in ((-1, -.95), (1, .72)):
+                rn.rebar(m, (math.cos(a) * .29, math.sin(a) * .29, z), (math.cos(a) * .25, math.sin(a) * .25, s), g.uniform(.3, .6), .016, .05)
+        m.torus(.30, .012, (0, 0, .98), (7, 4, 0), "rust", rn.IRON, 10, 3)
+    with m.push((.12, 1.12, .37), (83, 8, -22)):
+        m.lathe([(.0, -.48), (.24, -.50), (.36, -.38), (.40, -.2), (.40, .32), (.62, .42), (.62, .60), (.0, .60)], mat="concrete", color=C, seg=14, dent=.04, dent_scale=2.6, smooth=False)
+    for _ in range(14):
+        s = g.uniform(.10, .34)
+        rn.chunk(m, s, (g.gauss(.05, .45), g.gauss(.35, .5), s * .3))
+    pose(m, (0, 0, 0), .04)
+    m.export_opts = dict(ao_dist=.5, rays=18, weighted=False)
+    return m
+
+
+def fallen_sign():
+    """Overhead road sign, down with its gantry arm."""
+    m = Model("fallen_sign")
+    G, W = rgb("#2f5d49"), (.76, .75, .68)
+    with m.push((0, .1, .52), (58, 5, 0)):
+        m.box((2.6, .05, 1.5), mat="paint", color=G, cuts=3, dent=.05, dent_scale=1.3, smooth=False)
+        for s in (-1, 1):
+            m.box((2.48, .012, .045), (0, .045, s * .68), mat="paint", color=W, cuts=2, smooth=False)
+            m.box((.045, .012, 1.36), (s * 1.22, .045, 0), mat="paint", color=W, cuts=1, smooth=False)
+        m.text("CITY CENTRE", .27, .03, (.0, .05, .36), color=W)
+        m.text("EXIT 9", .30, .03, (.45, .05, -.12), color=W)
+        m.prism([(0, -.32), (.22, -.02), (.08, -.02), (.08, .30), (-.08, .30), (-.08, -.02), (-.22, -.02)], .03, (-.75, .05, -.18), (90, 0, 0), color=W)
+        for z in (-.45, .45):
+            m.box((2.7, .07, .09), (0, -.07, z), mat="steel", color=(.55, .55, .53), smooth=False)
+        for x in (-.8, .8):
+            m.box((.09, .08, 1.7), (x, -.14, 0), mat="steel", color=(.55, .55, .53), smooth=False)
+    m.tube([(-1.75, -.75, .12), (-.4, -.62, .15), (.8, -.6, .30), (1.75, -.85, .13)], .10, "steel", (.58, .58, .55), 9)
+    m.cyl(.19, .05, (-1.76, -.75, .19), axis="x", mat="rust", color=RUST, seg=10)
+    bash(m, (1.2, .4, .3), (.8, .8, .9), (-.12, 0, .22))
+    pose(m, (0, 0, 0), .03)
+    m.export_opts = dict(ao_dist=.6, rays=16)
+    return m
+
+
+def crushed_container():
+    """Shipping container with its back broken by something heavy."""
+    m = Model("crushed_container")
+    g = m.rng
+    C = rgb("#33586a")
+    X, L, H = 1.2, 3.0, 2.45
+    n = 32
+    ys = [-L + 2 * L * i / n for i in range(n + 1)]
+    rib = lambda i: .055 if i % 4 in (1, 2) else 0
+    zs = [.12, .7, 1.3, 1.9, H]
+
+    def skin(i, j):
+        return ("rust", (.88, .70, .58)) if noise.noise(Vector((i * .13, j * .9, 4))) + (.25 if j == 0 else 0) > .27 else ("paint", C)
+    dark = lambda i, j: ("rust", (.26, .23, .21))
+    torn = lambda i, j: None if 13 < i < 19 and j > 1 else skin(i, j)
+    shell(m, [[Vector((-X + rib(i), y, z)) for z in zs] for i, y in enumerate(ys)], torn, dark, .025, smooth=False)
+    shell(m, [[Vector((X - rib(i), y, z)) for z in zs[::-1]] for i, y in enumerate(ys)], lambda i, j: skin(i + 50, 3 - j), dark, .025, smooth=False)
+    xs = [-X, -.72, -.24, .24, .72, X]
+    shell(m, [[Vector((x, ys[i], H + rib(i) * .4)) for x in xs] for i in range(0, n + 1, 2)], lambda i, j: None if i in (7, 8) and j in (1, 2) else skin(i * 2, j + 7), dark, .025, smooth=False)
+    ex = [-X + 2 * X * i / 12 for i in range(13)]
+    shell(m, [[Vector((x, -L + rib(i), z)) for z in zs[::-1]] for i, x in enumerate(ex)], lambda i, j: skin(i + 90, 3 - j), dark, .025, smooth=False)
+    m.box((2 * X, 2 * L, .08), (0, 0, .12), mat="wood", color=(.5, .43, .36), cuts=4, smooth=False)
+    for sx in (-1, 1):
+        for z in (.12, H):
+            m.box((.12, 2 * L, .15), (sx * X, 0, z), mat="paint", color=[c * .8 for c in C], cuts=6, smooth=False)
+        for sy in (-1, 1):
+            m.box((.17, .17, H), (sx * (X - .02), sy * L, H / 2 + .06), mat="paint", color=[c * .8 for c in C], cuts=2, smooth=False)
+    for sy in (-1, 1):
+        for z in (.12, H):
+            m.box((2 * X, .13, .16), (0, sy * L, z), mat="paint", color=[c * .8 for c in C], cuts=2, smooth=False)
+    m.box((1.12, .06, 2.1), (.58, L + .06, 1.27), mat="paint", color=C, cuts=2, dent=.07, dent_scale=1.2)
+    for o in (.35, .8):
+        m.cyl(.024, 2.1, (o, L + .13, 1.27), mat="steel", color=(.7, .7, .7), seg=6, rings=3)
+    # the hit: roof and sides fold in the middle, the ends rear up a little
+    def fold(v):
+        k = math.exp(-((v.y - .15) / .95) ** 2)
+        t = max(0, v.z - .2) / H
+        x = v.x * (1 + .20 * k * math.sin(math.pi * min(1, t * 1.1)))
+        return Vector((x + .16 * k * t, v.y, v.z * (1 - .56 * k) + abs(v.y) * .035))
+    m.warp(fold)
+    m.crush(.075, 1.15)
+    with m.push((-1.0, L + .75, .10), (4, -5, 28)):   # the other door, thrown clear
+        m.box((1.12, 2.1, .06), mat="paint", color=C, cuts=3, dent=.05, dent_scale=1.2)
+    for p, s in (((.05, .15, 1.28), 1.15), ((.4, -.25, 1.32), .6), ((-1.55, .4, .22), .6), ((1.6, -.3, .15), .45)):
+        rn.chunk(m, (s, s * .85, s * .62), p, (g.uniform(-12, 12), g.uniform(-12, 12), g.uniform(0, 90)))
+    for k in range(4):
+        s = g.uniform(.4, .6)
+        m.box((s, s, s * .8), (g.uniform(-.8, -.2), L - .5 + k * .32, .45 - k * .05), (g.uniform(-14, 14), g.uniform(-9, 9), g.uniform(0, 90)), "cardboard", (.85, .76, .66), cuts=1, dent=.06, smooth=False)
+    pose(m, (0, 0, 0), .05)
+    m.export_opts = dict(ao_dist=1.4, rays=16)
+    return m
+
+
 # ---- catalogue -----------------------------------------------------------
 METAL = dict(metals=.85, polymers=.10, glass=.05)
 CAR = dict(metals=.62, polymers=.18, glass=.08, circuits=.12)
@@ -3075,6 +3348,19 @@ ITEMS = {
     "hk_neon": (hk_neon, "Neon sign fragment", 4, "glass", dict(metals=.50, glass=.32, circuits=.18), ["hong_kong"]),
     "red_taxi": (red_taxi, "Red city taxi", 5, "metal", CAR, ["hong_kong"]),
     "minibus": (minibus, "Light minibus", 5, "metal", CAR, ["hong_kong"]),
+    "fallen_tree": (fallen_tree(0), "Fallen tree", 6, "wood", dict(organics=1.0), []),
+    "fallen_tree_2": (fallen_tree(1), "Snapped tree", 5, "wood", dict(organics=1.0), []),
+    "tree_stump": (tree_stump, "Torn-out stump", 4, "wood", dict(organics=1.0), []),
+    "concrete_slab": (concrete_slab(0), "Concrete slab", 4, "stone", dict(metals=.62, glass=.38), []),
+    "concrete_slab_2": (concrete_slab(1), "Cracked floor slab", 4, "stone", dict(metals=.62, glass=.28, organics=.10), []),
+    "rubble_pile": (rubble_pile(0), "Brick rubble", 4, "stone", dict(glass=.50, metals=.24, organics=.26), []),
+    "rubble_pile_2": (rubble_pile(1), "Concrete rubble", 4, "stone", dict(glass=.42, metals=.48, organics=.10), []),
+    "rebar_tangle": (rebar_tangle, "Rebar tangle", 3, "metal", dict(metals=.90, glass=.10), []),
+    "collapsed_wall": (collapsed_wall, "Collapsed wall", 5, "stone", dict(glass=.52, metals=.28, organics=.20), []),
+    "steel_girder": (steel_girder, "Bent steel girder", 5, "metal", dict(metals=1.0), []),
+    "broken_column": (broken_column, "Broken column", 4, "stone", dict(metals=.60, glass=.40), []),
+    "fallen_sign": (fallen_sign, "Fallen road sign", 4, "metal", dict(metals=.82, polymers=.18), []),
+    "crushed_container": (crushed_container, "Crushed container", 6, "metal", dict(metals=.82, organics=.12, polymers=.06), []),
 }
 
 

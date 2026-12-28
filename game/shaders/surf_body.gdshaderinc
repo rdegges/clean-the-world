@@ -15,7 +15,25 @@ varying vec3 v_wp;
 varying flat vec2 v_code;
 varying flat vec4 v_inst;
 
+#ifdef REBUILD
+instance uniform float built = 0.0;    // 0 = ruin, 1 = whole again
+instance uniform float foot = 0.0;     // ground height
+instance uniform float tall = 20.0;
+uniform bool whole = false;            // this mesh is the intact twin
+#endif
+#ifdef CRUST
+instance uniform float frac = 1.0;     // how much of the heap below is left
+instance uniform float base_y = 0.0;   // its foot
+#endif
+
 void vertex() {
+#ifdef CRUST
+	{
+		mat3 m = mat3(MODEL_MATRIX);
+		VERTEX *= smoothstep(.0, .22, frac);
+		VERTEX += vec3(0., -(1. - frac) * (MODEL_MATRIX[3].y - base_y) - (1. - frac) * .3, 0.) * m / dot(m[0], m[0]);
+	}
+#endif
 	v_lp = VERTEX;
 	v_ln = NORMAL;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
@@ -25,6 +43,15 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef REBUILD
+	// The seam climbs the walls: ruin above it, whole building below, with a thin glowing edge.
+	float rb_seam;
+	{
+		float lv = (v_wp.y - foot) / tall + (vnoise(v_wp.xz * .7 + v_wp.y * .9) - .5) * .22 + (vnoise(v_wp.xz * 3.1 + v_wp.y * 3.) - .5) * .06;
+		rb_seam = built * 1.4 - .2 - lv;
+		if (whole ? rb_seam < 0. : rb_seam >= 0.) discard;
+	}
+#endif
 #ifdef NEAR_FADE
 	if (!IN_SHADOW_PASS) {
 		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
@@ -36,7 +63,16 @@ void fragment() {
 	vec4 a, d;
 	vec3 ln = normalize(v_ln);
 	vec3 n;
+#ifdef CRUST
+	{   // Thousands of small faces: one projection along the main axis is enough.
+		vec3 w = abs(ln);
+		w = step(max(w.yzx, w.zxy), w) * 2.;
+		tri_sample(v_lp, normalize(ln * w + ln * .001), layer, tex_scale, a, d, n);
+		n = normalize(ln + n - normalize(ln * w + ln * .001));
+	}
+#else
 	tri_sample(v_lp, ln, layer, tex_scale, a, d, n);
+#endif
 	vec3 wn = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
 	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz)) * (n - ln));
 
@@ -57,7 +93,11 @@ void fragment() {
 	// Dust, soot and dead colour. All of it lifts as the place heals.
 	float dirt = grime * (1. - heal);
 	float up = clamp(wn.y, 0., 1.);
+#ifdef CRUST
+	float nz = vnoise(v_wp.xz * .9 + v_wp.y * .7);
+#else
 	float nz = fbm(v_wp.xz * .9 + v_wp.y * .7);
+#endif
 	float dust = dirt * clamp(up * .75 + .12 + (nz - .5) * .8 + (1. - ao) * .45, 0., 1.);
 	alb = mix(alb, vec3(dot(alb, vec3(.3, .55, .15))), dirt * .32);
 	alb = mix(alb, vec3(.105, .088, .068) * (.6 + nz * .8), dust * .72);
@@ -68,8 +108,8 @@ void fragment() {
 		float climb = fbm(v_wp.xz * .35 + vec2(v_wp.y * .28, -v_wp.y * .21));
 		float m = heal * ivy * .62 - .52 - v_wp.y * .010 + (climb - .5) * 2.6 + up * .22;
 		float leaf = fbm(v_wp.xz * 5. + v_wp.yy * 5.);
-		m = smoothstep(.12, .30, m + (leaf - .5) * .55);
-		vec3 green = mix(vec3(.035, .075, .018), vec3(.13, .22, .05), leaf);
+		m = smoothstep(.12, .30, m + (leaf - .5) * .55) * smoothstep(.02, .25, heal);
+		vec3 green = mix(vec3(.018, .050, .012), vec3(.10, .21, .035), leaf * leaf * 1.6);
 		alb = mix(alb, green, m);
 		rough = mix(rough, .8, m);
 		metal *= 1. - m;
@@ -96,5 +136,8 @@ void fragment() {
 		em = tint * (code - .5) / .24 * 5.;
 	}
 	em += flash_color.rgb * (flash + v_inst.y) * (.25 + pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 2.) * 1.6);
+#ifdef REBUILD
+	em += vec3(.75, .85, .30) * smoothstep(.011, .0, abs(rb_seam)) * .9;
+#endif
 	EMISSION = em;
 }

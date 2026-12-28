@@ -3,6 +3,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
+import ruins as rn
 
 BRICKS = [(.95, .82, .76), (.82, .72, .68), (1, .9, .78)]
 STEELG = rgb("#5a5f5c")
@@ -285,10 +286,191 @@ def hood():
     return m
 
 
+# ---- ruined twins: same origin, footprint and window grid as the intact model, so the game can blend the two --------
+def old_town_ruin(i):
+    def make():
+        m = Model(f"old_town_{i}_ruin")
+        g = m.rng
+        w, d, floors = [(16, 14, 4), (13, 14, 3), (19, 15, 5), (12, 13, 4)][i]
+        nx = [5, 4, 6, 4][i]
+        h = 4.6 + floors * 3.9
+        col = BRICKS[i % 3] if i < 3 else rgb("#8d8672")
+        mat = "brick" if i < 3 else "plaster"
+        trim = rgb("#a39a86") if i % 2 else rgb("#6e6a60")
+        S = rn.smooth01
+        rough = lambda p: rn.nz(p, .28, i * 9) * 2.6 + rn.nz(p, .75, i * 9 + 4) * 1.7
+        ball = lambda p, c, r: Vector(((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])).length * min(r) - min(r)
+        Fs = None
+        if i == 0:      # the front left corner is gone from the first floor up, a shell went in on the right. The roof under the stag sign stands.
+            def F(p):
+                x, y, z = p
+                cut = h + 2.5 - 14.5 * S((2.4 - x) / 5.5) * S((y - .2) / 3.5)
+                return min(cut - z + rough(p) * .9, ball(p, (6.4, 7, 9.0), (2.7, 3.4, 2.6)) + rough(p) * .4, ball(p, (8, -4.5, 16), (2.5, 2.4, 3.0)) + rough(p) * .3)
+            piles = [(-5, 6.2, 5.0, 4.6, 2.7), (5.8, 7.2, 3.4, 2.6, 1.6)]
+        elif i == 1:    # cut down along the diagonal: the back right corner is all that is left
+            def F(p):
+                x, y, z = p
+                s = x * .62 - y * .78
+                return max(1.5, 7.8 + s * 2.05) - z + rough(p) * 1.15
+            piles = [(-2.6, 3.6, 6.0, 6.4, 3.0), (3.6, 7.0, 3.6, 2.8, 1.7)]
+        elif i == 2:    # split open down the middle, floors hanging on both sides
+            def F(p):
+                x, y, z = p
+                v = 3.2 + max(0, abs(x - 1.0) - 1.6) * 5.2 + max(0, -y - .5) * 1.7
+                v = min(v, h + 2.2 - (7 * S((x - 5.5) / 3)))
+                return v * .55 + min(v, 40) * .45 - z + rough(p) * 1.1
+            piles = [(1.0, 3.6, 5.8, 7.2, 2.9), (8.6, 6.6, 2.8, 2.6, 1.3)]
+        else:           # burnt out: four walls, the floors fell through
+            def F(p):
+                x, y, z = p
+                cut = h - 1.0 - 6.5 * S((y + 1) / 6) * S((x + 5) / 6) + 3.0 * S((-x - 2) / 3)
+                return min(cut - z + rough(p) * 1.35, ball(p, (6, 1.5, 9), (2.2, 2.3, 3.2)) + rough(p) * .4)
+
+            def Fs(p):
+                x, y, z = p
+                return min(F(p) + .3, Vector((x * .9 - .6, y - .8, 0)).length - 3.7 - z * .03 + rough(p) * .9)
+            piles = [(.6, .8, 5.0, 5.4, 2.4), (3.0, 6.6, 3.2, 2.7, 1.5)]
+        cw = w / nx
+        bays = [(k * cw + .3, 0, (k + 1) * cw - .3, 4.0) for k in range(nx)]
+        rn.ruined_block(m, w, d, h, nx, 4, floors, 4.6, .7, (.5, .62), F, Fs, (mat, col), front=bays, columns=(3, 1) if w > 15 else (2, 1),
+                             floor=("wood", (.50, .42, .34)) if i != 2 else ("concrete", rn.CONC), partition=i != 3, bars=.55 if i == 2 else .35, joists=.2 if i == 2 else .5, slab_step=1.5 if w < 18 else 1.9, step=.85 if w < 18 else 1.05,
+                             boarded=.12 if i != 3 else 0, frames=True, sag=.9)
+        # shopfront: the iron columns of the intact model, some snapped
+        for k in range(nx + 1):
+            x = -w / 2 + k * cw
+            f = F(Vector((x, d / 2, 4.2)))
+            H = 4.1 if f > .2 else max(.7, min(3.4, 3.4 + f * .5) * g.uniform(.6, 1))
+            m.box((.5, .5, H), (x, d / 2 + .1, H / 2), mat="plaster", color=trim, bevel=.05 if f > .2 else 0, taper=(1, 1) if f > .2 else (.8, .55), smooth=False)
+            m.box((.66, .62, .4), (x, d / 2 + .12, .2), mat="concrete", color=trim, smooth=False)
+            if f > .2:
+                m.box((.7, .6, .35), (x, d / 2 + .12, 4.0), mat="plaster", color=trim, bevel=.05)
+        rn.runs(m, (-w / 2 - .25, d / 2 + .14, 4.35), (w / 2 + .25, d / 2 + .14, 4.35), F, (0, .75, .6), 1.0, mat="plaster", color=trim)
+        for k in range(nx):   # torn shutters, planks and blown frames in the shop bays
+            x = -w / 2 + (k + .5) * cw
+            if F(Vector((x, d / 2, 4.0))) < .3:
+                continue
+            t = g.random()
+            if t < .4:
+                m.sheet(cw - .7, g.uniform(1.2, 2.6), (x, d / 2 - .1, 4.0 - .9), (90 + g.uniform(-14, 6), g.uniform(-9, 9), 0), "rust", (.62, .52, .45), n=5, wave=.12, thick=.02)
+            elif t < .75:
+                for b in range(3):
+                    m.box((cw - .3, .05, .4), (x, d / 2 + .09, .5 + b * 1.15), (0, g.uniform(-16, 16), 0), "wood", (.60, .52, .43), vary=.25, smooth=False)
+            m.box((.08, .1, 3.8), (x + g.uniform(-.4, .4), d / 2 - .08, 1.9), (0, g.uniform(-6, 6), 0), mat="paint", color=(.12, .14, .13), smooth=False)
+        # parapet and cornice where the walls still reach the top
+        dk = [c * .8 for c in col]
+        for a, b, sz in (((-w / 2, d / 2), (w / 2, d / 2), 0), ((-w / 2, -d / 2), (w / 2, -d / 2), 0), ((w / 2, -d / 2), (w / 2, d / 2), 1), ((-w / 2, -d / 2), (-w / 2, d / 2), 1)):
+            rn.runs(m, (*a, h + .35 * .3), (*b, h + .35 * .3), F, (.35, .35, .56), .9, mat=mat, color=dk)
+        rn.runs(m, (-w / 2, d / 2 + .1, h - .3), (w / 2, d / 2 + .1, h - .3), F, (0, .5, .5), 1.0, mat="plaster", color=trim)
+        for k in range(nx * 2):
+            x = -w / 2 + (k + .5) * cw / 2
+            if F(Vector((x, d / 2, h - .5))) > .2:
+                m.box((.22, .5, .4), (x, d / 2 + .15, h - .7), mat="plaster", color=trim, smooth=False)
+        # fire escape: torn from the wall, each landing at its own angle
+        Q = dict(mat="rust", color=(.6, .5, .45), smooth=False)
+        if i != 1:
+            for f in range(1, floors):
+                z = 4.6 + f * 3.9 * .98
+                on = F(Vector((w * .22, d / 2, z + .4))) > .1
+                if F(Vector((w * .22 + w * .13, d / 2, z + 2.2))) < .5:
+                    continue
+                tl = (0, 5, 0) if on and f == 1 else (g.uniform(-16, 4), g.uniform(14, 34), g.uniform(-3, 7))
+                L = w * .3
+                with m.push((w * .22 + L / 2, d / 2 + .12, z), tl):   # hinged on the end that still holds
+                    m.box((L, 1.1, .08), (-L / 2, .45, 0), **Q)
+                    for r in range(8):
+                        if g.random() < .8:
+                            m.box((.035, .035, 1.0), (-r * L / 7, .97, .5), (g.uniform(-9, 9), g.uniform(-9, 9), 0), **Q)
+                    m.box((L, .04, .04), (-L / 2, .97, 1.0), **Q)
+                    if f < floors - 1:
+                        m.beam((-L * .2, .5, .05), (-L * .7, .6, 2.2), .06, .34, **Q)
+        if i in (2, 3) and F(Vector((-w * .3, -d * .25, h))) > 1:
+            with m.push((-w * .3, -d * .25, h - .3), (-9, 13, 0)):
+                m.water_tank((0, 0, 0), .9)
+        rn.rubble_skirt(m, w, d, piles, brick=tuple(c * .92 for c in col) if i < 3 else (.62, .58, .50), chunks=[95, 190, 90, 100][i], timbers=8, step=[.9, .7, .85, .85][i], bricks=[16, 50, 0, 24][i])
+        # girders stabbed into the heap
+        for px, py, rx, ry, hh in piles[:1]:
+            for k in range(3):
+                a = g.uniform(0, TAU)
+                L = g.uniform(3, 5)
+                b = Vector((px + math.cos(a) * 1.6, py - 1.5 + math.sin(a) * 1.6, hh * .5))
+                e = b + Vector((math.cos(a + 2.4) * .7, math.sin(a + 2.4) * .4, .75)) * L
+                rn.ibeam(m, [b, b.lerp(e, .55) + Vector((.15, .1, 0)), e], .30, .2, .04)
+        burns = [[((5.8, 7, 11.5), (3.4, 5, 4.2)), ((-3, 2, 17), (4, 6, 4))], [((5.5, 2, 9), (3, 5, 4.5))], [((-6.5, 7, 13), (3, 6, 5.5)), ((7, 7, 9), (2.6, 5, 4))],
+                 [((0, 6.5, 13), (6.5, 3, 6)), ((-6, 0, 12), (3, 5, 6.5)), ((5, -6, 9), (4, 3, 7)), ((0, 0, 6), (5, 5, 6))]][i]
+        for c, r in burns:
+            rn.scorch(m, c, r, .88, .35)
+        m.export_opts = dict(ao_dist=2.5, rays=14, weighted=False)
+        return m
+    return make
+
+
+def skyline_ruin(i):
+    """Broken twin of a skyline tower. Closed cheap facades below, a real hollow frame above."""
+    def make():
+        m = Model(f"tower_{i}_ruin")
+        g = m.rng
+        w, h, c = [(24, 78, "#7d5b4e"), (20, 62, "#6c7276"), (28, 52, "#8a8577"), (18, 92, "#5d6a72")][i]
+        d, fl, mat, S = w * .9, int(h / 4), "plaster" if i != 1 else "concrete", rn.smooth01
+        ch = h / fl
+        rough = lambda p: rn.nz(p, .12, i * 11) * 6 + rn.nz(p, .33, i * 11 + 5) * 3.5
+        Fs, keep = None, 8
+        if i == 0:      # sliced off along a slope
+            F = lambda p: h + 1 - 40 * S((p[0] * .8 - p[1] * .55 + 9) / 22) - p[2] + rough(p) * 1.1
+            keep = 9
+        elif i == 1:    # shot through, the top leaning over the hole
+            F = lambda p: min(h + 1 - 11 * S((p[1] + p[0] * .4 + 3) / 9) - p[2] + rough(p),
+                              math.sqrt(((p[0] - .8) / 12.2) ** 2 + ((p[1] + .5) / 11.0) ** 2 + ((p[2] - 39) / 9.5) ** 2) * 10 - 10 + rough(p) * .4)
+            keep = 7
+        elif i == 2:    # skin blown off, bare floors and columns
+            Fs = lambda p: h + 1 - 21 * S((p[0] + 3) / 11) * S((p[1] + 8) / 9) - p[2] + rough(p) * .8
+            F = lambda p: min(Fs(p) - 1, 24 + 15 * S((-p[0] - 9) / 3) * S((p[1] - 4) / 4) - p[2] + rough(p) * 1.1)
+            keep = 5
+        else:           # split crown: two prongs of different height
+            F = lambda p: h + 1 - 41 * math.exp(-((p[1] - 1.2 + p[0] * .25) / 3.4) ** 2) - 19 * S((p[1] - 2) / 4) - p[2] + rough(p) * 1.05
+            keep = 13
+        z0 = keep * ch
+        kw = dict(mat=mat, color=rgb(c), win=(.6, .5), depth=.35, frames=False, sill=False, broken=0, boarded=0, lit=1, lit_color=(0, 0, 0))   # black panes: a wake surface takes no dust
+        m.wall(w, z0, 8, keep, (-w / 2, d / 2, 0), **kw)
+        m.wall(w, z0, 8, keep, (w / 2, -d / 2, 0), (0, 0, 180), **kw)
+        m.wall(d, z0, 7, keep, (w / 2, d / 2, 0), (0, 0, -90), **kw)
+        m.wall(d, z0, 7, keep, (-w / 2, -d / 2, 0), (0, 0, 90), **kw)
+        ed = rn.ruined_block(m, w, d, h, 8, 7, fl, 0, 0, (.6, .5), F, Fs, (mat, rgb(c)), inside=("concrete", (.42, .41, .39)), rim=("concrete", rn.RAW), floor=("concrete", rn.CONC_D),
+                             thick=.55, step=2.6, slab_step=[3.4, 3.4, 3.4, 4.2][i], slab_t=.5, z0=z0, columns=(3, 2), bars=0, joists=0, boarded=0, shards=0, frames=False, partition=False, coarse=.8, sag=1.6, loose=True)
+        core = lambda p: (Fs or F)(p) + 3 + rough(p) * .5   # lift shaft
+        for sx, sy, L, yaw in ((0, d * .13, w * .3, 0), (0, -d * .13, w * .3, 180), (w * .15, 0, d * .26, -90), (-w * .15, 0, d * .26, 90)):
+            X = Vector((math.cos(R(yaw)), math.sin(R(yaw)), 0))
+            rn.ragged(m, rn.grid(-L / 2, L / 2, z0, h + 3, 3.4), lambda u, v: Vector((sx, sy, v)) + X * u, (-X.y, X.x, 0), .4, core, ("concrete", rn.CONC_D), ("concrete", (.3, .3, .29)), ("concrete", rn.RAW))
+        # bent steel and hanging plates along the break
+        ed = [e for e in ed if abs(e[0].x) > w * .3 or abs(e[0].y) > d * .3]
+        g.shuffle(ed)
+        for k, (b, o) in enumerate(ed[:[16, 18, 20, 14][i]]):
+            L = g.uniform(3, 7)
+            if k % 3:
+                s, t = Vector((-o.y, o.x, 0)) * g.uniform(-.5, .5), g.uniform(-.75, .3)
+                rn.ibeam(m, [b - o * 1.5, b + (o + s * .2) * L * .3, b + (o * .6 + s * .5 + Vector((0, 0, t * .35))) * L, b + (o * .78 + s + Vector((0, 0, t))) * L], .6, .4, .09)
+            else:   # a piece of floor hanging down on its steel
+                with m.push(b + Vector((0, 0, -1.5)) + o * .3, (g.uniform(62, 84), 0, math.degrees(math.atan2(o.y, o.x)) + 90)):
+                    rn.slab(m, g.uniform(3, 5), g.uniform(3, 4.5), .4, 1.6, .6, bars=0)
+        if i == 0:
+            m.beam((-w * .2, 0, h - 2), (-w * .2 - 5, 2, h + 11), .4, mat="rust", color=(.6, .5, .4))
+        for k in range(3):
+            a = g.uniform(0, TAU)
+            rn.scorch(m, (math.cos(a) * w / 2, math.sin(a) * d / 2, g.uniform(.45, .8) * h), (w * .3, w * .3, h * .13), .85, .12)
+        # lean: everything above the wound tips over, the base stays where the intact tower has it
+        lean = [(0, 0, 0), (.0035, .0012, 34), (0, 0, 0), (-.0009, -.0016, 8)][i]
+        if lean[2]:
+            m.warp(lambda v: Vector((v.x + lean[0] * max(0, v.z - lean[2]) ** 2, v.y + lean[1] * max(0, v.z - lean[2]) ** 2, v.z)))
+        m.export_opts = dict(ao_dist=4, rays=8, weighted=False)
+        return m
+    return make
+
+
 REG = {"steel_bridge": steel_bridge, "stag_sign": stag_sign, "mast": ship_memorial, "lamp": promenade_lamp, "bench": bench, "railing": railing,
        "tram": light_rail, "fountain": fountain, "mount_hood": hood}
 REG.update({f"old_town_{i}": old_town(i) for i in range(4)})
 REG.update({f"tower_{i}": skyline(i) for i in range(4)})
+REG.update({f"old_town_{i}_ruin": old_town_ruin(i) for i in range(4)})
+REG.update({f"tower_{i}_ruin": skyline_ruin(i) for i in range(4)})
 if __name__ == "__main__":
     os.makedirs("game/assets/models/cities/portland", exist_ok=True)
     main(REG, "game/assets/models/cities/portland")

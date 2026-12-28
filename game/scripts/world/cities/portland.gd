@@ -11,6 +11,18 @@ func _init() -> void:
 	water_level = -1.9
 	water_color = Color(.045, .19, .22)
 	seed_ = 7
+	peaks = [
+		# the park, framing the first view towards the bridge
+		[9, -12, 13, 13], [38, -10, 8.5, 9], [23, -46, 13, 14],
+		# Naito Parkway
+		[-5, -36, 12, 14], [-3, -72, 13, 13], [-8, 14, 9, 10], [-4, 47, 12, 15], [1, 82, 12, 13],
+		# Old Town
+		[-47, -38, 11, 14], [-48, 4, 10, 13], [-46, 46, 11, 15], [-67, 22, 9, 10], [-29, -20, 9, 10], [-68, -20, 9, 12],
+		# Salmon Street
+		[33, 78, 11, 11], [11, 68, 9, 9], [34, 48, 8, 8],
+		# the landing below the bridge
+		[17, -80, 14, 17], [35, -64, 9, 10], [6, -94, 10, 12],
+	]
 	zones = [
 		{"name": "The Cherry Walk", "pos": Vector2(24, -14), "radius": 21.0, "mounds": 11, "bias": .08,
 			"memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\""},
@@ -23,10 +35,10 @@ func _init() -> void:
 		{"name": "Steel Bridge Landing", "pos": Vector2(20, -76), "radius": 25.0, "mounds": 14, "bias": .9,
 			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\""},
 	]
-	air.sky_top = [Color("33353a"), Color("4a80b4")]
-	air.sky_horizon = [Color("6c675c"), Color("c3d4da")]
-	air.sun_color = [Color("c9a27a"), Color("ffedd0")]
-	air.sun_energy = [1.25, 2.2]
+	air.sky_top = [Color("26282d"), Color("3277c0")]
+	air.sky_horizon = [Color("59544a"), Color("bfdcea")]
+	air.sun_color = [Color("c9a27a"), Color("ffe9c4")]
+	air.sun_energy = [1.05, 2.65]
 	air.sun_dir = Vector3(-31, 118, 0)
 	air.fog_color = [Color("625e54"), Color("b9cdd4")]
 	air.fog_density = [.0085, .0016]
@@ -64,7 +76,14 @@ func ground(x: float, z: float) -> Color:
 	return Color(0, .9, 0)
 
 
+func natural(x: float, z: float) -> bool:
+	var g := ground(x, z)
+	return g.r + g.g + g.b < .1
+
+
 func build(w: CityWorld) -> void:
+	if ResourceLoader.exists("res://scripts/world/cities/portland_ruin.gd"):
+		load("res://scripts/world/cities/portland_ruin.gd").ruin(w)
 	# The bridge spans the river from the north end of the park.
 	w.place("steel_bridge", Vector3(121, 0, -84), 0, 1.0, "none", true)
 	w.block(Vector3(35, 4, -84), Vector3(5, 14, 13))
@@ -79,7 +98,7 @@ func build(w: CityWorld) -> void:
 			for dz in [-8.5, 9.5]:
 				var z: float = z0 + dz
 				if absf(z) < 98:
-					w.place(kinds[k % 4], Vector3(row[0], 0, z), row[1])
+					w.place_ruined(kinds[k % 4], Vector3(row[0], 0, z), row[1])
 					k += 1
 	w.place("stag_sign", Vector3(-23, 20.4, -8), -90, 1.05, "none")
 	w.spot("perch", Vector3(-16, 21, 10))
@@ -127,6 +146,13 @@ func build(w: CityWorld) -> void:
 		w.plant("shrub" if i % 3 else "hydrangea", 6.3 + fmod(i * 2.3, 1.4), z, .8 + fmod(i * .31, .5))
 		if i % 2:
 			w.plant("fern", 13.0 + fmod(i * 7.7, 14.0), z + 2, 1.0)
+	# Drifts of wildflowers along the path and under the cherries
+	for i in 210:
+		var z := -96.0 + fmod(i * 47.37, 192.0)
+		var side := 1.0 if i % 2 else -1.0
+		var x := 19.0 + sin(z * .055) * 5.0 + side * (2.2 + fmod(i * 1.93, 5.5))
+		if sin(z * .21 + side) > -.35 and natural(x, z):
+			w.plant("flowers_poppy" if sin(z * .13 + 2.0) > .45 else "flowers_wild", x, z, .8 + fmod(i * .37, .6))
 	for i in 5:
 		w.spot("meadow", Vector3(14 + (i % 2) * 12, 0, -60 + i * 28.0))
 	for i in 4:
