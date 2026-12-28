@@ -1450,6 +1450,40 @@ def reclaimer():
     return m
 
 
+def charge_post():
+    """Marks the edge of the charging ring: an insulator on a stake. Its lamp faces +Y."""
+    m = Model("charge_post")
+    m.cyl(.16, .10, (0, 0, .05), mat="concrete", color=(.8, .8, .78), seg=10, bevel=.015)
+    m.cyl(.045, .95, (0, 0, .52), mat="rust", color=(.9, .8, .7), seg=8)
+    for i in range(3):
+        m.cyl(.085, .045, (0, 0, .62 + i * .085), color=DARK, seg=14, bevel=.012)
+    m.cyl(.06, .14, (0, 0, .97), mat="plastic", color=(.30, .90, 1.0), seg=12, emit=.7)
+    m.cyl(.075, .04, (0, 0, 1.06), color=GUN, mat="steel", seg=12, bevel=.01)
+    m.box((.15, .03, .12), (0, .055, .36), color=OCHRE, bevel=.01)
+    m.tube([(.04, 0, .5), (.12, 0, .3), (.16, .02, .02)], .014, "rubber", (.7, .7, .7), 6)
+    m.export_opts = dict(ao_dist=.2, ao_floor=.3)
+    return m
+
+
+def unload_plate():
+    """Tread plate in front of the press with hazard edges. Stand here to unload. 3.4 wide, 2.6 deep."""
+    m = Model("unload_plate")
+    W, D = 1.7, 1.3
+    m.box((W * 2, D * 2, .07), (0, 0, .035), mat="steel", color=(.40, .40, .41), bevel=.015, cuts=5, dent=.012, dent_scale=1.2)
+    for i in range(11):
+        for j in range(8):
+            m.box((.15, .028, .012), (-1.35 + i * .27, -.95 + j * .27, .074), (0, 0, 45 if (i + j) % 2 else -45), mat="steel", color=(.55, .55, .55))
+    for s in (-1, 1):
+        for i in range(12):
+            m.box((W * 2 / 12, .15, .014), (-W + (i + .5) * W * 2 / 12, s * (D - .09), .074), color=(.86, .60, .10) if i % 2 else (.05, .05, .05))
+        for i in range(8):
+            m.box((.15, (D * 2 - .34) / 8, .014), (s * (W - .09), -D + .17 + (i + .5) * (D * 2 - .34) / 8, .074), color=(.86, .60, .10) if i % 2 else (.05, .05, .05))
+        for t in (-1, 1):
+            m.cyl(.035, .03, (s * (W - .30), t * (D - .30), .08), mat="steel", color=(.7, .7, .7), seg=8)
+    m.export_opts = dict(ao_dist=.1, ao_floor=.45)
+    return m
+
+
 def bale(kind):
     """A pressed block of one material with two steel straps. .62 wide (x), .55 deep, .5 high."""
     PAL = dict(metals=[("rust", (.9, .8, .7)), ("steel", (.75, .75, .75)), ("paint", rgb("#6d3a30")), ("steel", (.5, .5, .52))],
@@ -1511,6 +1545,6 @@ REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "gl
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
            picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,
-           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer)
+           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate)
 if __name__ == "__main__":
     main(REG, "game/assets/models/robots")

@@ -887,7 +887,7 @@ func _blocked(a: Vector3, b: Vector3) -> bool:
 	if not is_inside_tree() or a.distance_squared_to(b) < .01:
 		return false
 	var space := get_world_3d().direct_space_state
-	return space != null and not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b)).is_empty()
+	return space != null and not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1 | TrashBodies.BIG)).is_empty()
 
 
 # ---- drawing --------------------------------------------------------------------------------------

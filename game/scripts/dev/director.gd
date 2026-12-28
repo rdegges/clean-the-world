@@ -19,6 +19,10 @@ var _buy_t := 0.0
 var _stuck := 0.0
 var _miss := 0.0
 var _smash := 0.0
+var _skip := {}
+var _same := 0.0
+var _was_t := -1
+var _deaths := 0
 var _drift := Vector3.ZERO
 var _last_hp := 0.0
 var _side := 0.0
@@ -98,6 +102,7 @@ func _step(k: String, v: String) -> void:
 			p.cam.pitch = deg_to_rad(n[3])
 			if n.size() > 4:
 				Game.third_person = n[4] > 0
+				p.cam.tight = false
 				p.cam.blend = 1.0 if n[4] > 0 else 0.0
 				p.cam.dist = n[4] if n[4] > 0 else 4.6
 				p.cam._shown = p.cam.dist
@@ -153,6 +158,8 @@ func _step(k: String, v: String) -> void:
 			await _wait(.4)
 		"play":
 			_auto = true
+			if not p.shutdown_started.is_connected(_died):
+				p.shutdown_started.connect(_died)
 			await _wait(float(v))
 			_auto = false
 			for a in _hold:
@@ -186,6 +193,41 @@ func _step(k: String, v: String) -> void:
 					var o := Vector3(float(n[1]), 0, float(n[2]))
 					o.y = w.trash.floor_height(o.x, o.z)
 					w.shards.burst(t, Transform3D(Basis(Vector3.UP, .6), o), Vector3(.3, 0, -1) * 3.0, Vector2(.5, .5), p if n[3] == "1" else null)
+		"dig":   # x,z,radius,height: take away every item in a ball, to see what the rest does
+			var n := v.split_floats(",")
+			var at := Vector3(n[0], w.height_at(n[0], n[1]) + n[3], n[1])
+			for i in w.trash.near(at, n[2], true):
+				if w.trash.alive[i] and w.trash.pos[i].distance_to(at) < n[2]:
+					w.trash._break(i, at)
+		"only":   # x,z,radius: quietly take away everything outside a circle
+			var n := v.split_floats(",")
+			w.trash.hold_zones = true
+			for i in w.trash.count:
+				if w.trash.alive[i] and Vector2(w.trash.pos[i].x - n[0], w.trash.pos[i].z - n[1]).length() > n[2]:
+					w.trash._remove(i)
+			w.trash.bodies._doubt.clear()
+			w.trash.bodies._queue.clear()
+		"wreck":   # name,distance: stand in front of the nearest piece of street wreckage of that kind
+			var a := v.split(",")
+			var best := -1
+			for i in w.trash.wreck:
+				if w.trash.alive[i] and w.trash.wreck[i].id == a[0]:
+					if best < 0 or w.trash.pos[i].length() < w.trash.pos[best].length():
+						best = i
+			if best < 0:
+				print("no such wreckage: ", a[0])
+			else:
+				var c: Vector3 = w.trash.pos[best]
+				var side := Vector3(-c.x, 0, -c.z).normalized()
+				var from := c + side * (w.trash.rad[best] + (float(a[1]) if a.size() > 1 else 1.2))
+				print("WHERE wreck ", a[0], " ", c, " from ", from)
+				p.spawn_at(Vector3(from.x, 0, from.z), atan2(side.x, side.z))
+				p.cam.pitch = deg_to_rad(-12)
+				await _wait(.3)
+		"top":   # x,z: height of the pile there
+			var n := v.split_floats(",")
+			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])
+		"awake": print("WHERE awake=%d queued=%d slabs=%d hidden=%d items=%d" % [w.trash.bodies.awake(), w.trash.bodies._queue.size(), w.trash.slab.count(1), w.trash.hid.count(1), w.trash.count])
 		"load":   # share of the hopper to fill, mixed scrap
 			var full: float = p.capacity() * float(v)
 			p.carried = full
@@ -262,10 +304,6 @@ func _step(k: String, v: String) -> void:
 					break
 				await get_tree().process_frame
 				t += get_process_delta_time()
-		"crust":
-			for h in w.trash._heaps:
-				for c in h.crust:
-					c.visible = v == "1"
 		"hide":
 			for c in w.get_children():
 				if c.name.to_lower().contains(v) or c.get_class().to_lower() == v:
@@ -282,7 +320,7 @@ func _step(k: String, v: String) -> void:
 						print("WRECK %s %s gone=%.2f heal=%.2f" % [path.get_file(), q.x.origin, q.gone, w.heal_at(q.x.origin.x, q.x.origin.z)])
 		"where":
 			var tg := w.trash.center(_target) if _target >= 0 else Vector3.ZERO
-			print("WHERE pos=%s vel=%s battery=%.0f/%.0f carried=%.1f/%.1f near_base=%s watts=%.0f target=%s at %s dist=%.1f skills=%s" % [p.position, p.velocity, p.battery, Game.stat.battery, p.carried, p.capacity(), p.near_base, Game.watts,
+			print("WHERE broken=%d deaths=%d pos=%s vel=%s battery=%.0f/%.0f carried=%.1f/%.1f near_base=%s watts=%.0f target=%s at %s dist=%.1f skills=%s" % [Game.broken_total, _deaths, p.position, p.velocity, p.battery, Game.stat.battery, p.carried, p.capacity(), p.near_base, Game.watts,
 				w.trash.type[_target] if _target >= 0 else -1, tg, p.position.distance_to(tg), Game.skills])
 		"touching":
 			print("WHERE locked=%s dead=%s hold=%s stuck=%.1f yaw=%.2f input=%s slope=%.2f" % [p.locked(), p.dead, _hold, _stuck, p.cam.yaw, Input.get_vector("move_left", "move_right", "move_forward", "move_back"), p._slope])
@@ -336,7 +374,7 @@ func _step(k: String, v: String) -> void:
 					var from: Vector3 = a.pos + Vector3(sin(g), 0, cos(g)) * float(n[1])
 					from.y = maxf(maxf(a.pos.y, w.water_level), w.trash.floor_height(from.x, from.z)) + float(n[2])
 					var score: float = -absf(angle_difference(g, a.yaw + .85)) - .02 * a.pos.distance_to(Vector3(24, 0, -10))
-					if w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, a.pos + Vector3(0, .5, 0))):
+					if w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, a.pos + Vector3(0, .5, 0), 1)):
 						score -= 9
 					for sp2 in w.fauna._species:
 						for o in sp2.list:
@@ -385,8 +423,6 @@ func _step(k: String, v: String) -> void:
 func _melt(n: PackedFloat64Array) -> void:
 	var w: CityWorld = main.world
 	var from := Vector3(n[0], 0, n[1])
-	for h in w.trash._heaps:
-		h.fell = true   # no collapses, they would leave scrap everywhere
 	var ids := []
 	for i in w.trash.count:
 		if w.trash.alive[i]:
@@ -408,6 +444,11 @@ func _melt(n: PackedFloat64Array) -> void:
 		w.trash.zone_mass[z] = 0.0
 
 
+func _died() -> void:
+	_deaths += 1
+	print("WHERE died %s m from home" % main.player.position.distance_to(main.world.reclaimer.position))
+
+
 func _autopilot(dt: float) -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -422,14 +463,21 @@ func _autopilot(dt: float) -> void:
 			Sfx.play("upgrade", -6)
 	var goal: Vector3
 	var attack := false
-	if p.carried >= p.capacity() * .95 or p.battery < Game.stat.battery * .25 or (p.near_base and (p.carried > 0 or p.battery < Game.stat.battery * .9)):
-		goal = w.reclaimer.position + w.reclaimer.basis * Vector3(-.6, 0, -3.2)
+	_same = _same + dt if _target == _was_t else 0.0
+	_was_t = _target
+	if _same > 25 and _target >= 0 and not p.near_base:
+		_skip[_target] = true
+		_target = -1
+	if p.carried >= p.capacity() * .95 or p.battery < 4.0 + p.position.distance_to(w.reclaimer.position) / Game.stat.speed * 1.5 or (p.near_base and (p.carried > 0 or p.battery < Game.stat.battery * .9)):
+		goal = w.reclaimer.position + w.reclaimer.basis * Unloader.PLATE
 	else:
 		if _target < 0 or w.trash.alive[_target] == 0:
 			_target = -1
 			var bs := INF
 			for r in [5.0, 12.0, 30.0, 80.0]:
 				for i in w.trash.near(p.position, r):
+					if _skip.has(i):
+						continue
 					var s: float = p.position.distance_to(w.trash.pos[i]) + w.trash.hp[i] / Game.stat.power * .12
 					if s < bs:
 						bs = s
@@ -449,11 +497,13 @@ func _autopilot(dt: float) -> void:
 		var a := goal - p.cam.cam.global_position
 		p.cam.yaw += angle_difference(p.cam.yaw, atan2(-a.x, -a.z)) * minf(1, dt * 6)
 		p.cam.pitch = lerpf(p.cam.pitch, clampf(atan2(a.y, Vector2(a.x, a.z).length()), -1.2, .5), minf(1, dt * 8))
-	_press("move_forward", not attack and absf(angle_difference(p.cam.yaw, want)) < .8)
+	var parked: bool = not attack and Vector2(d.x, d.z).length() < 1.0
+	_press("move_forward", not attack and not parked and absf(angle_difference(p.cam.yaw, want)) < .8)
 	if attack:
 		_miss = _miss + dt if is_equal_approx(w.trash.hp[_target], _last_hp) else 0.0
 		_last_hp = w.trash.hp[_target]
 		if _miss > 5:
+			_skip[_target] = true
 			var got := w.trash.pick(p.cam.cam.global_position, -p.cam.cam.global_basis.z, p.chest(), Game.stat.reach)
 			print("MISS wanted %s d=%.2f rad=%.2f reach=%.2f got %s battery=%.0f" % [Data.trash[w.trash.type[_target]].id, p.chest().distance_to(goal), w.trash.rad[_target], Game.stat.reach, Data.trash[w.trash.type[got]].id if got >= 0 else "nothing", p.battery])
 			_miss = 0
@@ -462,7 +512,7 @@ func _autopilot(dt: float) -> void:
 			return
 	# Sidestep whatever blocks the way.
 	_drift = _drift.lerp(p.position, minf(1, dt * 1.5))
-	_stuck = _stuck + dt if not attack and _smash <= 0 and _drift.distance_to(p.position) < .3 else 0.0
+	_stuck = _stuck + dt if not attack and not parked and _smash <= 0 and _drift.distance_to(p.position) < .3 else 0.0
 	_smash -= dt
 	if _stuck > .6:
 		_stuck = 0

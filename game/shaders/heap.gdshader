@@ -3,16 +3,26 @@ render_mode diffuse_burley, cull_back;
 #include "surf.gdshaderinc"
 // Compacted garbage: a mosaic of crushed things. Far hills sink and turn green with the whole city.
 
-instance uniform float frac = 1.0;
+global uniform sampler2D pile_top : filter_linear, repeat_disable;   // height of the piles above the terrain
+global uniform vec4 pile_rect;
 uniform bool far = false;
 varying vec3 v_p;
 varying vec3 v_wp;
 varying vec3 v_n;
 
 void vertex() {
-	float k = far ? mix(1., .45, smoothstep(.2, 1., heal_all)) : frac;
-	VERTEX.y *= k;
-	NORMAL = normalize(vec3(NORMAL.x * k, NORMAL.y, NORMAL.z * k));
+	if (far) {
+		float k = mix(1., .45, smoothstep(.2, 1., heal_all));
+		VERTEX.y *= k;
+		NORMAL = normalize(vec3(NORMAL.x * k, NORMAL.y, NORMAL.z * k));
+	} else {   // loose fines between the slabs, always a little below the top of the pile
+		vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz - pile_rect.xy + .5;
+		float y = textureLod(pile_top, w / pile_rect.zw, 0.).r;
+		float x1 = textureLod(pile_top, (w + vec2(1., 0.)) / pile_rect.zw, 0.).r;
+		float z1 = textureLod(pile_top, (w + vec2(0., 1.)) / pile_rect.zw, 0.).r;
+		VERTEX.y += y - .5 - step(y, .25) * .6;
+		NORMAL = normalize(vec3(y - x1, 1., y - z1));
+	}
 	v_p = VERTEX;
 	v_n = NORMAL;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;

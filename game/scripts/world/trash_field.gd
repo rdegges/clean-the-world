@@ -1,15 +1,16 @@
 class_name TrashField
 extends Node3D
 ## All trash in a city, stored as plain arrays and drawn with MultiMeshes.
-## Items rest on the ground, on heaps, or on each other. Remove one and whatever leaned on it falls.
+## Everything is an item, also the slabs of packed scrap that the big piles are made of, down to the ground.
+## TrashBodies gives every item a rigid body: take something away and whatever leaned on it falls.
 
 signal item_broken(tier: int)
 
 const GRID := 3.0
 const CHUNK := 52.0
-const LAYOUT := 2                    ## raise it when trash is placed differently, so old saves do not clear the wrong items
-const COLLAPSE := .42                ## share of a heap's mass below which the rest gives way
-const JUNK := 9                      ## crust models
+const LAYOUT := 3                    ## raise it when trash is placed differently, so old saves do not clear the wrong items
+const SLAB_CHUNK := 18.0
+const FINES := .45                   ## how far the loose fines lie below the top of a pile, m
 const VIS := [48.0, 85.0, 150.0, 0.0, 0.0, 0.0]
 
 var world: CityWorld
@@ -25,7 +26,13 @@ var rad := PackedFloat32Array()      ## horizontal radius
 var hgt := PackedFloat32Array()
 var scl := PackedFloat32Array()
 var zone := PackedByteArray()
-var heap := PackedInt32Array()       ## index of the heap below, or -1
+var slab := PackedByteArray()        ## 1 = packed scrap, part of a pile
+var hid := PackedByteArray()         ## 1 = buried: not drawn and out of reach until the pile above it is gone
+var wreck := {}                      ## item -> its entry in CityWorld._wreckage
+var moving := PackedByteArray()      ## 1 = its body is falling or rolling
+var rot: Array[Quaternion] = []
+var off := PackedVector3Array()      ## from pos to the origin of the model
+var home := PackedVector2Array()     ## where it lay at first; healing counts it there
 var alive := PackedByteArray()
 var slot_mm: Array[MultiMesh] = []
 var slot_i := PackedInt32Array()
@@ -36,14 +43,20 @@ var zone_mass := PackedFloat32Array()
 var zone_left := PackedInt32Array()
 var alive_total := 0
 var _grid := {}
-var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, frac, shown, mass0, mass, items, node}
-var _heap_grid := {}
-var _falling := {}                   ## item -> velocity
+var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, zone, node}
+var bodies: TrashBodies
+var _top := PackedFloat32Array()     ## height of the piles above the terrain, one value per metre
+var _shown := PackedFloat32Array()   ## the same, easing towards _top
+var _ease := {}                      ## cells where they differ
+var _dirty := {}                     ## cells to measure again
+var _tw := 0
+var _th := 0
+var _t0 := Vector2.ZERO
+var _top_tex: ImageTexture
 var _shaking := {}                   ## item -> time left
+var _veiled := {}
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
-var _slides: Array[Dictionary] = []  ## collapsing heaps
-var _mass_cache := {}
 
 
 func _key(x: float, z: float) -> int:
@@ -68,6 +81,10 @@ func generate() -> void:
 		sph.radius = maxf(r * .85, .3)
 		q.transform.origin = Vector3(x, world.height_at(x, z) + sph.radius + .35, z)
 		return space.intersect_shape(q, 1).is_empty()
+	_t0 = def.bounds.position - Vector2(4, 4)
+	_tw = int(def.bounds.size.x) + 8
+	_th = int(def.bounds.size.y) + 8
+	_top.resize(_tw * _th)
 	zone_mass0.resize(def.zones.size())
 	zone_mass.resize(def.zones.size())
 	zone_left.resize(def.zones.size())
@@ -99,6 +116,7 @@ func generate() -> void:
 				continue
 			_add_heap(x, z, r, r * rng.randf_range(.45, .75), rng.randf() * 100, zi)
 			made += 1
+	_shown = _top.duplicate()
 	# 2. items: 78% on heaps, the rest scattered
 	var heap_w := 0.0
 	for h in _heaps:
@@ -127,7 +145,7 @@ func generate() -> void:
 				if y < best.y or best == Vector3.INF:
 					best = Vector3(x, y, z)
 			if best != Vector3.INF:
-				_add_item(t, best, rng, h.zone, h_i)
+				_add_item(t, best, rng, h.zone, true)
 	for zi in def.zones.size():
 		var zn: Dictionary = def.zones[zi]
 		var n := int(total * .22 / def.zones.size())
@@ -139,11 +157,54 @@ func generate() -> void:
 				var x: float = zn.pos.x + cos(a) * d
 				var z: float = zn.pos.y + sin(a) * d
 				if free.call(x, z, _radius(t) * .8):
-					_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, -1)
+					_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, false)
 					break
-	_build_multimeshes()
+	_add_wreckage(rng)
 	_load_dead()
+	_top_all()
+	_shown = _top.duplicate()
+	_top_tex = ImageTexture.create_from_image(Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array()))
+	RenderingServer.global_shader_parameter_set("pile_top", _top_tex)
+	RenderingServer.global_shader_parameter_set("pile_rect", Vector4(_t0.x, _t0.y, _tw, _th))
+	for i in count:
+		hid[i] = 1 if slab[i] and _buried(i) else 0
+	_build_multimeshes()
+	bodies = TrashBodies.new()
+	bodies.tf = self
+	add_child(bodies)
+	bodies.setup()
 	ready_ = true
+
+
+## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.
+func _add_wreckage(rng: RandomNumberGenerator) -> void:
+	for path in world._wreckage:
+		for w in world._wreckage[path]:
+			if not Data.wrecks.has(w.id):
+				continue
+			var t: int = Data.wrecks[w.id]
+			var s: float = w.x.basis.get_scale().x
+			var zi := 0
+			for k in world.def.zones.size():
+				if world.def.zones[k].pos.distance_to(Vector2(w.x.origin.x, w.x.origin.z)) < world.def.zones[zi].pos.distance_to(Vector2(w.x.origin.x, w.x.origin.z)):
+					zi = k
+			var i := _append(t, w.x.origin, w.x.basis.get_rotation_quaternion(), s, zi, rng)
+			rad[i] = _radius(t) * s
+			hgt[i] = Data.trash[t].dims[1] * s
+			wreck[i] = w
+			w.item = i
+			_grid_add(i)
+
+
+## Wreckage that the healing ground swallowed.
+func sink(i: int) -> void:
+	if alive[i]:
+		alive[i] = 0
+		alive_total -= 1
+		zone_left[zone[i]] -= 1
+		_shaking.erase(i)
+		_marked.erase(i)
+		_grid[_key(pos[i].x, pos[i].z)].erase(i)
 
 
 func _radius(t: int) -> float:
@@ -170,125 +231,247 @@ func _pick(types: Array, rng: RandomNumberGenerator, bias: float, room: float) -
 	return types[0][rng.randi() % types[0].size()]
 
 
+## A pile: columns of packed scrap slabs from the surface down to the ground, over a skin of loose fines.
 func _add_heap(x: float, z: float, r: float, h: float, sd: float, zi: int) -> void:
 	var n := MeshInstance3D.new()
-	n.mesh = world.heap_mesh(r, h, sd, clampi(int(r * 4), 28, 60), clampi(int(r * 1.4), 10, 22))
+	n.mesh = world.heap_mesh(r, h, sd, clampi(int(r * 4), 28, 60), clampi(int(r * 1.4), 10, 22),
+		func(dx: float, dz: float): return world.height_at(x + dx, z + dz) - world.height_at(x, z))
 	n.material_override = world._heap_mat(false)
-	n.position = Vector3(x, world.height_at(x, z) + .02, z)
-	n.set_instance_shader_parameter("frac", 1.0)
+	n.position = Vector3(x, world.height_at(x, z), z)
+	n.custom_aabb = AABB(Vector3(-r * 1.3, -4, -r * 1.3), Vector3(r * 2.6, h * 2 + 8, r * 2.6))
 	add_child(n)
-	var i := _heaps.size()
-	_heaps.append({"x": x, "z": z, "r": r, "h": h, "sd": sd, "zone": zi, "frac": 1.0, "shown": 1.0, "mass0": .0, "mass": .0, "items": [], "node": n, "crust": _crust(x, z, r, h, sd)})
-	var R := r * 1.3
-	for gx in range(int(floorf((x - R) / GRID)), int(floorf((x + R) / GRID)) + 1):
-		for gz in range(int(floorf((z - R) / GRID)), int(floorf((z + R) / GRID)) + 1):
-			var k := (gx + 512) * 1024 + gz + 512
-			if not _heap_grid.has(k):
-				_heap_grid[k] = []
-			_heap_grid[k].append(i)
-
-
-## Covers a heap with slabs of packed scrap. They have no game function and sink with the heap.
-func _crust(x: float, z: float, r: float, h: float, sd: float) -> Array:
+	_heaps.append({"x": x, "z": z, "r": r, "h": h, "sd": sd, "zone": zi, "node": n})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(sd * 1000) + 5
-	var s := clampf(r / 8.5, .75, 1.45)
-	var step := 1.75 * s
-	var lists := []
-	for k in JUNK:
-		lists.append([])
-	var foot := world.height_at(x, z)
-	var n := int(ceilf(r * 1.1 / step))
-	for a in range(-n, n + 1):
-		for b in range(-n, n + 1):
-			var dx := (a + rng.randf_range(-.38, .38)) * step
-			var dz := (b + rng.randf_range(-.38, .38)) * step
+	var s := clampf(r / 10.0, .85, 1.15)
+	var step := Data.SLAB_STEP * s
+	var layer := Data.SLAB_THICK * s
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsPointQueryParameters3D.new()
+	var c := int(ceilf(r * 1.1 / step))
+	for a in range(-c, c + 1):
+		for b in range(-c, c + 1):
+			var dx := (a + rng.randf_range(-.28, .28)) * step
+			var dz := (b + rng.randf_range(-.28, .28)) * step
 			var y := world.heap_profile(dx, dz, r, sd) * h
-			if y < .12:
+			if y < .35 or not world.def.bounds.has_point(Vector2(x + dx, z + dz)) or world.is_water(x + dx, z + dz):
 				continue
+			var foot := world.height_at(x + dx, z + dz)
+			var below := heap_height(x + dx, z + dz)      # another pile already fills this part
 			var e := .8
 			var up := Vector3(world.heap_profile(dx - e, dz, r, sd) - world.heap_profile(dx + e, dz, r, sd), 2 * e / h,
 				world.heap_profile(dx, dz - e, r, sd) - world.heap_profile(dx, dz + e, r, sd)).normalized()
-			var side := up.cross(Vector3(cos(rng.randf() * TAU), .01, sin(rng.randf() * TAU))).normalized()
-			var k := rng.randi() % 6 if rng.randf() < .86 or r < 6 else 6 + rng.randi() % 3
-			var q := s * rng.randf_range(.85, 1.15) * (1.0 if y > .8 else .75)
-			lists[k].append(Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3.ONE * q), Vector3(dx, y - .22 * s, dz)))
-	var out := []
-	for k in JUNK:
-		if lists[k].is_empty():
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = Mats.mesh("res://assets/models/junk/junk_%d.glb" % k)
-		mm.instance_count = lists[k].size()
-		for i in lists[k].size():
-			mm.set_instance_transform(i, lists[k][i])
-			mm.set_instance_custom_data(i, Color(rng.randf_range(-.25, .15), 0, rng.randf() * 3, 0))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.position = Vector3(x, foot, z)
-		mi.lod_bias = .14
-		mi.material_override = Mats.surf("crust", {"tex_scale": 1.1, "grime": .95})
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.set_instance_shader_parameter("frac", 1.0)
-		mi.set_instance_shader_parameter("base_y", foot)
-		add_child(mi)
-		out.append(mi)
-	return out
+			var top := y
+			while y > .3 and (y > below + .3 or y == top and y > below):
+				var t: int = Data.slabs[rng.randi() % 6 if rng.randf() < .86 or r < 6 else 6 + rng.randi() % 3]
+				var lie := up if y == top else Vector3(rng.randfn(0, .12), 1, rng.randfn(0, .12)).normalized()
+				var side := lie.cross(Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU)).normalized()
+				var at := Vector3(x + dx, foot + y - .55 * s, z + dz)
+				q.position = at
+				y -= layer
+				if not space.intersect_point(q, 1).is_empty():
+					continue
+				_add_slab(t, at, Basis(side, lie, side.cross(lie)), s * rng.randf_range(.9, 1.1), zi, rng)
+	_shown = _top.duplicate()
 
 
-## Height of compacted garbage above the terrain.
+func _add_slab(t: int, mid: Vector3, b: Basis, s: float, zi: int, rng: RandomNumberGenerator) -> void:
+	var i := _append(t, mid, b.get_rotation_quaternion(), s, zi, rng)
+	slab[i] = 1
+	rad[i] = Data.SLAB_STEP * .62 * s
+	hgt[i] = Data.SLAB_THICK * s
+	pos[i] = mid - Vector3(0, hgt[i] * .5, 0)
+	off[i] = Vector3(0, hgt[i] * .5, 0)
+	_grid_add(i)
+	_lay(i)
+
+
+# ---- top of the piles ------------------------------------------------------------------
+## Height above the terrain that slab i gives to cell (cx, cz), or 0.
+func _dome(i: int, cx: int, cz: int) -> float:
+	var x := _t0.x + cx
+	var z := _t0.y + cz
+	var dx := x - pos[i].x
+	var dz := z - pos[i].z
+	var R := Data.SLAB_STEP * .95 * scl[i]
+	var d := (dx * dx + dz * dz) / (R * R)
+	if d >= 1.0:
+		return 0.0
+	var n := rot[i] * Vector3.UP
+	if n.y < 0:
+		n = -n
+	var lean := clampf((n.x * dx + n.z * dz) / maxf(n.y, .45), -1.2, 1.2)
+	return pos[i].y + hgt[i] * 1.12 - lean - d * .25 * scl[i] - world.height_at(x, z)
+
+
+func _cells(i: int) -> Rect2i:
+	var R := Data.SLAB_STEP * .95 * scl[i]
+	var a := Vector2i(maxi(0, ceili(pos[i].x - R - _t0.x)), maxi(0, ceili(pos[i].z - R - _t0.y)))
+	var b := Vector2i(mini(_tw - 1, floori(pos[i].x + R - _t0.x)), mini(_th - 1, floori(pos[i].z + R - _t0.y)))
+	return Rect2i(a, (b - a + Vector2i.ONE).max(Vector2i.ZERO))
+
+
+## A slab comes to rest: the pile is at least this high here.
+func _lay(i: int) -> void:
+	var c := _cells(i)
+	for cz in range(c.position.y, c.end.y):
+		for cx in range(c.position.x, c.end.x):
+			var k := cz * _tw + cx
+			var y := _dome(i, cx, cz)
+			if y > _top[k]:
+				_top[k] = y
+				if ready_:
+					_ease[k] = true
+
+
+## A slab left its place: measure again what is below.
+func _lift(i: int) -> void:
+	var c := _cells(i)
+	for cz in range(c.position.y, c.end.y):
+		for cx in range(c.position.x, c.end.x):
+			_dirty[cz * _tw + cx] = true
+
+
+func _top_all() -> void:
+	_top.fill(0)
+	for i in count:
+		if slab[i] and alive[i]:
+			_lay(i)
+
+
+func _measure(dt: float) -> void:
+	var n := 0
+	var most := maxi(40, _dirty.size() / 20)
+	for k in _dirty.keys():
+		_dirty.erase(k)
+		var cx: int = k % _tw
+		var cz: int = k / _tw
+		var x := _t0.x + cx
+		var z := _t0.y + cz
+		var gx := int(floorf(x / GRID))
+		var gz := int(floorf(z / GRID))
+		var y := 0.0
+		for a in range(gx - 1, gx + 2):
+			for b in range(gz - 1, gz + 2):
+				for i in _grid.get((a + 512) * 1024 + b + 512, []):
+					if slab[i] and not moving[i]:
+						y = maxf(y, _dome(i, cx, cz))
+		_top[k] = y
+		_ease[k] = true
+		n += 1
+		if n >= most:
+			break
+	if _ease.is_empty():
+		return
+	for k in _ease.keys():
+		var d := _top[k] - _shown[k]
+		if absf(d) < .02:
+			_shown[k] = _top[k]
+			_ease.erase(k)
+			_uncover(k)
+		else:
+			_shown[k] += clampf(d, -dt * 5.0, dt * 5.0) if absf(d) < 1.5 else d * minf(1.0, dt * 6.0)
+	_top_tex.update(Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array()))
+
+
+## Is this slab too deep inside a pile to be seen?
+func _buried(i: int) -> bool:
+	var y := pos[i].y + hgt[i]
+	var r := Data.SLAB_STEP * .85 * scl[i]
+	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+		var x: float = pos[i].x + o.x
+		var z: float = pos[i].z + o.y
+		if world.height_at(x, z) + _bilinear(_top, x, z) < y + .55 * scl[i]:
+			return false
+	return true
+
+
+func _uncover(k: int) -> void:
+	var x := _t0.x + k % _tw
+	var z := _t0.y + k / _tw
+	var gx := int(floorf(x / GRID))
+	var gz := int(floorf(z / GRID))
+	for a in range(gx - 1, gx + 2):
+		for b in range(gz - 1, gz + 2):
+			for i in _grid.get((a + 512) * 1024 + b + 512, []):
+				if hid[i] and not _buried(i):
+					show_item(i)
+
+
+func show_item(i: int) -> void:
+	if hid[i]:
+		hid[i] = 0
+		_push(i)
+
+
+func _bilinear(m: PackedFloat32Array, x: float, z: float) -> float:
+	var u := x - _t0.x
+	var v := z - _t0.y
+	var cx := int(u)
+	var cz := int(v)
+	if u < 0 or v < 0 or cx >= _tw - 1 or cz >= _th - 1:
+		return 0.0
+	var k := cz * _tw + cx
+	return lerpf(lerpf(m[k], m[k + 1], u - cx), lerpf(m[k + _tw], m[k + _tw + 1], u - cx), v - cz)
+
+
+## Height of the piles above the terrain.
 func heap_height(x: float, z: float) -> float:
-	var y := 0.0
-	for i in _heap_grid.get(_key(x, z), []):
-		var h := _heaps[i]
-		if h.shown > .01:
-			y = maxf(y, world.heap_profile(x - h.x, z - h.z, h.r, h.sd) * h.h * h.shown)
-	return y
+	return maxf(0.0, _bilinear(_shown if ready_ or _shown.size() == _top.size() else _top, x, z))
 
 
 func floor_height(x: float, z: float) -> float:
 	return world.height_at(x, z) + heap_height(x, z)
 
 
-func _add_item(t: int, p: Vector3, rng: RandomNumberGenerator, zi: int, h_i: int) -> void:
+func _add_item(t: int, p: Vector3, rng: RandomNumberGenerator, zi: int, on_heap: bool) -> void:
+	var d: Dictionary = Data.trash[t]
+	var s := rng.randf_range(.9, 1.15) if d.tier < 5 else 1.0
+	var yaw := rng.randf() * TAU
+	var lean: float = [.55, .4, .3, .2, .12, .07][d.tier - 1]
+	var tl := Vector2(rng.randfn(0, lean), rng.randfn(0, lean))
+	if on_heap:   # lie along the slope of the pile
+		var e := .5
+		tl += Vector2(heap_height(p.x, p.z + e) - heap_height(p.x, p.z - e), -(heap_height(p.x + e, p.z) - heap_height(p.x - e, p.z))) * .8
+	tl = tl.limit_length(.9)
+	if d.tier > 1 and p.y - world.height_at(p.x, p.z) < .12:   # nothing balances on a corner on bare ground
+		tl = tl.limit_length(.05)
+	var i := _append(t, p, (Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tl.x) * Basis(Vector3.BACK, tl.y)).get_rotation_quaternion(), s, zi, rng)
+	rad[i] = _radius(t) * s
+	hgt[i] = d.dims[1] * s
+	_grid_add(i)
+
+
+func _append(t: int, p: Vector3, q: Quaternion, s: float, zi: int, rng: RandomNumberGenerator) -> int:
 	var d: Dictionary = Data.trash[t]
 	var i := count
 	count += 1
-	var s := rng.randf_range(.9, 1.15) if d.tier < 5 else 1.0
 	pos.append(p)
-	yaw.append(rng.randf() * TAU)
-	var lean: float = [.55, .4, .3, .2, .12, .07][d.tier - 1]
-	var tl := Vector2(rng.randfn(0, lean), rng.randfn(0, lean))
-	if h_i >= 0:   # lie along the heap's slope
-		var e := .5
-		tl += Vector2(heap_height(p.x, p.z + e) - heap_height(p.x, p.z - e), -(heap_height(p.x + e, p.z) - heap_height(p.x - e, p.z))) * .8
-	tilt.append(tl.limit_length(.9))
+	rot.append(q)
+	off.append(Vector3.ZERO)
+	home.append(Vector2(p.x, p.z))
 	type.append(t)
 	var h: float = Data.TIER_HP[d.tier - 1] * Data.CITIES[world.key].hp
 	hp.append(h)
 	hp0.append(h)
-	rad.append(_radius(t) * s)
-	hgt.append(d.dims[1] * s)
+	rad.append(.3)
+	hgt.append(.3)
 	scl.append(s)
 	zone.append(zi)
-	heap.append(h_i)
+	slab.append(0)
+	hid.append(0)
+	moving.append(0)
 	alive.append(1)
 	tint.append(rng.randf_range(-.22, .18))
 	slot_mm.append(null)
 	slot_i.append(0)
-	var m: float = Data.TIER_UNITS[d.tier - 1]
+	var m: float = 0.0 if d.has("wreck") else Data.TIER_UNITS[d.tier - 1]
 	zone_mass0[zi] += m
 	zone_mass[zi] += m
 	zone_left[zi] += 1
 	alive_total += 1
-	if h_i >= 0:
-		_heaps[h_i].mass0 += m
-		_heaps[h_i].mass += m
-		_heaps[h_i].items.append(i)
 	world.add_mass(p.x, p.z, sqrt(m), true)
-	_grid_add(i)
+	return i
 
 
 func _grid_add(i: int) -> void:
@@ -310,7 +493,7 @@ func _support(me: int, x: float, z: float, r: float, max_y: float) -> float:
 			if l == null:
 				continue
 			for j in l:
-				if j == me:
+				if j == me or slab[j] or wreck.has(j):
 					continue
 				var p := pos[j]
 				var rr := (r + rad[j]) * .55
@@ -324,35 +507,62 @@ func _support(me: int, x: float, z: float, r: float, max_y: float) -> float:
 
 
 func _xform(i: int, squash := 1.0) -> Transform3D:
-	var b := Basis(Vector3.UP, yaw[i]) * Basis(Vector3.RIGHT, tilt[i].x) * Basis(Vector3.BACK, tilt[i].y)
-	b = b.scaled_local(Vector3(scl[i], scl[i] * squash, scl[i]))
-	return Transform3D(b, pos[i])
+	return Transform3D(Basis(rot[i]).scaled_local(Vector3(scl[i], scl[i] * squash, scl[i])), pos[i] + off[i])
 
 
-## Nothing balances on a corner: what stands on bare ground stands nearly upright.
-func _level(i: int) -> void:
-	if Data.trash[type[i]].tier > 1 and pos[i].y - world.height_at(pos[i].x, pos[i].z) < .12:
-		tilt[i] = tilt[i].limit_length(.05)
+## Half size of the box an item is for the physics, in its own axes, and the centre of that box.
+func box(i: int) -> Array:
+	var s := scl[i]
+	if slab[i]:
+		return [Vector3(Data.SLAB_STEP * .36, Data.SLAB_THICK * .46, Data.SLAB_STEP * .36) * s, Vector3.ZERO]
+	var d: Array = Data.trash[type[i]].dims
+	return [Vector3(maxf(d[0] * .41, .05), maxf(d[1] * .46, .04), maxf(d[2] * .41, .05)) * s, Vector3(0, d[1] * .48 * s, 0)]
+
+
+## The body of item i moved to x (centre of its box).
+func place(i: int, x: Transform3D) -> void:
+	var b := box(i)
+	var h: Vector3 = b[0]
+	rot[i] = x.basis.get_rotation_quaternion()
+	var m := x.basis
+	var half := Vector3(absf(m.x.x) * h.x + absf(m.y.x) * h.y + absf(m.z.x) * h.z, absf(m.x.y) * h.x + absf(m.y.y) * h.y + absf(m.z.y) * h.z,
+		absf(m.x.z) * h.x + absf(m.y.z) * h.y + absf(m.z.z) * h.z)
+	var was := _key(pos[i].x, pos[i].z)
+	pos[i] = x.origin - Vector3(0, half.y, 0)
+	off[i] = x.origin - m * (b[1] as Vector3) - pos[i]
+	if not slab[i]:
+		hgt[i] = half.y * 2.1
+		rad[i] = (maxf(half.x, half.z) * .62 + minf(half.x, half.z) * .38) * 1.15
+	var now := _key(pos[i].x, pos[i].z)
+	if now != was:
+		_grid[was].erase(i)
+		_grid_add(i)
+	_push(i)
+
+
+const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -2, 0))
 
 
 func _build_multimeshes() -> void:
-	for i in count:
-		_level(i)
 	var groups := {}
 	for i in count:
-		var k := "%d_%d_%d" % [type[i], int(floorf(pos[i].x / CHUNK)), int(floorf(pos[i].z / CHUNK))]
+		if not alive[i] or wreck.has(i):
+			continue
+		var ch := SLAB_CHUNK if slab[i] else CHUNK
+		var k := "%d_%d_%d" % [type[i], int(floorf(pos[i].x / ch)), int(floorf(pos[i].z / ch))]
 		if not groups.has(k):
 			groups[k] = []
 		groups[k].append(i)
 	var meshes := {}
 	var mat := Mats.surf("trash", {"tex_scale": 1.7, "grime": .85})
+	var packed := Mats.surf("crust", {"tex_scale": 1.1, "grime": .95})
 	for i in count:
 		world.shards.prepare(type[i])
 	for k in groups:
 		var ids: Array = groups[k]
 		var t := type[ids[0]]
 		if not meshes.has(t):
-			meshes[t] = Mats.mesh("res://assets/models/trash/%s.glb" % Data.trash[t].id)
+			meshes[t] = Mats.mesh(Data.model_path(t))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -367,10 +577,13 @@ func _build_multimeshes() -> void:
 		mi.multimesh = mm
 		mi.material_override = mat
 		var tier: int = Data.trash[t].tier
-		if VIS[tier - 1] > 0:
+		var is_slab: bool = slab[ids[0]] == 1
+		if is_slab:
+			mi.material_override = packed
+		elif VIS[tier - 1] > 0:
 			mi.visibility_range_end = VIS[tier - 1] + CHUNK * .5
-		mi.lod_bias = .5
-		if tier <= 2:
+		mi.lod_bias = .14 if is_slab else .5
+		if tier <= 2 or is_slab:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		for n in ids.size():
@@ -379,17 +592,47 @@ func _build_multimeshes() -> void:
 			slot_i[i] = n
 			var x := _xform(i)
 			x.origin -= c
+			if hid[i]:
+				x = GONE
 			mm.set_instance_transform(n, x)
 			mm.set_instance_custom_data(n, Color(tint[i], 0, fmod(i * .618, 1.0) * 3, 0))
 		mm.set_meta("c", c)
 
 
-func _push(i: int, squash := -1.0, flash := 0.0, off := Vector3.ZERO) -> void:
+func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
+	if hid[i] or _veiled.has(i):
+		return
+	if wreck.has(i):
+		world.wreck_shake(wreck[i], shake * 1.6)
+		return
+	if slab[i]:
+		flash *= .3
 	var s := squash if squash > 0 else lerpf(.68, 1.0, hp[i] / hp0[i])
 	var x := _xform(i, s)
-	x.origin += off - (slot_mm[i].get_meta("c") as Vector3)
+	x.origin += shake - (slot_mm[i].get_meta("c") as Vector3)
 	slot_mm[i].set_instance_transform(slot_i[i], x)
 	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], flash, fmod(i * .618, 1.0) * 3, 0))
+
+
+## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
+func veil(points: PackedVector3Array, slack: float) -> void:
+	var now := {}
+	for p in points:
+		for i in near(p, slack + 1.0):
+			if now.has(i) or wreck.has(i):
+				continue
+			var b: AABB = slot_mm[i].mesh.get_aabb()   # the drawn model is larger than its physics box
+			var l: Vector3 = (rot[i].inverse() * (p - pos[i] - off[i]) - b.get_center() * scl[i]).abs() - b.size * .5 * scl[i]
+			if maxf(l.x, maxf(l.y, l.z)) < slack:
+				now[i] = true
+	var old := _veiled
+	_veiled = now
+	for i in now:
+		if not old.has(i):
+			slot_mm[i].set_instance_transform(slot_i[i], GONE)
+	for i in old:
+		if alive[i] and not now.has(i):
+			_push(i)
 
 
 # ---- queries ----------------------------------------------------------------------------
@@ -406,7 +649,7 @@ func zone_progress(z: int) -> float:
 	return 1.0 - zone_mass[z] / zone_mass0[z] if zone_mass0[z] > 0 else 1.0
 
 
-func near(p: Vector3, r: float) -> PackedInt32Array:
+func near(p: Vector3, r: float, buried := false) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var c := int(ceilf((r + 1.0) / GRID))
 	var gx := int(floorf(p.x / GRID))
@@ -416,6 +659,8 @@ func near(p: Vector3, r: float) -> PackedInt32Array:
 			var l = _grid.get((a + 512) * 1024 + b + 512)
 			if l != null:
 				for i in l:
+					if hid[i] and not buried:
+						continue
 					var d := pos[i] + Vector3(0, hgt[i] * .4, 0) - p
 					var rr := r + rad[i]
 					if d.length_squared() < rr * rr:
@@ -442,7 +687,7 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 		var miss := maxf(0, off - r * .8)
 		var gap := maxf(0, (c - body).length() - r)
 		# How centred the aim is matters most, so a big wreck cannot steal hits from the small thing in front of it.
-		var s := miss * 2.2 + minf(off / r, 1.0) * .55 + gap * .2 + (0.0 if miss == 0 else .3)
+		var s := miss * 2.2 + minf(off / r, 1.0) * .55 + gap * .2 + (0.0 if miss == 0 else .3) + (.45 if slab[i] else 0.0)
 		if miss < 1.1 and s < bs:
 			bs = s
 			best = i
@@ -461,10 +706,18 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 ## Highest walkable top at or below feet + step. Pushes: horizontal shove out of anything taller.
 func collide(p: Vector3, body_r: float, step: float) -> Array:
 	var y := floor_height(p.x, p.z)
+	var on := world.reclaimer.to_local(p) - Unloader.PLATE
+	if absf(on.x) < 1.75 and absf(on.z) < 1.35:      # the steel plate
+		y = maxf(y, world.reclaimer.position.y + .12)
 	var push := Vector3.ZERO
+	for o in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:   # the broken face of a pile is a wall
+		var d: Vector2 = o * (body_r + .35)
+		var up := floor_height(p.x + d.x, p.z + d.y) - p.y
+		if up > step + .95:
+			push -= Vector3(o.x, 0, o.y) * minf(.5, (up - step - .95) * .6 + .1)
 	for i in near(p, 1.2):
 		var t: int = Data.trash[type[i]].tier
-		if t < 2:
+		if t < 2 or wreck.has(i) or slab[i] and not moving[i]:
 			continue
 		var dx := p.x - pos[i].x
 		var dz := p.z - pos[i].z
@@ -472,7 +725,7 @@ func collide(p: Vector3, body_r: float, step: float) -> Array:
 		var top := pos[i].y + hgt[i] * .8
 		var r := rad[i] * .8
 		if top <= p.y + step:
-			if d < r:
+			if d < r and not moving[i]:
 				y = maxf(y, top)
 		elif d < r + body_r and pos[i].y < p.y + 1.7 and t >= 3:
 			push += Vector3(dx, 0, dz) / maxf(d, .01) * (r + body_r - d)
@@ -485,8 +738,8 @@ func item_mult(i: int) -> float:
 	return Game.stat.big_mult if t >= 4 else (Game.stat.small_mult if t <= 2 else 1.0)
 
 
-## Returns true when the item broke. from = where the force came from.
-func damage(i: int, amount: float, from: Vector3, credit := true) -> bool:
+## Returns true when the item broke. from = where the force came from, shove = speed it gives a loose item, m/s.
+func damage(i: int, amount: float, from: Vector3, credit := true, shove := 0.0) -> bool:
 	if alive[i] == 0:
 		return false
 	var was := hp[i] / hp0[i]
@@ -501,10 +754,14 @@ func damage(i: int, amount: float, from: Vector3, credit := true) -> bool:
 			if was > step and now <= step:
 				_shed(i, from, .22, credit)
 				world.fx.shatter(center(i), rad[i] * .4, Data.trash[type[i]].sound, 1, from)
-				tilt[i] = (tilt[i] + Vector2(randf_range(-.07, .07), randf_range(-.07, .07))).limit_length(.8)
-				_level(i)
+				if not slab[i] and not moving[i] and not wreck.has(i):
+					rot[i] = (Quaternion.from_euler(Vector3(randf_range(-.05, .05), 0, randf_range(-.05, .05))) * rot[i]).normalized()
 				break
 	_shaking[i] = .22
+	if shove > 0:
+		var away := center(i) - from
+		away.y = maxf(away.y, 0.0) + .45 * away.length()
+		bodies.wake(i, away.normalized() * shove * [1.0, 1.0, .8, .45, .2, .1][tier - 1] * (.5 if slab[i] else 1.0))
 	return false
 
 
@@ -542,49 +799,29 @@ func _break(i: int, from: Vector3, credit := true, silent := false) -> void:
 
 func _remove(i: int) -> void:
 	var d: Dictionary = Data.trash[type[i]]
-	var m: float = Data.TIER_UNITS[d.tier - 1]
+	var m: float = 0.0 if wreck.has(i) else Data.TIER_UNITS[d.tier - 1]
 	alive[i] = 0
 	alive_total -= 1
 	hp[i] = 0
-	_falling.erase(i)
 	_shaking.erase(i)
 	_marked.erase(i)
+	if bodies:
+		bodies.free_body(i)
+	moving[i] = 0
 	var k := _key(pos[i].x, pos[i].z)
 	_grid[k].erase(i)
-	slot_mm[i].set_instance_transform(slot_i[i], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0)))
+	if wreck.has(i):
+		world.wreck_break(wreck[i])
+	if slot_mm[i]:
+		slot_mm[i].set_instance_transform(slot_i[i], GONE)
 	var z := zone[i]
 	zone_mass[z] = maxf(0, zone_mass[z] - m)
 	zone_left[z] -= 1
-	if heap[i] >= 0:
-		var h := _heaps[heap[i]]
-		h.mass -= m
-		h.frac = clampf(h.mass / h.mass0, 0, 1)
-		if ready_ and h.frac < COLLAPSE and not h.has("fell"):
-			_collapse(h)
-	world.add_mass(pos[i].x, pos[i].z, sqrt(m), false)
+	world.add_mass(home[i].x, home[i].y, sqrt(m), false)
 	if ready_:
-		_wake_above(i)
-
-
-## A heap that lost most of its mass cannot hold itself up: the rest breaks loose, and the player gets all of it.
-func _collapse(h: Dictionary) -> void:
-	h.fell = true
-	var left := []
-	for i in h.items:
-		if alive[i] and not Data.trash[type[i]].tier >= 5:
-			left.append(i)
-	if left.size() < 5:
-		return
-	left.sort_custom(func(a, b): return pos[a].y < pos[b].y)   # taken from the back: the top goes first
-	_slides.append({"items": left, "rate": left.size() / 2.2, "due": 0.0})
-	var top := Vector3(h.x, world.height_at(h.x, h.z) + h.h * .5, h.z)
-	Sfx.play_at("break_huge_%d" % (randi() % 2), top, 2, .7)
-
-
-func _wake_above(i: int) -> void:
-	for j in near(pos[i] + Vector3(0, hgt[i] * .7, 0), rad[i] + .4):
-		if pos[j].y > pos[i].y + .03 and not _falling.has(j):
-			_falling[j] = 0.0
+		if slab[i]:
+			_lift(i)
+		bodies.wake_above(i)
 
 
 func mark(p: Vector3, r: float) -> int:
@@ -598,45 +835,15 @@ func mark(p: Vector3, r: float) -> int:
 ## Clear whatever is left of a district, gently.
 func sweep_zone(z: int) -> void:
 	for i in count:
-		if alive[i] and zone[i] == z:
+		if alive[i] and zone[i] == z and not wreck.has(i):
 			_sweep.append(i)
 	_sweep.shuffle()
-
-
-var _settle := 0
 
 
 func _process(dt: float) -> void:
 	if not ready_:
 		return
-	# Slowly re-check everything, so nothing is left hanging after its support goes.
-	for n in 10:
-		_settle = (_settle + 1) % count
-		if alive[_settle] and not _falling.has(_settle) and pos[_settle].y > _support(_settle, pos[_settle].x, pos[_settle].z, rad[_settle], pos[_settle].y - .01) + .08:
-			_falling[_settle] = 0.0
-	# Falling items.
-	if not _falling.is_empty():
-		for i in _falling.keys():
-			if alive[i] == 0:
-				_falling.erase(i)
-				continue
-			var y := _support(i, pos[i].x, pos[i].z, rad[i], pos[i].y - .01)
-			var v: float = _falling[i] - 12.0 * dt
-			var ny := pos[i].y + v * dt
-			if ny <= y + .01:
-				var drop := pos[i].y - y
-				pos[i].y = minf(pos[i].y, y)
-				_falling.erase(i)
-				if v < -1.5:
-					tilt[i] = (tilt[i] + Vector2(randf_range(-.25, .25), randf_range(-.25, .25))).limit_length(.8)
-					_level(i)
-					world.fx.thud(pos[i], rad[i], Data.trash[type[i]].sound, -v)
-				if drop > .01 or v < -1:
-					_wake_above(i)
-			else:
-				_falling[i] = v
-				pos[i].y = ny
-			_push(i)
+	_measure(dt)
 	for i in _shaking.keys():
 		_shaking[i] -= dt
 		var k: float = maxf(0, _shaking[i] / .22)
@@ -651,39 +858,23 @@ func _process(dt: float) -> void:
 			_push(i)
 		else:
 			_push(i, -1, (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * minf(1, _marked[i]))
-	# Heaps sink as they are emptied.
-	for h_i in _heaps.size():
-		var h := _heaps[h_i]
-		var goal: float = clampf((h.frac - .08) / .92, 0, 1)
-		if h.shown > goal + .02 or (goal <= 0 and h.shown > 0):
-			h.shown = maxf(goal, h.shown - dt * .35)
-			h.node.set_instance_shader_parameter("frac", h.shown)
-			h.node.visible = h.shown > .01
-			for c in h.crust:
-				c.set_instance_shader_parameter("frac", h.shown)
-				c.visible = h.node.visible
-			for i in h.items:
-				if alive[i] and not _falling.has(i) and (h.shown <= goal or (i + Engine.get_process_frames()) % 6 == 0):
-					_falling[i] = 0.0
-	for s in _slides.duplicate():
-		s.due += dt * s.rate
-		while s.due >= 1.0 and not s.items.is_empty():
-			s.due -= 1.0
-			var i: int = s.items.pop_back()
-			if alive[i]:
-				_break(i, center(i) + Vector3(randf_range(-1, 1), 1, randf_range(-1, 1)), true, randf() > .3)
-		if s.items.is_empty():
-			_slides.erase(s)
 	if not _sweep.is_empty():
 		for n in mini(ceili(dt * 60 * maxf(1, _sweep.size() / 160.0)), _sweep.size()):
 			var i: int = _sweep.pop_back()
 			if alive[i]:
+				if hid[i]:
+					_remove(i)
+					continue
 				world.fx.dissolve(center(i), rad[i])
 				_break(i, center(i), false, true)
 	_check_zones()
 
 
+var hold_zones := false          ## for tests
+
 func _check_zones() -> void:
+	if hold_zones:
+		return
 	var st := Game.city_state(world.key)
 	for z in zone_mass0.size():
 		if z < st.restored.size() and not st.restored[z] and zone_progress(z) >= Data.ZONE_RESTORE:
@@ -714,21 +905,24 @@ func _load_dead() -> void:
 		for i in count:
 			if zone[i] < st.restored.size() and st.restored[zone[i]]:
 				_remove(i)
-	for h in _heaps:
-		h.shown = clampf((h.frac - .08) / .92, 0, 1)
-		h.node.set_instance_shader_parameter("frac", h.shown)
-		h.node.visible = h.shown > .01
-		for c in h.crust:
-			c.set_instance_shader_parameter("frac", h.shown)
-			c.visible = h.node.visible
+	# What stood on cleared trash has come down since.
 	var order := []
 	for i in count:
 		if alive[i]:
 			order.append(i)
 	order.sort_custom(func(a, b2): return pos[a].y < pos[b2].y)
 	for i in order:
-		pos[i].y = minf(pos[i].y, _support(i, pos[i].x, pos[i].z, rad[i], pos[i].y - .01))
-		_push(i)
+		if slab[i]:
+			var y := world.height_at(pos[i].x, pos[i].z)
+			for j in near(pos[i], 2.6, true):
+				if j != i and slab[j] and pos[j].y < pos[i].y and Vector2(pos[j].x - pos[i].x, pos[j].z - pos[i].z).length() < rad[i] + rad[j] * .4:
+					y = maxf(y, pos[j].y + hgt[j] * .95)
+			pos[i].y = minf(pos[i].y, y)
+	_top_all()
+	_shown = _top.duplicate()
+	for i in order:
+		if not slab[i] and not wreck.has(i):
+			pos[i].y = minf(pos[i].y, _support(i, pos[i].x, pos[i].z, rad[i], pos[i].y - .01))
 
 
 func store() -> void:

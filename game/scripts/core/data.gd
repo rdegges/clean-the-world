@@ -14,8 +14,30 @@ const TIER_UNITS := [1.0, 2.0, 4.0, 10.0, 26.0, 70.0]
 const TIER_CHUNKS := [1, 2, 3, 5, 9, 14]
 const TIER_SHARE := [.40, .29, .18, .085, .035, .010]
 
+## Wreckage that belongs to the streets. It breaks and pays like trash, but does not count towards a district.
+## name, tier, sound, size of the part that can be hit [x, y, z]
+const WRECKS := {
+	"debris_0": ["Rubble", 3, "stone", [3.6, 1.0, 3.4]], "debris_1": ["Rubble", 3, "stone", [3.6, 1.0, 3.4]], "debris_2": ["Rubble", 3, "stone", [4.4, 1.0, 4.2]],
+	"kerb_broken_0": ["Broken kerb", 3, "stone", [3.0, .5, 1.4]], "kerb_broken_1": ["Broken kerb", 3, "stone", [3.6, .5, 1.2]],
+	"road_slab_0": ["Heaved road", 4, "stone", [3.8, 1.2, 3.8]], "road_slab_1": ["Heaved road", 4, "stone", [3.8, 1.2, 3.8]], "road_slab_2": ["Heaved road", 4, "stone", [2.8, 1.3, 2.8]],
+	"wall_segment_0": ["Broken wall", 4, "stone", [4.0, 3.0, 1.6]], "wall_segment_1": ["Broken wall", 4, "stone", [3.4, 2.4, 1.8]],
+	"sandbags": ["Sandbags", 3, "soft", [4.4, 1.2, 2.2]], "barricade": ["Barricade", 4, "metal", [4.8, 2.0, 1.6]],
+	"quarantine_barrier": ["Quarantine barrier", 4, "metal", [5.0, 2.0, 1.4]], "bus_shelter": ["Bus shelter", 4, "glass", [4.0, 2.6, 2.0]],
+	"lamp_toppled": ["Fallen street lamp", 4, "metal", [2.0, .8, 7.0]], "traffic_light": ["Traffic light", 4, "metal", [1.6, 3.0, 1.6]],
+	"utility_pole": ["Utility pole", 5, "wood", [2.0, 3.4, 2.0]], "sign_evacuate": ["Evacuation sign", 3, "metal", [2.0, 2.6, .8]],
+	"sign_quarantine": ["Quarantine sign", 3, "metal", [2.4, 1.6, 1.4]], "overpass_fallen": ["Fallen viaduct", 6, "stone", [9.0, 4.0, 7.0]],
+}
+
+const SLABS := 9
+const SLAB_STEP := 1.9          ## packed scrap: distance between columns and thickness of a layer, m
+const SLAB_THICK := .95
+
 const ZONE_RESTORE := 0.90      ## share of a district's trash mass that must go before it is restored
 const ZONES_TO_UNLOCK := 3      ## restored districts needed before the next city opens
+const CHARGE_R := 5.0           ## of the charging ring around the Reclaimer
+const DRAIN_IDLE := .45         ## battery per second. The first cell lasts about half a minute outside the ring.
+const DRAIN_WALK := .40
+const DRAIN_SPRINT := 1.30
 const SHUTDOWN_KEEP := 0.5
 const RESPEC_REFUND := 0.85
 
@@ -34,11 +56,11 @@ const BASE := {
 	"power": 1.0, "rate": 1.7, "reach": 2.5, "splash": 0.75, "crit": 0.0, "crit_mult": 2.0, "combo": 0.0,
 	"big_mult": 1.0, "small_mult": 1.0, "quake": 0.0,
 	"slam": 0.0, "slam_power": 5.0, "slam_radius": 3.2, "wave": 0.0, "wave_power": 14.0, "wave_range": 12.0,
-	"carry": 14.0, "battery": 100.0, "drain": 1.0, "speed": 4.3, "sprint": 1.55, "jump": 1.0, "dash": 0.0, "recall": 0.0,
+	"carry": 14.0, "battery": 30.0, "drain": 1.0, "speed": 4.3, "sprint": 1.55, "jump": 1.0, "dash": 0.0, "recall": 0.0,
 	"solar": 0.0, "blackbox": 0.0,
-	"magnet": 1.9, "value": 1.0, "press": 5.0, "pull": 0.0, "pull_range": 9.0, "scan": 30.0, "lucky": 0.0, "relay": 0.0,
+	"magnet": 1.9, "value": 1.0, "press": 5.0, "unload": 1.0, "grab": .18, "tip": 0.0, "pull": 0.0, "pull_range": 9.0, "scan": 30.0, "lucky": 0.0, "relay": 0.0,
 	"v_organics": 1.0, "v_polymers": 1.0, "v_metals": 1.0, "v_glass": 1.0, "v_circuits": 1.0, "charge_on_deposit": 0.0,
-	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 10.0,
+	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 4.0,
 	"bot_eff": 1.0, "bot_near": 1.0, "bot_away": 0.0,
 	"heal_speed": 1.0, "heal_spread": 1.0, "photo": 0.0, "species": 0.0, "heal_drain": 0.0, "pollen": 0.0, "canopy": 0.0,
 	"zone_power": 0.0, "memory": 0.0, "life_income": 1.0,
@@ -79,7 +101,7 @@ const SKILLS := {
 	"d_waver": ["demolition", "Wave: Long Throw", "+3 m wave range per rank.", 5, 16000, 1.9, 0, [["d_wave", 1]], {"wave_range": ["+", 3.0]}, [7, 1]],
 	# --- CHASSIS
 	"c_carry": ["chassis", "Wider Hopper", "+7 carry capacity per rank.", 8, 10, 1.42, 0, [], {"carry": ["+", 7]}, [1, 0]],
-	"c_batt": ["chassis", "Cell Bank", "+30 battery per rank.", 8, 16, 1.5, 0, [["c_carry", 1]], {"battery": ["+", 30]}, [2, 1]],
+	"c_batt": ["chassis", "Cell Bank", "+12 battery per rank. Reach further before you must turn back.", 10, 12, 1.45, 0, [["c_carry", 1]], {"battery": ["+", 12]}, [2, 1]],
 	"c_legs": ["chassis", "Servo Legs", "Walk 6% faster per rank.", 6, 22, 1.55, 0, [["c_carry", 1]], {"speed": ["x", .06]}, [2, -1]],
 	"c_eff": ["chassis", "Regenerative Joints", "Use 8% less battery per rank.", 6, 80, 1.65, 0, [["c_batt", 2]], {"drain": ["x", -.08]}, [3, 2]],
 	"c_carry2": ["chassis", "Compaction Rams", "Carry capacity x1.24 per rank.", 12, 140, 1.62, 0, [["c_carry", 4]], {"carry": ["x", .24]}, [3, 0]],
@@ -90,12 +112,15 @@ const SKILLS := {
 	"c_jug": ["chassis", "Doctrine: Juggernaut", "Carry capacity x2, but walk 12% slower.", 1, 800, 1, 1, [["c_carry2", 2]], {"carry": ["x", 1.0], "speed": ["x", -.12]}, [4, -1]],
 	"c_cour": ["chassis", "Doctrine: Courier", "Move 25% faster on 30% less battery, but carry 15% less.", 1, 800, 1, 1, [["c_carry2", 2]], {"speed": ["x", .25], "drain": ["x", -.3], "carry": ["x", -.15]}, [4, 1]],
 	"c_batt2": ["chassis", "Fusion Cell", "Battery x1.3 per rank.", 6, 1200, 1.8, 0, [["c_batt", 5]], {"battery": ["x", .3]}, [5, 1]],
-	"c_solar": ["chassis", "Solar Skin", "Regain +0.5 battery per second per rank under clear skies. Works better as the city heals.", 5, 2200, 1.8, 0, [["c_recall", 1]], {"solar": ["+", .5]}, [5, 2]],
+	"c_solar": ["chassis", "Solar Skin", "Regain +0.15 battery per second per rank under clear skies. Works better as the city heals.", 5, 2200, 1.8, 0, [["c_recall", 1]], {"solar": ["+", .15]}, [5, 2]],
 	"c_black": ["chassis", "Black Box", "Keep your whole load when the battery dies.", 1, 1500, 1, 0, [["c_batt", 4]], {"blackbox": ["+", 1]}, [4, 3]],
 	# --- LOGISTICS
 	"l_mag": ["logistics", "Magnet Coil", "+0.6 m pickup range per rank.", 8, 12, 1.5, 0, [], {"magnet": ["+", .6]}, [1, 0]],
 	"l_val": ["logistics", "Cleaner Bales", "All scrap is worth x1.12 per rank.", 16, 28, 1.52, 0, [["l_mag", 1]], {"value": ["x", .12]}, [2, 0]],
 	"l_press": ["logistics", "Press Hydraulics", "The Reclaimer works x1.3 faster per rank.", 10, 20, 1.55, 0, [["l_mag", 1]], {"press": ["x", .3]}, [2, -1]],
+	"l_hand": ["logistics", "Quick Hands", "Heave scrap into the Reclaimer 16% faster per rank.", 8, 14, 1.5, 0, [["l_mag", 1]], {"unload": ["x", .16]}, [2, -2]],
+	"l_grab": ["logistics", "Wide Claws", "Pull a bigger share of the hopper out with every armful.", 5, 70, 1.75, 0, [["l_hand", 2]], {"grab": ["+", .05]}, [3, -2]],
+	"l_tip": ["logistics", "Tipping Frame", "Lift the whole hopper overhead and empty it in one go.", 1, 900, 1, 1, [["l_grab", 3]], {"tip": ["+", 1]}, [4, -3]],
 	"l_scan": ["logistics", "Survey Pulse", "+10 m scan range per rank.", 4, 36, 1.7, 0, [["l_mag", 2]], {"scan": ["+", 10]}, [2, 1]],
 	"l_metal": ["logistics", "Sorting: Metals", "Metals are worth x1.25 per rank.", 6, 90, 1.75, 0, [["l_val", 2]], {"v_metals": ["x", .25]}, [3, -1]],
 	"l_poly": ["logistics", "Sorting: Polymers", "Polymers are worth x1.3 per rank.", 6, 70, 1.75, 0, [["l_val", 2]], {"v_polymers": ["x", .3]}, [3, 0]],
@@ -110,8 +135,8 @@ const SKILLS := {
 	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can drop off scrap and recharge.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
 	# --- SWARM
 	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
-	"s_bin": ["swarm", "Bigger Bins", "Bots carry x1.35 more per rank.", 10, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
-	"s_speed": ["swarm", "Bot Motors", "Bots move 10% faster per rank.", 6, 130, 1.65, 0, [["s_pick", 1]], {"bot_speed": ["x", .1]}, [2, 1]],
+	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
+	"s_speed": ["swarm", "Bot Motors", "Bots move and work 17% faster per rank.", 8, 90, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .17]}, [2, 1]],
 	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
 	"s_power": ["swarm", "Breaker Bits", "Breaker damage x1.3 per rank.", 16, 320, 1.56, 0, [["s_break", 1]], {"bot_power": ["x", .3]}, [4, 0]],
 	"s_haul": ["swarm", "Hauler Drones", "+1 hauler per rank. Haulers empty your hopper while you work.", 4, 900, 2.6, 1, [["s_bin", 2]], {"haulers": ["+", 1]}, [3, -2]],
@@ -154,6 +179,8 @@ const FORKS := [["d_sledge", "d_flurry"], ["c_jug", "c_cour"], ["l_smelt", "l_ov
 
 var trash: Array[Dictionary] = []
 var trash_index := {}
+var wrecks := {}                  ## model name of breakable wreckage -> type
+var slabs: Array[int] = []        ## types of packed scrap: what the big piles are made of
 
 
 func _enter_tree() -> void:
@@ -166,6 +193,20 @@ func _enter_tree() -> void:
 				t.tier = int(t.tier)
 				trash_index[t.id] = trash.size()
 				trash.append(t)
+	for k in SLABS:
+		slabs.append(trash.size())
+		trash.append({"id": "junk_%d" % k, "name": "Packed scrap", "tier": 3, "sound": ["metal", "metal", "plastic", "metal", "wood", "metal", "metal", "metal", "metal"][k],
+			"mix": {"organics": .25, "polymers": .27, "metals": .33, "glass": .10, "circuits": .05}, "cities": ["-"], "dims": [SLAB_STEP, SLAB_THICK, SLAB_STEP], "slab": true})
+
+	for k in WRECKS:
+		var w: Array = WRECKS[k]
+		wrecks[k] = trash.size()
+		var mix := {"metals": .75, "polymers": .15, "circuits": .10} if w[2] == "metal" else {"metals": .25, "glass": .15, "polymers": .25, "organics": .35}
+		trash.append({"id": k, "name": w[0], "tier": w[1], "sound": w[2], "mix": mix, "cities": ["-"], "dims": w[3], "wreck": true})
+
+
+func model_path(t: int) -> String:
+	return "res://assets/models/%s/%s.glb" % ["junk" if trash[t].has("slab") else "ruins" if trash[t].has("wreck") else "trash", trash[t].id]
 
 
 func fork_partner(id: String) -> String:

@@ -1,0 +1,244 @@
+class_name Unloader
+extends Node3D
+## Emptying the hopper is work: reach back, get a grip, heave the armful over, shove it into the press. Again.
+## Player, Rig and Hands read `mode`, `u` and `side` from here. The units leave the hopper with the armful and count
+## when it drops between the drums.
+
+enum {IDLE, ARMFUL, TIP}
+
+const CYCLE := 1.25                  ## seconds for one armful, before upgrades
+const TIP_TIME := 3.4                ## seconds to lift the whole hopper overhead and empty it
+const GRIP := .38                    ## moments in the cycle, 0..1
+const LET_GO := .76
+const PLATE := Vector3(-.6, 0, -3.3) ## where to stand, in the Reclaimer's space
+const PLATE_R := 1.9
+
+var player: Player
+var mode := IDLE
+var u := 0.0
+var side := 1
+var armful: Armful
+var _units := PackedFloat32Array([0, 0, 0, 0, 0])
+var _still := 0.0
+var _poured := 0.0
+var _due := 0.0
+var _full := 0.0
+
+
+func busy() -> bool:
+	return mode != IDLE
+
+
+## Where the load goes, or INF when the robot does not stand at a drop-off.
+func spot() -> Vector3:
+	var w := player.world
+	var plate := w.reclaimer.to_global(PLATE)
+	if Vector2(player.position.x - plate.x, player.position.z - plate.z).length() < PLATE_R + (player.rig.size - 1.0) * .6:
+		return w.reclaimer.to_global(Reclaimer.MOUTH)
+	if player.near_pad:
+		for p in w.pads:
+			if player.position.distance_to(p) < 3.0:
+				return p + Vector3(0, .25, 0)
+	return Vector3.INF
+
+
+## Seconds one armful takes now.
+func cycle() -> float:
+	return CYCLE / Game.stat.unload
+
+
+func _process(dt: float) -> void:
+	var at := spot()
+	var calm: bool = player.speed_now < .9 and not player.locked() and not Input.is_action_pressed("punch") and player.slam_charge < 0
+	_still = _still + dt if calm and at != Vector3.INF else 0.0
+	match mode:
+		IDLE:
+			if _still > .12 and player.carried > 0:
+				_begin()
+		ARMFUL:
+			_armful(dt, at)
+		TIP:
+			_tip(dt, at)
+
+
+func _begin() -> void:
+	u = 0.0
+	_full = player.carried
+	if Game.stat.tip > 0 and player.carried > player.capacity() * .15:
+		mode = TIP
+		_poured = 0.0
+		Sfx.play("haul_grab", -5, .8)
+	else:
+		mode = ARMFUL
+		side = -side
+
+
+func _stop() -> void:
+	if armful and armful.held:      # changed its mind: back into the hopper
+		for m in 5:
+			player.hopper[m] += _units[m]
+			player.carried += _units[m]
+		player.load_changed.emit()
+		armful.queue_free()
+	armful = null
+	mode = IDLE
+
+
+func _armful(dt: float, at: Vector3) -> void:
+	var was := u
+	u += dt / cycle()
+	var has := armful != null
+	if at == Vector3.INF or player.dead or (_still <= 0 and not has and was < LET_GO):
+		_stop()
+		return
+	if was < GRIP * .72 and u >= GRIP * .72:
+		Sfx.play("haul_grab", -6, clampf(.85 + .15 * Game.stat.unload, .9, 1.3))
+	if was < GRIP and u >= GRIP:
+		_units = player.take_from_hopper(maxf(1.0, player.capacity() * Game.stat.grab))
+		player.rig.gulp()
+		player.cam.kick(.018)
+		Controls.rumble(.15, .3, .10)
+		armful = Armful.new()
+		armful.setup(_units, player.rig.size * (.85 + Game.stat.grab * 1.0))
+		player.world.add_child(armful)
+	if was < LET_GO and u >= LET_GO and armful:
+		_let_go(at)
+	if u >= 1.0:
+		if player.carried > 0 and _still > 0:
+			u = 0.0
+			side = -side
+		else:
+			mode = IDLE
+
+
+func _let_go(at: Vector3) -> void:
+	var w := player.world
+	var units := _units.duplicate()
+	var press: bool = player.near_base
+	armful.fly(at, func(a: Armful):
+		w.press_add_all(units)
+		var near := player.position.distance_to(at) < 12
+		if press:
+			w.reclaimer.feed(a)
+		else:
+			w.fx._fire("spark", at, 1.0)
+			a.queue_free()
+		if near:
+			player.cam.kick(.05)
+			Controls.rumble(.5, .8, .16)
+		Sfx.play_at("haul_drop", at, 1.0))
+	armful = null
+	Sfx.play("swing", -9, .7)
+	Controls.rumble(.1, .3, .08)
+
+
+## The whole hopper goes overhead and pours.
+func _tip(dt: float, at: Vector3) -> void:
+	u += dt / (TIP_TIME / pow(Game.stat.unload, .6))
+	if at == Vector3.INF or player.dead or (_still <= 0 and u < .3):
+		_stop()
+		return
+	var want := smoothstep(.40, .76, u)
+	if want > _poured and player.carried > 0:
+		if _poured == 0.0:
+			Sfx.play("deposit", -1, .85)
+			player.cam.kick(.05)
+			Controls.rumble(.4, .6, .5)
+		var part := _full * (want - _poured)
+		_poured = want
+		player.world.press_add_all(player.take_from_hopper(part if want < .999 else player.carried))
+		_due += dt * 70.0
+		if randf() < dt * 9.0:
+			player.world.fx._fire("spark" if randf() < .6 else "dust", at + Vector3(randf_range(-.7, .7), .1, 0), 1.0)
+			player.cam.kick(.012)
+		while _due >= 1.0:
+			_due -= 1.0
+			var from := player.rig.hopper_mouth() + Vector3(randf_range(-.3, .3), 0, randf_range(-.2, .2)) * player.rig.size
+			player.world.toss(from, at + Vector3(randf_range(-.6, .6), 0, randf_range(-.2, .2)), _roll(), player.near_base, 25.0)
+	if u >= 1.0:
+		mode = IDLE
+		Sfx.play("land", -12, 1.2)
+		player.cam.kick(.03)
+
+
+func _roll() -> int:
+	var h := player.hopper
+	var r := randf() * maxf(.01, h[0] + h[1] + h[2] + h[3] + h[4])
+	for m in 5:
+		r -= h[m]
+		if r <= 0:
+			return m
+	return 2
+
+
+## How far each part of the movement is, 0..1: x = reaching back, y = load overhead, z = shoving.
+func phase3() -> Vector3:
+	if mode == TIP:
+		return Vector3(0, smoothstep(.06, .34, u) * (1.0 - smoothstep(.80, .98, u)), smoothstep(.34, .44, u) * (1.0 - smoothstep(.76, .84, u)))
+	return Vector3(smoothstep(0.0, GRIP * .7, u) * (1.0 - smoothstep(GRIP + .04, .56, u)),
+		smoothstep(GRIP + .02, .56, u) * (1.0 - smoothstep(.62, LET_GO, u)),
+		smoothstep(.62, LET_GO, u) * (1.0 - smoothstep(.84, 1.0, u)))
+
+
+## A bundle of scrap: in the hands, in the air, or between the drums.
+class Armful extends Node3D:
+	var held := true
+	var size := 1.0
+	var _from := Vector3.ZERO
+	var _to := Vector3.ZERO
+	var _t := -1.0
+	var _dur := .4
+	var _land: Callable
+
+	func setup(units: PackedFloat32Array, s: float) -> void:
+		size = s
+		var sum := maxf(.01, units[0] + units[1] + units[2] + units[3] + units[4])
+		for i in 15:
+			var r := randf() * sum
+			var m := 0
+			while m < 4 and r > units[m]:
+				r -= units[m]
+				m += 1
+			if i < 5 and units[2] > .05:      # the big pieces are metal, so it looks as heavy as it is
+				m = 2
+			var n := MeshInstance3D.new()
+			n.mesh = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.MATERIALS[m])
+			n.material_override = Mats.surf("scrap", {"tex_scale": 2.5, "grime": .15})
+			var big := 1.0 - i / 15.0
+			var dir := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
+			n.position = dir * Vector3(.26, .15, .17) * (1.0 - big * .8) * s
+			n.rotation = Vector3(randf(), randf(), randf()) * TAU
+			n.scale = Vector3.ONE * lerpf(1.5, 3.2, big) * s * (.6 if m == 3 else 1.0)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(n)
+
+	func layer(l: int) -> void:
+		for c in get_children():
+			c.layers = l
+
+	func fly(to: Vector3, land: Callable) -> void:
+		held = false
+		layer(1)
+		var hands := get_parent() as Hands
+		if hands:      # out of the shrunk first-person space, to the same place on the screen
+			var cam: Node3D = hands.get_parent()
+			var at := cam.to_global(position)
+			var turn := global_basis.get_rotation_quaternion()
+			reparent(hands.player.world, false)
+			transform = Transform3D(Basis(turn), at)
+		_from = global_position
+		_to = to
+		_t = 0.0
+		_dur = .26 + _from.distance_to(to) * .055
+		_land = land
+
+	func _process(dt: float) -> void:
+		if _t < 0:
+			return
+		_t += dt / _dur
+		var k := minf(_t, 1.0)
+		global_position = _from.lerp(_to, k) + Vector3(0, sin(k * PI) * .35 + (1.0 - k) * k * .5, 0)
+		rotation.x -= dt * 5.0
+		if _t >= 1.0:
+			_t = -1.0
+			_land.call(self)

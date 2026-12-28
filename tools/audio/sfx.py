@@ -381,6 +381,31 @@ def _(r, i):
     return room(soft(y, 1.6), .14, .5)
 
 
+@sfx("haul_grab", 3)
+def _(r, i):
+    # claws dig in, metal drags over metal, the arm takes the weight
+    d = 1.0
+    t = tt(.5)
+    drag = bp(r.standard_normal(len(t)), 420, 2600) * np.sin(np.pi * t / .5) ** 1.5 * (.6 + .4 * np.sin(2 * np.pi * (23 + 3 * i) * t))
+    y = mix(d, (0, .7, scatter(r, .8, 22, g_metal, .2)), (.03, .45, norm(drag)), (.04, .5, crunch(r, .5, 260, 3000, 150, .16)),
+            (.20, .9, thump(105 - 8 * i, 46, .11)), (.20, .5, plate(r, 118 + 14 * i, 3000, 22, .5, .7, .6, .6, .03)),
+            (.24, .28, servo(r, [70, 120, 105, 90], .55) * np.sin(np.pi * tt(.55) / .55)))
+    return room(soft(y, 1.7), .10, .4)
+
+
+@sfx("haul_drop", 3)
+def _(r, i):
+    # a heavy bundle hits the drums; they stall, bite and drag it under
+    d = 1.9
+    growl = tt(1.2)
+    motor = np.tanh(2.5 * np.sin(2 * np.pi * np.cumsum(44 + 16 * (growl / 1.2) ** 2) / SR)) * np.sin(np.pi * growl / 1.2) ** .7
+    y = mix(d, (0, 1.25, thump(120 - 9 * i, 30, .30, 1.1, .05, 3)), (0, .75, plate(r, 64 + 8 * i, 3400, 36, 1.2, 1.5, .55, .6, .05)),
+            (0, .45, click(r, 200, 4500, .014)), (.02, .55, scatter(r, 1.4, 34, g_metal, .3)),
+            (.12, .95, crunch(r, 1.3, 180, 3200, 190, .42)), (.14, .38, motor), (.34, .7, thump(90, 38, .14)), (.62, .5, thump(84, 38, .12)),
+            (.5, .35, scatter(r, 1.2, 16, g_metal, .3)))
+    return room(soft(y, 1.9), .16, .7)
+
+
 @sfx("press_loop", 1, True, False)
 def _(r, i):
     n = 4 * SR
@@ -585,6 +610,36 @@ def _(r, i):
     return room(soft(y, 1.4), .15, .6)
 
 
+@sfx("charge_on", 1, False, False, -4.0)
+def _(r, i):
+    # a contactor slams shut, then the coil swells up to a warm fifth
+    d = 1.7
+    t = tt(1.5)
+    env = np.minimum(1, t / .30) * np.exp(-np.maximum(0, t - .45) / .40)
+    f = 73.4 * (1 + .5 * np.minimum(1, t / .30))
+    p = 2 * np.pi * np.cumsum(f) / SR
+    hum = (np.tanh(1.6 * np.sin(p)) + .45 * np.sin(2 * p) + .25 * np.sin(3 * p)) * env
+    y = mix(d, (0, .9, thump(130, 52, .09)), (0, .5, plate(r, 210, 3600, 16, .3, .5, .6, .6)), (0, .35, click(r, 500, 5000, .004)),
+            (.05, .55, norm(hum)), (.24, .30, chime(r, 62, 1.3, .32)), (.36, .30, chime(r, 69, 1.2, .32)), (.08, .10, hiss(r, .5, 2500, 8000, .02, .10)))
+    return room(soft(y, 1.4), .16, .7)
+
+
+@sfx("charge_off", 1, False, False, -6.0)
+def _(r, i):
+    d = 1.0
+    t = tt(.8)
+    p = 2 * np.pi * np.cumsum(110 * np.exp(-t / .55)) / SR
+    y = mix(d, (0, .8, thump(110, 48, .08)), (0, .4, plate(r, 180, 2800, 14, .25, .4, .6, .6)), (0, .25, click(r, 400, 3500, .004)),
+            (.02, .5, np.tanh(1.5 * np.sin(p)) * np.exp(-t / .22)))
+    return room(soft(y, 1.3), .10, .4)
+
+
+@sfx("charge_full", 1, False, False, -6.0)
+def _(r, i):
+    y = mix(1.6, (0, .5, chime(r, 69, 1.4, .3)), (.10, .5, chime(r, 74, 1.4, .36)), (0, .4, thump(150, 75, .05)))
+    return room(soft(y, 1.3), .16, .7)
+
+
 @sfx("view_toggle", 1, False, False, -6.0)
 def _(r, i):
     s = servo(r, [140, 260, 190], .2) * np.sin(np.pi * tt(.2) / .2)
@@ -594,7 +649,7 @@ def _(r, i):
 # Loudness of everything above 220 Hz against the body blow below it (dB). Keeps the weight, but lets each
 # material speak, also on small speakers.
 VOICE = {"hit_glass": 1, "break_glass": 2, "hit_metal": 0, "break_metal": 0, "slam": -5, "shockwave": -4, "break_huge": -3, "land": -4,
-         "step_robot": -3, "step_grass": -4, "hit_rubber": -4, "break_rubber": -3, "hit_soft": -2, "bale_done": -3, "press_loop": -3}
+         "step_robot": -3, "step_grass": -4, "hit_rubber": -4, "break_rubber": -3, "hit_soft": -2, "bale_done": -3, "press_loop": -3, "haul_drop": -4, "haul_grab": -1}
 
 
 def balance(y, name, loop):

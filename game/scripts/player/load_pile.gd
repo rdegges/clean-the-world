@@ -14,6 +14,7 @@ var _slot := PackedInt32Array()
 var _free: Array = []
 var _mm: Array[MultiMesh] = []
 var _piece := 1.0
+var top := Vector3.ZERO             ## middle of the open end
 var _sway := Vector2.ZERO
 var _bounce := 0.0
 var _t := 0.0
@@ -28,6 +29,7 @@ func setup(ld: Node3D) -> void:
 	rng.seed = 11
 	_piece = clampf(pow(bb.size.x * bb.size.y * bb.size.z / .056, .333), .9, 1.7) * 1.35
 	var c := bb.get_center()
+	top = ld.position + Vector3(c.x, bb.end.y, c.z)
 	var spots := []
 	for i in COUNT:
 		var p := v[rng.randi() % v.size()]

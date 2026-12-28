@@ -20,6 +20,8 @@ var flora: Node3D
 var fauna: Node3D
 var player: Node3D
 var reclaimer: Reclaimer
+var charge: ChargeZone                ## around the Reclaimer
+var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
@@ -84,6 +86,8 @@ func setup(city: String) -> void:
 	add_child(reclaimer)
 	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
 		block(reclaimer.position + reclaimer.basis * b[0], b[1], def.base_yaw)      # body, furnace, chute
+	charge = ChargeZone.make(self, reclaimer.to_global(Vector3(-.6, 0, -2.7)), Data.CHARGE_R, true)
+	_plate()
 	for s in [-1, 1]:
 		var spot := SpotLight3D.new()
 		spot.position = reclaimer.position + reclaimer.basis * Vector3(-.6 + s * 1.6, 2.8, -1.1)
@@ -172,8 +176,8 @@ func _press(dt: float) -> void:
 		queued = maxf(0, queued - n)
 		if player and Game.stat.charge_on_deposit > 0:
 			player.battery = minf(Game.stat.battery, player.battery + n * Game.stat.charge_on_deposit)
-	_paid_t += dt
-	if _paid > 0 and (_paid_t > .8 or queued <= .001):
+	_paid_t = _paid_t + dt if _paid > 0 else 0.0
+	if _paid > 0 and _paid_t > .8:
 		Game.add_watts(_paid)
 		var m := 0   # the bale shows what most of the load was
 		var sum := 0.0
@@ -188,8 +192,16 @@ func _press(dt: float) -> void:
 
 
 ## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the press.
-func toss(a: Vector3, b: Vector3, m := -1, chew := false) -> void:
-	scrap.toss(a, b, m if m >= 0 else randi() % 5, chew)
+func toss(a: Vector3, b: Vector3, m := -1, chew := false, big := 1.0) -> void:
+	scrap.toss(a, b, m if m >= 0 else randi() % 5, chew, big)
+
+
+## The steel plate in front of the press: stand here to unload.
+func _plate() -> void:
+	var n := Mats.model("res://assets/models/robots/unload_plate.glb")
+	n.position = reclaimer.to_global(Unloader.PLATE + Vector3(0, .05, 0))
+	n.rotation.y = reclaimer.rotation.y
+	add_child(n)
 
 
 func add_pad(zi: int) -> void:
@@ -202,6 +214,7 @@ func add_pad(zi: int) -> void:
 		at.z = lerpf(at.z, def.base.z, .1)
 		at.y = height_at(at.x, at.z)
 	pads.append(at)
+	pad_zones.append(ChargeZone.make(self, at, 3.0, false))
 	var m := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = 1.5
@@ -396,7 +409,7 @@ func ruin_prop(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius :=
 		body.add_child(cs)
 		body.position = p
 		add_child(body)
-	_wreckage[path].append({"x": Transform3D(b.scaled(Vector3.ONE * scale_), p), "body": body, "gone": 0.0})
+	_wreckage[path].append({"x": Transform3D(b.scaled(Vector3.ONE * scale_), p), "body": body, "gone": 0.0, "id": path.get_file().get_basename(), "path": path, "n": _wreckage[path].size(), "item": -1, "broken": false})
 
 var _wreckage := {}
 var _wreck_mm := {}
@@ -418,6 +431,22 @@ func _flush_wreckage() -> void:
 		mi.material_override = Mats.surf("arch", {"ivy": .84})
 		add_child(mi)
 		_wreck_mm[path] = mm
+
+
+## Shakes a piece of wreckage that was hit.
+func wreck_shake(w: Dictionary, by: Vector3) -> void:
+	if not w.broken and w.gone < .01:
+		var x: Transform3D = w.x
+		x.origin += by
+		_wreck_mm[w.path].set_instance_transform(w.n, x)
+
+
+func wreck_break(w: Dictionary) -> void:
+	w.broken = true
+	_wreck_mm[w.path].set_instance_transform(w.n, Transform3D(Basis.from_scale(Vector3.ONE * .001), w.x.origin - Vector3(0, 5, 0)))
+	if w.body:
+		w.body.queue_free()
+		w.body = null
 
 
 ## Buildings rise and wreckage sinks. Called a few times per second.
@@ -443,10 +472,15 @@ func _mend(dt: float, snap := false) -> void:
 		var l: Array = _wreckage[path]
 		for i in l.size():
 			var w: Dictionary = l[i]
+			if w.broken:
+				continue
 			var goal := smoothstep(.30, .62, heal_at(w.x.origin.x, w.x.origin.z))
 			if absf(goal - w.gone) < .004:
 				continue
 			w.gone = goal if snap else move_toward(w.gone, goal, dt * .3)
+			if w.gone > .3 and w.item >= 0 and trash:
+				trash.sink(w.item)
+				w.item = -1
 			var x: Transform3D = w.x
 			x.origin.y -= w.gone * 3.5
 			x.basis = x.basis.scaled(Vector3.ONE * maxf(.001, 1.0 - w.gone * w.gone))
@@ -616,7 +650,6 @@ func garbage_hill(x: float, z: float, radius: float, h: float) -> void:
 	mi.material_override = _heap_mat(true)
 	mi.position = Vector3(x, minf(height_at(x, z), 2) - .5, z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.set_instance_shader_parameter("frac", 1.0)
 	add_child(mi)
 
 
@@ -630,7 +663,7 @@ func heap_profile(dx: float, dz: float, radius: float, sd: float) -> float:
 	return maxf(0, k * sqrt(k) * (1.0 + _noise.get_noise_2d(dx * 2.3 - sd, dz * 2.3 + sd) * .55))
 
 
-func heap_mesh(radius: float, h: float, sd: float, seg := 28, rings := 10) -> ArrayMesh:
+func heap_mesh(radius: float, h: float, sd: float, seg := 28, rings := 10, land := Callable()) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in rings + 1:
@@ -639,7 +672,7 @@ func heap_mesh(radius: float, h: float, sd: float, seg := 28, rings := 10) -> Ar
 			var q := pow(float(r) / rings, .8) * radius * 1.25
 			var x := cos(a) * q
 			var z := sin(a) * q
-			st.add_vertex(Vector3(x, heap_profile(x, z, radius, sd) * h - (.25 if r == rings else 0.0), z))
+			st.add_vertex(Vector3(x, heap_profile(x, z, radius, sd) * h - (.25 if r == rings else 0.0) if land.is_null() else land.call(x, z), z))
 	for r in rings:
 		for s in seg:
 			var a := r * seg + s

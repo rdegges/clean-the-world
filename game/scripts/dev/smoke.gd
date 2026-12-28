@@ -20,6 +20,16 @@ func _check(what: String, ok: bool) -> void:
 		_failed += 1
 
 
+## Trash left, without the street wreckage, which sinks by itself as a place heals.
+func _left() -> int:
+	var t: TrashField = main.world.trash
+	var n := 0
+	for i in t.count:
+		if t.alive[i] and not t.wreck.has(i):
+			n += 1
+	return n
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -45,9 +55,9 @@ func _run() -> void:
 	for id in Data.SKILLS:
 		if Game.cost(id) <= 0 and Game.core_cost(id) <= 0:
 			_check("upgrade %s has a price" % id, false)
-	for t in Data.trash:
-		if not ResourceLoader.exists("res://assets/models/trash/%s.glb" % t.id):
-			_check("model for %s" % t.id, false)
+	for t in Data.trash.size():
+		if not ResourceLoader.exists(Data.model_path(t)):
+			_check("model for %s" % Data.trash[t].id, false)
 
 	await main.to_title()
 	_check("title opens", main.menus.stack == ["title"])
@@ -68,6 +78,38 @@ func _run() -> void:
 	w.trash.damage(best, 1e6, at + Vector3(1, 1, 0))
 	await _frames(10)
 	_check("trash breaks", w.trash.alive_total < full)
+	# A pile is breakable through and through, and falls when undercut.
+	var sl := -1
+	for i in w.trash.count:
+		if w.trash.slab[i] and not w.trash.hid[i] and w.trash.heap_height(w.trash.pos[i].x, w.trash.pos[i].z) > w.trash.pos[i].y + 3.0 and (sl < 0 or w.trash.pos[i].y < w.trash.pos[sl].y):
+			sl = i
+	if sl < 0:
+		sl = w.trash.slab.find(1)
+	var spot := w.trash.pos[sl]
+	for i in w.trash.near(spot, 2.5, true):
+		w.trash.damage(i, 1e6, spot)
+	var fell := 0
+	for q in 60:
+		await _frames(2)
+		fell = maxi(fell, w.trash.bodies.awake())
+	_check("undercut pile falls (%d pieces)" % fell, fell > 0)
+	var wr: int = w.trash.wreck.keys()[0]
+	w.trash.damage(wr, 1e6, w.trash.pos[wr])
+	_check("street wreckage breaks", w.trash.alive[wr] == 0)
+	# Unloading: the hopper empties armful by armful.
+	p.spawn_at(w.reclaimer.to_global(Unloader.PLATE), 0)
+	p.hopper[2] = p.capacity()
+	p.carried = p.capacity()
+	var t0 := Time.get_ticks_msec()
+	await _until(func(): return p.carried < p.capacity() * .9, 8)
+	_check("first armful leaves the hopper", p.carried > 0 and p.carried < p.capacity() * .9)
+	await _until(func(): return p.carried <= 0, 20)
+	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
+	await _until(func(): return Game.watts > 0, 8)
+	_check("scrap turns into watts", Game.watts > 0)
+	p.battery = 5
+	await _until(func(): return p.battery >= Game.stat.battery, 5)
+	_check("ring charges the battery", p.near_base and p.battery >= Game.stat.battery)
 	Game.add_watts(5000)
 	var bought := 0
 	for id in Data.SKILLS:
@@ -122,7 +164,7 @@ func _run() -> void:
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()
-	var left: int = main.world.trash.alive_total
+	var left := _left()
 	var had := [Game.watts, Game.cores, Game.skills.duplicate()]
 	await main.to_title()
 	Game.new_game()
@@ -130,7 +172,7 @@ func _run() -> void:
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
-	_check("cleared trash stays cleared (%d of %d left)" % [main.world.trash.alive_total, full], main.world.trash.alive_total == left)
+	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
 

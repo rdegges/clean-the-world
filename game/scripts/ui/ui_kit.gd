@@ -41,6 +41,8 @@ const ICONS := {
 	"bale": "M4 7h16v11H4zM8 7v11M16 7v11M4 12h16",
 	"press": "M4 3h16v5H4zM12 8v5M7 13h10v3H7zM4 21h16",
 	"scan": "M12 12l6-6M12 21a9 9 0 1 1 9-9M12 16a4 4 0 1 1 4-4",
+	"grab": "M5 4v6l3 4M19 4v6l-3 4M9 4v5M15 4v5M8 15h8v5H8z",
+	"tip": "M4 9l9-5 4 8-9 5zM17 14v2M14 16v3M19 17v3",
 	"coin": "M12 3a9 9 0 1 0 .1 0M13 7l-4 6h6l-4 5",
 	"leaf": "M5 19c0-10 6-14 15-14 0 9-4 15-13 14M5 19c2-5 5-7 9-9",
 	"glass": "M7 3h10l-1 8a4 4 0 0 1-8 0zM12 15v6M8 21h8",
@@ -70,7 +72,7 @@ const SKILL_ICON := {
 	"d_combo": "combo", "d_critm": "crit", "d_slamr": "wide", "d_big": "wreck", "d_small": "small", "d_quake": "quake", "d_wave": "wave", "d_wavep": "wave", "d_waver": "reach",
 	"c_carry": "hopper", "c_batt": "battery", "c_legs": "legs", "c_eff": "eff", "c_carry2": "hopper", "c_sprint": "rate", "c_dash": "dash", "c_jump": "jump", "c_recall": "home",
 	"c_batt2": "battery", "c_solar": "solar", "c_black": "box",
-	"l_mag": "magnet", "l_val": "bale", "l_press": "press", "l_scan": "scan", "l_metal": "metal", "l_poly": "plastic", "l_org": "leaf", "l_glass": "glass", "l_circ": "chip",
+	"l_mag": "magnet", "l_val": "bale", "l_press": "press", "l_scan": "scan", "l_hand": "rate", "l_grab": "grab", "l_tip": "tip", "l_metal": "metal", "l_poly": "plastic", "l_org": "leaf", "l_glass": "glass", "l_circ": "chip",
 	"l_pull": "magnet", "l_pullr": "reach", "l_lucky": "luck", "l_relay": "pad",
 	"s_pick": "bot", "s_bin": "hopper", "s_speed": "rate", "s_break": "drill", "s_power": "drill", "s_haul": "drone", "s_sow": "sprout", "s_brain": "brain", "s_away": "moon",
 	"b_soil": "sprout", "b_photo": "solar", "b_root": "root", "b_rain": "rain", "b_pollen": "bee", "b_canopy": "tree", "b_species": "bird", "b_mem": "heart"}

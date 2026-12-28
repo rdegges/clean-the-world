@@ -21,10 +21,6 @@ instance uniform float foot = 0.0;     // ground height
 instance uniform float tall = 20.0;
 uniform bool whole = false;            // this mesh is the intact twin
 #endif
-#ifdef CRUST
-instance uniform float frac = 1.0;     // how much of the heap below is left
-instance uniform float base_y = 0.0;   // its foot
-#endif
 
 #ifdef SHARD
 instance uniform float age = 0.0;
@@ -41,13 +37,6 @@ vec3 turn(vec3 v, vec3 axis, float a) {
 #endif
 
 void vertex() {
-#ifdef CRUST
-	{
-		mat3 m = mat3(MODEL_MATRIX);
-		VERTEX *= smoothstep(.0, .22, frac);
-		VERTEX += vec3(0., -(1. - frac) * (MODEL_MATRIX[3].y - base_y) - (1. - frac) * .3, 0.) * m / dot(m[0], m[0]);
-	}
-#endif
 #ifdef SHARD
 	vec3 whole_v = VERTEX;
 	{

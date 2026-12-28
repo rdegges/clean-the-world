@@ -50,24 +50,38 @@ and covers the change with a short bridge. Never layer two moods: they are in di
 
 ## Trash
 
-A city's `peaks` list places its trash mountains by hand; smaller heaps are scattered. A heap is a mound mesh covered by
-a crust of scrap slabs (`tools/blender/junk.py`, no game function) with the real items on top. It sinks as items go, and
-collapses when less than 42 % of its mass is left. Raise `TrashField.LAYOUT` when placement changes, so old saves stay valid.
+A city's `peaks` list places its trash mountains by hand; smaller heaps are scattered. A heap is made only of items: columns
+of packed scrap slabs (`Data.slabs`, models from `tools/blender/junk.py`) down to the ground, with ordinary trash on top. Slabs
+that nothing can see (`hid`) are not drawn until a neighbour goes. `TrashField` keeps a height field of the pile tops (1 m cells),
+which the player walks on. It is also the global texture `pile_top`, which shapes the thin layer of loose fines
+(`shaders/heap.gdshader`). Raise `TrashField.LAYOUT` when placement changes, so old saves stay valid.
+
+Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count towards a district.
+
+### Physics
+
+`world/trash_bodies.gd` gives each item one body on the Jolt server, without nodes. A body is static until something under or
+beside it goes. Then it becomes a rigid body, falls, damages what it hits, and becomes static again at rest. At most 150 bodies are awake at a time.
+The player does not collide with these bodies: `TrashField.collide()` handles that. Ray queries must use mask 1.
 
 ## From trash to power
 
-Four steps, all for show; `CityWorld` and `Player` keep the real amounts.
+Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 are only for show.
 
 1. **Break:** `world/shards.gd` cuts each trash model into 9 to 29 pieces once, while the city loads. A broken object is
    then one draw call: `shaders/surf_shard.gdshader` moves the pieces from their age alone. Items of tier 3 and up also lose pieces at
    75, 50 and 25 % HP.
 2. **Collect:** the same shader bends the pieces into `Player.collect_point()`. Real scrap pieces fly in through `ScrapSim`.
 3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
-4. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
+4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Reclaimer, or tips
+   the whole hopper after the Tipping Frame upgrade. An armful counts when it lands.
+5. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
    The watts count at once; the number appears when the bale burns.
 
-`game/data/trash_small.json` and `trash_large.json` list the catalogue. Thousands of items per city are drawn with MultiMeshes and simulated as
-plain data (position, HP, support), not as rigid bodies.
+`world/charge_zone.gd` draws the ring in which batteries recharge. Its radius is the real one, so what the player sees is what counts.
+
+`game/data/trash_small.json` and `trash_large.json` list the catalogue. Thousands of items per city are drawn with MultiMeshes and kept as
+plain data (position, rotation, HP).
 
 `{"id", "name", "tier": 1-6, "sound": "metal|plastic|glass|soft|rubber|wood|stone",
 "mix": {"organics","polymers","metals","glass","circuits": shares that sum to 1}, "cities": [] = everywhere or a list of city keys,

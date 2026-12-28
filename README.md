@@ -14,7 +14,7 @@ The robot grows with your upgrades:
 
 ## Status
 
-**Early preview (v0.3).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.4).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -26,6 +26,8 @@ The robot grows with your upgrades:
    - **macOS:** open `Clean the World.app`. The app is not notarized. If macOS blocks it, go to System Settings, Privacy & Security, and select Open Anyway.
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low.
+
+Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it.
 
 ### Controls
 

@@ -42,7 +42,8 @@ var _dash_t := 0.0
 var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
 var _low_warn := false
-var _feed := 0.0
+var _low_told := 0
+var unloader: Unloader
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -57,6 +58,11 @@ func _ready() -> void:
 	add_child(_body)
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	battery = Game.stat.battery
+	collision_layer = 2          # tumbling trash passes the player; collide() keeps them apart
+	collision_mask = 1
+	unloader = Unloader.new()
+	unloader.player = self
+	add_child(unloader)
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
@@ -204,8 +210,7 @@ func reach() -> float:
 func _power(dt: float, moving: float) -> void:
 	if dead:
 		return
-	var intake := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -2.4)
-	var at_base := position.distance_to(intake) < 4.2
+	var at_base := world.charge.holds(position)
 	if at_base != near_base:
 		near_base = at_base
 	near_pad = false
@@ -214,51 +219,23 @@ func _power(dt: float, moving: float) -> void:
 			if position.distance_to(p) < 3.0:
 				near_pad = true
 	if near_base or near_pad:
-		battery = minf(Game.stat.battery, battery + dt * maxf(35.0, Game.stat.battery * .3))
-		if carried > 0:
-			_deposit(dt)
+		battery = minf(Game.stat.battery, battery + dt * Game.stat.battery * .42)
 	var h := world.heal_at(position.x, position.z)
-	var use: float = (.10 + moving * (.75 if sprinting else .22)) * Game.stat.drain * (1.0 - minf(.85, Game.stat.heal_drain * h))
-	battery += (Game.stat.solar * (.3 + .7 * world.heal) - use) * dt
+	var use: float = (Data.DRAIN_IDLE + moving * (Data.DRAIN_SPRINT if sprinting else Data.DRAIN_WALK)) * Game.stat.drain * (1.0 - minf(.85, Game.stat.heal_drain * h))
+	if not (near_base or near_pad):
+		battery += (Game.stat.solar * (.3 + .7 * world.heal) - use) * dt
 	battery = minf(battery, Game.stat.battery)
 	if Game.settings.assist_battery:
 		battery = maxf(battery, Game.stat.battery * .5)
-	var low: bool = battery < Game.stat.battery * .2
+	var low: bool = battery < Game.stat.battery * .3
 	if low and not _low_warn:
 		Sfx.play("battery_low", -6)
-		Game.toast.emit("Battery low. Head back to the Reclaimer.", "warn")
+		_low_told += 1
+		if _low_told <= 4:
+			Game.toast.emit("Battery low. Get back to the charging ring.", "warn")
 	_low_warn = low
 	if battery <= 0:
 		_shutdown()
-
-
-func _deposit(dt: float) -> void:
-	var rate := maxf(14.0, capacity() * .7) * dt
-	var give := minf(rate, carried)
-	var share := give / carried
-	for m in 5:
-		var u := hopper[m] * share
-		if u > 0:
-			world.press_add(m, u)
-			hopper[m] -= u
-	carried = maxf(0, carried - give)
-	if carried < .05:
-		carried = 0
-		for m in 5:
-			hopper[m] = 0
-	_feed += dt * 26.0
-	while _feed >= 1.0:   # a stream of what is really in the hopper
-		_feed -= 1.0
-		if near_base:
-			var roll := randf() * maxf(.01, hopper[0] + hopper[1] + hopper[2] + hopper[3] + hopper[4])
-			var m := 0
-			while m < 4 and roll > hopper[m]:
-				roll -= hopper[m]
-				m += 1
-			world.toss(rig.hopper_pos() + Vector3(randf_range(-.2, .2), .3, randf_range(-.2, .2)) * rig.size, world.reclaimer.mouth(), m, true)
-	if Engine.get_physics_frames() % 34 == 0:
-		Sfx.play("deposit", -8)
-	load_changed.emit()
 
 
 func take_from_hopper(n: float) -> PackedFloat32Array:
@@ -345,7 +322,7 @@ func _land_punch() -> void:
 			break
 		hits += 1
 		var dj: float = dmg * tf.item_mult(j) * (1.0 if j == i else .7)
-		broke = tf.damage(j, dj, position) or broke
+		broke = tf.damage(j, dj, position, true, 1.3 if j == i else 0.0) or broke
 	world.fx.hit(contact, sound, 1.0)
 	world.fx.number(contact, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
@@ -382,7 +359,7 @@ func _do_slam(dt: float) -> void:
 	cam.kick(.22 * c + .05)
 	Controls.rumble(.7, 1.0, .25)
 	for j in world.trash.near(at + Vector3(0, .5, 0), r):
-		world.trash.damage(j, d * world.trash.item_mult(j), at)
+		world.trash.damage(j, d * world.trash.item_mult(j), at, true, 5.0 * c)
 
 
 func _do_wave() -> void:
@@ -414,7 +391,7 @@ func _do_wave() -> void:
 		for j in world.trash.near(at + Vector3(0, .6, 0), w):
 			if not hit.has(j):
 				hit[j] = true
-				world.trash.damage(j, dmg * world.trash.item_mult(j), o)
+				world.trash.damage(j, dmg * world.trash.item_mult(j), o, true, 7.0)
 		await get_tree().create_timer(.035, false).timeout
 		if not is_inside_tree():
 			return
@@ -440,7 +417,7 @@ func _do_dash() -> void:
 func _dash_hits() -> void:
 	for j in world.trash.near(position + Vector3(0, .7, 0), 1.0):
 		if Data.trash[world.trash.type[j]].tier <= 2:
-			world.trash.damage(j, _damage_now() * 2.0, position)
+			world.trash.damage(j, _damage_now() * 2.0, position, true, 4.0)
 
 
 func _do_recall() -> void:
@@ -461,7 +438,7 @@ func _do_recall() -> void:
 
 
 func _to_base() -> void:
-	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -4.4)
+	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -4.2)
 	spawn_at(p, cam.yaw)
 
 

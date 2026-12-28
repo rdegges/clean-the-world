@@ -17,6 +17,7 @@ var _fade_goal := 0.0
 var _zone := -1
 var _zone_t := 0.0
 var _hint := ""
+var _idle := 0.0
 var _flash := 0.0
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
@@ -107,6 +108,10 @@ func _process(dt: float) -> void:
 			_zone = z
 			_zone_t = 0
 		_hint = _tutorial()
+		var un := player.unloader
+		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() else 0.0
+		if _idle > 1.0:
+			_hint = "Stand still to unload" if un.spot() != Vector3.INF else "Step onto the steel plate to unload"
 	queue_redraw()
 
 
@@ -124,7 +129,7 @@ func _tutorial() -> String:
 			return "Walk over scrap to collect it.  Fill your hopper."
 		3:
 			if player.near_base and player.carried < player.capacity() * .3: Game.tutorial = 4
-			return "Carry it to the Reclaimer.  It also charges your battery."
+			return "Carry it to the Reclaimer.  Stand on the plate to unload.  The ring charges you."
 		4:
 			if Game.skills.size() > 0: Game.tutorial = 5
 			return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if Game.watts >= 8 else "The Reclaimer turns scrap into Watts."
@@ -216,7 +221,9 @@ func _draw() -> void:
 		x += w
 	_text(Vector2(M + 334, by - 15), "%s / %s" % [Game.fmt(floorf(player.carried)), Game.fmt(player.capacity())], 24, lc)
 	if player.near_base or player.near_pad:
-		_text(Vector2(M + 334, by - 57), "Charging", 24, UiKit.LIFE)
+		_text(Vector2(M + 334, by - 57), "Charging" if _batt < .985 else "Charged", 24, UiKit.CORE)
+	elif _batt < .3:
+		_text(Vector2(M + 334, by - 57), "%d s left" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
 	# --- bottom right: unlocked abilities
 	var ax := W - M
 	for a in [["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
@@ -241,6 +248,10 @@ func _draw() -> void:
 		if d.tier >= 2 or hp < 1:
 			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)
 			_bar(Rect2(c.x - 60, c.y + 68, 120, 4), hp, UiKit.AMBER)
+	if player.unloader.busy():      # how much of the hopper is left to empty
+		var left := clampf(player.carried / maxf(1, player.unloader._full), 0, 1)
+		draw_arc(c, 26, 0, TAU, 48, Color(0, 0, 0, .35), 5, true)
+		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, UiKit.AMBER, 5, true)
 	if player.slam_charge >= 0:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	if player.combo > .2 and Game.stat.combo > 0:

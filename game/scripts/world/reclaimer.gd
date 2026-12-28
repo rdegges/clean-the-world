@@ -21,11 +21,15 @@ var _bales: Array[Dictionary] = []
 var _stamp := false
 var _fire: OmniLight3D
 var _chew := 0.0
+var _jolt := 0.0
+var _meals: Array[Dictionary] = []
+var _body: Node3D
 
 
 func _ready() -> void:
 	var m := Mats.model("res://assets/models/robots/reclaimer.glb")
 	add_child(m)
+	_body = m
 	for n in m.find_children("*", "Node3D", true, false):
 		_p[String(n.name)] = n
 	_ram_y = _p.Ram.position.y
@@ -48,6 +52,18 @@ func chew(m: int) -> void:
 		world.fx._fire("spark", at, .8)
 	elif randf() < .3:
 		world.fx._fire("dust", at, .3)
+
+
+## An armful drops between the drums: they bite, stall for a moment and drag it down.
+func feed(a: Node3D) -> void:
+	_meals.append({"n": a, "t": 0.0, "y": a.global_position.y, "x": a.global_position.x, "z": a.global_position.z})
+	_chew = 1.0
+	_jolt = 1.0
+	_run = maxf(_run, .6)
+	var at := to_global(MOUTH)
+	world.fx._fire("spark", at, 1.3)
+	world.fx._fire("dust", at, .8)
+	world.fx._fire("debris", at, .7)
 
 
 ## Press a bale of material m. value is the text shown when it burns, amount 0..1 is its size.
@@ -73,6 +89,22 @@ func _process(dt: float) -> void:
 	_turn += dt * _run * 3.4 * (1.0 - _chew * .55)          # the drums labour when they bite
 	_p.DrumA.rotation.x = _turn
 	_p.DrumB.rotation.x = -_turn
+	_jolt = move_toward(_jolt, 0.0, dt * 3.0)
+	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * (.012 * _jolt + .004 * _chew)
+	for i in range(_meals.size() - 1, -1, -1):
+		var q := _meals[i]
+		q.t += dt * (.8 + _run)
+		var n: Node3D = q.n
+		var k: float = q.t / .75
+		if k >= 1.0 or not is_instance_valid(n):
+			if is_instance_valid(n):
+				n.queue_free()
+			_meals.remove_at(i)
+			continue
+		n.global_position = Vector3(q.x + sin(q.t * 70.0) * .02, q.y - .75 * k * k, q.z)
+		n.scale = Vector3(1.0 - k * .25, 1.0 - k * .5, 1.0 - k * .45)
+		if randf() < dt * 14.0:
+			world.fx._fire("spark", to_global(MOUTH) + Vector3(randf_range(-.4, .4), -.1, 0), .7)
 	_p.Wheel.rotation.x += dt * _run * 5.0
 	if _stamp or _run > .5:
 		var was := _ram

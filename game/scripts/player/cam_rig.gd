@@ -12,6 +12,8 @@ var yaw := 0.0
 var pitch := -.12
 var blend := 1.0          ## 0 = first person, 1 = third person
 var dist := 4.6
+var tight := false        ## in a shaft: first person for now, whatever the player chose
+var _tight_t := 0.0
 var _shown := 4.6
 var _kick := 0.0
 var _fov_kick := 0.0
@@ -97,6 +99,18 @@ func _clear_of_wrecks(from: Vector3, back: Vector3, d: float) -> float:
 	return d
 
 
+## Down in a pit the rim is higher than the lens. Come in close, because lifting it over the rim loses the robot.
+func _clear_of_rim(from: Vector3, back: Vector3, d: float) -> float:
+	var tf := player.world.trash
+	var t := .5
+	while t < d:
+		var p := from + back * t
+		if tf.floor_height(p.x, p.z) - p.y > .25:
+			return t - .25
+		t += .25
+	return d
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	if override:
@@ -110,7 +124,7 @@ func _process(dt: float) -> void:
 		pitch -= _look.y * 2.4 * Game.settings.pad_sens * dt * (-1.0 if Game.settings.invert_y else 1.0)
 	pitch = clampf(pitch, -1.35, 1.2)
 	yaw = wrapf(yaw, -PI, PI)
-	blend = move_toward(blend, 1.0 if Game.third_person else 0.0, dt * 4.5)
+	blend = move_toward(blend, 1.0 if Game.third_person and not tight else 0.0, dt * 4.5)
 	Game.cam_dist = dist
 	var b := smoothstep(0, 1, blend)
 	player.rig.set_first_person(blend < .35)
@@ -127,11 +141,18 @@ func _process(dt: float) -> void:
 	var from := base + Vector3(0, 1.7 * size, 0)
 	var back := piv + rot * Vector3(0, 0, boom)
 	var q := PhysicsRayQueryParameters3D.create(from, back)
-	q.exclude = [player.get_rid()]
+	q.collision_mask = 1
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:
 		goal = maxf(.7, from.distance_to(hit.position) - .3)
 	goal = minf(goal, _clear_of_wrecks(piv, rot * Vector3.BACK, goal))
+	var rim := _clear_of_rim(piv, rot * Vector3.BACK, boom)
+	# No space behind the robot at all: look out of its eyes until there is.
+	_tight_t = _tight_t + dt if (rim < (1.7 if tight else 1.0) * size) != tight else 0.0
+	if _tight_t > (.6 if tight else .15):
+		tight = not tight
+		_tight_t = 0.0
+	goal = minf(goal, maxf(rim, 1.0 * size))
 	_shown = goal if goal < _shown else lerpf(_shown, goal, 1.0 - exp(-5.0 * dt))
 	var tp := piv + rot * Vector3(0, 0, _shown)
 	# Backed against a wall: rise over the robot instead of ending up inside its hopper.
@@ -139,8 +160,13 @@ func _process(dt: float) -> void:
 	if _shown < room:
 		tp.y += (1.0 - _shown / room) * 1.3 * size
 	var fl := maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .3
-	tp.y = maxf(tp.y, fl)
+	tp.y = clampf(fl, tp.y, tp.y + .8 * size)
 	cam.global_position = eye.lerp(tp, b)
+	var ahead := PackedVector3Array([cam.global_position])
+	if b > .5:
+		for k in 3:
+			ahead.append(cam.global_position.lerp(from, .22 * (k + 1)))
+	player.world.trash.veil(ahead, .15 if b > .5 else .05)
 	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
 	_fov_kick = lerpf(_fov_kick, 0, 1.0 - exp(-10.0 * dt))
 	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5

@@ -128,6 +128,19 @@ func _process(dt: float) -> void:
 			q = q.lerp(Vector3(.27, -.52, d0 * 1.25), h)
 			aim = aim.lerp(Vector3(-.1, -.55, -.8), h)
 			fast = 34.0
+		var un := p.unloader
+		if un.busy():
+			var ph := un.phase3()
+			fast = 16.0 + 10.0 * Game.stat.unload
+			if un.mode == Unloader.TIP:
+				q = q.lerp(Vector3(.62, 1.05, d0 * .8), ph.y).lerp(Vector3(.60, .82, d0 * 1.1), ph.z)
+				aim = aim.lerp(Vector3(0, .9, -.4), ph.y)
+			elif s == un.side:
+				q = q.lerp(Vector3(1.02, 1.25, d0 * .62), ph.x).lerp(Vector3(.40, -.02, d0 * .95), ph.y).lerp(Vector3(.34, -.26, d0 * 1.42), ph.z)
+				aim = aim.lerp(Vector3(.1, .8, .5), ph.x).lerp(Vector3(-.25, .25, -1), maxf(ph.y, ph.z))
+			else:
+				q = q.lerp(Vector3(.40, -.10, d0 * .95), ph.y).lerp(Vector3(.34, -.30, d0 * 1.42), ph.z)
+				aim = aim.lerp(Vector3(-.25, .25, -1), maxf(ph.y, ph.z))
 		if _punch < 1 and s == _side:
 			var w := smoothstep(0, .22, _punch) * (1.0 - smoothstep(.22, .38, _punch))
 			var h := smoothstep(.20, .38, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
@@ -146,6 +159,12 @@ func _process(dt: float) -> void:
 		_dir[s] = _dir[s].lerp(aim.normalized(), 1.0 - exp(-fast * dt))
 		_pose(s, _at[s], _dir[s].normalized())
 	_light.light_energy = lerpf(1.5, 1.0, p.world.heal)
+
+
+## Where an armful of scrap is, in this node's space.
+func hold_point(side: int, ph: Vector3) -> Vector3:
+	var mid: Vector3 = (_at[-1] + _at[1]) * .5 + Vector3(0, .13, -.10) * (1.0 + _tier * .2)
+	return (_at[side] as Vector3).lerp(mid, smoothstep(0.0, .8, ph.y + ph.z))
 
 
 ## fist = centre of the fist, d = where the knuckles point.

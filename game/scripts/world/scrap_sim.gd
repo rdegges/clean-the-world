@@ -106,10 +106,10 @@ func pull_to(i: int, who: Object) -> void:
 
 
 ## A piece with no value that flies from a to b in an arc.
-func toss(a: Vector3, b: Vector3, m: int, chew: bool) -> void:
+func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0) -> void:
 	if _free.size() < 40 or _slots[m].size() < 10:
 		return
-	spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2))
+	spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2) * big)
 	var i: int = _last
 	state[i] = 4
 	claimed[i] = 1

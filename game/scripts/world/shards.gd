@@ -29,7 +29,7 @@ func _ready() -> void:
 ## Cuts the model of trash type t. Call it while loading.
 func prepare(t: int) -> void:
 	if not _meshes.has(t):
-		_meshes[t] = _cut(Mats.mesh("res://assets/models/trash/%s.glb" % Data.trash[t].id), 5 + int(Data.trash[t].tier) * 4, t)
+		_meshes[t] = _cut(Mats.mesh(Data.model_path(t)), 5 + int(Data.trash[t].tier) * 4 + (7 if Data.trash[t].has("slab") else 0), t)
 
 
 ## x: transform of the object. push: direction and strength of the blow. part: share of the shards that come off.
@@ -50,7 +50,11 @@ func burst(t: int, x: Transform3D, push: Vector3, tint: Vector2, who: Object = n
 	m.set_instance_shader_parameter("age", 0.0)
 	m.set_instance_shader_parameter("push", push)
 	m.set_instance_shader_parameter("mid", c)
-	m.set_instance_shader_parameter("ground_y", world.trash.floor_height(c.x, c.z))
+	var fl := world.trash.floor_height(c.x, c.z)
+	if Data.trash[t].has("slab"):      # they roll off the face of the pile
+		for o in [Vector2(1.8, 0), Vector2(-1.8, 0), Vector2(0, 1.8), Vector2(0, -1.8)]:
+			fl = minf(fl, world.trash.floor_height(c.x + o.x, c.z + o.y))
+	m.set_instance_shader_parameter("ground_y", fl)
 	m.set_instance_shader_parameter("part", Vector3(part, randf(), size))
 	m.set_instance_shader_parameter("tone", tint)
 	m.set_instance_shader_parameter("suck", Vector4(0, 0, 0, SUCK_AT if who else -1.0))

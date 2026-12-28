@@ -139,6 +139,33 @@ class Bot extends Node3D:
 	func home() -> Vector3:
 		return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 + (index % 3 - 1) * .8, 0, -2.6)
 
+	## Pickers hand their scrap over piece by piece.
+	func _unload(dt: float) -> void:
+		_hit_t -= dt * Game.stat.bot_speed * eff()
+		var to := world.reclaimer.position - position
+		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
+		_ground(dt)
+		_swing = minf(1, _swing + dt * 3)
+		_claws()
+		if _hit_t > 0:
+			return
+		_hit_t = .55
+		_swing = 0
+		var g := minf(amount, maxf(1.0, Game.stat.bot_bin * .25))
+		var m := _main_material()
+		for k in 5:
+			var part: float = load_[k] * g / maxf(.001, amount)
+			load_[k] -= part
+			world.press_add(k, part)
+		amount -= g
+		world.toss(position + Vector3(0, 1.0, 0), world.reclaimer.mouth(), m, true)
+		if player and position.distance_to(player.position) < 25:
+			Sfx.play_at("hit_metal", position, -19, 1.3)
+		if amount < .05:
+			load_.fill(0)
+			amount = 0
+			state = "seek"
+
 	func _deliver() -> void:
 		world.press_add_all(load_)
 		for n in 7:
@@ -169,9 +196,7 @@ class Bot extends Node3D:
 		_dodge -= dt
 		if Engine.get_process_frames() % 6 == index % 6:
 			var from := position + Vector3(0, .6, 0)
-			var q := PhysicsRayQueryParameters3D.create(from, from + dir * minf(2.6, dist))
-			if player:
-				q.exclude = [player.get_rid()]
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * minf(2.6, dist), 1)
 			var hit := get_world_3d().direct_space_state.intersect_ray(q)
 			if hit:
 				_dodge = .9
@@ -212,18 +237,17 @@ class Bot extends Node3D:
 		basis = basis.slerp(Basis(f.cross(up), up, -f).orthonormalized(), 1.0 - exp(-9.0 * dt)).orthonormalized()
 
 	func _picker(dt: float) -> void:
-		var sp: float = 3.6 * Game.stat.bot_speed * eff()
+		var sp: float = 1.45 * Game.stat.bot_speed * eff() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
 		if state == "home" or full:
 			state = "home"
 			if _drive(home(), sp, dt) < 1.6:
-				_deliver()
-				state = "seek"
+				_unload(dt)
 			return
 		_think -= dt
 		if item < 0 or world.scrap.state[item] != 2 or world.scrap.claimed[item]:
 			if _think <= 0:
-				_think = .35
+				_think = .7 / Game.stat.bot_speed
 				item = world.scrap.closest(position, 95)
 			if item < 0:
 				if amount > Game.stat.bot_bin * .2:
@@ -238,6 +262,9 @@ class Bot extends Node3D:
 			item = -1
 			_swing = 0
 		_swing = minf(1, _swing + dt * 3)
+		_claws()
+
+	func _claws() -> void:
 		if _parts.has("Arm"):
 			_parts.Arm.rotation.x = sin(_swing * PI) * .5
 		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:   # the claws reach down in turn, then rest
@@ -260,7 +287,7 @@ class Bot extends Node3D:
 		var tf := world.trash
 		var reach := tf.rad[item] + 1.3 + tier * .28
 		if Vector2(position.x - tf.pos[item].x, position.z - tf.pos[item].z).length() > reach:
-			if _drive(tf.pos[item], 2.4 * Game.stat.bot_speed * eff(), dt) > 1 and _stuck > 9:
+			if _drive(tf.pos[item], 1.5 * Game.stat.bot_speed * eff(), dt) > 1 and _stuck > 9:
 				item = -1
 				_stuck = 0
 			_hit_t = .2
@@ -271,7 +298,7 @@ class Bot extends Node3D:
 			_ground(dt)
 			_hit_t -= dt
 			if _hit_t <= 0:
-				_hit_t = .55
+				_hit_t = .55 * lerpf(1.6, 1.0, clampf(Game.stat.bot_speed - 1.0, 0, 1))
 				_swing = 0
 				var c := tf.center(item)
 				var dmg: float = Game.stat.bot_power * eff() * Game.damage_mult(world.heal)
@@ -304,7 +331,7 @@ class Bot extends Node3D:
 		return -1
 
 	func _hauler(dt: float) -> void:
-		var sp: float = 9.0 * Game.stat.bot_speed * eff()
+		var sp: float = 3.6 * Game.stat.bot_speed * eff()
 		var to: Vector3
 		if state == "home":
 			to = home() + Vector3(0, 3.4, 0)

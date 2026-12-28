@@ -177,6 +177,11 @@ func hopper_pos() -> Vector3:
 	return parts.Hopper.global_position + Vector3(0, .5 * size, 0)
 
 
+## The open end of the hopper, wherever it is held.
+func hopper_mouth() -> Vector3:
+	return _pile.to_global(_pile.top)
+
+
 func punch(side: int, time: float) -> void:
 	_side = side
 	_punch = 0
@@ -220,8 +225,13 @@ func _process(dt: float) -> void:
 	var hv := Vector2(p.velocity.x, p.velocity.z)
 	var spd := hv.length()
 	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or Input.is_action_pressed("punch") and not p.locked()
+	var un := p.unloader
 	var want := body_yaw
-	if fp or busy:
+	if un.busy() and not fp:      # face the press
+		var at := un.spot()
+		if at != Vector3.INF:
+			want = atan2(position.x - at.x, position.z - at.z)
+	elif fp or busy:
 		want = p.cam.yaw
 	elif spd > .4:
 		want = atan2(-hv.x, -hv.y)
@@ -290,6 +300,30 @@ func _process(dt: float) -> void:
 			fo[q[0]] = fo[q[0]].lerp(Vector3(.1, 0, 0), d)
 		_lean += d * .055
 		k = 1.0 - exp(-32.0 * dt)
+	var hip := 0.0
+	var ph := Vector3.ZERO
+	if un.busy():
+		ph = un.phase3()
+		k = 1.0 - exp(-(20.0 + 12.0 * Game.stat.unload) * dt)
+		if un.mode == Unloader.TIP:
+			for q in [["L", 1.0], ["R", -1.0]]:
+				pu[q[0]] = pu[q[0]].lerp(Vector3(2.75, 0, q[1] * -.22), ph.y).lerp(Vector3(2.15, 0, q[1] * -.20), ph.z)
+				fo[q[0]] = fo[q[0]].lerp(Vector3(.35, 0, 0), ph.y)
+			_lean += ph.y * -.02 + ph.z * .05
+			hip = .10 * sin(clampf(un.u / .3, 0, 1) * PI) + .05 * ph.z
+		else:
+			var a := "R" if un.side > 0 else "L"
+			var b := "L" if un.side > 0 else "R"
+			var ia := -1.0 if un.side > 0 else 1.0
+			var dig := sin(_breath * 34.0) * .10 * ph.x * smoothstep(.16, .26, un.u)      # rummaging for a grip
+			pu[a] = pu[a].lerp(Vector3(2.95 + dig, 0, ia * .20), ph.x).lerp(Vector3(2.25, 0, ia * .20), ph.y).lerp(Vector3(1.22, 0, ia * .16), ph.z)
+			fo[a] = fo[a].lerp(Vector3(1.75, 0, 0), ph.x).lerp(Vector3(.95, 0, 0), ph.y).lerp(Vector3(.22, 0, 0), ph.z)
+			pu[b] = pu[b].lerp(Vector3(.75, 0, -ia * .02), ph.x).lerp(Vector3(2.05, 0, -ia * .20), ph.y).lerp(Vector3(1.22, 0, -ia * .16), ph.z)
+			fo[b] = fo[b].lerp(Vector3(1.2, 0, 0), ph.x).lerp(Vector3(1.0, 0, 0), ph.y).lerp(Vector3(.22, 0, 0), ph.z)
+			twist = -.42 * un.side * ph.x
+			_lean += ph.x * -.022 + ph.z * .060
+			hip = .05 * ph.x + .11 * ph.z
+	parts.Hips.position.y -= hip * leg
 	if p.pulling:
 		pu.R = Vector3(1.45, 0, 0)
 		fo.R = Vector3(.12, 0, 0)
@@ -302,6 +336,12 @@ func _process(dt: float) -> void:
 	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump), 0), ks)
 	if parts.has("Crane"):
 		parts.Crane.rotation = Vector3(sin(_breath * 1.1) * .02 + gait * sin(phase * 2.0) * .02, sin(_breath * .55) * .10 - clampf(turn, -.5, .5) * .5, 0)
+	# In the TIP movement the arms lift the whole hopper overhead and turn it over the front.
+	var lift := ph.y if un.mode == Unloader.TIP else 0.0
+	var pour := ph.z if un.mode == Unloader.TIP else 0.0
+	var up_h: float = rest.Head.y
+	parts.Hopper.position = rest.Hopper.lerp(Vector3(0, up_h + .55, .10), lift) + Vector3(0, sin(lift * PI) * .12, sin(lift * PI) * .25 + pour * -.30)
+	parts.Hopper.rotation.x = -.35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
 	parts.Load.visible = _load > .02 and not fp
@@ -312,6 +352,8 @@ func _process(dt: float) -> void:
 		var side_g := acc.rotated(Vector3.UP, -body_yaw)
 		_pile.update(dt, _load, p.hopper, Vector2(-side_g.x, -side_g.z).limit_length(14.0) * .10 + Vector2(sin(phase) * gait, 0), phase * 2.0)
 	_was = p.velocity
+	if un.armful:
+		_carry(un)
 	var blink := 0.0 if fmod(_breath, 4.7) < .09 else 1.0
 	parts.Eye.scale = Vector3(1, maxf(.08, blink * (1.0 - _slump)), 1)
 	parts.Eye.visible = _slump < .9
@@ -321,6 +363,23 @@ func _process(dt: float) -> void:
 	_lamp.light_energy = (6.5 - 5.6 * p.world.heal) * lit
 	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
 	_fill.light_energy = (.0 if fp else .8) * (1.0 - p.world.heal)
+
+
+## Keeps the armful between the hands, or in the one that pulled it out.
+func _carry(un: Unloader) -> void:
+	var s := un.side
+	var a := un.armful
+	if fp:
+		if a.get_parent() != player.cam.hands:
+			a.reparent(player.cam.hands, false)
+			a.layer(Hands.LAYER)
+		a.position = player.cam.hands.hold_point(s, un.phase3())
+		return
+	var one: Vector3 = parts["HandR" if s > 0 else "HandL"].global_position
+	var two: Vector3 = parts["HandL" if s > 0 else "HandR"].global_position
+	var both := smoothstep(.44, .58, un.u)
+	a.global_position = one.lerp((one + two) * .5, both) + Vector3(0, .16 * size * both, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, -.20 * size * both)
+	a.rotation = Vector3(-un.u * 1.2, body_yaw, 0)
 
 
 func _step(gait: float) -> void:
