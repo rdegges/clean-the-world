@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# End-to-end check without a display (game/scripts/dev/smoke.gd). Fails on a failed check or any script error.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+mkdir -p build
+"${RUN[@]}" godot --headless --path game -- --smoke 2>&1 | tee build/smoke.log | grep -E "^(ok|FAIL|SMOKE)|SCRIPT ERROR|^ERROR|^   at:" | head -60 || true
+grep -q "^SMOKE PASSED" build/smoke.log && ! grep -q "SCRIPT ERROR" build/smoke.log

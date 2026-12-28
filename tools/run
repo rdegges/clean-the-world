@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Run a command inside the toolchain container, with GPU access when available.
+# Usage: tools/run <command...>
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+docker image inspect ctw-tools >/dev/null 2>&1 || docker build -t ctw-tools "$ROOT/docker"
+GPU=(); [ -e /dev/dri ] && GPU=(--device /dev/dri)
+exec docker run --rm --init --security-opt label=disable --name "ctw-$$-$RANDOM" "${GPU[@]}" -v "$ROOT:/work" -w /work \
+  -e MESA_VK_WSI_DEBUG=sw,noshm ctw-tools timeout "${CTW_TIMEOUT:-900}" "$@"

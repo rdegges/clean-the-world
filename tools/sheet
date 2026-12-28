@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# tools/sheet out.jpg cols a.png b.png ... : contact sheet of screenshots
+O="$1"; C="$2"; shift 2; N=$#; I=(); F=""; L=""; k=0; for f in "$@"; do I+=(-i "$f"); F+="[$k]scale=960:-1[v$k];"; L+="$((k%C*960))_$((k/C*540))|"; k=$((k+1)); done
+V=""; for ((j=0;j<N;j++)); do V+="[v$j]"; done
+ffmpeg -y -loglevel error "${I[@]}" -filter_complex "$F${V}xstack=inputs=$N:layout=${L%|}:fill=black" -q:v 3 "$O"

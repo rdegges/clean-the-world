@@ -1,0 +1,829 @@
+class_name CityWorld
+extends Node3D
+## Builds a city from its CityDef and runs its healing. See docs/ARCHITECTURE.md.
+
+signal species_arrived(name: String)
+
+const HALF := 128.0
+const CELLS := 128
+const CELL := 2.0
+
+var def: CityDef
+var key := ""
+var heal := 0.0
+var water_level := -100.0
+var spots := {"perch": [] as Array[Vector3], "meadow": [] as Array[Vector3], "water": [] as Array[Vector3]}
+var trash: TrashField
+var scrap: ScrapSim
+var fx: Fx
+var flora: Node3D
+var fauna: Node3D
+var player: Node3D
+var reclaimer: Node3D
+var sowers: Array[Vector3] = []
+var pads: Array[Vector3] = []
+
+var _noise := FastNoiseLite.new()
+var _heal := PackedFloat32Array()
+var _boost := PackedFloat32Array()
+var _mass0 := PackedFloat32Array()
+var _mass := PackedFloat32Array()
+var _zone_of := PackedByteArray()
+var _zone_w := PackedFloat32Array()
+var _land := PackedByteArray()
+var _bytes := PackedByteArray()
+var _img: Image
+var _tex: ImageTexture
+var _cursor := 0
+var _dirty := true
+var _sum := 0.0
+var _sum_n := 0
+var _env: Environment
+var _sky: ShaderMaterial
+var _sun: DirectionalLight3D
+var _lamps: Array = []
+var _rain: GPUParticles3D
+var _ash: GPUParticles3D
+var _motes: GPUParticles3D
+var _many := {}
+var _t := 0.0
+
+
+static func load_def(city: String) -> CityDef:
+	var path := "res://scripts/world/cities/%s.gd" % city
+	var d: CityDef = load(path).new() if ResourceLoader.exists(path) else load("res://scripts/world/cities/portland.gd").new()
+	d.key = city
+	return d
+
+
+func setup(city: String) -> void:
+	key = city
+	def = load_def(city)
+	water_level = def.water_level
+	_noise.seed = def.seed_ * 7919
+	_noise.frequency = .11
+	_init_heal()
+	_build_terrain()
+	_build_sky()
+	flora = Flora.new()
+	flora.name = "Flora"
+	add_child(flora)
+	if "world" in flora:
+		flora.set("world", self)
+	def.build(self)
+	_flush_many()
+	reclaimer = Mats.model("res://assets/models/robots/reclaimer.glb")
+	reclaimer.position = Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z)
+	reclaimer.rotation_degrees.y = def.base_yaw
+	add_child(reclaimer)
+	block(reclaimer.position + reclaimer.basis * Vector3(-.6, 1.5, .5), Vector3(3.2, 3, 2.8), def.base_yaw)
+	for s in [-1, 1]:
+		var spot := SpotLight3D.new()
+		spot.position = reclaimer.position + reclaimer.basis * Vector3(-.6 + s * 1.6, 2.8, -1.1)
+		spot.rotation_degrees = Vector3(-35, def.base_yaw + s * -14, 0)
+		spot.light_color = Color(1, .72, .42)
+		spot.light_energy = 9
+		spot.spot_range = 17
+		spot.spot_angle = 46
+		spot.light_volumetric_fog_energy = 1.5
+		add_child(spot)
+	fx = Fx.new()
+	add_child(fx)
+	scrap = ScrapSim.new()
+	scrap.world = self
+	add_child(scrap)
+	trash = TrashField.new()
+	trash.world = self
+	add_child(trash)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	trash.generate()
+	flora.call("scatter_grass", Rect2(def.bounds.position - Vector2(10, 10), def.bounds.size + Vector2(20, 20)), .42, natural_at)
+	flora.call("commit")
+	var st := Game.city_state(key)
+	for i in def.zones.size():
+		if st.restored.size() <= i:
+			st.restored.append(false)
+	_warm_heal()
+	if ResourceLoader.exists("res://scripts/world/fauna.gd"):
+		fauna = load("res://scripts/world/fauna.gd").new()
+		fauna.name = "Fauna"
+		add_child(fauna)
+		fauna.call("set_seen", st.species)
+		fauna.call("setup", self, key, spots)
+		fauna.connect("species_arrived", func(n: String):
+			if not n in st.species:
+				st.species.append(n)
+				species_arrived.emit(n))
+	_apply_air(true)
+	# World edge: invisible walls.
+	var b := def.bounds
+	for w in [[b.get_center().x, b.position.y - 1, b.size.x + 4, 2.0], [b.get_center().x, b.end.y + 1, b.size.x + 4, 2.0],
+			[b.position.x - 1, b.get_center().y, 2.0, b.size.y + 4], [b.end.x + 1, b.get_center().y, 2.0, b.size.y + 4]]:
+		block(Vector3(w[0], 20, w[1]), Vector3(w[2], 80, w[3]))
+
+
+# ---- the press ----------------------------------------------------------------------------
+var queue := PackedFloat32Array([0, 0, 0, 0, 0])
+var queued := 0.0
+var _paid := 0.0
+var _paid_t := 0.0
+var _income_t := 0.0
+
+
+func press_add(m: int, u: float) -> void:
+	queue[m] += u
+	queued += u
+
+
+func press_add_all(a: PackedFloat32Array) -> void:
+	for m in 5:
+		press_add(m, a[m])
+
+
+func _press(dt: float) -> void:
+	_income_t += dt
+	if _income_t >= 1.0:
+		_income_t -= 1.0
+		var w := Game.passive_income()
+		if w > 0:
+			Game.add_watts(w)
+	Sfx.loop("press_loop", queued > .01 and player != null and player.position.distance_to(reclaimer.position) < 26, -14)
+	if queued > .001:
+		var n := minf(queued, Game.stat.press * dt)
+		var share := n / queued
+		for m in 5:
+			var u := queue[m] * share
+			queue[m] -= u
+			_paid += u * Game.unit_value(Data.MATERIALS[m], heal)
+		queued = maxf(0, queued - n)
+		if player and Game.stat.charge_on_deposit > 0:
+			player.battery = minf(Game.stat.battery, player.battery + n * Game.stat.charge_on_deposit)
+	_paid_t += dt
+	if _paid > 0 and (_paid_t > .8 or queued <= .001):
+		Game.add_watts(_paid)
+		if player and player.position.distance_to(reclaimer.position) < 30:
+			fx.number(reclaimer.position + reclaimer.basis * Vector3(-.6, 3.4, -1), "+%s W" % Game.fmt(_paid), Color(1, .78, .35), true)
+			Sfx.play_at("bale_done", reclaimer.position + Vector3(0, 1.5, 0), -9)
+		_paid = 0
+		_paid_t = 0
+
+
+## Cosmetic: a bit of scrap arcing from a to b.
+func toss(a: Vector3, b: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.MATERIALS[randi() % 5])
+	m.material_override = Mats.surf("scrap1", {"tex_scale": 2.5, "grime": .1})
+	add_child(m)
+	m.global_position = a
+	var t := m.create_tween()
+	var q := b + Vector3(randf_range(-.6, .6), 0, 0)
+	t.tween_method(func(k: float):
+		m.global_position = a.lerp(q, k) + Vector3(0, sin(k * PI) * 1.1, 0)
+		m.rotation = Vector3(k * 7, k * 5, 0), 0.0, 1.0, .5)
+	t.tween_callback(m.queue_free)
+
+
+func add_pad(zi: int) -> void:
+	var z: Vector2 = def.zones[zi].pos
+	var at := Vector3(z.x, height_at(z.x, z.y), z.y)
+	for r in 12:   # find a dry, open spot near the middle of the district
+		if not is_water(at.x, at.z):
+			break
+		at.x = lerpf(at.x, def.base.x, .1)
+		at.z = lerpf(at.z, def.base.z, .1)
+		at.y = height_at(at.x, at.z)
+	pads.append(at)
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 1.5
+	c.bottom_radius = 1.65
+	c.height = .16
+	m.mesh = c
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(.12, .12, .12)
+	mt.metallic = .6
+	mt.roughness = .5
+	mt.emission_enabled = true
+	mt.emission = Color(.2, .7, .75)
+	mt.emission_energy_multiplier = .25
+	m.material_override = mt
+	m.position = at + Vector3(0, .06, 0)
+	add_child(m)
+	var l := OmniLight3D.new()
+	l.light_color = Color(.3, .9, .95)
+	l.omni_range = 5
+	l.position.y = 1
+	m.add_child(l)
+
+
+# ---- queries ------------------------------------------------------------------
+func height_at(x: float, z: float) -> float:
+	return def.height(x, z)
+
+
+func natural_at(x: float, z: float) -> float:
+	if def.height(x, z) < water_level + .15:
+		return 0.0
+	var g := def.ground(x, z)
+	return clampf(1.0 - g.r - g.g - g.b, 0, 1)
+
+
+func is_water(x: float, z: float) -> bool:
+	return def.height(x, z) < water_level
+
+
+func heal_at(x: float, z: float) -> float:
+	var i := _cell(x, z)
+	return _heal[i] if i >= 0 else heal
+
+
+func _cell(x: float, z: float) -> int:
+	var cx := int((x + HALF) / CELL)
+	var cz := int((z + HALF) / CELL)
+	return cz * CELLS + cx if cx >= 0 and cz >= 0 and cx < CELLS and cz < CELLS else -1
+
+
+func zone_at(x: float, z: float) -> int:
+	var best := -1
+	var bd := INF
+	for i in def.zones.size():
+		var d := Vector2(x, z).distance_to(def.zones[i].pos) / float(def.zones[i].radius)
+		if d < bd:
+			bd = d
+			best = i
+	return best if bd < 1.35 else -1
+
+
+# ---- builder API (used by CityDef.build) ----------------------------------------
+func city_model(model: String) -> String:
+	return "res://assets/models/cities/%s/%s.glb" % [key, model]
+
+
+## Place one model. collide: "box" (its bounding box), "mesh" (exact) or "none". y is above the ground unless absolute.
+func place(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, collide := "box", absolute := false) -> Node3D:
+	var n := Mats.model(city_model(model), Mats.surf("arch", {"ivy": 1.0}))
+	n.position = pos if absolute else Vector3(pos.x, height_at(pos.x, pos.z) + pos.y, pos.z)
+	n.rotation_degrees.y = yaw
+	n.scale = Vector3.ONE * scale_
+	add_child(n)
+	if collide != "none":
+		for mi in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+			var body := StaticBody3D.new()
+			var cs := CollisionShape3D.new()
+			if collide == "mesh":
+				cs.shape = mi.mesh.create_trimesh_shape()
+				cs.shape.backface_collision = true
+			else:
+				var bb: AABB = mi.mesh.get_aabb()
+				var bx := BoxShape3D.new()
+				bx.size = bb.size
+				cs.shape = bx
+				cs.position = bb.get_center()
+			body.add_child(cs)
+			mi.add_child(body)
+	return n
+
+
+## Distant scenery: no collision, no shadow, no ivy.
+func backdrop(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Node3D:
+	var n := Mats.model(city_model(model), Mats.surf("far", {"tex_scale": .35}), false)
+	n.position = pos
+	n.rotation_degrees.y = yaw
+	n.scale = Vector3.ONE * scale_
+	add_child(n)
+	return n
+
+
+## Many copies of a small prop, drawn in one call. y is above the ground. radius > 0 adds a cylinder collider.
+func many(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius := 0.0, absolute := false) -> void:
+	var p := pos if absolute else Vector3(pos.x, height_at(pos.x, pos.z) + pos.y, pos.z)
+	if not _many.has(model):
+		_many[model] = []
+	_many[model].append(Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled(Vector3.ONE * scale_), p))
+	if radius > 0:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = CylinderShape3D.new()
+		cs.shape.radius = radius
+		cs.shape.height = 5
+		cs.position.y = 2.5
+		body.add_child(cs)
+		body.position = p
+		add_child(body)
+
+
+func _flush_many() -> void:
+	for m in _many:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Mats.mesh(city_model(m))
+		mm.instance_count = _many[m].size()
+		for i in _many[m].size():
+			mm.set_instance_transform(i, _many[m][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Mats.surf("arch", {"ivy": 1.0})
+		add_child(mi)
+
+
+## Invisible box collider.
+func block(center: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = size
+	body.add_child(cs)
+	body.position = center
+	body.rotation_degrees.y = yaw
+	add_child(body)
+
+
+## Painted line on the ground: lane markings, crossings, kerbs (thickness > 0.03).
+func strip(a: Vector2, b: Vector2, width: float, color := Color(.62, .60, .52), layer := 0, thick := .02) -> void:
+	var L := a.distance_to(b)
+	var n := maxi(1, int(L / 4))
+	for i in n:
+		var p := a.lerp(b, (i + .5) / n)
+		var k := "strip_%s_%s_%s" % [color.to_html(), layer, thick]
+		if not _strips.has(k):
+			_strips[k] = [color, layer, thick, []]
+		var dir := (b - a).normalized()
+		var h0 := height_at(p.x - dir.x * .5, p.y - dir.y * .5)
+		var h1 := height_at(p.x + dir.x * .5, p.y + dir.y * .5)
+		var f := Vector3(dir.x, h1 - h0, dir.y).normalized()
+		var r := f.cross(Vector3.UP).normalized()
+		_strips[k][3].append(Transform3D(Basis(r * width, r.cross(f), -f * (L / n)), Vector3(p.x, height_at(p.x, p.y) + thick * .5, p.y)))
+	if _strips.size() and not _strip_pending:
+		_strip_pending = true
+		_flush_strips.call_deferred()
+
+var _strips := {}
+var _strip_pending := false
+
+
+func _flush_strips() -> void:
+	_strip_pending = false
+	for k in _strips:
+		var s: Array = _strips[k]
+		var box := BoxMesh.new()
+		box.size = Vector3(1, s[2], 1)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var arr := box.get_mesh_arrays()
+		for i in arr[Mesh.ARRAY_INDEX]:
+			st.set_normal(arr[Mesh.ARRAY_NORMAL][i])
+			st.set_uv(Vector2((s[1] + .5) / 16.0, 0))
+			st.set_color(Color(s[0], 1))
+			st.add_vertex(arr[Mesh.ARRAY_VERTEX][i])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = st.commit()
+		mm.instance_count = s[3].size()
+		for i in s[3].size():
+			mm.set_instance_transform(i, s[3][i])
+			mm.set_instance_custom_data(i, Color(0, 0, fmod(i * .37, 1.0) * 5, 0))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Mats.surf()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	_strips.clear()
+
+
+## A light that comes back on when its surroundings have healed. y is above the ground.
+func lamp(pos: Vector3, color := Color(1, .75, .45), energy := 4.0, range_ := 12.0) -> void:
+	var l := OmniLight3D.new()
+	l.position = pos + Vector3(0, height_at(pos.x, pos.z), 0)
+	l.light_color = color
+	l.light_energy = 0
+	l.omni_range = range_
+	l.visible = false
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 60
+	add_child(l)
+	_lamps.append([l, energy])
+
+
+func tree(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0) -> void:
+	var y := yaw if yaw >= 0 else fmod(absf(x * 37.1 + z * 91.7), 360.0)
+	flora.call("add_tree", kind, Vector3(x, height_at(x, z), z), deg_to_rad(y), scale_)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = CylinderShape3D.new()
+	cs.shape.radius = .35 * scale_
+	cs.shape.height = 4
+	cs.position.y = 2
+	body.add_child(cs)
+	body.position = Vector3(x, height_at(x, z), z)
+	add_child(body)
+
+
+func plant(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0) -> void:
+	flora.call("add_plant", kind, Vector3(x, height_at(x, z), z), deg_to_rad(yaw if yaw >= 0 else fmod(absf(x * 57.1 + z * 31.7), 360.0)), scale_)
+
+
+## Where animals may gather. kind: "perch" (roofs, rails, absolute y), "meadow" or "water".
+func spot(kind: String, pos: Vector3) -> void:
+	spots[kind].append(pos)
+
+
+## Mountain of garbage on the horizon. It sinks and turns into a green hill as the whole city heals.
+func garbage_hill(x: float, z: float, radius: float, h: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = heap_mesh(radius, h, x * 13 + z, 40, 16)
+	mi.material_override = _heap_mat(true)
+	mi.position = Vector3(x, minf(height_at(x, z), 2) - .5, z)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_instance_shader_parameter("frac", 1.0)
+	add_child(mi)
+
+
+# ---- heaps ------------------------------------------------------------------------
+func heap_profile(dx: float, dz: float, radius: float, sd: float) -> float:
+	var wob := _noise.get_noise_2d(dx * 1.1 + sd, dz * 1.1 - sd)
+	var d := sqrt(dx * dx + dz * dz) / radius + wob * .22
+	if d >= 1.0:
+		return 0.0
+	var k := 1.0 - d * d
+	return maxf(0, k * sqrt(k) * (1.0 + _noise.get_noise_2d(dx * 2.3 - sd, dz * 2.3 + sd) * .55))
+
+
+func heap_mesh(radius: float, h: float, sd: float, seg := 28, rings := 10) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in rings + 1:
+		for s in seg:
+			var a := TAU * s / seg
+			var q := pow(float(r) / rings, .8) * radius * 1.25
+			var x := cos(a) * q
+			var z := sin(a) * q
+			st.add_vertex(Vector3(x, heap_profile(x, z, radius, sd) * h - (.25 if r == rings else 0.0), z))
+	for r in rings:
+		for s in seg:
+			var a := r * seg + s
+			var b := r * seg + (s + 1) % seg
+			for i in [a, b, a + seg, b, b + seg, a + seg]:
+				st.add_index(i)
+	st.generate_normals()
+	return st.commit()
+
+
+var _heap_mats := {}
+func _heap_mat(far: bool) -> ShaderMaterial:
+	if not _heap_mats.has(far):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/heap.gdshader")
+		m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
+		m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
+		m.set_shader_parameter("far", far)
+		_heap_mats[far] = m
+	return _heap_mats[far]
+
+
+# ---- terrain, water, sky -------------------------------------------------------------
+func _build_terrain() -> void:
+	var n := 128
+	var st := PackedVector3Array()
+	var nr := PackedVector3Array()
+	var ix := PackedInt32Array()
+	var step := HALF * 2 / n
+	for j in n + 1:
+		for i in n + 1:
+			var x := -HALF + i * step
+			var z := -HALF + j * step
+			st.append(Vector3(x, def.height(x, z), z))
+			nr.append(Vector3(def.height(x - .8, z) - def.height(x + .8, z), 1.6, def.height(x, z - .8) - def.height(x, z + .8)).normalized())
+	for j in n:
+		for i in n:
+			var a := j * (n + 1) + i
+			ix.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+	# Skirt so the horizon never shows an edge.
+	var base_i := st.size()
+	for c in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+		for e in [HALF, 1400.0]:
+			var x: float = c[0] * e
+			var z: float = c[1] * e
+			var hx := clampf(x, -HALF, HALF)
+			var hz := clampf(z, -HALF, HALF)
+			st.append(Vector3(x, def.height(hx, hz) - (.02 if e == HALF else 0.0), z))
+			nr.append(Vector3.UP)
+	for k in 4:
+		var a := base_i + k * 2
+		var b := base_i + ((k + 1) % 4) * 2
+		ix.append_array([a, a + 1, b, b, a + 1, b + 1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = st
+	arr[Mesh.ARRAY_NORMAL] = nr
+	arr[Mesh.ARRAY_INDEX] = ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var ctl := Image.create(512, 512, false, Image.FORMAT_RGB8)
+	for j in 512:
+		for i in 512:
+			ctl.set_pixel(i, j, def.ground(-HALF + (i + .5) * .5, -HALF + (j + .5) * .5))
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/ground.gdshader")
+	m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
+	m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
+	m.set_shader_parameter("control", ImageTexture.create_from_image(ctl))
+	m.set_shader_parameter("shore", water_level)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	add_child(mi)
+	if water_level > -50:
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(3000, 3000)
+		pm.subdivide_width = 2
+		pm.subdivide_depth = 2
+		var w := MeshInstance3D.new()
+		w.mesh = pm
+		w.position.y = water_level
+		var wm := ShaderMaterial.new()
+		wm.shader = load("res://shaders/water.gdshader")
+		wm.set_shader_parameter("clean_color", def.water_color)
+		w.material_override = wm
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(w)
+
+
+func _build_sky() -> void:
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	_sky = ShaderMaterial.new()
+	_sky.shader = load("res://shaders/sky.gdshader")
+	var s := Sky.new()
+	s.sky_material = _sky
+	s.radiance_size = Sky.RADIANCE_SIZE_128
+	s.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	_env.sky = s
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_env.tonemap_exposure = 1.15
+	_env.glow_enabled = true
+	_env.glow_intensity = .55
+	_env.glow_bloom = .03
+	_env.glow_hdr_threshold = 1.1
+	_env.fog_enabled = true
+	_env.fog_sky_affect = .35
+	_env.fog_aerial_perspective = .35
+	_env.fog_sun_scatter = .25
+	_env.adjustment_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = def.air.sun_dir
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_max_distance = 130
+	_sun.directional_shadow_split_1 = .1
+	_sun.directional_shadow_split_2 = .24
+	_sun.directional_shadow_split_3 = .45
+	_sun.shadow_blur = 1.3
+	_sun.light_angular_distance = .6
+	add_child(_sun)
+	apply_quality()
+	_ash = _weather("ash")
+	_motes = _weather("motes")
+	if def.air.rain[0] > 0 or def.air.rain[1] > 0:
+		_rain = _weather("rain")
+
+
+func apply_quality() -> void:
+	var q: int = Game.settings.quality
+	_env.ssao_enabled = q >= 2   # needs a second pass over all geometry; vertex colours already hold baked AO
+	_env.ssao_radius = 1.1
+	_env.ssao_intensity = 2.4
+	_env.ssil_enabled = q >= 3
+	_env.volumetric_fog_enabled = q >= 1
+	_env.volumetric_fog_length = 70
+	_env.volumetric_fog_gi_inject = .6
+	_env.volumetric_fog_ambient_inject = .25
+	_sun.directional_shadow_max_distance = [45, 70, 95, 150][q]
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q <= 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if is_inside_tree():
+		get_viewport().mesh_lod_threshold = [4.0, 2.0, 1.0, 1.0][q]
+
+
+func _weather(kind: String) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.turbulence_enabled = kind != "rain"
+	var quad := QuadMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if kind == "motes" else BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	match kind:
+		"rain":
+			p.amount = 5000
+			p.lifetime = .9
+			m.emission_box_extents = Vector3(16, 1, 16)
+			m.direction = Vector3(.06, -1, .02)
+			m.spread = 1
+			m.initial_velocity_min = 15
+			m.initial_velocity_max = 19
+			quad.size = Vector2(.008, .42)
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+			mat.albedo_color = Color(.7, .75, .8, .22)
+		"ash":
+			p.amount = 900
+			p.lifetime = 9
+			m.emission_box_extents = Vector3(22, 5, 22)
+			m.direction = Vector3(.6, -1, .2)
+			m.spread = 25
+			m.gravity = Vector3(.15, -.12, 0)
+			m.initial_velocity_min = .2
+			m.initial_velocity_max = .9
+			m.angle_max = 360
+			m.angular_velocity_max = 60
+			m.turbulence_noise_strength = .6
+			m.scale_min = .4
+			quad.size = Vector2(.035, .028)
+			mat.albedo_color = Color(.32, .29, .26, .75)
+		_:
+			p.amount = 260
+			p.lifetime = 12
+			m.emission_box_extents = Vector3(18, 3, 18)
+			m.gravity = Vector3.ZERO
+			m.initial_velocity_min = .05
+			m.initial_velocity_max = .35
+			m.turbulence_noise_strength = .5
+			m.scale_min = .4
+			quad.size = Vector2(.03, .03)
+			mat.albedo_color = Color(1, .95, .7, .5)
+			mat.albedo_texture = Fx.dot_texture()
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.process_material = m
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-25, -25, -25), Vector3(50, 50, 50))
+	p.amount_ratio = 0
+	add_child(p)
+	return p
+
+
+func _apply_air(snap := false) -> void:
+	var h := smoothstep(0.0, 1.0, heal)
+	var a := def.air
+	var L := func(k: String): return lerp(a[k][0], a[k][1], h)
+	_sky.set_shader_parameter("top_color", L.call("sky_top"))
+	_sky.set_shader_parameter("horizon_color", L.call("sky_horizon"))
+	_sky.set_shader_parameter("sun_color", L.call("sun_color"))
+	_sky.set_shader_parameter("clouds", L.call("clouds"))
+	_sky.set_shader_parameter("ruin", 1.0 - h)
+	_sky.set_shader_parameter("stars", a.stars * h)
+	_sun.light_color = L.call("sun_color")
+	_sun.light_energy = L.call("sun_energy")
+	_env.ambient_light_energy = L.call("ambient")
+	_env.tonemap_exposure = lerpf(def.air.exposure[0], def.air.exposure[1], h)
+	_env.fog_light_color = L.call("fog_color")
+	_env.fog_light_energy = .55 + .35 * h
+	_env.fog_density = L.call("fog_density")
+	_env.volumetric_fog_density = L.call("volumetric")
+	_env.volumetric_fog_albedo = L.call("fog_color")
+	_env.volumetric_fog_enabled = Game.settings.quality >= 1 and _env.volumetric_fog_density > .001
+	_env.adjustment_saturation = L.call("saturation")
+	_env.adjustment_contrast = 1.06
+	_ash.amount_ratio = clampf(L.call("ash"), 0, 1)
+	_ash.emitting = _ash.amount_ratio > .02
+	_motes.amount_ratio = smoothstep(.35, .9, h)
+	if _rain:
+		_rain.amount_ratio = clampf(L.call("rain"), 0, 1)
+		_rain.emitting = _rain.amount_ratio > .02
+	RenderingServer.global_shader_parameter_set("heal_all", heal)
+	RenderingServer.global_shader_parameter_set("wetness", L.call("wet"))
+
+
+# ---- healing -----------------------------------------------------------------------------
+func _init_heal() -> void:
+	var n := CELLS * CELLS
+	for a in [_heal, _boost, _mass0, _mass, _zone_w]:
+		a.resize(n)
+	_zone_of.resize(n)
+	_land.resize(n)
+	_bytes.resize(n)
+	for i in n:
+		var x := (i % CELLS + .5) * CELL - HALF
+		var z := (i / CELLS + .5) * CELL - HALF
+		_land[i] = 1 if def.height(x, z) > water_level and def.bounds.has_point(Vector2(x, z)) else 0
+		var bd := INF
+		for k in def.zones.size():
+			var d: float = Vector2(x, z).distance_to(def.zones[k].pos) / def.zones[k].radius
+			if d < bd:
+				bd = d
+				_zone_of[i] = k
+		_zone_w[i] = smoothstep(2.4, 1.0, bd)
+	_img = Image.create_from_data(CELLS, CELLS, false, Image.FORMAT_R8, _bytes)
+	_tex = ImageTexture.create_from_image(_img)
+	RenderingServer.global_shader_parameter_set("heal_map", _tex.get_rid())
+	RenderingServer.global_shader_parameter_set("world_rect", Vector4(-HALF, -HALF, HALF * 2, HALF * 2))
+
+
+## Called by TrashField for every item: spreads its mass over nearby cells.
+func add_mass(x: float, z: float, m: float, initial: bool) -> void:
+	var r := 3
+	var cx := int((x + HALF) / CELL)
+	var cz := int((z + HALF) / CELL)
+	for j in range(maxi(0, cz - r), mini(CELLS, cz + r + 1)):
+		for i in range(maxi(0, cx - r), mini(CELLS, cx + r + 1)):
+			var w := 1.0 - ((i - cx) * (i - cx) + (j - cz) * (j - cz)) / 13.0
+			if w > 0:
+				if initial:
+					_mass0[j * CELLS + i] += w * m
+				_mass[j * CELLS + i] += w * m if initial else -w * m
+
+
+func target_heal(i: int) -> float:
+	var zi := _zone_of[i]
+	var zp := trash.zone_progress(zi) if trash else 0.0
+	if zi < Game.city_state(key).restored.size() and Game.city_state(key).restored[zi]:
+		zp = 1.0
+	var overall := trash.progress() if trash else 0.0
+	var zone_t := lerpf(overall, zp, _zone_w[i])
+	if _mass0[i] > .3:
+		var loc := 1.0 - clampf(_mass[i] / _mass0[i], 0, 1)
+		return clampf(maxf(zp * zp, loc * loc * (.32 * Game.stat.heal_spread + .68 * zp)), 0, 1)
+	return clampf(pow(zone_t, 1.4), 0, 1)
+
+
+func _warm_heal() -> void:
+	for i in CELLS * CELLS:
+		_heal[i] = target_heal(i)
+		_bytes[i] = int(_heal[i] * 255)
+	var s := 0.0
+	var n := 0
+	for i in CELLS * CELLS:
+		if _land[i]:
+			s += _heal[i]
+			n += 1
+	heal = s / maxf(1, n)
+	_push_heal()
+
+
+func _push_heal() -> void:
+	_img.set_data(CELLS, CELLS, false, Image.FORMAT_R8, _bytes)
+	_tex.update(_img)
+
+
+func boost_heal(x: float, z: float, radius: float, amount: float) -> void:
+	var r := int(radius / CELL)
+	var cx := int((x + HALF) / CELL)
+	var cz := int((z + HALF) / CELL)
+	for j in range(maxi(0, cz - r), mini(CELLS, cz + r + 1)):
+		for i in range(maxi(0, cx - r), mini(CELLS, cx + r + 1)):
+			if (i - cx) * (i - cx) + (j - cz) * (j - cz) <= r * r:
+				_boost[j * CELLS + i] = minf(.35, _boost[j * CELLS + i] + amount)
+
+
+func _process(dt: float) -> void:
+	if trash == null or not trash.ready_:
+		return
+	_press(dt)
+	var n := 512
+	var k: float = dt * (CELLS * CELLS / float(n)) * .045 * Game.stat.heal_speed
+	for q in n:
+		var i := _cursor
+		_cursor += 1
+		var h := _heal[i]
+		var t := target_heal(i)
+		if _mass0[i] <= .3 or _mass[i] / _mass0[i] < .5:
+			t = minf(1.0, t + _boost[i])
+		if absf(t - h) > .002:
+			h = move_toward(h, t, k * (.35 + absf(t - h)))
+			_heal[i] = h
+			_bytes[i] = int(h * 255)
+			_dirty = true
+		if _land[i]:
+			_sum += h
+			_sum_n += 1
+		if _cursor >= CELLS * CELLS:
+			_cursor = 0
+			heal = _sum / maxf(1, _sum_n)
+			_sum = 0
+			_sum_n = 0
+			Game.city_state(key).heal = heal
+	_t += dt
+	if _t > .2:
+		_t = 0
+		if _dirty:
+			_push_heal()
+			_dirty = false
+		_apply_air()
+		for l in _lamps:
+			var on := smoothstep(.45, .8, heal_at(l[0].position.x, l[0].position.z))
+			l[0].visible = on > .01
+			l[0].light_energy = l[1] * on
+	if player:
+		var p := player.global_position
+		RenderingServer.global_shader_parameter_set("player_pos", p)
+		_ash.global_position = p + Vector3(0, 4, 0)
+		_motes.global_position = p + Vector3(0, 2, 0)
+		if _rain:
+			_rain.global_position = p + Vector3(0, 11, 0)

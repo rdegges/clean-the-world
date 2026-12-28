@@ -1,0 +1,140 @@
+extends CityDef
+## Tom McCall Waterfront Park, looking north to the Steel Bridge. The Willamette is on the east side, Old Town on the west.
+
+
+func _init() -> void:
+	bounds = Rect2(-82, -104, 132, 206)
+	spawn = Vector3(18, 0, 13)
+	spawn_yaw = -28
+	base = Vector3(10, 0, 20)
+	base_yaw = 0
+	water_level = -1.9
+	water_color = Color(.045, .19, .22)
+	seed_ = 7
+	zones = [
+		{"name": "The Cherry Walk", "pos": Vector2(24, -14), "radius": 21.0, "mounds": 11, "bias": .08,
+			"memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\""},
+		{"name": "Salmon Street Springs", "pos": Vector2(20, 62), "radius": 24.0, "mounds": 13, "bias": .3,
+			"memory": "Forty-one small coins in a dry fountain. You count them twice. You leave them where they are."},
+		{"name": "Naito Parkway", "pos": Vector2(-3, -34), "radius": 25.0, "mounds": 14, "bias": .5,
+			"memory": "A bicycle with a child seat. The bell still works."},
+		{"name": "Old Town", "pos": Vector2(-44, 12), "radius": 36.0, "mounds": 18, "bias": .65,
+			"memory": "A menu board, chalk under glass: \"Soup today. Tomorrow too, if you'll have us.\""},
+		{"name": "Steel Bridge Landing", "pos": Vector2(20, -76), "radius": 25.0, "mounds": 14, "bias": .9,
+			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\""},
+	]
+	air.sky_top = [Color("33353a"), Color("4a80b4")]
+	air.sky_horizon = [Color("6c675c"), Color("c3d4da")]
+	air.sun_color = [Color("c9a27a"), Color("ffedd0")]
+	air.sun_energy = [1.25, 2.2]
+	air.sun_dir = Vector3(-31, 118, 0)
+	air.fog_color = [Color("625e54"), Color("b9cdd4")]
+	air.fog_density = [.0085, .0016]
+	air.rain = [.9, 0.0]
+	air.ash = [.25, 0.0]
+	air.wet = [.85, .08]
+	ambience_ruin = ["wind_wasteland", "rain_soft"]
+	ambience_heal = ["birds", "water_clean", "leaves"]
+
+
+func height(x: float, z: float) -> float:
+	var h := sin(x * .11 + 1.0) * cos(z * .09) * .28 * smoothstep(33.0, 24.0, x) * smoothstep(4.0, 9.0, x)
+	h += smoothstep(-20.0, -90.0, x) * 1.6
+	h += smoothstep(-88.0, -104.0, z) * smoothstep(46.0, 30.0, x) * 1.2
+	return lerpf(h, -7.5, smoothstep(44.6, 49.0, x))
+
+
+func ground(x: float, z: float) -> Color:
+	var path := absf(x - (19.0 + sin(z * .055) * 5.0)) < 1.5
+	if x > 35.5 or path or Vector2(x - 20, z - 62).length() < 10.5 or Vector2(x - base.x, z - base.z).length() < 6.0:
+		return Color(0, 1, 0)
+	if x > 5.0:
+		return Color(0, 0, 0)
+	if x > 2.2:
+		return Color(0, 1, 0)          # kerb and pavement
+	if x > -11.0:
+		return Color(1, 0, 0)          # Naito Parkway
+	if x > -15.0:
+		return Color(0, 1, 0)
+	for s in [-62.0, -20.0, 22.0, 64.0]:  # cross streets
+		if absf(z - s) < 5.0:
+			return Color(1, 0, 0)
+	if absf(x + 47.0) < 5.0:
+		return Color(1, 0, 0)          # 2nd Avenue
+	return Color(0, .9, 0)
+
+
+func build(w: CityWorld) -> void:
+	# The bridge spans the river from the north end of the park.
+	w.place("steel_bridge", Vector3(121, 0, -84), 0, 1.0, "none", true)
+	w.block(Vector3(35, 4, -84), Vector3(5, 14, 13))
+	w.block(Vector3(61, 4, -84), Vector3(5, 14, 13))
+	w.spot("perch", Vector3(52, 19, -78))
+	w.spot("perch", Vector3(97, 46, -84))
+	# Old Town blocks, fronts to the parkway (model front is -Z, so turn it to face east).
+	var kinds := ["old_town_0", "old_town_2", "old_town_1", "old_town_3"]
+	var k := 0
+	for z0 in [-83.0, -41.0, 1.0, 43.0, 83.0]:
+		for row in [[-23.0, -90.0], [-36.0, 90.0], [-60.0, -90.0], [-74.0, 90.0]]:
+			for dz in [-8.5, 9.5]:
+				var z: float = z0 + dz
+				if absf(z) < 98:
+					w.place(kinds[k % 4], Vector3(row[0], 0, z), row[1])
+					k += 1
+	w.place("stag_sign", Vector3(-23, 20.4, -8), -90, 1.05, "none")
+	w.spot("perch", Vector3(-16, 21, 10))
+	w.spot("perch", Vector3(-16, 21, -30))
+	w.place("tram", Vector3(-5, 0, -58), 14, 1.0, "mesh")
+	w.place("mast", Vector3(30, 0, 34), 0, 1.0, "mesh")
+	w.place("fountain", Vector3(20, 0, 62), 0, 1.0, "none")
+	# Promenade
+	for i in 50:
+		var z := -98.0 + i * 4.0
+		if absf(z + 84) > 8 and not i in [11, 12, 27, 33, 34, 41]:
+			w.many("railing", Vector3(43.3, 0, z), 90)
+	for i in 10:
+		var z := -92.0 + i * 20.0
+		if absf(z + 84) > 8:
+			w.many("lamp", Vector3(36.8, 0, z), 90, 1.0, .25)
+			w.lamp(Vector3(36.8, 4.0, z), Color(1, .78, .48), 3.0, 13)
+		w.many("bench", Vector3(38.2, 0, z + 8), 90)
+	for i in 6:
+		w.many("lamp", Vector3(3.2, 0, -80 + i * 32.0), 0, 1.15, .25)
+		w.lamp(Vector3(3.2, 4.4, -80 + i * 32.0), Color(1, .74, .42), 3.0, 14)
+	# Road paint
+	for i in 32:
+		w.strip(Vector2(-4.4, -96 + i * 6.0), Vector2(-4.4, -93 + i * 6.0), .16, Color(.70, .58, .22), 0, .012)
+	for x in [-10.4, 1.6]:
+		w.strip(Vector2(x, -100), Vector2(x, 100), .12, Color(.6, .59, .54), 0, .012)
+	for s in [-62.0, -20.0, 22.0, 64.0]:
+		for j in 8:
+			w.strip(Vector2(-10.6, s - 4 + j * 1.15), Vector2(-13.4, s - 4 + j * 1.15), .5, Color(.6, .59, .54), 0, .012)
+	w.strip(Vector2(2.2, -100), Vector2(2.2, 100), .3, Color(.7, .68, .64), 5, .16)
+	w.strip(Vector2(-11.1, -100), Vector2(-11.1, 100), .3, Color(.7, .68, .64), 5, .16)
+	# Trees: cherries on the river walk, elms by the road, firs to the north
+	for i in 17:
+		var z := -66.0 + i * 9.2
+		if absf(z - 62) > 9 and absf(z - 34) > 5:
+			w.tree("cherry", 32.0, z, .95 + fmod(i * .37, .35))
+	for i in 11:
+		var z := -72.0 + i * 15.0
+		if absf(z - 18) > 9:
+			w.tree("elm", 8.2 + fmod(i * 1.7, 1.6), z, .9 + fmod(i * .29, .3))
+	for p in [[12, -96], [20, -99], [7, -90], [28, -97], [13, 92], [26, 95], [8, 98], [33, 90]]:
+		w.tree("douglas_fir", p[0], p[1], 1.0 + fmod(absf(p[0] * .13), .5))
+	for i in 34:
+		var z := -95.0 + i * 5.8
+		w.plant("shrub" if i % 3 else "hydrangea", 6.3 + fmod(i * 2.3, 1.4), z, .8 + fmod(i * .31, .5))
+		if i % 2:
+			w.plant("fern", 13.0 + fmod(i * 7.7, 14.0), z + 2, 1.0)
+	for i in 5:
+		w.spot("meadow", Vector3(14 + (i % 2) * 12, 0, -60 + i * 28.0))
+	for i in 4:
+		w.spot("water", Vector3(58 + (i % 2) * 14, water_level, -50 + i * 32.0))
+	# Horizon
+	w.backdrop("mount_hood", Vector3(900, -30, 60), 0, 1.0)
+	for t in [["tower_0", -112, -30, 10], ["tower_1", -118, 30, -5], ["tower_2", -114, 78, 4], ["tower_3", -128, -72, 0], ["tower_1", -150, 0, 20], ["tower_0", -145, 110, 45],
+			["tower_2", 170, 60, 12], ["tower_1", 186, 8, 40], ["tower_0", 200, 120, 0], ["tower_3", 215, -30, 30], ["tower_2", -100, 136, 0], ["tower_1", -60, 150, 10]]:
+		w.backdrop(t[0], Vector3(t[1], 0, t[2]), t[3], .8)
+	for g in [[165, -40, 40, 17], [150, 20, 28, 12], [160, 90, 46, 20], [135, 140, 34, 13], [60, -170, 60, 24], [-30, -165, 55, 20], [10, 160, 50, 19]]:
+		w.garbage_hill(g[0], g[1], g[2], g[3])

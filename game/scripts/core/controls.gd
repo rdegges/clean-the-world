@@ -1,0 +1,112 @@
+extends Node
+## Input actions, device detection and button prompts. Controller first: the layout follows common
+## third-person action games, so Steam Input's default "Gamepad" template works without changes.
+
+signal device_changed(pad: bool)
+
+const MAP := {
+	# action: [keys / mouse, pad buttons / axes, label]
+	"move_forward": [[KEY_W], ["LY-"], "Move forward"],
+	"move_back": [[KEY_S], ["LY+"], "Move back"],
+	"move_left": [[KEY_A], ["LX-"], "Move left"],
+	"move_right": [[KEY_D], ["LX+"], "Move right"],
+	"look_up": [[], ["RY-"], "Look up"],
+	"look_down": [[], ["RY+"], "Look down"],
+	"look_left": [[], ["RX-"], "Look left"],
+	"look_right": [[], ["RX+"], "Look right"],
+	"punch": [["M1"], ["RT"], "Punch"],
+	"slam": [["M2"], [JOY_BUTTON_RIGHT_SHOULDER], "Ground slam (hold)"],
+	"magnet": [[KEY_F], ["LT"], "Magnet cannon (hold)"],
+	"scan": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], "Survey pulse"],
+	"wave": [[KEY_R], [JOY_BUTTON_Y], "Kinetic wave"],
+	"interact": [[KEY_E], [JOY_BUTTON_X], "Interact"],
+	"jump": [[KEY_SPACE], [JOY_BUTTON_A], "Jump"],
+	"dash": [[KEY_CTRL], [JOY_BUTTON_B], "Dash"],
+	"sprint": [[KEY_SHIFT], [JOY_BUTTON_LEFT_STICK], "Sprint"],
+	"view": [[KEY_V], [JOY_BUTTON_RIGHT_STICK], "First / third person"],
+	"zoom_in": [["WU"], [JOY_BUTTON_DPAD_RIGHT], "Zoom in"],
+	"zoom_out": [["WD"], [JOY_BUTTON_DPAD_LEFT], "Zoom out"],
+	"recall": [[KEY_B], [JOY_BUTTON_DPAD_UP], "Return to Reclaimer"],
+	"map": [[KEY_M], [JOY_BUTTON_DPAD_DOWN], "World map"],
+	"upgrades": [[KEY_TAB], [JOY_BUTTON_BACK], "Upgrades"],
+	"pause": [[KEY_ESCAPE], [JOY_BUTTON_START], "Pause"],
+}
+const PAD_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_DPAD_UP: "D-UP", JOY_BUTTON_DPAD_DOWN: "D-DOWN", JOY_BUTTON_DPAD_LEFT: "D-LEFT", JOY_BUTTON_DPAD_RIGHT: "D-RIGHT",
+	JOY_BUTTON_BACK: "VIEW", JOY_BUTTON_START: "MENU"}
+const AXES := {"LX": JOY_AXIS_LEFT_X, "LY": JOY_AXIS_LEFT_Y, "RX": JOY_AXIS_RIGHT_X, "RY": JOY_AXIS_RIGHT_Y, "LT": JOY_AXIS_TRIGGER_LEFT, "RT": JOY_AXIS_TRIGGER_RIGHT}
+
+var pad := false
+var pad_id := 0
+
+
+func _enter_tree() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	for a in MAP:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, .25 if a.begins_with("look") or a.begins_with("move") else .4)
+		for k in MAP[a][0]:
+			InputMap.action_add_event(a, _kb(k))
+		for b in MAP[a][1]:
+			InputMap.action_add_event(a, _joy(b))
+	# Menus: D-pad, left stick, A and B already drive ui_* by default. Add tab switching on the shoulders.
+	for p in [["ui_tab_left", JOY_BUTTON_LEFT_SHOULDER, KEY_Q], ["ui_tab_right", JOY_BUTTON_RIGHT_SHOULDER, KEY_E]]:
+		InputMap.add_action(p[0])
+		InputMap.action_add_event(p[0], _joy(p[1]))
+		InputMap.action_add_event(p[0], _kb(p[2]))
+
+
+func _kb(k: Variant) -> InputEvent:
+	if k is String:
+		var m := InputEventMouseButton.new()
+		m.button_index = {"M1": MOUSE_BUTTON_LEFT, "M2": MOUSE_BUTTON_RIGHT, "WU": MOUSE_BUTTON_WHEEL_UP, "WD": MOUSE_BUTTON_WHEEL_DOWN}[k]
+		return m
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	return e
+
+
+func _joy(b: Variant) -> InputEvent:
+	if b is String:
+		var m := InputEventJoypadMotion.new()
+		m.axis = AXES[b.substr(0, 2)]
+		m.axis_value = -1.0 if b.ends_with("-") else 1.0
+		m.device = -1
+		return m
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	e.device = -1
+	return e
+
+
+func _input(e: InputEvent) -> void:
+	var p := pad
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .5):
+		p = true
+		pad_id = e.device
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 6):
+		p = false
+	if p != pad:
+		pad = p
+		device_changed.emit(pad)
+
+
+## Short name of the button that triggers an action on the device in use.
+func glyph(action: String) -> String:
+	var d: Array = MAP[action]
+	if pad:
+		var b = d[1][0]
+		return PAD_NAMES.get(b, "?") if not b is String else b.trim_suffix("+").trim_suffix("-")
+	if d[0].is_empty():
+		return ""
+	var k = d[0][0]
+	if k is String:
+		return {"M1": "LMB", "M2": "RMB", "WU": "WHEEL", "WD": "WHEEL"}[k]
+	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(k) if DisplayServer.get_name() != "headless" else k).to_upper()
+
+
+func rumble(weak: float, strong: float, time: float) -> void:
+	if pad and Game.settings.rumble:
+		Input.start_joy_vibration(pad_id, weak, strong, time)

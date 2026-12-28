@@ -1,0 +1,45 @@
+class_name CityDef
+extends RefCounted
+## One city. Subclass it in scripts/world/cities/<key>.gd.
+## The world is a 256 m square centred on the origin; X = east, Z = south (Godot axes, north = -Z).
+## The player can walk inside `bounds`.
+
+var key := ""
+var bounds := Rect2(-105, -105, 210, 210)
+var spawn := Vector3(0, 0, 0)          ## player start, close to the Reclaimer
+var spawn_yaw := 0.0                   ## degrees; 0 looks towards -Z. Pick the view that sells the city.
+var base := Vector3(0, 0, 6)           ## Reclaimer position (keep a 9 m radius clear)
+var base_yaw := 0.0                    ## degrees; its intake faces -Z at 0
+var water_level := -100.0
+var water_color := Color(.05, .22, .30)  ## healed water
+var item_count := 5600                 ## trash items in the whole city
+var seed_ := 1
+
+## Districts, in the order of difficulty: {"name", "pos": Vector2(x, z), "radius": m, "mounds": n, "bias": 0..1 (share of
+## big trash), "memory": String}. Always 5. Bias rises with distance from the base.
+var zones: Array[Dictionary] = []
+
+## Atmosphere: every value is [ruined, healed] and is blended by the city's healing.
+var air := {
+	"sky_top": [Color("3b3630"), Color("3f78b5")], "sky_horizon": [Color("7a6a52"), Color("b9d2de")],
+	"sun_color": [Color("d9a066"), Color("fff0d6")], "sun_energy": [1.3, 2.3], "sun_dir": Vector3(-38, -35, 0),
+	"fog_color": [Color("6e604c"), Color("b4cbd8")], "fog_density": [.016, .0022],
+	"ambient": [1.5, .95], "exposure": [1.95, 1.12], "clouds": [.85, .35], "volumetric": [.020, .0], "saturation": [.72, 1.12],
+	"rain": [0.0, 0.0], "ash": [1.0, 0.0], "wet": [0.0, 0.0], "stars": 0.0}
+var ambience_ruin := ["wind_wasteland"]
+var ambience_heal := ["birds", "leaves"]
+
+
+## Terrain height in metres. Keep slopes walkable (< 35 degrees) where the player goes. Below water_level is water.
+func height(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## Ground cover as Color(asphalt, concrete, sand, 1). What is left over is natural soil, which grows grass.
+func ground(_x: float, _z: float) -> Color:
+	return Color(0, 0, 0, 1)
+
+
+## Place landmarks, buildings, trees and lights.
+func build(_w: CityWorld) -> void:
+	pass

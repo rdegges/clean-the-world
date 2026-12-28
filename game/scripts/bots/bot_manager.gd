@@ -1,0 +1,299 @@
+class_name BotManager
+extends Node3D
+## Keeps the number of bots in line with the Swarm upgrades and runs their simple behaviours.
+
+var world: CityWorld
+var player: Player
+var bots: Array[Bot] = []
+
+
+func _ready() -> void:
+	Game.stats_changed.connect(sync)
+	sync.call_deferred()
+
+
+func sync() -> void:
+	for k in [["picker", "pickers"], ["breaker", "breakers"], ["hauler", "haulers"], ["sower", "sowers"]]:
+		var have := bots.filter(func(b): return b.kind == k[0]).size()
+		for i in int(Game.stat[k[1]]) - have:
+			_add(k[0], have + i)
+		if have > int(Game.stat[k[1]]):   # after a rewire
+			for b in bots.duplicate():
+				if b.kind == k[0] and have > int(Game.stat[k[1]]):
+					bots.erase(b)
+					b.queue_free()
+					have -= 1
+
+
+func _add(kind: String, n: int) -> void:
+	var b := Bot.new()
+	b.kind = kind
+	b.world = world
+	b.player = player
+	b.index = n
+	var a := n * 1.3 + kind.length()
+	var o := world.reclaimer.position + world.reclaimer.basis * Vector3(2.5, 0, -3.5)
+	b.position = o + Vector3(cos(a), 0, sin(a)) * 1.6
+	add_child(b)
+	bots.append(b)
+	Sfx.play_at("bot_build", b.position, -4)
+
+
+class Bot extends Node3D:
+	var kind := ""
+	var index := 0
+	var world: CityWorld
+	var player: Player
+	var yaw := 0.0
+	var state := "seek"
+	var item := -1
+	var load_ := PackedFloat32Array([0, 0, 0, 0, 0])
+	var amount := 0.0
+	var _think := 0.0
+	var _hit_t := 0.0
+	var _stuck := 0.0
+	var _dodge := 0.0
+	var _t := randf() * 10
+	var _goal := Vector3.ZERO
+	var _model: Node3D
+	var _parts := {}
+	var _swing := 1.0
+	var _vel := 0.0
+
+	func _ready() -> void:
+		_model = Mats.model("res://assets/models/robots/%s.glb" % kind, Mats.surf("bot", {"grime": .2, "tex_scale": 1.6}))
+		add_child(_model)
+		for n in _model.find_children("*", "MeshInstance3D", true, false):
+			_parts[String(n.name)] = n
+		_goal = position
+
+	func eff() -> float:
+		var e: float = Game.stat.bot_eff
+		if player and position.distance_to(player.position) < 25:
+			e *= Game.stat.bot_near
+		return e
+
+	func collect_point() -> Vector3:
+		return position + Vector3(0, .5, 0)
+
+	func collect(m: int, u: float) -> bool:
+		if amount >= Game.stat.bot_bin:
+			return false
+		load_[m] += u
+		amount += u
+		return true
+
+	func home() -> Vector3:
+		return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 + (index % 3 - 1) * .8, 0, -2.6)
+
+	func _deliver() -> void:
+		world.press_add_all(load_)
+		load_ = PackedFloat32Array([0, 0, 0, 0, 0])
+		amount = 0
+		if player and position.distance_to(player.position) < 25:
+			Sfx.play_at("deposit", position, -14, 1.25)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		match kind:
+			"picker": _picker(dt)
+			"breaker": _breaker(dt)
+			"hauler": _hauler(dt)
+			"sower": _sower(dt)
+
+	## Steers around walls with one feeler ray. Returns the remaining distance.
+	func _drive(to: Vector3, speed: float, dt: float) -> float:
+		var d := Vector3(to.x - position.x, 0, to.z - position.z)
+		var dist := d.length()
+		if dist < .05:
+			return dist
+		var dir := d / dist
+		_dodge -= dt
+		if Engine.get_process_frames() % 6 == index % 6:
+			var from := position + Vector3(0, .6, 0)
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * minf(2.6, dist))
+			if player:
+				q.exclude = [player.get_rid()]
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if hit:
+				_dodge = .9
+				var n: Vector3 = hit.normal
+				var side := Vector3(-n.z, 0, n.x)
+				_goal = side if side.dot(dir) >= 0 else -side
+				if _stuck > 3.0:
+					_goal = -_goal
+		if _dodge > 0:
+			dir = (_goal + dir * .15).normalized()
+		var want := atan2(-dir.x, -dir.z)
+		yaw += angle_difference(yaw, want) * (1.0 - exp(-7.0 * dt))
+		_vel = lerpf(_vel, speed, 1.0 - exp(-4.0 * dt))
+		var step := minf(_vel * dt, dist)
+		var np := position + dir * step
+		if world.is_water(np.x, np.z):
+			np = position
+			_stuck += dt * 3
+		position.x = np.x
+		position.z = np.z
+		_stuck = _stuck + dt if dist > 3 else 0.0
+		if _stuck > 22.0:   # hopelessly boxed in: hop home on thrusters
+			_stuck = 0
+			world.fx.life(position)
+			position = home()
+		_ground(dt)
+		return dist
+
+	func _ground(dt: float) -> void:
+		var y := world.trash.floor_height(position.x, position.z)
+		position.y = lerpf(position.y, y, 1.0 - exp(-10.0 * dt))
+		var e := .5
+		var nx := world.trash.floor_height(position.x + e, position.z) - world.trash.floor_height(position.x - e, position.z)
+		var nz := world.trash.floor_height(position.x, position.z + e) - world.trash.floor_height(position.x, position.z - e)
+		var up := Vector3(-nx, e * 2, -nz).normalized()
+		var f := Vector3(-sin(yaw), 0, -cos(yaw))
+		f = (f - up * f.dot(up)).normalized()
+		basis = basis.slerp(Basis(f.cross(up), up, -f).orthonormalized(), 1.0 - exp(-9.0 * dt)).orthonormalized()
+
+	func _picker(dt: float) -> void:
+		var sp: float = 3.6 * Game.stat.bot_speed * eff()
+		var full: bool = amount >= Game.stat.bot_bin * .95
+		if state == "home" or full:
+			state = "home"
+			if _drive(home(), sp, dt) < 1.6:
+				_deliver()
+				state = "seek"
+			return
+		_think -= dt
+		if item < 0 or world.scrap.state[item] != 2 or world.scrap.claimed[item]:
+			if _think <= 0:
+				_think = .35
+				item = world.scrap.closest(position, 95)
+			if item < 0:
+				if amount > Game.stat.bot_bin * .2:
+					state = "home"
+				elif player:
+					_drive(home() + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 4, sp * .5, dt)
+				return
+		if _drive(world.scrap.p[item], sp, dt) < 1.5:
+			for i in world.scrap.near(position, 2.0, 8):
+				if amount < Game.stat.bot_bin:
+					world.scrap.pull_to(i, self)
+			item = -1
+			_swing = 0
+		_swing = minf(1, _swing + dt * 3)
+		if _parts.has("Arm"):
+			_parts.Arm.rotation.x = sin(_swing * PI) * .5
+
+	func _breaker(dt: float) -> void:
+		_think -= dt
+		if item >= 0 and world.trash.alive[item] == 0:
+			item = -1
+		if item < 0:
+			if _think > 0:
+				return
+			_think = .4
+			item = _find()
+			if item < 0:
+				_drive(home() + Vector3(4 + index, 0, -2), 1.5, dt)
+				return
+		var tf := world.trash
+		var reach := tf.rad[item] + 1.3
+		if Vector2(position.x - tf.pos[item].x, position.z - tf.pos[item].z).length() > reach:
+			if _drive(tf.pos[item], 2.4 * Game.stat.bot_speed * eff(), dt) > 1 and _stuck > 9:
+				item = -1
+				_stuck = 0
+			_hit_t = .2
+		else:
+			_stuck = 0
+			var d := tf.pos[item] - position
+			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-8.0 * dt))
+			_ground(dt)
+			_hit_t -= dt
+			if _hit_t <= 0:
+				_hit_t = .55
+				_swing = 0
+				var c := tf.center(item)
+				var dmg: float = Game.stat.bot_power * eff() * Game.damage_mult(world.heal)
+				for j in tf.near(c, .6):
+					tf.damage(j, dmg * (1.0 if j == item else .5), position, false)
+				if player and position.distance_to(player.position) < 40:
+					Sfx.play_at("bot_hit", position, -8)
+					world.fx._fire("dust", c, .5)
+		_swing = minf(1, _swing + dt * 4)
+		if _parts.has("Arm"):
+			_parts.Arm.rotation.x = -sin(_swing * PI) * .45 + .1
+
+	## Nearest trash, preferring what is loose and small enough to finish.
+	func _find() -> int:
+		var tf := world.trash
+		for r in [6.0, 14.0, 30.0, 60.0, 120.0]:
+			var best := -1
+			var bs := INF
+			for i in tf.near(position, r):
+				var s := position.distance_to(tf.pos[i]) + tf.hp[i] / maxf(Game.stat.bot_power, .1) * .02
+				if s < bs:
+					bs = s
+					best = i
+			if best >= 0:
+				return best
+		return -1
+
+	func _hauler(dt: float) -> void:
+		var sp: float = 9.0 * Game.stat.bot_speed * eff()
+		var to: Vector3
+		if state == "home":
+			to = home() + Vector3(0, 3.4, 0)
+			if position.distance_to(to) < 1.2:
+				_deliver()
+				state = "seek"
+		else:
+			var a := _t * .5 + index * TAU / 4
+			to = player.position + Vector3(cos(a) * 2.6, 3.6 + index * .4, sin(a) * 2.6)
+			var cap: float = Game.stat.bot_bin * 3.0 * eff()
+			if position.distance_to(to) < 2.6 and player.carried > minf(player.capacity() * .45, cap) and not player.near_base:
+				load_ = player.take_from_hopper(cap)
+				amount = cap
+				for k in 4:
+					world.toss(player.rig.hopper_pos(), position)
+				Sfx.play_at("bot_chirp", position, -6)
+				state = "home"
+		var d := to - position
+		var dist := d.length()
+		_vel = lerpf(_vel, minf(sp, dist * 2.5), 1.0 - exp(-3.0 * dt))
+		if dist > .05:
+			position += d / dist * minf(_vel * dt, dist)
+		position.y = maxf(position.y, world.trash.floor_height(position.x, position.z) + 2.4)
+		if Vector2(d.x, d.z).length() > .6:
+			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-4.0 * dt))
+		rotation = Vector3(-minf(.35, _vel * .03), yaw, sin(_t * 1.7) * .04)
+		for i in 4:
+			if _parts.has("Rotor%d" % i):
+				_parts["Rotor%d" % i].rotation.y += dt * 38 * (1 if i % 2 else -1)
+
+	func _sower(dt: float) -> void:
+		_think -= dt
+		if _think <= 0 or _drive(_dest, 1.5 * Game.stat.bot_speed * eff(), dt) < 1.0:
+			_think = 24
+			var best := position
+			var bs := -INF
+			for k in 14:
+				var x := randf_range(world.def.bounds.position.x + 6, world.def.bounds.end.x - 6)
+				var z := randf_range(world.def.bounds.position.y + 6, world.def.bounds.end.y - 6)
+				if world.is_water(x, z):
+					continue
+				var h := world.heal_at(x, z)
+				var s := (1.0 - absf(h - .55)) * 40 + world.natural_at(x, z) * 25 - position.distance_to(Vector3(x, 0, z)) * .25
+				if s > bs:
+					bs = s
+					best = Vector3(x, 0, z)
+			_dest = best
+		_hit_t -= dt
+		if _hit_t <= 0:
+			_hit_t = 1.4
+			world.boost_heal(position.x, position.z, 7.0, .05 * eff())
+			if player and position.distance_to(player.position) < 45:
+				world.fx.life(position + Vector3(0, .4, 0))
+		for i in 4:
+			if _parts.has("Leg%d" % i):
+				_parts["Leg%d" % i].rotation = Vector3(sin(_t * 5 + i * PI * .5) * .12, 0, cos(_t * 5 + i * PI * .5) * .08)
+
+	var _dest := Vector3.ZERO

@@ -1,0 +1,53 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+env:
+  GODOT_VERSION: "4.8"
+  CTW_NATIVE: "1"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write   # tags publish a release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: godot
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          G=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          T=Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          curl -fsSLO $B/$G; curl -fsSLO $B/$T; curl -fsSLO $B/SHA512-SUMS.txt
+          grep -E " ($G|$T)\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $G && mv Godot_v*_linux.x86_64 godot && chmod +x godot
+          unzip -q -j $T templates/version.txt templates/macos.zip 'templates/linux_release.*' 'templates/windows_release_x86_64*' -d templates
+          rm $G $T
+      - name: Set up Godot
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          echo ~/godot >> "$GITHUB_PATH"
+      - name: Import assets
+        run: godot --headless --path game --import
+      - name: Smoke test
+        run: tools/smoke
+      - name: Export
+        if: startsWith(github.ref, 'refs/tags/')
+        run: tools/export
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/dist/* --title "$GITHUB_REF_NAME" --generate-notes --prerelease

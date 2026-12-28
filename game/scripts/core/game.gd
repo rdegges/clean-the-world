@@ -1,0 +1,293 @@
+extends Node
+## Player progress: currencies, upgrades, derived stats, per-city state, settings and saves.
+
+signal watts_changed(value: float, delta: float)
+signal cores_changed(value: int)
+signal stats_changed
+signal upgraded(id: String)
+signal zone_restored(city: String, zone: int)
+signal city_unlocked(city: String)
+signal toast(text: String, kind: String)
+
+const SETTINGS := "user://settings.json"
+const DEFAULT_SETTINGS := {
+	"master": .9, "music": .8, "sfx": .9, "ambience": .8,
+	"mouse_sens": 1.0, "pad_sens": 1.0, "invert_y": false, "fov": 72.0, "shake": 1.0, "rumble": true, "gyro": false,
+	"quality": 1, "fullscreen": false, "vsync": true, "scale": 1.0, "damage_numbers": true,
+	"assist_battery": false, "hold_punch": true, "text_scale": 1.0,
+}
+
+var watts := 0.0
+var total_watts := 0.0
+var cores := 0
+var skills := {}
+var stat := {}
+var city := "portland"
+var unlocked := ["portland"]
+var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int]}
+var play_time := 0.0
+var broken_total := 0
+var tutorial := 0
+var settings := DEFAULT_SETTINGS.duplicate()
+var third_person := true
+var cam_dist := 4.6
+var save_path := "user://save.json"
+var save_enabled := true
+var has_save := false
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	load_settings()
+	has_save = FileAccess.file_exists(save_path)
+	recompute()
+
+
+func _process(dt: float) -> void:
+	if not get_tree().paused:
+		play_time += dt
+
+
+func new_game() -> void:
+	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}
+	play_time = 0; broken_total = 0; tutorial = 0
+	recompute()
+
+
+# ---- currencies -------------------------------------------------------------
+func add_watts(v: float) -> void:
+	watts += v
+	if v > 0:
+		total_watts += v
+	watts_changed.emit(watts, v)
+
+
+func add_cores(n: int) -> void:
+	cores += n
+	cores_changed.emit(cores)
+
+
+# ---- skills -----------------------------------------------------------------
+func rank(id: String) -> int:
+	return skills.get(id, 0)
+
+
+func cost(id: String, r := -1) -> float:
+	var s: Array = Data.SKILLS[id]
+	var c: float = s[4] * pow(s[5], rank(id) if r < 0 else r)
+	return snappedf(c, 1.0) if c < 100 else snappedf(c, pow(10, floorf(log(c) / log(10)) - 1))
+
+
+func core_cost(id: String) -> int:
+	return Data.SKILLS[id][6] if rank(id) == 0 else 0
+
+
+## "" when it can be bought, else the reason.
+func locked_reason(id: String) -> String:
+	var s: Array = Data.SKILLS[id]
+	if rank(id) >= s[3]:
+		return "MAXED"
+	for q in s[7]:
+		if rank(q[0]) < q[1]:
+			return "Needs %s rank %d" % [Data.SKILLS[q[0]][1], q[1]]
+	var other := Data.fork_partner(id)
+	if other != "" and rank(other) > 0:
+		return "%s is chosen. Rewire to switch." % Data.SKILLS[other][1]
+	if cores < core_cost(id):
+		return "Needs %d Core%s" % [core_cost(id), "s" if core_cost(id) > 1 else ""]
+	if watts < cost(id):
+		return "Needs %s W" % fmt(cost(id))
+	return ""
+
+
+func buy(id: String) -> bool:
+	if locked_reason(id) != "":
+		return false
+	var cc := core_cost(id)
+	watts -= cost(id)
+	skills[id] = rank(id) + 1
+	if cc:
+		cores -= cc
+		cores_changed.emit(cores)
+	recompute()
+	watts_changed.emit(watts, 0)
+	upgraded.emit(id)
+	return true
+
+
+func respec() -> void:
+	var back := 0.0
+	for id in skills:
+		for r in skills[id]:
+			back += cost(id, r)
+		cores += Data.SKILLS[id][6]
+	skills = {}
+	watts += back * Data.RESPEC_REFUND
+	recompute()
+	watts_changed.emit(watts, 0)
+	cores_changed.emit(cores)
+
+
+static func derive(ranks: Dictionary) -> Dictionary:
+	var out := Data.BASE.duplicate()
+	for pass_ in ["+", "x"]:   # all additions first, then all multipliers
+		for id in ranks:
+			var eff: Dictionary = Data.SKILLS[id][8]
+			for k in eff:
+				if eff[k][0] == pass_:
+					if pass_ == "+":
+						out[k] += eff[k][1] * ranks[id]
+					else:
+						out[k] *= pow(1.0 + eff[k][1], ranks[id])
+	return out
+
+
+func recompute() -> void:
+	stat = derive(skills)
+	stats_changed.emit()
+
+
+# ---- world-dependent multipliers ---------------------------------------------
+func city_state(key := city) -> Dictionary:
+	if not cities.has(key):
+		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": []}
+	return cities[key]
+
+
+func zones_restored(key: String) -> int:
+	return city_state(key).restored.count(true) if cities.has(key) else 0
+
+
+func total_restored() -> int:
+	var n := 0
+	for k in cities:
+		n += zones_restored(k)
+	return n
+
+
+func total_memories() -> int:
+	var n := 0
+	for k in cities:
+		n += cities[k].memories.size()
+	return n
+
+
+func total_species() -> int:
+	var n := 0
+	for k in cities:
+		n += cities[k].species.size()
+	return n
+
+
+func damage_mult(heal: float) -> float:
+	return (1.0 + stat.canopy * heal) * (1.0 + stat.zone_power * total_restored())
+
+
+func value_mult(heal: float) -> float:
+	return stat.value * (1.0 + stat.pollen * heal) * (1.0 + stat.species * total_species()) * (1.0 + stat.memory * total_memories())
+
+
+## Watts one unit of a material brings in the current city.
+func unit_value(mat: String, heal: float) -> float:
+	return Data.MAT_VALUE[mat] * stat["v_" + mat] * value_mult(heal) * Data.CITIES[city].value
+
+
+## Watts per second from living land in every city, plus bots left behind.
+func passive_income() -> float:
+	var w := 0.0
+	for k in cities:
+		var c: Dictionary = cities[k]
+		var v: float = Data.CITIES[k].value
+		w += c.heal * v * (.4 + stat.photo * 1.2) * stat.life_income
+		if k != city:
+			w += zones_restored(k) * v * stat.bot_away * (stat.pickers + stat.breakers) * .8
+	return w * (1.0 + stat.species * total_species())
+
+
+func restore_zone(key: String, zone: int) -> void:
+	var st := city_state(key)
+	if st.restored[zone]:
+		return
+	st.restored[zone] = true
+	add_cores(1)
+	if not zone in st.memories:
+		st.memories.append(zone)
+	if st.restored.count(false) == 0:
+		add_cores(2)
+	zone_restored.emit(key, zone)
+	var i := Data.CITY_ORDER.find(key)
+	if zones_restored(key) >= Data.ZONES_TO_UNLOCK and i + 1 < Data.CITY_ORDER.size():
+		var nxt: String = Data.CITY_ORDER[i + 1]
+		if not nxt in unlocked:
+			unlocked.append(nxt)
+			city_unlocked.emit(nxt)
+	save()
+
+
+# ---- persistence -------------------------------------------------------------
+func save() -> void:
+	if not save_enabled:
+		return
+	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
+		"cities": cities, "time": play_time, "broken": broken_total, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
+		"at": Time.get_unix_time_from_system()}
+	# Write to a temp file first, so a crash cannot leave a half-written save.
+	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		push_warning("Could not save: %s" % error_string(FileAccess.get_open_error()))
+		return
+	f.store_string(JSON.stringify(d))
+	f.close()
+	DirAccess.rename_absolute(save_path + ".tmp", save_path)
+	has_save = true
+
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(save_path):
+		return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path))
+	if not d is Dictionary or not d.has("skills"):
+		return false
+	new_game()
+	watts = d.watts; total_watts = d.total; cores = int(d.cores); city = d.city
+	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99))
+	third_person = d.get("third", true); cam_dist = d.get("cam", 4.6)
+	for id in d.skills:
+		if Data.SKILLS.has(id):
+			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
+	for k in d.cities:
+		if Data.CITIES.has(k):
+			var c: Dictionary = d.cities[k]
+			c.memories = c.memories.map(func(x): return int(x))
+			cities[k] = c
+	recompute()
+	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)
+	var earned := passive_income() * away * .5
+	if away > 120 and earned > 1:
+		add_watts(earned)
+		toast.emit.call_deferred("While you slept, the living city gathered %s W" % fmt(earned), "life")
+	return true
+
+
+func load_settings() -> void:
+	if FileAccess.file_exists(SETTINGS):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS))
+		if d is Dictionary:
+			for k in d:
+				if settings.has(k):
+					settings[k] = d[k]
+
+
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings, "\t"))
+
+
+static func fmt(v: float) -> String:
+	if v < 1000:
+		return str(int(v)) if v >= 10 or v == floorf(v) else "%.1f" % v
+	var u := ["", "K", "M", "B", "T", "Qa", "Qi", "Sx"]
+	var i := mini(int(log(v) / log(1000)), u.size() - 1)
+	var x := v / pow(1000, i)
+	return ("%.2f" if x < 10 else "%.1f" if x < 100 else "%.0f") % x + u[i]

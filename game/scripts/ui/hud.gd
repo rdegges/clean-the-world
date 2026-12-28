@@ -1,0 +1,325 @@
+class_name Hud
+extends Control
+## In-game overlay, drawn in code. Shows only what the player needs right now.
+
+var world: CityWorld
+var player: Player
+var _watts := 0.0
+var _load := 0.0
+var _batt := 1.0
+var _pulse := 0.0
+var _core_pulse := 0.0
+var _toasts: Array[Dictionary] = []
+var _card := {}                ## big announcement: {title, sub, body, t, color}
+var _cards: Array[Dictionary] = []
+var _fade := 1.0               ## black overlay
+var _fade_goal := 0.0
+var _zone := -1
+var _zone_t := 0.0
+var _hint := ""
+var _flash := 0.0
+var _f := UiKit.font()
+var _fb := UiKit.font("Bold")
+var _fm := UiKit.font("Medium")
+var _fs := UiKit.spaced("SemiBold", 5)
+var _title := UiKit.spaced("Bold", 12)
+var bare := false              ## hide everything for cinematic captures
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_watts = Game.watts
+	Game.watts_changed.connect(func(_v, d):
+		if d > 0: _pulse = 1.0)
+	Game.cores_changed.connect(func(_v): _core_pulse = 1.0)
+	Game.toast.connect(toast)
+	Game.zone_restored.connect(_on_zone)
+	Game.city_unlocked.connect(func(c):
+		card("%s IS WITHIN REACH" % Data.CITIES[c].title, "Open the world map to travel, or stay and finish here." if ResourceLoader.exists("res://scripts/world/cities/%s.gd" % c) else "The road there is not open in this preview. Keep healing this one.", "", UiKit.CORE))
+
+
+func bind(w: CityWorld, p: Player) -> void:
+	world = w
+	player = p
+	p.shutdown_started.connect(func(): _fade_goal = .93)
+	p.rebooted.connect(func():
+		_fade_goal = 0
+		toast("Rebooted at the Reclaimer", "info"))
+	p.denied.connect(func(r):
+		toast(r, "warn")
+		Sfx.play("denied", -10))
+	w.species_arrived.connect(func(n):
+		toast("%s returned to the city" % n, "life")
+		Sfx.play("memory_found", -10))
+	_fade = 1
+	_fade_goal = 0
+
+
+func toast(text: String, kind := "info") -> void:
+	for t in _toasts:
+		if t.text == text:
+			t.t = 0.0
+			return
+	_toasts.append({"text": text, "kind": kind, "t": 0.0})
+	if _toasts.size() > 4:
+		_toasts.pop_front()
+
+
+func card(title: String, sub := "", body := "", col := UiKit.AMBER) -> void:
+	_cards.append({"title": title, "sub": sub, "body": body, "t": 0.0, "color": col})
+
+
+func _on_zone(key: String, z: int) -> void:
+	var zn: Dictionary = world.def.zones[z]
+	var full: bool = Game.zones_restored(key) == world.def.zones.size()
+	Sfx.play("city_restored" if full else "district_restored", -2)
+	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE", zn.memory, UiKit.LIFE)
+	if full:
+		card(Data.CITIES[key].title + " LIVES", "CITY RESTORED     +2 CORES", "Something is singing in the trees. You stop to listen. It takes you a while to notice you have stopped.", UiKit.LIFE)
+	_flash = 1
+
+
+func _process(dt: float) -> void:
+	_watts = lerpf(_watts, Game.watts, 1.0 - exp(-8.0 * dt))
+	if absf(_watts - Game.watts) < 1:
+		_watts = Game.watts
+	_pulse = maxf(0, _pulse - dt * 2.5)
+	_core_pulse = maxf(0, _core_pulse - dt * .8)
+	_flash = maxf(0, _flash - dt * .7)
+	_fade = move_toward(_fade, _fade_goal, dt * .9)
+	_zone_t += dt
+	for t in _toasts.duplicate():
+		t.t += dt
+		if t.t > 4.2:
+			_toasts.erase(t)
+	if _card.is_empty() and _cards.size():
+		_card = _cards.pop_front()
+	elif not _card.is_empty():
+		_card.t += dt
+		if _card.t > (8.0 if _card.body != "" else 4.5):
+			_card = {}
+	if player:
+		_load = lerpf(_load, player.carried / maxf(1, player.capacity()), 1.0 - exp(-12.0 * dt))
+		_batt = lerpf(_batt, player.battery / Game.stat.battery, 1.0 - exp(-8.0 * dt))
+		var z := world.zone_at(player.position.x, player.position.z)
+		if z != _zone:
+			_zone = z
+			_zone_t = 0
+		_hint = _tutorial()
+	queue_redraw()
+
+
+func _tutorial() -> String:
+	var g := Controls.glyph
+	match Game.tutorial:
+		0:
+			if player.speed_now > 1.5: Game.tutorial = 1
+			return "Move with the left stick" if Controls.pad else "Move with W A S D"
+		1:
+			if Game.broken_total >= 3: Game.tutorial = 2
+			return "[%s]  Break trash apart" % g.call("punch")
+		2:
+			if player.carried >= player.capacity() * .8: Game.tutorial = 3
+			return "Walk over scrap to collect it.  Fill your hopper."
+		3:
+			if player.near_base and player.carried < player.capacity() * .3: Game.tutorial = 4
+			return "Carry it to the Reclaimer.  It also charges your battery."
+		4:
+			if Game.skills.size() > 0: Game.tutorial = 5
+			return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if Game.watts >= 8 else "The Reclaimer turns scrap into Watts."
+		5:
+			if Game.broken_total > 60: Game.tutorial = 6
+			return "[%s]  Switch between first and third person" % g.call("view")
+		6:
+			if Game.total_restored() > 0: Game.tutorial = 7
+			return "Clear 90% of a district and life will do the rest." if Game.broken_total < 110 else ""
+	return ""
+
+
+func _text(p: Vector2, s: String, size_: int, col: Color, al := 0, font: Font = null, shadow := .75) -> void:
+	var f := font if font else _f
+	size_ = int(size_ * Game.settings.text_scale)
+	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
+	var q := p - Vector2(w * [0.0, .5, 1.0][al], 0)
+	draw_string_outline(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 6, Color(0, 0, 0, col.a * shadow * .6))
+	draw_string(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, col)
+
+
+func _bar(r: Rect2, v: float, col: Color, seg := 0) -> void:
+	draw_rect(r.grow(2), Color(0, 0, 0, .5))
+	draw_rect(r, Color(.16, .155, .145, .8))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), col)
+	for i in range(1, seg):
+		draw_rect(Rect2(r.position + Vector2(r.size.x * i / seg - 1, 0), Vector2(2, r.size.y)), Color(0, 0, 0, .5))
+
+
+func _draw() -> void:
+	if player == null:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _fade))
+		return
+	if bare:
+		if _fade > .004:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _fade))
+		return
+	var W := size.x
+	var H := size.y
+	var M := 48.0
+	var now := Time.get_ticks_msec() * .001
+	# Soft dark corners keep the overlay readable against bright skies.
+	_scrim(Rect2(0, 0, 520, 260), 0)
+	_scrim(Rect2(W - 560, 0, 560, 330), 1)
+	_scrim(Rect2(0, H - 220, 640, 220), 2)
+	# --- top left: currencies
+	var wc := UiKit.AMBER.lerp(Color(1, .95, .8), _pulse)
+	draw_texture_rect(UiKit.icon("coin", wc), Rect2(M, M - 6, 44, 44), false)
+	_text(Vector2(M + 56, M + 32), Game.fmt(_watts), 46, wc, 0, _fb)
+	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(46 * Game.settings.text_scale)).x
+	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
+	if Game.cores > 0 or Game.total_restored() > 0:
+		var cc := UiKit.CORE.lerp(Color.WHITE, _core_pulse)
+		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34), false)
+		_text(Vector2(M + 56, M + 76), "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"], 28, cc)
+	if world.queued > .5:
+		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.queued)), 22, UiKit.DIM, 0, _fm)
+	# --- top right: city and district
+	_text(Vector2(W - M, M + 18), Data.CITIES[world.key].title, 24, UiKit.TEXT, 2, _fs)
+	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)
+	_text(Vector2(W - M, M + 62), "%d%% alive" % int(world.heal * 100), 24, UiKit.DIM, 2, _fm)
+	for i in world.def.zones.size():
+		var y := M + 96 + i * 30
+		var p := clampf(world.trash.zone_progress(i) / Data.ZONE_RESTORE, 0, 1)
+		var done: bool = Game.city_state(world.key).restored[i]
+		var here := i == _zone
+		var col := UiKit.LIFE if done else (UiKit.TEXT if here else UiKit.DIM)
+		if not here and not done:
+			col.a = .85
+		_text(Vector2(W - M - 96, y + 8), world.def.zones[i].name, 24 if here else 23, col, 2, _f if here else _fm)
+		if done:
+			draw_texture_rect(UiKit.icon("check", UiKit.LIFE), Rect2(W - M - 24, y - 11, 22, 22), false)
+		else:
+			_bar(Rect2(W - M - 84, y - 1, 84, 5), p, UiKit.AMBER if here else UiKit.DIM)
+	# --- bottom left: battery and hopper
+	var by := H - M
+	var bc := UiKit.WARN.lerp(Color(1, .7, .4), .5 + .5 * sin(now * 8)) if _batt < .2 else Color(.80, .77, .70)
+	draw_texture_rect(UiKit.icon("battery", bc), Rect2(M, by - 82, 34, 34), false)
+	_bar(Rect2(M + 48, by - 72, 270, 14), _batt, bc, int(clampf(Game.stat.battery / 25.0, 4, 16)))
+	var full := player.carried >= player.capacity()
+	var lc := UiKit.AMBER if full else Color(.80, .77, .70)
+	draw_texture_rect(UiKit.icon("hopper", lc), Rect2(M, by - 40, 34, 34), false)
+	var hr := Rect2(M + 48, by - 30, 270, 14)
+	_bar(hr, 0, lc)
+	var x := hr.position.x
+	for m in 5:   # stacked by material
+		var w := hr.size.x * player.hopper[m] / maxf(player.capacity(), player.carried)
+		draw_rect(Rect2(x, hr.position.y, w, hr.size.y), Data.MAT_COLOR[Data.MATERIALS[m]])
+		x += w
+	_text(Vector2(M + 334, by - 15), "%s / %s" % [Game.fmt(floorf(player.carried)), Game.fmt(player.capacity())], 24, lc)
+	if player.near_base or player.near_pad:
+		_text(Vector2(M + 334, by - 57), "Charging", 24, UiKit.LIFE)
+	# --- bottom right: unlocked abilities
+	var ax := W - M
+	for a in [["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
+		if Game.stat[a[0]] > 0:
+			ax -= 66
+			var r := Rect2(ax, by - 66, 56, 56)
+			draw_rect(r, Color(.05, .05, .05, .72))
+			draw_rect(r, UiKit.LINE, false, 1.5)
+			draw_texture_rect(UiKit.icon({"wave": "wave", "slam": "slam", "dash": "dash", "pull": "magnet", "recall": "home"}[a[0]], UiKit.TEXT if a[2] <= 0 else UiKit.DIM), r.grow(-10), false)
+			if a[2] > 0:
+				draw_rect(Rect2(r.position, Vector2(56, 56 * a[2])), Color(0, 0, 0, .6))
+			_text(Vector2(ax + 28, by + 14), Controls.glyph(a[1]), 18, UiKit.DIM, 1)
+	# --- centre: reticle, target, charge ring
+	var c := size * .5
+	var hot := player.aim_item >= 0
+	draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
+	if hot:
+		draw_arc(c, 13, 0, TAU, 32, Color(1, .8, .45, .5), 1.6, true)
+		var i := player.aim_item
+		var d: Dictionary = Data.trash[world.trash.type[i]]
+		var hp := world.trash.hp[i] / world.trash.hp0[i]
+		if d.tier >= 2 or hp < 1:
+			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)
+			_bar(Rect2(c.x - 60, c.y + 68, 120, 4), hp, UiKit.AMBER)
+	if player.slam_charge >= 0:
+		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
+	if player.combo > .2 and Game.stat.combo > 0:
+		_text(c + Vector2(54, 8), "x%.1f" % (1.0 + player.combo * Game.stat.combo * 2.0), 24, UiKit.AMBER)
+	_compass(W, M)
+	# --- hints, toasts, cards
+	if _hint != "" and _card.is_empty():
+		var tw := _f.get_string_size(_hint, 0, -1, int(28 * Game.settings.text_scale)).x
+		draw_style_box(UiKit.box(Color(.03, .03, .03, .72), Color(.4, .33, .22, .7), 1, 0), Rect2(c.x - tw / 2 - 28, H - 178, tw + 56, 52))
+		_text(Vector2(c.x, H - 143), _hint, 28, UiKit.TEXT, 1)
+	for k in _toasts.size():
+		var t := _toasts[k]
+		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
+		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER}.get(t.kind, UiKit.TEXT)
+		_text(Vector2(c.x, H - 210 - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
+	if not _card.is_empty():
+		_draw_card(c)
+	if _flash > 0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(.8, .95, .6, _flash * _flash * .22))
+	if _fade > .004:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _fade))
+		if player.dead:
+			_text(c, "POWER LOST", 54, Color(UiKit.WARN, _fade), 1, _title)
+			_text(c + Vector2(0, 46), "A Reclaimer winch drags you home. Half your load stays behind." if Game.stat.blackbox <= 0 else "A Reclaimer winch drags you home. Your load is safe.", 26, Color(UiKit.DIM, _fade), 1)
+
+
+func _scrim(r: Rect2, corner: int) -> void:
+	var k := Color(0, 0, 0, .16 + .30 * world.heal)
+	var o := Color(0, 0, 0, 0)
+	var p := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var dark: int = [0, 1, 3][corner]
+	var cols := PackedColorArray([o, o, o, o])
+	cols[dark] = k
+	var a := (dark + 1) % 4
+	var b := (dark + 3) % 4
+	draw_polygon(PackedVector2Array([p[dark], p[a], p[b]]), PackedColorArray([k, o, o]))
+
+
+func _draw_card(c: Vector2) -> void:
+	var life := 8.0 if _card.body != "" else 4.5
+	var a := smoothstep(0, .7, _card.t) * smoothstep(life, life - 1.0, _card.t)
+	var y := size.y * .27
+	var g := 520.0 * smoothstep(0, 1.1, _card.t)
+	draw_rect(Rect2(0, y - 92, size.x, 210 if _card.body != "" else 150), Color(0, 0, 0, .42 * a))
+	draw_rect(Rect2(c.x - g / 2, y + 18, g, 2), Color(_card.color, a))
+	_text(Vector2(c.x, y), _card.title, 58, Color(UiKit.TEXT, a), 1, _title)
+	_text(Vector2(c.x, y + 50), _card.sub, 24, Color(_card.color, a), 1, _fs)
+	if _card.body != "":
+		_text(Vector2(c.x, y + 94), _card.body, 27, Color(UiKit.TEXT, a * smoothstep(1.0, 2.2, _card.t) * .9), 1, _fm)
+
+
+## Thin bearing strip: Reclaimer, districts, relay pads.
+func _compass(W: float, M: float) -> void:
+	var cw := 560.0
+	var cx := W * .5
+	var y := M + 8
+	draw_rect(Rect2(cx - cw / 2, y + 14, cw, 1.5), Color(1, 1, 1, .16))
+	var marks: Array = [[world.reclaimer.position, "home", UiKit.AMBER, ""]]
+	for i in world.def.zones.size():
+		if not Game.city_state(world.key).restored[i]:
+			var z: Vector2 = world.def.zones[i].pos
+			marks.append([Vector3(z.x, 0, z.y), "", UiKit.TEXT if i == _zone else UiKit.DIM, ""])
+	for p in world.pads:
+		if Game.stat.relay > 0:
+			marks.append([p, "pad", UiKit.CORE, ""])
+	for m in marks:
+		var d: Vector3 = m[0] - player.position
+		d.y = 0
+		var ang := angle_difference(atan2(-d.x, -d.z), player.cam.yaw)
+		var f := ang / 1.25
+		if absf(f) > 1:
+			if m[1] != "home":
+				continue
+			f = signf(f)
+		var x := cx + f * cw * .5
+		var al := 1.0 - absf(f) * .55
+		if m[1] != "":
+			draw_texture_rect(UiKit.icon(m[1], m[2]), Rect2(x - 14, y - 18, 28, 28), false, Color(1, 1, 1, al))
+			if m[1] == "home":
+				_text(Vector2(x, y + 36), "%d m" % int(d.length()), 23, Color(UiKit.DIM, al), 1, _fm)
+		else:
+			draw_colored_polygon(PackedVector2Array([Vector2(x, y + 8), Vector2(x - 6, y - 2), Vector2(x + 6, y - 2)]), Color(m[2], al))

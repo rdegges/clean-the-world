@@ -1,0 +1,466 @@
+class_name Player
+extends CharacterBody3D
+## HOD-7. Movement, power, hopper and every attack. The rig (Rig) and camera (CamRig) only read from here.
+
+signal load_changed
+signal shutdown_started
+signal rebooted
+signal denied(reason: String)
+
+const RUN_ACCEL := 11.0
+const GRAVITY := 21.0
+
+var world: CityWorld
+var rig: Rig
+var cam: CamRig
+var battery := 100.0
+var hopper := PackedFloat32Array([0, 0, 0, 0, 0])
+var carried := 0.0
+var facing := 0.0
+var input_locked := false
+var dead := false
+var speed_now := 0.0
+var sprinting := false
+var near_base := false
+var near_pad := false
+var combo := 0.0
+var slam_charge := -1.0
+var wave_cd := 0.0
+var dash_cd := 0.0
+var scan_cd := 0.0
+var pulling := false
+var aim_item := -1
+var prev_pos := Vector3.ZERO
+var ground_y := 0.0
+
+var _vy := 0.0
+var _air := false
+var _punch_cd := 0.0
+var _punch_hit := -1.0
+var _side := 1
+var _dash_t := 0.0
+var _dash_dir := Vector3.ZERO
+var _full_warn := 0.0
+var _low_warn := false
+var _slope := 1.0
+
+
+func _ready() -> void:
+	var c := CollisionShape3D.new()
+	c.shape = CapsuleShape3D.new()
+	c.shape.radius = .48
+	c.shape.height = 1.9
+	c.position.y = 1.0
+	add_child(c)
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	battery = Game.stat.battery
+	rig = Rig.new()
+	rig.player = self
+	add_child(rig)
+	cam = CamRig.new()
+	cam.player = self
+	add_child(cam)
+	Game.stats_changed.connect(func(): battery = minf(battery, Game.stat.battery))
+
+
+func spawn_at(p: Vector3, yaw: float) -> void:
+	position = Vector3(p.x, world.trash.floor_height(p.x, p.z) if world.trash else 0.0, p.z)
+	prev_pos = position
+	facing = yaw
+	cam.yaw = yaw
+	cam.pitch = -.12
+	velocity = Vector3.ZERO
+
+
+func capacity() -> float:
+	return Game.stat.carry
+
+
+func locked() -> bool:
+	return input_locked or dead or get_tree().paused
+
+
+func shown_pos() -> Vector3:
+	return prev_pos.lerp(position, Engine.get_physics_interpolation_fraction())
+
+
+func _physics_process(dt: float) -> void:
+	prev_pos = position
+	var wish := Vector2.ZERO if locked() else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := Vector3(wish.x, 0, wish.y).rotated(Vector3.UP, cam.yaw)
+	var amt := minf(1.0, wish.length())
+	if not locked() and Input.is_action_just_pressed("sprint") and Controls.pad:
+		sprinting = not sprinting
+	elif not Controls.pad:
+		sprinting = Input.is_action_pressed("sprint") and not locked()
+	if amt < .2 or battery <= 0:
+		sprinting = false
+	var top: float = Game.stat.speed * (Game.stat.sprint if sprinting else 1.0) * _slope
+	if slam_charge >= 0:
+		top *= .45
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	hv = hv.lerp(dir * top, 1.0 - exp(-(RUN_ACCEL if amt > 0 else 9.0) * dt * (.3 if _air else 1.0)))
+	if _dash_t > 0:
+		_dash_t -= dt
+		hv = _dash_dir * (17.0 * clampf(_dash_t / .22, .35, 1))
+		_dash_hits()
+	velocity = hv
+	move_and_slide()
+	hv = Vector3(velocity.x, 0, velocity.z)
+	speed_now = hv.length()
+	# Vertical motion follows the height field, heaps and item tops. There is no ground collider.
+	var hit: Array = world.trash.collide(position, .45, .55)
+	position += hit[1] * minf(1.0, dt * 14)
+	ground_y = maxf(hit[0], world.water_level - .55)
+	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
+		position.x = prev_pos.x
+		position.z = prev_pos.z
+	_vy -= GRAVITY * dt
+	position.y += _vy * dt
+	if position.y <= ground_y:
+		if _air and _vy < -4.5:
+			Sfx.play("land", -4 + minf(-_vy, 12) * .5)
+			cam.kick(minf(-_vy * .012, .16))
+			Controls.rumble(.2, .5, .12)
+			world.fx._fire("dust", position, .9)
+		position.y = lerpf(position.y, ground_y, minf(1, dt * 18)) if ground_y - position.y < .7 else ground_y
+		_vy = 0
+		_air = false
+	elif position.y > ground_y + .12:
+		if _vy <= 0 and not _air and position.y - ground_y < .6:
+			position.y = lerpf(position.y, ground_y, minf(1, dt * 14))   # stick to slopes going down
+			_vy = 0
+		else:
+			_air = true
+	var climb := (ground_y - prev_pos.y) / maxf(dt, .001) / maxf(speed_now, .5)
+	_slope = lerpf(_slope, clampf(1.0 - maxf(0, climb) * .55, .45, 1.0), dt * 6)
+	_power(dt, amt)
+
+
+func _process(dt: float) -> void:
+	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), Game.stat.reach) if world.trash.ready_ else -1
+	_punch_cd -= dt
+	wave_cd = maxf(0, wave_cd - dt)
+	dash_cd = maxf(0, dash_cd - dt)
+	scan_cd = maxf(0, scan_cd - dt)
+	_full_warn -= dt
+	combo = maxf(0, combo - dt * .35)
+	if _punch_hit >= 0:
+		_punch_hit -= dt
+		if _punch_hit < 0:
+			_land_punch()
+	if locked():
+		slam_charge = -1
+		pulling = false
+		return
+	if Input.is_action_pressed("punch") and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
+		_start_punch()
+	_do_slam(dt)
+	if Input.is_action_just_pressed("jump") and not _air and battery > 1:
+		_vy = 6.6 * sqrt(Game.stat.jump)
+		_air = true
+		battery -= .6
+		Sfx.play("jump_servo", -6)
+	if Input.is_action_just_pressed("dash"):
+		_do_dash()
+	if Input.is_action_just_pressed("wave"):
+		_do_wave()
+	if Input.is_action_just_pressed("scan") and scan_cd <= 0:
+		scan_cd = 4
+		var n := world.trash.mark(position, Game.stat.scan)
+		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
+		Sfx.play("scan", -6)
+		if n == 0:
+			Game.toast.emit("No trash in range", "info")
+	if Input.is_action_just_pressed("recall"):
+		_do_recall()
+	_collect(dt)
+
+
+func chest() -> Vector3:
+	return position + Vector3(0, 1.25, 0)
+
+
+# ---- power and hopper ---------------------------------------------------------------
+func _power(dt: float, moving: float) -> void:
+	if dead:
+		return
+	var intake := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -2.4)
+	var at_base := position.distance_to(intake) < 4.2
+	if at_base != near_base:
+		near_base = at_base
+	near_pad = false
+	if Game.stat.relay > 0:
+		for p in world.pads:
+			if position.distance_to(p) < 3.0:
+				near_pad = true
+	if near_base or near_pad:
+		battery = minf(Game.stat.battery, battery + dt * maxf(35.0, Game.stat.battery * .3))
+		if carried > 0:
+			_deposit(dt)
+	var h := world.heal_at(position.x, position.z)
+	var use: float = (.10 + moving * (.75 if sprinting else .22)) * Game.stat.drain * (1.0 - minf(.85, Game.stat.heal_drain * h))
+	battery += (Game.stat.solar * (.3 + .7 * world.heal) - use) * dt
+	battery = minf(battery, Game.stat.battery)
+	if Game.settings.assist_battery:
+		battery = maxf(battery, Game.stat.battery * .5)
+	var low: bool = battery < Game.stat.battery * .2
+	if low and not _low_warn:
+		Sfx.play("battery_low", -6)
+		Game.toast.emit("Battery low. Head back to the Reclaimer.", "warn")
+	_low_warn = low
+	if battery <= 0:
+		_shutdown()
+
+
+func _deposit(dt: float) -> void:
+	var rate := maxf(30.0, capacity() * 1.1) * dt
+	var give := minf(rate, carried)
+	var share := give / carried
+	for m in 5:
+		var u := hopper[m] * share
+		if u > 0:
+			world.press_add(m, u)
+			hopper[m] -= u
+	carried = maxf(0, carried - give)
+	if carried < .05:
+		carried = 0
+		for m in 5:
+			hopper[m] = 0
+	if randf() < dt * 14:
+		var goal := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 1.3, -1.6)
+		if near_base:
+			world.toss(rig.hopper_pos(), goal)
+	if Engine.get_physics_frames() % 34 == 0:
+		Sfx.play("deposit", -8)
+	load_changed.emit()
+
+
+func take_from_hopper(n: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array([0, 0, 0, 0, 0])
+	var g := minf(n, carried)
+	if g <= 0:
+		return out
+	var share := g / carried
+	for m in 5:
+		out[m] = hopper[m] * share
+		hopper[m] -= out[m]
+	carried -= g
+	load_changed.emit()
+	return out
+
+
+func collect_point() -> Vector3:
+	return position + Vector3(0, 1.1, 0)
+
+
+func collect(m: int, u: float) -> bool:
+	var room := capacity() - carried
+	if room <= 0:
+		return false
+	hopper[m] += u
+	carried += u      # the last piece may overfill slightly, which feels better than leaving it
+	Sfx.pickup()
+	load_changed.emit()
+	return true
+
+
+func _collect(_dt: float) -> void:
+	pulling = false
+	if carried >= capacity():
+		if _full_warn <= 0 and not world.scrap.near(position, Game.stat.magnet, 1).is_empty():
+			_full_warn = 9
+			Game.toast.emit("Hopper full. Unload at the Reclaimer.", "warn")
+		return
+	for i in world.scrap.near(position + Vector3(0, .5, 0), Game.stat.magnet, 24):
+		world.scrap.pull_to(i, self)
+	if Game.stat.pull > 0 and Input.is_action_pressed("magnet") and battery > 0:
+		pulling = true
+		battery -= _dt * 1.6 * Game.stat.drain
+		var d := cam.aim_dir()
+		for i in world.scrap.near(position, Game.stat.pull_range, 80):
+			var to := (world.scrap.p[i] - position)
+			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
+				world.scrap.pull_to(i, self)
+	Sfx.loop("magnet_loop", pulling, -10)
+
+
+# ---- attacks -------------------------------------------------------------------------
+func _start_punch() -> void:
+	var t: float = 1.0 / Game.stat.rate
+	_punch_cd = t
+	_side = -_side
+	battery -= .30 * Game.stat.drain
+	rig.punch(_side, t)
+	_punch_hit = minf(t * .38, .2)
+	Sfx.play("swing", -12, randf_range(.92, 1.08))
+
+
+func _damage_now() -> float:
+	return Game.stat.power * Game.damage_mult(world.heal) * (1.0 + minf(combo, 1.0) * Game.stat.combo * 2.0)
+
+
+func _land_punch() -> void:
+	var tf := world.trash
+	var i := tf.pick(cam.aim_from(), cam.aim_dir(), chest(), Game.stat.reach)
+	if i < 0:
+		return
+	var at := tf.center(i)
+	var toward := (at - chest())
+	var contact := chest() + toward.normalized() * maxf(.4, toward.length() - tf.rad[i] * .7)
+	var sound: String = Data.trash[tf.type[i]].sound
+	var crit: bool = randf() < Game.stat.crit
+	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)
+	combo = minf(1.0, combo + .09)
+	var broke := false
+	var hits := 0
+	for j in tf.near(contact, Game.stat.splash):
+		if j != i and hits > 14:
+			break
+		hits += 1
+		var dj: float = dmg * tf.item_mult(j) * (1.0 if j == i else .7)
+		broke = tf.damage(j, dj, position) or broke
+	world.fx.hit(contact, sound, 1.0)
+	world.fx.number(contact, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
+	cam.kick(.035 if not broke else .06)
+	cam.punch_fov(1.2 if broke else .6)
+	Controls.rumble(.25, .35 if not broke else .7, .09)
+
+
+func _do_slam(dt: float) -> void:
+	if Game.stat.slam <= 0:
+		if Input.is_action_just_pressed("slam"):
+			denied.emit("Unlock Ground Slam in Upgrades")
+		return
+	if Input.is_action_pressed("slam") and _punch_cd <= 0 and battery > 2:
+		slam_charge = minf(1.0, maxf(0, slam_charge) + dt * 1.25)
+		return
+	if slam_charge < 0:
+		return
+	var c := slam_charge
+	slam_charge = -1
+	if c < .22:
+		return
+	_punch_cd = .55
+	battery -= 3.0 * Game.stat.drain * c
+	rig.slam()
+	await get_tree().create_timer(.12, false).timeout
+	if not is_inside_tree():
+		return
+	var r: float = Game.stat.slam_radius * (.55 + .45 * c)
+	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2
+	var d: float = _damage_now() * Game.stat.slam_power * c * c
+	world.fx.ring(at, r, .4)
+	world.fx._fire("dust", at, 1.4 + r * .3)
+	Sfx.play("slam", 0)
+	cam.kick(.22 * c + .05)
+	Controls.rumble(.7, 1.0, .25)
+	for j in world.trash.near(at + Vector3(0, .5, 0), r):
+		world.trash.damage(j, d * world.trash.item_mult(j), at)
+
+
+func _do_wave() -> void:
+	if Game.stat.wave <= 0 or wave_cd > 0 or battery < 6:
+		if Game.stat.wave <= 0:
+			denied.emit("Unlock Kinetic Wave in Upgrades")
+		return
+	wave_cd = 5.0
+	battery -= 5.0 * Game.stat.drain
+	rig.slam()
+	Sfx.play("shockwave", 1)
+	cam.kick(.3)
+	Controls.rumble(1, 1, .4)
+	var o := position
+	var d := cam.aim_dir()
+	d.y = 0
+	d = d.normalized()
+	var dmg: float = _damage_now() * Game.stat.wave_power
+	var rng: float = Game.stat.wave_range
+	facing = atan2(-d.x, -d.z)
+	var hit := {}
+	for s in int(rng / 1.5):
+		var at := o + d * (1.5 * s + 1.2)
+		at.y = world.trash.floor_height(at.x, at.z)
+		var w := 1.6 + s * .28
+		if s % 2 == 0:
+			world.fx.ring(at, w, .35)
+			world.fx._fire("dust", at, 1.3)
+		for j in world.trash.near(at + Vector3(0, .6, 0), w):
+			if not hit.has(j):
+				hit[j] = true
+				world.trash.damage(j, dmg * world.trash.item_mult(j), o)
+		await get_tree().create_timer(.035, false).timeout
+		if not is_inside_tree():
+			return
+
+
+func _do_dash() -> void:
+	if Game.stat.dash <= 0:
+		denied.emit("Unlock Burst Thrusters in Upgrades")
+		return
+	if dash_cd > 0 or battery < 3:
+		return
+	dash_cd = 1.6
+	_dash_t = .26
+	battery -= 2.0 * Game.stat.drain
+	var w := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	_dash_dir = (Vector3(w.x, 0, w.y) if w.length() > .2 else Vector3(0, 0, -1)).normalized().rotated(Vector3.UP, cam.yaw)
+	Sfx.play("swing", 0, .6)
+	Sfx.play("jump_servo", -3)
+	cam.kick(.08)
+	world.fx._fire("dust", position, 1.2)
+
+
+func _dash_hits() -> void:
+	for j in world.trash.near(position + Vector3(0, .7, 0), 1.0):
+		if Data.trash[world.trash.type[j]].tier <= 2:
+			world.trash.damage(j, _damage_now() * 2.0, position)
+
+
+func _do_recall() -> void:
+	if Game.stat.recall <= 0:
+		denied.emit("Unlock Homing Beacon in Upgrades")
+		return
+	if near_base:
+		return
+	input_locked = true
+	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
+	Sfx.play("scan", -2, .7)
+	await get_tree().create_timer(.7, false).timeout
+	if not is_inside_tree():
+		return
+	_to_base()
+	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
+	input_locked = false
+
+
+func _to_base() -> void:
+	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -4.4)
+	spawn_at(p, cam.yaw)
+
+
+func _shutdown() -> void:
+	if dead:
+		return
+	dead = true
+	battery = 0
+	velocity = Vector3.ZERO
+	Sfx.play("shutdown", 0)
+	Controls.rumble(.5, .2, .8)
+	shutdown_started.emit()
+	if Game.stat.blackbox <= 0:
+		for m in 5:
+			var lost := hopper[m] * (1.0 - Data.SHUTDOWN_KEEP)
+			hopper[m] -= lost
+			if lost > .2:
+				world.scrap.spawn(position + Vector3(0, 1.4, 0), Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), m, lost)
+		carried *= Data.SHUTDOWN_KEEP
+	await get_tree().create_timer(3.2, false).timeout
+	if not is_inside_tree():
+		return
+	_to_base()
+	battery = Game.stat.battery * .5
+	dead = false
+	load_changed.emit()
+	Sfx.play("reboot", -2)
+	rebooted.emit()

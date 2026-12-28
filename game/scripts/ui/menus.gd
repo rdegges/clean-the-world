@@ -1,0 +1,294 @@
+class_name Menus
+extends Control
+## Title, pause, settings and world map. Plain Controls with focus, so pads and keyboards just work.
+
+signal play_new
+signal play_continue
+signal travel(city: String)
+signal resume
+signal to_title
+
+var stack: Array[String] = []
+var _root: Control
+var _last_focus := {}
+var _in_game := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	process_mode = PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = UiKit.theme()
+
+
+func is_open() -> bool:
+	return not stack.is_empty()
+
+
+func open(screen: String, in_game := false) -> void:
+	_in_game = in_game
+	stack.append(screen)
+	_show()
+	Sfx.play("ui_open", -10)
+
+
+func back() -> void:
+	if stack.size() <= 1 and stack[0] == "title":
+		return
+	stack.pop_back()
+	Sfx.play("ui_close", -10)
+	if stack.is_empty():
+		_clear()
+		resume.emit()
+	else:
+		_show()
+
+
+func close_all() -> void:
+	stack.clear()
+	_clear()
+
+
+func _clear() -> void:
+	if _root:
+		_root.queue_free()
+		_root = null
+
+
+func _input(e: InputEvent) -> void:
+	if is_open() and (e.is_action_pressed("ui_cancel") or (e.is_action_pressed("pause") and stack[-1] != "title")):
+		get_viewport().set_input_as_handled()
+		if stack[-1] == "settings":
+			Game.save_settings()
+		back()
+
+
+func _show() -> void:
+	_clear()
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	match stack[-1]:
+		"title": _title()
+		"pause": _pause()
+		"settings": _settings()
+		"map": _map()
+		"confirm_new": _confirm_new()
+		"controls": _controls()
+	for b in _root.find_children("*", "Button", true, false):
+		if not b.disabled:
+			b.grab_focus.call_deferred()
+			break
+
+
+func _shade(a: float, left := false) -> void:
+	var r: Control = TextureRect.new() if left else ColorRect.new()
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if left:
+		var g := GradientTexture2D.new()
+		g.gradient = Gradient.new()
+		g.gradient.set_color(0, Color(0, 0, 0, a))
+		g.gradient.set_color(1, Color(0, 0, 0, 0))
+		g.fill_to = Vector2(.75, 0)
+		r.texture = g
+	else:
+		r.color = Color(0, 0, 0, a)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(r)
+
+
+func _btn(parent: Control, text: String, cb: Callable, disabled := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(380, 0)
+	b.pressed.connect(func():
+		Sfx.play("ui_select", -8)
+		cb.call())
+	b.focus_entered.connect(func(): Sfx.play("ui_move", -16))
+	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
+	parent.add_child(b)
+	return b
+
+
+func _column(x: float, y_from_bottom: float) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	v.position = Vector2(x, -y_from_bottom)
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_root.add_child(v)
+	return v
+
+
+func _title() -> void:
+	_shade(.72, true)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	v.offset_left = 120
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	v.add_theme_constant_override("separation", 10)
+	_root.add_child(v)
+	for line in ["CLEAN", "THE WORLD"]:
+		var l := UiKit.label(line, 128, UiKit.TEXT, "Bold")
+		l.add_theme_font_override("font", UiKit.spaced("Bold", 10))
+		l.add_theme_constant_override("line_spacing", -40)
+		l.custom_minimum_size.y = 112
+		v.add_child(l)
+	var sub := UiKit.label("One robot. Six cities. Everything we left behind.", 28, UiKit.DIM, "Medium")
+	v.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 50
+	v.add_child(gap)
+	if Game.has_save:
+		_btn(v, "Continue", func(): play_continue.emit())
+	_btn(v, "New game", func():
+		if Game.has_save:
+			open("confirm_new")
+		else:
+			play_new.emit())
+	_btn(v, "Settings", func(): open("settings"))
+	_btn(v, "Controls", func(): open("controls"))
+	_btn(v, "Quit", func(): get_tree().quit())
+	var ver := UiKit.label("v%s   Open source, MIT licence" % ProjectSettings.get_setting("application/config/version"), 20, UiKit.DIM, "Medium")
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
+	_root.add_child(ver)
+
+
+func _panel(title: String, w := 760.0) -> VBoxContainer:
+	_shade(.62)
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(c)
+	var p := PanelContainer.new()
+	p.custom_minimum_size.x = w
+	c.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	var l := UiKit.label(title, 36)
+	l.add_theme_font_override("font", UiKit.spaced("SemiBold", 6))
+	v.add_child(l)
+	return v
+
+
+func _confirm_new() -> void:
+	var v := _panel("START AGAIN?")
+	v.add_child(UiKit.label("This erases your current progress.", 26, UiKit.DIM, "Medium"))
+	_btn(v, "Keep my progress", back)
+	_btn(v, "Erase it and start again", func(): play_new.emit())
+
+
+func _pause() -> void:
+	var v := _panel("PAUSED", 460)
+	_btn(v, "Resume", back)
+	_btn(v, "World map", func(): open("map", true))
+	_btn(v, "Settings", func(): open("settings", true))
+	_btn(v, "Controls", func(): open("controls", true))
+	_btn(v, "Save and quit to title", func(): to_title.emit())
+	var t := int(Game.play_time)
+	v.add_child(UiKit.label("%dh %02dm played     %s pieces broken" % [t / 3600, t / 60 % 60, Game.fmt(Game.broken_total)], 21, UiKit.DIM, "Medium"))
+
+
+func _controls() -> void:
+	var v := _panel("CONTROLS", 900)
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 60)
+	g.add_theme_constant_override("v_separation", 3)
+	v.add_child(g)
+	for h in ["Action", "Controller", "Keyboard and mouse"]:
+		g.add_child(UiKit.label(h, 22, UiKit.DIM))
+	var was := Controls.pad
+	var rows := [["Move", "Left stick", "W A S D"], ["Look", "Right stick", "Mouse"]]
+	for a in ["punch", "slam", "magnet", "scan", "wave", "jump", "dash", "sprint", "view", "zoom_in", "recall", "map", "upgrades", "pause"]:
+		Controls.pad = true
+		var p := Controls.glyph(a)
+		Controls.pad = false
+		rows.append([Controls.MAP[a][2] if a != "zoom_in" else "Camera distance", p if a != "zoom_in" else "D-LEFT / D-RIGHT", Controls.glyph(a)])
+	Controls.pad = was
+	for r in rows:
+		g.add_child(UiKit.label(r[0], 24))
+		g.add_child(UiKit.label(r[1], 24, UiKit.AMBER))
+		g.add_child(UiKit.label(r[2], 24, UiKit.TEXT, "Medium"))
+	_btn(v, "Back", back)
+
+
+func _settings() -> void:
+	var v := _panel("SETTINGS", 820)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 40)
+	g.add_theme_constant_override("v_separation", 7)
+	v.add_child(g)
+	var first: Control = null
+	for s in [["master", "Master volume", 0, 1], ["music", "Music", 0, 1], ["sfx", "Sound effects", 0, 1], ["ambience", "Ambience", 0, 1],
+			["mouse_sens", "Mouse sensitivity", .2, 3], ["pad_sens", "Stick sensitivity", .3, 2.5], ["fov", "Field of view", 55, 100], ["shake", "Camera shake", 0, 1.5], ["text_scale", "HUD text size", .8, 1.5]]:
+		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
+		var sl := HSlider.new()
+		sl.min_value = s[2]
+		sl.max_value = s[3]
+		sl.step = (s[3] - s[2]) / 20.0
+		sl.value = Game.settings[s[0]]
+		sl.custom_minimum_size = Vector2(380, 34)
+		var k: String = s[0]
+		sl.value_changed.connect(func(x):
+			Game.settings[k] = x
+			Sfx.apply_volumes())
+		g.add_child(sl)
+		if first == null:
+			first = sl
+	g.add_child(UiKit.label("Graphics", 24, UiKit.TEXT, "Medium"))
+	var o := OptionButton.new()
+	for q in ["Low", "Medium", "High", "Ultra"]:
+		o.add_item(q)
+	o.selected = Game.settings.quality
+	o.item_selected.connect(func(i):
+		Game.settings.quality = i
+		apply_video())
+	g.add_child(o)
+	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["invert_y", "Invert look"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
+		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
+		var c := CheckButton.new()
+		c.button_pressed = Game.settings[s[0]]
+		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var k: String = s[0]
+		c.toggled.connect(func(x):
+			Game.settings[k] = x
+			apply_video())
+		g.add_child(c)
+	_btn(v, "Done", func():
+		Game.save_settings()
+		back())
+	first.grab_focus.call_deferred()
+
+
+func apply_video() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Game.settings.vsync else DisplayServer.VSYNC_DISABLED)
+	get_viewport().scaling_3d_scale = [.7, .85, 1.0, 1.0][Game.settings.quality]
+	for w in get_tree().get_nodes_in_group("city"):
+		w.apply_quality()
+
+
+func _map() -> void:
+	var v := _panel("WORLD MAP", 860)
+	for c in Data.CITY_ORDER:
+		var d: Dictionary = Data.CITIES[c]
+		var open_: bool = c in Game.unlocked
+		var built := ResourceLoader.exists("res://scripts/world/cities/%s.gd" % c)
+		var heal: float = Game.cities[c].heal if Game.cities.has(c) else 0.0
+		var t := "%s     %s" % [d.title, d.place]
+		if not built:
+			t += "     (still being rebuilt)"
+		elif not open_:
+			t += "     Restore %d districts in %s first" % [Data.ZONES_TO_UNLOCK, Data.CITIES[Data.CITY_ORDER[Data.CITY_ORDER.find(c) - 1]].title.capitalize()]
+		else:
+			t += "     %d%% alive     %d / 5 districts" % [int(heal * 100), Game.zones_restored(c)]
+		if c == Game.city:
+			t += "     You are here"
+		_btn(v, t, func(): travel.emit(c), not open_ or not built or c == Game.city)
+	_btn(v, "Back", back)

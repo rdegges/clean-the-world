@@ -1,0 +1,65 @@
+shader_type spatial;
+render_mode diffuse_burley, cull_back;
+#include "surf.gdshaderinc"
+// Compacted garbage: a mosaic of crushed things. Far hills sink and turn green with the whole city.
+
+instance uniform float frac = 1.0;
+uniform bool far = false;
+varying vec3 v_p;
+varying vec3 v_wp;
+varying vec3 v_n;
+
+void vertex() {
+	float k = far ? mix(1., .45, smoothstep(.2, 1., heal_all)) : frac;
+	VERTEX.y *= k;
+	NORMAL = normalize(vec3(NORMAL.x * k, NORMAL.y, NORMAL.z * k));
+	v_p = VERTEX;
+	v_n = NORMAL;
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+}
+
+vec3 cells(vec2 p, out vec2 id) {
+	vec2 g = floor(p), f = fract(p);
+	float d1 = 9., d2 = 9.;
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+		vec2 o = vec2(float(i), float(j));
+		vec2 c = o + vec2(hash12(g + o), hash12(g + o + 41.7)) - f;
+		c = vec2(c.x * .8 + c.y * .35, c.y * 1.25 - c.x * .3);
+		float d = max(abs(c.x), abs(c.y));
+		if (d < d1) { d2 = d1; d1 = d; id = g + o; } else if (d < d2) d2 = d;
+	}
+	return vec3(d1, d2, d2 - d1);
+}
+
+void fragment() {
+	float sc = far ? .55 : 2.6;
+	vec2 id;
+	vec2 q = v_wp.xz * sc + v_wp.y * sc * .6;
+	vec3 c = cells(q, id);
+	float r1 = hash12(id + 3.3), r2 = hash12(id + 9.1), r3 = hash12(id + 17.7);
+	float pick = r1;
+	float layer = pick < .30 ? 11. : pick < .46 ? 12. : pick < .58 ? 9. : pick < .72 ? 3. : pick < .82 ? 1. : pick < .90 ? 10. : pick < .96 ? 4. : 0.;
+	vec3 tint = layer == 3. ? mix(vec3(.55, .58, .60), mix(vec3(.12, .25, .38), vec3(.5, .12, .08), step(.5, r2)), step(.45, r3)) :
+		layer == 0. ? vec3(.22, .3, .28) : layer == 10. ? mix(vec3(.4), vec3(.25, .2, .3), r2) : vec3(1.);
+	vec4 a, d;
+	vec3 ln = normalize(v_n), n;
+	vec3 sp = v_wp * (far ? .3 : 1.6) + vec3(r2, r3, r1) * 5.;
+	tri_sample(sp, ln, layer, 1., a, d, n);
+	vec3 alb = mix(a.rgb, a.rgb * tint * GAIN[int(layer)], d.a) * (.55 + .7 * r2);
+	float gap = smoothstep(.0, .16, c.z);
+	vec3 tilt = (vec3(r2, .5, r3) - .5) * 1.1;
+	vec3 lift = normalize(n + tilt * gap);
+	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * (lift - ln) * (far ? .6 : 1.));
+	float heal = far ? heal_all : heal_at(v_wp.xz);
+	float nz = fbm(v_wp.xz * .7);
+	alb = mix(alb, vec3(.10, .082, .06) * (.6 + nz), .42);
+	alb *= mix(.28, 1., gap);
+	float m = smoothstep(.35, .75, heal + (nz - .5) * .7 + ln.y * .15 - .1);
+	vec4 ga, gd; vec3 gn;
+	tri_sample(v_wp, ln, 13., far ? .25 : 1., ga, gd, gn);
+	alb = mix(alb, ga.rgb * mix(vec3(1.), vec3(1.25, 1.1, .8), nz) * 1.3, m);
+	ALBEDO = alb;
+	ROUGHNESS = mix(a.a * (layer == 3. ? .7 : 1.), .95, m);
+	METALLIC = d.b * .5 * (1. - m);
+	SPECULAR = .35;
+}

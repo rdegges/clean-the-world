@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build release packages into build/dist. Usage: tools/export [preset name ...]   (default: every platform)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+[ $# -gt 0 ] || set -- "Linux x86_64" "Linux arm64" "Windows" "macOS"
+rm -rf build/export; mkdir -p build/dist
+for P in "$@"; do
+  D=$(awk -v p="name=\"$P\"" '$0==p{f=1} f&&/^export_path/{gsub(/export_path="\.\.\/|"/,"");print;exit}' game/export_presets.cfg)
+  mkdir -p "$(dirname "$D")"
+  "${RUN[@]}" godot --headless --path game --export-release "$P" "../$D" 2>&1 | grep -E "ERROR|rror:|at:" | grep -v "still in use\|core/io/resource.cpp\|core/object/object.cpp" || true
+  [ -s "$D" ] || { echo "export failed: $P" >&2; exit 1; }
+  N="clean-the-world-$(basename "$(dirname "$D")")"
+  cp LICENSE THIRD_PARTY.md "$(dirname "$D")/"
+  case "$P" in
+    Linux*) tar -C build/export --transform "s,^$(basename "$(dirname "$D")"),clean-the-world," -czf "build/dist/$N.tar.gz" "$(basename "$(dirname "$D")")";;
+    macOS) mv "$D" "build/dist/$N.zip"
+      python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"a"); [z.write(f) for f in sys.argv[2:]]' "build/dist/$N.zip" LICENSE THIRD_PARTY.md;;
+    *) (cd "$(dirname "$D")" && python3 -m zipfile -c "$OLDPWD/build/dist/$N.zip" *);;
+  esac
+  echo "built $N"
+done

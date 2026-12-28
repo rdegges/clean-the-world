@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Import assets and rebuild the script class cache.
+cd "$(dirname "$0")/.."
+tools/run bash -c 'godot --headless --path game --import 2>&1 | grep -E "SCRIPT ERROR|ERROR|Parse|at:" | grep -vE "alsa" | head -${1:-40}' _ "$@"

@@ -1,0 +1,357 @@
+class_name SkillTree
+extends Control
+## The upgrade web. One custom-drawn canvas; the stick, D-pad, mouse and keyboard all drive the same cursor.
+
+signal closed
+
+const STEP := 132.0
+const R := 34.0
+
+var pos := {}
+var cur := "d_pow"
+var view := Vector2.ZERO
+var zoom := .82
+var _goal := Vector2.ZERO
+var _t := 0.0
+var _burst := {}
+var _nav := 0.0
+var _hold := 0.0
+var _drag := false
+var _moved := 0.0
+var _confirm := 0.0
+var _f := UiKit.font()
+var _fb := UiKit.font("Bold")
+var _fm := UiKit.font("Medium")
+var _fs := UiKit.spaced("SemiBold", 5)
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
+	process_mode = PROCESS_MODE_ALWAYS
+	for id in Data.SKILLS:
+		var s: Array = Data.SKILLS[id]
+		var a: float = deg_to_rad(Data.BRANCHES[s[1 - 1]].angle)
+		var out := Vector2(cos(a), sin(a))
+		var side := Vector2(-out.y, out.x)
+		var d: Array = s[9]
+		pos[id] = out * (70 + d[0] * STEP) + side * d[1] * STEP * .72
+	visible = false
+
+
+func open() -> void:
+	visible = true
+	_t = 0
+	_goal = pos[cur]
+	view = _goal
+	_hold = 0
+	grab_focus.call_deferred()
+	Sfx.play("ui_open", -8)
+
+
+func close() -> void:
+	visible = false
+	Sfx.play("ui_close", -8)
+	Game.save()
+	closed.emit()
+
+
+func _canvas_center() -> Vector2:
+	return Vector2((size.x - 520) * .5, size.y * .5)
+
+
+func _to_screen(p: Vector2) -> Vector2:
+	return (p - view) * zoom + _canvas_center()
+
+
+func _at(m: Vector2) -> String:
+	for id in pos:
+		if _to_screen(pos[id]).distance_to(m) < R * zoom * 1.25:
+			return id
+	return ""
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		if _drag:
+			_moved += e.relative.length()
+			view -= e.relative / zoom
+			_goal = view
+		else:
+			var h := _at(e.position)
+			if h != "" and h != cur:
+				cur = h
+				Sfx.play("ui_move", -16)
+	elif e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_drag = true
+				_moved = 0
+			else:
+				_drag = false
+				if _moved < 8 and _at(e.position) != "":
+					cur = _at(e.position)
+					buy()
+		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom = minf(1.4, zoom * 1.1)
+		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = maxf(.42, zoom / 1.1)
+
+
+func _input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e.is_action_pressed("ui_cancel") or e.is_action_pressed("upgrades") or e.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		close()
+
+
+func buy() -> void:
+	if Game.buy(cur):
+		var major: bool = Data.SKILLS[cur][6] > 0
+		Sfx.play("upgrade_major" if major else "upgrade", -3)
+		Controls.rumble(.3, .5 if major else .25, .12)
+		_burst[cur] = 1.0
+	else:
+		Sfx.play("denied", -10)
+
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	_t += dt
+	for k in _burst.keys():
+		_burst[k] -= dt * 1.8
+		if _burst[k] <= 0:
+			_burst.erase(k)
+	var n := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	_nav -= dt
+	if n.length() > .5:
+		if _nav <= 0:
+			_nav = .24
+			_move(n.normalized())
+	else:
+		_nav = 0
+	if Input.is_action_just_pressed("ui_accept"):
+		buy()
+		_hold = 0
+	elif Input.is_action_pressed("ui_accept"):   # hold to keep buying
+		_hold += dt
+		if _hold > .45:
+			_hold = .33
+			if Game.locked_reason(cur) == "":
+				buy()
+	var z := Input.get_axis("look_up", "look_down")
+	if absf(z) > .3:
+		zoom = clampf(zoom * (1 - z * dt * 1.2), .42, 1.4)
+	if Input.is_action_pressed("wave") and Game.skills.size() > 0:
+		_confirm += dt
+		if _confirm > 1.2:
+			_confirm = -99
+			Game.respec()
+			Sfx.play("reboot", -4)
+	elif not Input.is_action_pressed("wave"):
+		_confirm = 0
+	view = view.lerp(_goal, 1.0 - exp(-7.0 * dt))
+	queue_redraw()
+
+
+func _move(d: Vector2) -> void:
+	var best := ""
+	var bs := INF
+	for id in pos:
+		if id == cur:
+			continue
+		var v: Vector2 = pos[id] - pos[cur]
+		var along := v.dot(d)
+		if along < 12:
+			continue
+		var s := v.length() + absf(v.dot(Vector2(-d.y, d.x))) * 1.6
+		if s < bs:
+			bs = s
+			best = id
+	if best != "":
+		cur = best
+		_goal = pos[cur]
+		Sfx.play("ui_move", -14)
+
+
+func _txt(p: Vector2, s: String, sz: int, col: Color, al := 0, f: Font = null, w := -1.0) -> float:
+	f = f if f else _f
+	if w > 0:
+		draw_multiline_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, w, sz, -1, col)
+		return f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w, sz).y
+	var tw := f.get_string_size(s, 0, -1, sz).x
+	draw_string(f, p - Vector2(tw * [0.0, .5, 1.0][al], 0), s, 0, -1, sz, col)
+	return tw
+
+
+func _hex(c: Vector2, r: float, rot := 0.0) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 6:
+		p.append(c + Vector2.from_angle(rot + TAU * i / 6) * r)
+	return p
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(.018, .019, .021, .95))
+	var cc := _to_screen(Vector2.ZERO)
+	for i in range(1, 9):
+		draw_arc(cc, (70 + i * STEP) * zoom, 0, TAU, 96, Color(1, 1, 1, .025), 1)
+	for b in Data.BRANCHES:
+		var B: Dictionary = Data.BRANCHES[b]
+		var a := deg_to_rad(B.angle)
+		var d := Vector2.from_angle(a)
+		draw_line(cc + d * 50 * zoom, cc + d * 150 * zoom, Color(B.color, .5), 3, true)
+		var lp := _to_screen(d * (70 + STEP * 8.0)) if b == "demolition" else _to_screen(d * (70 + STEP * 7.0))
+		_txt(lp, B.name, int(30 * clampf(zoom, .6, 1)), Color(B.color, .8), 1, _fs)
+	# links
+	for id in pos:
+		var s: Array = Data.SKILLS[id]
+		var col: Color = Data.BRANCHES[s[0]].color
+		for q in s[7]:
+			var ok: bool = Game.rank(q[0]) >= q[1]
+			draw_line(_to_screen(pos[q[0]]), _to_screen(pos[id]), Color(col, .75) if ok else Color(.3, .29, .27, .7), (3.0 if ok else 2.0) * zoom, true)
+	for f in Data.FORKS:
+		var a := _to_screen(pos[f[0]])
+		var b2 := _to_screen(pos[f[1]])
+		draw_dashed_line(a, b2, Color(1, .6, .3, .35), 2, 7)
+		_txt((a + b2) * .5 + Vector2(0, 7), "OR", int(20 * zoom) + 2, Color(1, .7, .4, .8), 1)
+	# hub
+	draw_colored_polygon(_hex(cc, 46 * zoom, PI / 6), Color(.12, .11, .09))
+	draw_polyline(_hex(cc, 46 * zoom, PI / 6) + PackedVector2Array([_hex(cc, 46 * zoom, PI / 6)[0]]), UiKit.AMBER, 2, true)
+	_txt(cc + Vector2(0, 8 * zoom), "HOD-7", int(24 * zoom), UiKit.TEXT, 1, _fb)
+	for id in pos:
+		_node(id)
+	_panel()
+	# header and footer
+	draw_rect(Rect2(0, 0, size.x - 520, 92), Color(0, 0, 0, .5))
+	_txt(Vector2(48, 58), "UPGRADES", 34, UiKit.TEXT, 0, _fs)
+	draw_texture_rect(UiKit.icon("coin", UiKit.AMBER), Rect2(300, 28, 40, 40), false)
+	var w := _txt(Vector2(350, 62), Game.fmt(Game.watts) + " W", 38, UiKit.AMBER, 0, _fb)
+	draw_texture_rect(UiKit.icon("core", UiKit.CORE), Rect2(390 + w, 32, 34, 34), false)
+	_txt(Vector2(434 + w, 60), str(Game.cores), 34, UiKit.CORE, 0, _fb)
+	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if Controls.pad else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
+	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
+	if _confirm > 0:
+		_txt(Vector2(48, size.y - 70), "Rewiring: refunds all Cores and %d%% of Watts" % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
+		draw_rect(Rect2(48, size.y - 62, 420 * clampf(_confirm / 1.2, 0, 1), 5), UiKit.WARN)
+
+
+func _node(id: String) -> void:
+	var s: Array = Data.SKILLS[id]
+	var c := _to_screen(pos[id])
+	if c.x < -60 or c.y < -60 or c.x > size.x - 460 or c.y > size.y + 60:
+		return
+	var col: Color = Data.BRANCHES[s[0]].color
+	var r := Game.rank(id)
+	var why := Game.locked_reason(id)
+	var open_: bool = not why.begins_with("Needs ") or why.contains(" W") or why.contains("Core")
+	var rr := R * zoom * (1.12 if s[6] > 0 else 1.0)
+	if id == cur:
+		rr *= 1.10
+		draw_circle(c, rr * 1.55, Color(col, .13 + .05 * sin(_t * 4)))
+	if _burst.has(id):
+		draw_arc(c, rr * (1 + (1 - _burst[id]) * 2.2), 0, TAU, 48, Color(col, _burst[id]), 4, true)
+	var bg := Color(.09, .09, .092)
+	if r > 0:
+		bg = col.darkened(.62)
+	if s[3] > 0 and r >= s[3]:
+		bg = col.darkened(.3)
+	var edge := col if r > 0 else (Color(.72, .69, .62) if why == "" else (Color(.45, .43, .39) if open_ else Color(.24, .235, .22)))
+	var pts := _hex(c, rr, PI / 6) if s[6] > 0 else PackedVector2Array()
+	if s[6] > 0:
+		draw_colored_polygon(pts, bg)
+		draw_polyline(pts + PackedVector2Array([pts[0]]), edge, 2.5, true)
+	else:
+		draw_circle(c, rr, bg)
+		draw_arc(c, rr, 0, TAU, 40, edge, 2, true)
+	if r > 0 and r < s[3]:
+		draw_arc(c, rr + 5 * zoom, -PI / 2, -PI / 2 + TAU * r / s[3], 40, col, 4 * zoom, true)
+	var ic := rr * 1.15
+	draw_texture_rect(UiKit.skill_icon(id, Color.WHITE, 64), Rect2(c - Vector2(ic, ic) * .5, Vector2(ic, ic)), false, Color(1, .97, .9, 1.0 if r > 0 else (.85 if open_ else .28)))
+	if why == "" and id != cur:
+		draw_circle(c + Vector2(rr * .75, -rr * .75), 5 * zoom + 1, UiKit.AMBER)
+
+
+const STAT_TXT := {
+	"power": ["Punch power", ""], "rate": ["Punches per second", ""], "reach": ["Reach", " m"], "splash": ["Punch width", " m"], "crit": ["Weak point chance", "%"], "crit_mult": ["Weak point damage", "x"],
+	"combo": ["Combo bonus", "%2"], "big_mult": ["Damage to wrecks", "x"], "small_mult": ["Damage to litter", "x"], "quake": ["Collapse damage", "%"], "slam": ["Ground Slam", "!"], "slam_power": ["Slam power", "x"],
+	"slam_radius": ["Slam radius", " m"], "wave": ["Kinetic Wave", "!"], "wave_power": ["Wave power", "x"], "wave_range": ["Wave range", " m"], "carry": ["Hopper", " units"], "battery": ["Battery", ""], "drain": ["Battery use", "%"],
+	"speed": ["Walk speed", " m/s"], "sprint": ["Sprint", "x"], "jump": ["Jump", "x"], "dash": ["Dash", "!"], "recall": ["Recall", "!"], "solar": ["Solar charge", " /s"], "blackbox": ["Load kept", "!"],
+	"magnet": ["Pickup range", " m"], "value": ["Scrap value", "x"], "press": ["Press speed", " units/s"], "pull": ["Magnet Cannon", "!"], "pull_range": ["Cannon range", " m"], "scan": ["Scan range", " m"], "lucky": ["Power cell chance", "%"],
+	"relay": ["Relay pads", "!"], "v_organics": ["Organics value", "x"], "v_polymers": ["Polymers value", "x"], "v_metals": ["Metals value", "x"], "v_glass": ["Glass value", "x"], "v_circuits": ["Circuits value", "x"],
+	"charge_on_deposit": ["Charge per unit pressed", ""], "pickers": ["Pickers", ""], "breakers": ["Breakers", ""], "haulers": ["Haulers", ""], "sowers": ["Sowers", ""], "bot_power": ["Breaker damage", ""], "bot_speed": ["Bot speed", "x"],
+	"bot_bin": ["Bot bin", " units"], "bot_eff": ["Bot output", "x"], "bot_near": ["Output near you", "x"], "bot_away": ["Away earnings", "%"], "heal_speed": ["Healing speed", "x"], "heal_spread": ["Healing spread", "x"],
+	"photo": ["Photosynthesis", ""], "species": ["Bonus per species", "%"], "heal_drain": ["Saved on healed ground", "%"], "pollen": ["Value when healed", "%"], "canopy": ["Damage when healed", "%"], "zone_power": ["Damage per district", "%"],
+	"memory": ["Value per memory", "%"], "life_income": ["Living power", "x"]}
+
+
+func _fmt_stat(k: String, v: float) -> String:
+	var u: String = STAT_TXT[k][1]
+	match u:
+		"!": return "Yes" if v > 0 else "No"
+		"%": return "%d%%" % roundi(v * 100)
+		"%2": return "+%d%%" % roundi(v * 200)
+		"x": return "x%.2f" % v
+	return ("%.2f" if v < 10 else "%.0f") % v + u
+
+
+func _panel() -> void:
+	var x := size.x - 520
+	draw_rect(Rect2(x, 0, 520, size.y), Color(.055, .056, .058, .98))
+	var s: Array = Data.SKILLS[cur]
+	var B: Dictionary = Data.BRANCHES[s[0]]
+	draw_rect(Rect2(x, 0, 4, size.y), B.color)
+	var X := x + 44
+	var W := 520 - 88.0
+	var r := Game.rank(cur)
+	_txt(Vector2(X, 74), B.name, 22, B.color, 0, _fs)
+	draw_texture_rect(UiKit.skill_icon(cur, Color.WHITE, 96), Rect2(X, 100, 76, 76), false, Color(1, .97, .9))
+	var name_: String = s[1]
+	var y := 226.0 + _txt(Vector2(X, 226), name_, 40, UiKit.TEXT, 0, _fb, W) - 30
+	if s[3] > 1:   # rank pips
+		for i in s[3]:
+			draw_rect(Rect2(X + i * (W / s[3]), y, W / s[3] - 4, 7), B.color if i < r else Color(.2, .195, .185))
+		y += 18
+		_txt(Vector2(X, y + 20), "Rank %d of %d" % [r, s[3]], 22, UiKit.DIM, 0, _fm)
+	y += 62
+	y += _txt(Vector2(X, y), s[2], 27, UiKit.TEXT, 0, _fm, W) + 18
+	# before -> after
+	var after := Game.skills.duplicate()
+	after[cur] = mini(r + 1, s[3])
+	var nxt := Game.derive(after)
+	for k in s[8]:
+		_txt(Vector2(X, y), STAT_TXT[k][0], 24, UiKit.DIM, 0, _fm)
+		if r < s[3]:
+			var better: bool = (nxt[k] > Game.stat[k]) != (k == "drain")
+			var w := _txt(Vector2(X + W, y), _fmt_stat(k, nxt[k]), 26, UiKit.LIFE if better else UiKit.WARN, 2)
+			_txt(Vector2(X + W - w - 12, y), _fmt_stat(k, Game.stat[k]) + "  >", 24, UiKit.DIM, 2, _fm)
+		else:
+			_txt(Vector2(X + W, y), _fmt_stat(k, Game.stat[k]), 26, UiKit.TEXT, 2)
+		y += 38
+	var other := Data.fork_partner(cur)
+	if other != "":
+		y += 14
+		_txt(Vector2(X, y), "A choice. Taking this locks out %s until you rewire." % Data.SKILLS[other][1].trim_prefix("Doctrine: "), 23, Color(1, .7, .4), 0, _fm, W)
+	# cost block
+	var by := size.y - 190
+	draw_line(Vector2(X, by - 26), Vector2(X + W, by - 26), Color(1, 1, 1, .1), 1)
+	var why := Game.locked_reason(cur)
+	if r >= s[3]:
+		_txt(Vector2(X, by + 20), "Fully upgraded", 32, B.color, 0, _fb)
+		return
+	var can := Game.watts >= Game.cost(cur)
+	draw_texture_rect(UiKit.icon("coin", UiKit.AMBER if can else UiKit.WARN), Rect2(X, by - 10, 38, 38), false)
+	var cw := _txt(Vector2(X + 48, by + 22), Game.fmt(Game.cost(cur)) + " W", 36, UiKit.AMBER if can else UiKit.WARN, 0, _fb)
+	if Game.core_cost(cur) > 0:
+		var okc := Game.cores >= Game.core_cost(cur)
+		draw_texture_rect(UiKit.icon("core", UiKit.CORE if okc else UiKit.WARN), Rect2(X + 76 + cw, by - 8, 34, 34), false)
+		_txt(Vector2(X + 118 + cw, by + 22), str(Game.core_cost(cur)), 36, UiKit.CORE if okc else UiKit.WARN, 0, _fb)
+	if why == "":
+		var b := Rect2(X, by + 48, W, 62)
+		draw_rect(b, B.color.darkened(.25))
+		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install" % ("A" if Controls.pad else "Click"), 30, Color.WHITE, 1, _fb)
+	else:
+		_txt(Vector2(X, by + 76), why, 25, UiKit.WARN.lightened(.25), 0, _fm, W)

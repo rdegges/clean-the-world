@@ -1,0 +1,138 @@
+class_name CamRig
+extends Node3D
+## One camera for both views. Zooming all the way in becomes first person, like the player expects from Valheim.
+
+const MIN_TP := 2.2
+const MAX_TP := 9.0
+
+var player: Player
+var cam: Camera3D
+var yaw := 0.0
+var pitch := -.12
+var blend := 1.0          ## 0 = first person, 1 = third person
+var dist := 4.6
+var _shown := 4.6
+var _kick := 0.0
+var _fov_kick := 0.0
+var _t := 0.0
+var _look := Vector2.ZERO
+var override := false     ## cutscenes and the title screen drive the camera themselves
+
+
+func _ready() -> void:
+	top_level = true
+	cam = Camera3D.new()
+	cam.near = .06
+	cam.far = 1800
+	add_child(cam)
+	cam.current = true
+	blend = 1.0 if Game.third_person else 0.0
+	dist = Game.cam_dist
+
+
+func kick(a: float) -> void:
+	_kick = minf(.5, _kick + a * Game.settings.shake)
+
+
+func punch_fov(a: float) -> void:
+	_fov_kick = maxf(_fov_kick, a)
+
+
+func aim_dir() -> Vector3:
+	return -cam.global_basis.z
+
+
+## Start the aim ray level with the robot, so a third-person camera never targets what is behind it.
+func aim_from() -> Vector3:
+	var d := aim_dir()
+	return cam.global_position + d * maxf(0, (player.chest() - cam.global_position).dot(d) - .5)
+
+
+func toggle() -> void:
+	Game.third_person = not Game.third_person
+	if Game.third_person:
+		dist = maxf(dist, 4.0)
+	Sfx.play("view_toggle", -10)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if player.locked() or override:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var s: float = .0022 * Game.settings.mouse_sens
+		yaw -= e.relative.x * s
+		pitch -= e.relative.y * s * (-1.0 if Game.settings.invert_y else 1.0)
+	elif e.is_action_pressed("view"):
+		toggle()
+	elif e.is_action_pressed("zoom_in"):
+		if Game.third_person:
+			dist -= .6
+			if dist < MIN_TP:
+				dist = MIN_TP
+				Game.third_person = false
+	elif e.is_action_pressed("zoom_out"):
+		if not Game.third_person:
+			Game.third_person = true
+			dist = MIN_TP + .3
+		else:
+			dist = minf(MAX_TP, dist + .6)
+
+
+## Big wrecks have no physics bodies, so shorten the boom when one stands between robot and lens.
+func _clear_of_wrecks(from: Vector3, back: Vector3, d: float) -> float:
+	var tf := player.world.trash
+	for i in tf.near(from + back * d * .6, d * .5):
+		if tf.rad[i] < .75:
+			continue
+		var c := tf.pos[i] + Vector3(0, tf.hgt[i] * .5, 0)
+		var r := maxf(tf.rad[i] * .85, tf.hgt[i] * .5) + .25
+		var along := (c - from).dot(back)
+		var off := (c - from - back * along).length()
+		if along > 0 and off < r:
+			d = minf(d, maxf(1.3, along - sqrt(r * r - off * off)))
+	return d
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	if override:
+		return
+	if not player.locked():
+		var l := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		# Response curve: fine aim near the centre, fast turns at the edge.
+		var mag := l.length()
+		_look = _look.lerp(l * mag * mag if mag > 0 else Vector2.ZERO, 1.0 - exp(-18.0 * dt))
+		yaw -= _look.x * 3.6 * Game.settings.pad_sens * dt
+		pitch -= _look.y * 2.4 * Game.settings.pad_sens * dt * (-1.0 if Game.settings.invert_y else 1.0)
+	pitch = clampf(pitch, -1.35, 1.2)
+	yaw = wrapf(yaw, -PI, PI)
+	blend = move_toward(blend, 1.0 if Game.third_person else 0.0, dt * 4.5)
+	Game.cam_dist = dist
+	var b := smoothstep(0, 1, blend)
+	player.rig.set_first_person(blend < .35)
+	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	var base := player.shown_pos()
+	var tor: Node3D = player.rig.parts.Torso
+	var eye := tor.global_transform * Vector3(0, .98, -.30)
+	var piv := base + Vector3(0, 1.72, 0) + Basis(Vector3.UP, yaw) * Vector3(.62, .12, 0)
+	var goal := dist
+	var from := base + Vector3(0, 1.7, 0)
+	var back := piv + rot * Vector3(0, 0, dist)
+	var q := PhysicsRayQueryParameters3D.create(from, back)
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit:
+		goal = maxf(.7, from.distance_to(hit.position) - .3)
+	goal = minf(goal, _clear_of_wrecks(piv, rot * Vector3.BACK, goal))
+	_shown = goal if goal < _shown else lerpf(_shown, goal, 1.0 - exp(-5.0 * dt))
+	var tp := piv + rot * Vector3(0, 0, _shown)
+	var fl := maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .3
+	tp.y = maxf(tp.y, fl)
+	cam.global_position = eye.lerp(tp, b)
+	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
+	_fov_kick = lerpf(_fov_kick, 0, 1.0 - exp(-10.0 * dt))
+	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
+	cam.global_basis = rot * Basis.from_euler(j * Vector3(.10, .07, .09))
+	cam.global_position += rot * (j * .16)
+	var f: float = Game.settings.fov
+	cam.fov = lerpf(cam.fov, f + (6.0 if player.sprinting and player.speed_now > 3 else 0.0) - _fov_kick, 1.0 - exp(-8.0 * dt))
