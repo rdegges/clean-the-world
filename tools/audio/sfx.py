@@ -327,6 +327,12 @@ def _(r, i):
     return room(mix(.3, (0, .8, y), (0, .35, click(q, 1200, 6500, .0025)), (0, .4, thump(260, 150, .02, .1)), (.034, .3, y[:9000])), .08, .25)
 
 
+@sfx("streak", 1, False, False)
+def _(r, i):
+    # a small anvil on D4, below the pickups; the game plays it up the scale
+    return room(mix(.6, (0, .8, chime(r, 62, .55, .11, .7)), (0, .35, thump(190, 95, .03, .12)), (0, .2, click(r, 900, 5000, .002))), .1, .3)
+
+
 @sfx("step_robot", 6)
 def _(r, i):
     y = mix(.62, (0, 1, thump(r.uniform(95, 118), 41, .09)), (0, .4, plate(r, r.uniform(120, 165), 3000, 20, .28, .5, .75, .6)),

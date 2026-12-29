@@ -344,8 +344,7 @@ func _draw() -> void:
 	player.unloader.rhythm.draw(self, c)
 	if player.slam_charge >= 0:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
-	if player.combo > .2 and Game.stat.combo > 0:
-		_text(c + Vector2(54, 8), "x%.1f" % (1.0 + player.combo * Game.stat.combo * 2.0), 24, UiKit.AMBER)
+	player.streak.draw(self, c)
 	_compass(W, M)
 	if partner:
 		_name_partner()

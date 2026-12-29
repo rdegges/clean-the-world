@@ -1186,6 +1186,8 @@ func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.
 		return true
 	_spots.add(i, at, pose(i))
 	var tier: int = Data.trash[type[i]].tier
+	if by and tier >= BreakStreak.BIG:
+		by.streak.hold()
 	if tier >= 3:   # big things lose parts on the way
 		var now := hp[i] / hp0[i]
 		for step in [.75, .5, .25]:
