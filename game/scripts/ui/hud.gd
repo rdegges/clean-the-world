@@ -308,15 +308,17 @@ func _draw() -> void:
 		_text(Vector2(M + 334, by - 57), "%d s left" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
 	# --- bottom right: unlocked abilities
 	var ax := W - M
-	for a in [["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
+	for a in [["scan", "scan", player.scan_cd / Player.SCAN_COOLDOWN], ["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
 		if Game.stat[a[0]] > 0:
 			ax -= 66
 			var r := Rect2(ax, by - 66, 56, 56)
 			draw_rect(r, Color(.05, .05, .05, .72))
 			draw_rect(r, UiKit.LINE, false, 1.5)
-			draw_texture_rect(UiKit.icon({"wave": "wave", "slam": "slam", "dash": "dash", "pull": "magnet", "recall": "home"}[a[0]], UiKit.TEXT if a[2] <= 0 else UiKit.DIM), r.grow(-10), false)
+			draw_texture_rect(UiKit.icon("home" if a[0] == "recall" else a[1], UiKit.TEXT if a[2] <= 0 else UiKit.DIM), r.grow(-10), false)
 			if a[2] > 0:
 				draw_rect(Rect2(r.position, Vector2(56, 56 * a[2])), Color(0, 0, 0, .6))
+				if a[0] == "scan":
+					_text(r.get_center() + Vector2(0, 9), "%ds" % ceili(player.scan_cd), 24, UiKit.TEXT, 1, _fb)
 			_text(Vector2(ax + 28, by + 14), player.seat.glyph(a[1]), 18, UiKit.DIM, 1)
 	# --- centre: reticle, target, charge ring
 	var c := area * .5
