@@ -1348,6 +1348,7 @@ func _coop() -> void:
 	await _until(func(): return not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
 	_check("co-op: only player 1 sees the partner warning", main.hud._partner_warning() == "P2 LOW BATTERY" and main.hud_2._partner_warning().is_empty())
+	b.hopper.fill(0)
 	b.hopper[2] = 6
 	b.carried = 6
 	b.battery = 0
@@ -1366,14 +1367,21 @@ func _coop() -> void:
 		var lost := drop.location(main.world.scrap)
 		_check("co-op: the beacon follows the settled bundle", lost != Vector3.INF and drop.pieces.is_empty())
 		if lost != Vector3.INF and drop.pieces.is_empty():
-			# Exercise the shared pickup path independently of footing on the distant heap.
+			# This city was restored from a save. The load can join scrap already on the ground.
 			var stash := drop.bundles[0]
+			var total := stash.total
+			var incoming: float = main.world.scrap.coming(a)
 			stash.position = a.position + Vector3.RIGHT
 			main.world.bundles.give(stash, a, 1)
-			_check("co-op: taking part of the load keeps the beacon", drop.location(main.world.scrap) == stash.position)
-			for i in 2:
-				main.world.bundles.give(stash, a, 1)
-			_check("co-op: player 1 taking the rest clears player 2's beacon", drop.location(main.world.scrap) == Vector3.INF and main.world.scrap.coming(a) >= 3)
+			_check("co-op: taking part of the load keeps the beacon", stash.total < total and drop.location(main.world.scrap) == stash.position)
+			while stash.total > .01:
+				var left := stash.total
+				main.world.bundles.give(stash, a, left)
+				if stash.total >= left:
+					break
+			var taken: float = main.world.scrap.coming(a) - incoming
+			_check("co-op: player 1 takes the full bundle (%.2f of %.2f)" % [taken, total], absf(taken - total) <= .01)
+			_check("co-op: taking the rest clears player 2's beacon", drop.location(main.world.scrap) == Vector3.INF)
 	# Player 2 keeps playing with their thumbs while player 1 shops.
 	Game.add_watts(50)
 	Game.skills.d_pow = 1
