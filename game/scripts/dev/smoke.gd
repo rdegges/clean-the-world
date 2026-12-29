@@ -809,6 +809,8 @@ func _weight_ok(p: Player) -> void:
 	im._since_stop = INF
 	Input.action_press("slam")
 	await _frames(3)
+	# process_frame runs after physics but before the rig places the decal. Compare both at frame end.
+	await get_tree().create_timer(0).timeout
 	var footprint := p.rig._footprint
 	var start := footprint.size.x
 	_check("slam: footprint follows the fists", footprint.visible and footprint.global_position.is_equal_approx(p.slam_center()))
