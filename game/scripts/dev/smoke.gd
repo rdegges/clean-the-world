@@ -1271,6 +1271,7 @@ func _coop() -> void:
 	_check("co-op: and gets back up", not b.dead)
 	_check("co-op: reboot clears the partner warning", main.hud._partner_warning().is_empty())
 	# Player 2 keeps playing with their thumbs while player 1 shops.
+	Game.add_watts(50)
 	Game.skills.d_pow = 1
 	Game.recompute()
 	_stick(JOY_AXIS_LEFT_X, 1, 2)
@@ -1281,12 +1282,17 @@ func _coop() -> void:
 	Input.parse_input_event(hold)
 	await _press(JOY_BUTTON_BACK, 1)
 	var cursor: String = main.tree.cur
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 2)
 	await get_tree().create_timer(1.6).timeout
 	_check("co-op: held buttons of player 2 do not touch the upgrades of player 1", main.tree.visible and main.tree.cur == cursor and Game.rank("d_pow") == 1)
 	hold = hold.duplicate()
 	hold.pressed = false
 	Input.parse_input_event(hold)
 	_stick(JOY_AXIS_LEFT_X, 0, 2)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 1)
+	_check("co-op: only the shopper cycles ready upgrades", main.tree.cur == Game.ready_upgrades()[1])
+	await _press(JOY_BUTTON_LEFT_SHOULDER, 1)
+	_check("co-op: the left shoulder cycles back", main.tree.cur == cursor)
 	await _press(JOY_BUTTON_DPAD_RIGHT, 1)
 	_check("co-op: player 1 moves in the upgrades", main.tree.cur != cursor)
 	await _press(JOY_BUTTON_B, 1)
@@ -2708,6 +2714,15 @@ func _run() -> void:
 	await _tap("upgrades")
 	_check("upgrade screen opens and pauses", main.tree.visible and get_tree().paused)
 	_check("the web opens on the cheapest upgrade that is ready", main.tree.cur == cheap[0] and cheap.all(func(id): return Game.cost(id) >= Game.cost(cheap[0])))
+	await _tap("ui_tab_left")
+	_check("cycle back wraps to the last ready upgrade", main.tree.cur == cheap.back() and main.tree._goal == main.tree.pos[cheap.back()])
+	await _tap("ui_tab_right")
+	_check("cycle forward wraps to the cheapest ready upgrade", main.tree.cur == cheap.front())
+	var saved_watts := Game.watts
+	Game.watts = 0
+	await _tap("ui_tab_right")
+	_check("cycling with nothing ready keeps focus", main.tree.cur == cheap.front())
+	Game.watts = saved_watts
 	var show: UpgradeShow = main.tree.show_
 	Game.add_watts(1e6)
 	main.tree.cur = "c_batt"
