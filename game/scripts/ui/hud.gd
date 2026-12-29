@@ -340,8 +340,6 @@ func _draw() -> void:
 	# --- centre: reticle, target, charge ring
 	var c := area * .5
 	var i := player.aim_help.target()
-	if _explosive(i) or _explosive(player.carry.item):
-		_draw_explosive(c)
 	var hot := i >= 0
 	draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
 	if hot:
@@ -373,6 +371,9 @@ func _draw() -> void:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	player.streak.draw(self, c)
 	player.rally_call.draw(self, c)
+	# Keep danger legible over markers projected from the world.
+	if _explosive(i) or _explosive(player.carry.item):
+		_draw_explosive(c)
 	_compass(W, M)
 	if partner:
 		_name_partner()
