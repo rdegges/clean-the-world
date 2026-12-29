@@ -77,7 +77,7 @@ func _second() -> bool:
 	return player.seat.index == 1
 
 
-## Follows the ground under the robot, not the city: a cleaned park needs no lamp, the next street still does.
+## Follows the ground under the robot, not the city: a healed park needs no lamp, the next street still does.
 ## It fades out where the street lamps come on.
 func _darkness() -> float:
 	return 1.0 - smoothstep(.4, .8, player.world.heal_at(player.position.x, player.position.z))
@@ -412,12 +412,15 @@ func _process(dt: float) -> void:
 
 
 ## The lamp swivels on the head towards the reticle, so what the player looks at is what is lit.
+## When HOD-7 faces the camera the reticle is behind its hopper, so the lamp swings back to light the way ahead.
 func _aim_lamp(k: float) -> void:
 	var to := Vector3(0, -.09, -1)
 	if not player.cam.override and _slump <= 0:
 		to = (_lamp.get_parent() as Node3D).global_basis.orthonormalized().inverse() * (player.cam.aim_from() + player.cam.aim_dir() * 8.0 - _lamp.global_position)
-		var yaw := clampf(atan2(-to.x, -to.z), -1.3, 1.3)      # it cannot shine through its own hopper
-		to = Vector3(-sin(yaw), clampf(to.y / maxf(.1, Vector2(to.x, to.z).length()), -1.2, 1.2), -cos(yaw))
+		var yaw := atan2(-to.x, -to.z)
+		var on := 1.0 - smoothstep(1.4, 2.4, absf(yaw))
+		yaw = clampf(yaw, -1.3, 1.3) * on
+		to = Vector3(-sin(yaw), lerpf(-.09, clampf(to.y / maxf(.1, Vector2(to.x, to.z).length()), -1.2, 1.2), on), -cos(yaw))
 	_lamp.basis = _lamp.basis.orthonormalized().slerp(Basis.looking_at(to), k)
 
 
