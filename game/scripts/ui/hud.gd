@@ -195,6 +195,25 @@ func _bar(r: Rect2, v: float, col: Color, seg := 0) -> void:
 		draw_rect(Rect2(r.position + Vector2(r.size.x * i / seg - 1, 0), Vector2(2, r.size.y)), Color(0, 0, 0, .5))
 
 
+func _explosive(i: int) -> bool:
+	return i >= 0 and world.trash.alive[i] and Data.trash[world.trash.type[i]].has("volatile")
+
+
+func _draw_explosive(c: Vector2) -> void:
+	# Keep the warning clear of the charge ring and the target's name, even at large text sizes.
+	var label := "EXPLOSIVE"
+	var font_size := int(24 * Game.settings.text_scale)
+	var width := _fb.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var box := Vector2(width + 62, font_size + 18)
+	var r := Rect2(c - Vector2(box.x * .5, 40 + box.y), box)
+	draw_rect(r, UiKit.PANEL)
+	var p := Vector2(r.position.x + 24, r.get_center().y)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -14), p + Vector2(15, 12), p + Vector2(-15, 12)]), UiKit.AMBER)
+	draw_line(p + Vector2(0, -5), p + Vector2(0, 4), Color.BLACK, 3)
+	draw_circle(p + Vector2(0, 8), 1.8, Color.BLACK)
+	_text(p + Vector2(20, font_size * .35), label, 24, UiKit.TEXT, 0, _fb)
+
+
 func _draw() -> void:
 	if get_tree().paused:
 		return
@@ -321,6 +340,8 @@ func _draw() -> void:
 	# --- centre: reticle, target, charge ring
 	var c := area * .5
 	var i := player.aim_help.target()
+	if _explosive(i) or _explosive(player.carry.item):
+		_draw_explosive(c)
 	var hot := i >= 0
 	draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
 	if hot:
