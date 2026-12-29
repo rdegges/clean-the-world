@@ -11,6 +11,16 @@ var _gaps := 0       ## frames of the last _unload() in which the hint went away
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	Game.save_path = "user://smoke_save.json"
+	Game.new_game()
+	Game.save()
+	var scrap := PackedFloat32Array([0, 0, 1, 0, 0])
+	Game.reward_first_haul(scrap)
+	_check("saving before delivery keeps the bonus available", Game.load_game() and not Game.first_haul_paid)
+	Game.reward_first_haul(PackedFloat32Array([0, 0, 0, 0, 0]))
+	_check("empty deliveries earn nothing", Game.watts == 0 and not Game.first_haul_paid)
+	Game.reward_first_haul(scrap)
+	Game.reward_first_haul(scrap)
+	_check("two deliveries pay one shared bonus", Game.watts == Game.FIRST_HAUL and Game.total_watts == Game.FIRST_HAUL)
 	DirAccess.remove_absolute(Game.save_path)
 	Game.has_save = false
 	Game.new_game()
@@ -98,6 +108,9 @@ func _city_map() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("controller: D-pad down opens the city map", menus.stack == ["map"] and get_tree().paused)
 	var map: CityMap = menus._root.find_children("*", "CityMap", true, false)[0]
+	_check("map: small gains are visible", CityMap.percent(0) == "0%" and CityMap.percent(.0002) == "<0.1%" and CityMap.percent(.006) == "0.6%")
+	_check("map: bloom targets advance to restoration", CityMap.percent(.2499) == "24%" and CityMap.next_goal(.2499) == "Next bloom at 25%" and
+			CityMap.next_goal(.25) == "Next bloom at 50%" and CityMap.next_goal(.5) == "Next bloom at 75%" and CityMap.next_goal(.75) == "Restored at 90%")
 	var sum := 0.0
 	for u in map.left:
 		sum += u
@@ -1288,6 +1301,7 @@ func _coop() -> void:
 	b.battery = Game.stat.battery * .29
 	await _until(func(): return not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
+	_check("co-op: only player 1 sees the partner warning", main.hud._partner_warning() == "P2 LOW BATTERY" and main.hud_2._partner_warning().is_empty())
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
@@ -1296,7 +1310,9 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_B, 1)
 	await _until(func(): return not b.dead, 8)
 	_check("co-op: and gets back up", not b.dead)
+	_check("co-op: reboot clears the partner warning", main.hud._partner_warning().is_empty())
 	# Player 2 keeps playing with their thumbs while player 1 shops.
+	Game.add_watts(50)
 	Game.skills.d_pow = 1
 	Game.recompute()
 	_stick(JOY_AXIS_LEFT_X, 1, 2)
@@ -1307,12 +1323,17 @@ func _coop() -> void:
 	Input.parse_input_event(hold)
 	await _press(JOY_BUTTON_BACK, 1)
 	var cursor: String = main.tree.cur
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 2)
 	await get_tree().create_timer(1.6).timeout
 	_check("co-op: held buttons of player 2 do not touch the upgrades of player 1", main.tree.visible and main.tree.cur == cursor and Game.rank("d_pow") == 1)
 	hold = hold.duplicate()
 	hold.pressed = false
 	Input.parse_input_event(hold)
 	_stick(JOY_AXIS_LEFT_X, 0, 2)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 1)
+	_check("co-op: only the shopper cycles ready upgrades", main.tree.cur == Game.ready_upgrades()[1])
+	await _press(JOY_BUTTON_LEFT_SHOULDER, 1)
+	_check("co-op: the left shoulder cycles back", main.tree.cur == cursor)
 	await _press(JOY_BUTTON_DPAD_RIGHT, 1)
 	_check("co-op: player 1 moves in the upgrades", main.tree.cur != cursor)
 	await _press(JOY_BUTTON_B, 1)
@@ -2508,6 +2529,7 @@ func _run() -> void:
 	for c in caps.all:
 		places[c.id] = c.position
 	_check("every time capsule is buried", places.size() == main.world.def.zones.size() * Capsules.PER_ZONE and caps.all.all(func(c): return c.buried and not c.visible))
+	_check("the map keeps buried capsules secret", CityMap._uncovered(main.world).is_empty())
 	_survey_ok(main.world, caps.all[0])
 	var cut_off := _capsules_reachable()
 	_check("every time capsule can be reached on foot %s" % [cut_off], cut_off.is_empty())
@@ -2706,6 +2728,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _until(func(): return p.carried < p.capacity() * .9, 8)
 	_check("first armful leaves the hopper", p.carried > 0 and p.carried < p.capacity() * .9)
+	_check("first haul waits for the landing", not Game.first_haul_paid)
 	for q in BreakStreak.LEAST:
 		w.trash.item_broken.emit(best, 1, p)
 	p.streak.left = .1
@@ -2714,8 +2737,9 @@ func _run() -> void:
 	var extra := p.streak.paid
 	await _until(func(): return p.carried <= 0, 20)
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
-	await _until(func(): return Game.watts > extra, 8)
-	_check("scrap turns into watts", Game.watts > extra)
+	_check("first haul pays on delivery", Game.first_haul_paid)
+	await _until(func(): return Game.watts > extra + Game.FIRST_HAUL, 8)
+	_check("scrap turns into watts", Game.watts > extra + Game.FIRST_HAUL)
 	await _rhythm()
 	p.battery = 5
 	await _until(func(): return p.battery >= Game.stat.battery, 5)
@@ -2735,6 +2759,15 @@ func _run() -> void:
 	await _tap("upgrades")
 	_check("upgrade screen opens and pauses", main.tree.visible and get_tree().paused)
 	_check("the web opens on the cheapest upgrade that is ready", main.tree.cur == cheap[0] and cheap.all(func(id): return Game.cost(id) >= Game.cost(cheap[0])))
+	await _tap("ui_tab_left")
+	_check("cycle back wraps to the last ready upgrade", main.tree.cur == cheap.back() and main.tree._goal == main.tree.pos[cheap.back()])
+	await _tap("ui_tab_right")
+	_check("cycle forward wraps to the cheapest ready upgrade", main.tree.cur == cheap.front())
+	var saved_watts := Game.watts
+	Game.watts = 0
+	await _tap("ui_tab_right")
+	_check("cycling with nothing ready keeps focus", main.tree.cur == cheap.front())
+	Game.watts = saved_watts
 	var show: UpgradeShow = main.tree.show_
 	Game.add_watts(1e6)
 	main.tree.cur = "c_batt"
@@ -2840,12 +2873,14 @@ func _run() -> void:
 	await _until(func(): return not cap.buried, 8)
 	await _frames(80)
 	_check("a time capsule comes free and waits", not cap.buried and cap.visible and Capsules.found(w.key).is_empty())
+	_check("the map shows a free time capsule", cap in CityMap._uncovered(w))
 	var rich := Game.watts
 	p.battery = Game.stat.battery
 	p.spawn_at(cap.position + Vector3(0, 0, 1.5), 0)
 	await _until(func(): return not Game.city_state().capsules.is_empty(), 5)
 	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
 	_check("a time capsule is no memory", Game.total_memories() == 0)
+	_check("the map drops an opened time capsule", not cap in CityMap._uncovered(w))
 	await _milestones()
 
 
@@ -2880,16 +2915,19 @@ func _run() -> void:
 	await main.to_title()
 	Game.new_game()
 	_check("save loads", Game.load_game())
+	_check("first haul stays paid", Game.first_haul_paid)
 	_check("the journal's counts survive", Game.kinds == kinds)
 	_check("first meetings survive", Game.record(Game.city).met.size() == 1)
 	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 	past.erase("kinds")      # as in a save from before the journal
+	past.erase("first_haul_paid")
 	past.cities.portland.erase("met")
 	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(past))
 	file.close()
 	Game.new_game()
 	Game.load_game()
+	_check("older saves skip the first haul bonus", Game.first_haul_paid)
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)

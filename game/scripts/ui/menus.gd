@@ -425,7 +425,7 @@ func _map() -> void:
 	var l := UiKit.label(Game.city_title(), 44)
 	l.add_theme_font_override("font", UiKit.spaced("Bold", 8))
 	v.add_child(l)
-	v.add_child(UiKit.label("%d%% alive     %d / %d districts" % [int(world.heal * 100), Game.zones_restored(world.key), world.def.zones.size()], 26, UiKit.LIFE))
+	v.add_child(UiKit.label("%s alive     %d / %d districts" % [CityMap.percent(world.heal), Game.zones_restored(world.key), world.def.zones.size()], 26, UiKit.LIFE))
 	v.add_child(CityMap.legend(world))
 	_btn(v, "World map", func(): open("world", true))
 	_btn(v, "Back", back)

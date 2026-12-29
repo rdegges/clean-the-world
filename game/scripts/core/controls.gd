@@ -40,7 +40,7 @@ const MAP := {
 	"photo_roll_left": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], "Roll left"],
 	"photo_roll_right": [[KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], "Roll right"],
 }
-const UI := ["ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel"]   ## a seat has copies of these too
+const UI := ["ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel", "ui_tab_left", "ui_tab_right"]
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
 	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
