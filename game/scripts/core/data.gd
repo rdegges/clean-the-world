@@ -1,5 +1,5 @@
 extends Node
-## Static game data and tuning. All balance numbers live here. tools/balance checks them.
+## Static game data and tuning. All balance numbers live here.
 
 const MATERIALS := ["organics", "polymers", "metals", "glass", "circuits"]
 const MAT_NAME := {"organics": "Organics", "polymers": "Polymers", "metals": "Metals", "glass": "Glass", "circuits": "Circuits"}

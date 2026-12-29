@@ -81,6 +81,99 @@ func _city_map() -> void:
 		_check("the M key %s the city map" % ("opens" if open else "closes"), menus.stack == (["map"] if open else []) and get_tree().paused == open)
 
 
+## Distance from p to the closest drawn triangle.
+func _off_mesh(type: int, x: Transform3D, p: Vector3) -> float:
+	var faces := x * Mats.mesh(Data.model_path(type)).get_faces()
+	var best := INF
+	for k in range(0, faces.size(), 3):
+		var plane := Plane(faces[k], faces[k + 1], faces[k + 2])
+		var on := plane.project(p)
+		if not Geometry3D.ray_intersects_triangle(on + plane.normal, -plane.normal, faces[k], faces[k + 1], faces[k + 2]):
+			on = Vector3.INF
+			for e in 3:
+				var c := Geometry3D.get_closest_point_to_segment(p, faces[k + e], faces[k + (e + 1) % 3])
+				if not on.is_finite() or c.distance_to(p) < on.distance_to(p):
+					on = c
+		best = minf(best, on.distance_to(p))
+	return best
+
+
+## A hit lights only the contact point, and the break event says who did it.
+func _hits_ok(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var big := -1
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier >= 5:
+			big = i
+			break
+	var side := t.center(big) + Vector3(20, 1, 0)
+	var spot := t.surface(big, side)
+	var ray := t.struck(big, side, (spot - side).normalized(), side, 40)
+	_check("an aimed punch lands on the near side", ray.distance_to(spot) < .1 and spot.distance_to(side) < 20)
+	var worst := 0.0
+	for i in t.count:      # also on hollow, tilted and half broken wrecks
+		if t.alive[i] and not t.hid[i] and not t.slab[i] and Data.trash[t.type[i]].tier >= 5:
+			var was := t.hp[i]
+			t.hp[i] = t.hp0[i] * .1
+			var x := t.pose(i)
+			var from := t.center(i) + Vector3(t.rad[i] + 1.0, .8, 0)
+			var aim := (t.center(i) - from).normalized()
+			worst = maxf(worst, _off_mesh(t.type[i], x, t.struck(i, from, aim, from, 3.0)))
+			t.hp[i] = was
+	_check("contact points lie on the drawn model (%.2f m off)" % worst, worst < .05)
+	t._marked[big] = 5.0
+	t.damage(big, .01, side, p, 0.0, spot)
+	t._process(.01)
+	var mark := t._scan_flash(big)
+	var code := t._spots.code(big, mark)
+	var at: Vector4 = t._spots._at[t._spots._slot[big]]
+	_check("a hit glows at its contact point and keeps the survey mark", code < 0 and ceilf(-code) - 1 == t._spots._slot[big] and
+		absf(code + ceilf(-code) - mark) < .001 and mark > 0 and Vector3(at.x, at.y, at.z).distance_to(spot) < .01 and at.w > .5)
+	t.damage(big, t.hp0[big] * .6, side, p, 0.0, spot)
+	t._process(.01)
+	var lit: Vector4 = t._spots._at[t._spots._slot[big]]
+	_check("the glow stays on the model that a strong blow squashes", _off_mesh(t.type[big], t.pose(big), Vector3(lit.x, lit.y, lit.z)) < .05)
+	at = lit
+	t.pos[big] += Vector3(3, 0, 0)
+	t._process(.01)
+	_check("the glow moves with the item", is_equal_approx(t._spots._at[t._spots._slot[big]].x, at.x + 3))
+	t.pos[big] -= Vector3(3, 0, 0)
+	t._process(1.0)
+	_check("the glow of a hit ends", not t._spots._slot.has(big) and t._marked.has(big))
+	t._marked.erase(big)
+	var told := []
+	var hear := func(i: int, tier: int, by: Player): told.append([i, tier, by])
+	t.item_broken.connect(hear)
+	var small := []
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.slab[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier == 1 and t.pos[i].distance_to(p.position) > 20:
+			small.append(i)
+			if small.size() == 2:
+				break
+	t.damage(small[0], 1e6, t.pos[small[0]], p)
+	t.damage(small[1], 1e6, t.pos[small[1]])
+	t.item_broken.disconnect(hear)
+	_check("the break event names the item and the player", told == [[small[0], 1, p], [small[1], 1, null]])
+	# Chain Collapse belongs to whoever broke the first item. What falls belongs to nobody.
+	told.clear()
+	t.item_broken.connect(hear)
+	var quake: float = Game.stat.quake
+	Game.stat.quake = 1.0
+	t.damage(big, 1e6, side, p)
+	Game.stat.quake = quake
+	await get_tree().process_frame
+	_check("a chain collapse keeps its player (%d items)" % told.size(), told.size() > 1 and told[0][2] == p and told[1][2] == p)
+	told.clear()
+	var fall := -1
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier == 4:
+			fall = i
+			break
+	t.bodies._crash(fall, 1000.0)
+	t.item_broken.disconnect(hear)
+	_check("a fall is nobody's blow", told.any(func(e): return e[0] == fall) and told.all(func(e): return e[2] == null))
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -709,6 +802,7 @@ func _run() -> void:
 	w.trash.damage(best, 1e6, at + Vector3(1, 1, 0))
 	await _frames(10)
 	_check("trash breaks", w.trash.alive_total < full)
+	await _hits_ok(p)
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:

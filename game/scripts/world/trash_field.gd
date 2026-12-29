@@ -4,7 +4,8 @@ extends Node3D
 ## Everything is an item, also the slabs of packed scrap that the big piles are made of, down to the ground.
 ## TrashBodies gives every item a rigid body: take something away and whatever leaned on it falls.
 
-signal item_broken(tier: int)
+## by = the player whose own blow broke it, also through Chain Collapse. Null for bots, for what falls and for sweeps.
+signal item_broken(i: int, tier: int, by: Player)
 
 const GRID := 3.0
 const CHUNK := 52.0
@@ -74,6 +75,7 @@ var _motion_ids := PackedInt32Array()
 var _moving := PackedByteArray()
 var _motion_count := 0
 var _shaking := {}                   ## item -> time left
+var _spots := HitSpots.new()
 var _veiled := {}
 var _veils := {}                     ## split screen: the same for each player
 # A render cell is smaller than a draw batch. It only controls the occupied
@@ -757,6 +759,7 @@ func _build_multimeshes() -> void:
 		used[type[i]] = true
 	for t in used:
 		world.shards.prepare(t)
+		Contact.prepare(t)
 		await world.pace(.46 + .30 * world.shards._meshes.size() / used.size())
 	for k in groups:
 		var ids: Array = groups[k]
@@ -936,11 +939,11 @@ func _set_cell_hidden(j: int, outside: bool) -> void:
 		if outside:
 			_hide_instance(i)
 		else:
-			_push(i, -1, _scan_flash(i) if _marked.has(i) else 0.)
+			_push(i)
 
 
 func _scan_flash(i: int) -> float:
-	return (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * minf(1, _marked[i])
+	return (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * clampf(_marked[i], 0, 1)
 
 
 func apply_quality(q: int) -> void:
@@ -954,7 +957,7 @@ func apply_quality(q: int) -> void:
 		batch.visibility_range_end_margin = 3.0 if batch.visibility_range_end > 0 else 0.0
 
 
-func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
+func _push(i: int, shake := Vector3.ZERO) -> void:
 	if not alive[i] or hid[i] or _outside[i] or _veiled.has(i):
 		return
 	if wreck.has(i):
@@ -968,9 +971,10 @@ func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
 		mm.visible_instance_count += 1
 		if slot_i[i] == 0:
 			mm.get_meta("batch").show()
+	var glow := _scan_flash(i) if _marked.has(i) else 0.0
 	if slab[i]:
-		flash *= .3
-	var s := squash if squash > 0 else lerpf(.68, 1.0, hp[i] / hp0[i])
+		glow *= .3
+	var s := lerpf(.68, 1.0, hp[i] / hp0[i])
 	var x := _xform(i, s)
 	x.origin += shake - (slot_mm[i].get_meta("c") as Vector3)
 	if _detached[i]:
@@ -981,7 +985,7 @@ func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
 			if not bounds.encloses(moved):
 				batch.custom_aabb = bounds.merge(moved.grow(.5))
 	slot_mm[i].set_instance_transform(slot_i[i], x)
-	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], flash, fmod(i * .618, 1.0) * 3, 0))
+	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], _spots.code(i, glow), fmod(i * .618, 1.0) * 3, 0))
 
 
 ## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
@@ -1136,26 +1140,53 @@ func item_mult(i: int) -> float:
 	return Game.stat.big_mult if t >= 4 else (Game.stat.small_mult if t <= 2 else 1.0)
 
 
-## Returns true when the item broke. from = where the force came from, shove = speed it gives a loose item, m/s.
-func damage(i: int, amount: float, from: Vector3, credit := true, shove := 0.0) -> bool:
+## How item i is drawn right now: damage squashes it, but not the wreckage of the streets.
+func pose(i: int) -> Transform3D:
+	return _xform(i, 1.0 if wreck.has(i) else lerpf(.68, 1.0, maxf(0, hp[i]) / hp0[i]))
+
+
+## The visible point of item i on the side of p.
+func surface(i: int, p: Vector3) -> Vector3:
+	var x := pose(i)
+	return x * Contact.surface(type[i], x.affine_inverse() * p)
+
+
+## Where a fist aimed along a ray lands on item i. When the ray misses it: the near side, close to the ray.
+func struck(i: int, from: Vector3, dir: Vector3, body: Vector3, reach: float) -> Vector3:
+	var x := pose(i)
+	var hit := Contact.ray(type[i], x.affine_inverse() * from, x.basis.inverse() * dir)
+	if hit.is_finite() and (x * hit).distance_to(body) < reach * 1.5:      # pick() measures to the middle of a wreck, so it reaches further on big ones
+		return x * hit
+	var at := surface(i, body)
+	return surface(i, from + dir * clampf((at - from).dot(dir), 0, reach))
+
+
+## Returns true when the item broke. from = where the force came from, by = the player who gets the credit (null: nobody),
+## shove = speed it gives a loose item, m/s, at = the point that was struck (left out: the side towards from).
+func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.0, at := Vector3.INF) -> bool:
 	if alive[i] == 0:
 		return false
+	if not at.is_finite():
+		at = surface(i, from)
 	var was := hp[i] / hp0[i]
+	var on_model := pose(i).affine_inverse() * at
 	hp[i] -= amount
+	at = pose(i) * on_model      # the blow squashes the item, and the point goes with it
 	if hp[i] <= 0.0:
-		_break(i, from, credit)
+		_break(i, from, by, false, at)
 		return true
+	_spots.add(i, at, pose(i))
 	var tier: int = Data.trash[type[i]].tier
 	if tier >= 3:   # big things lose parts on the way
 		var now := hp[i] / hp0[i]
 		for step in [.75, .5, .25]:
 			if was > step and now <= step:
-				_shed(i, from, .22, credit)
+				_shed(i, from, .22, by != null, at)
 				world.fx.shatter(center(i), rad[i] * .4, Data.trash[type[i]].sound, 1, from)
 				if not slab[i] and not moving[i] and not wreck.has(i):
 					rot[i] = (Quaternion.from_euler(Vector3(randf_range(-.05, .05), 0, randf_range(-.05, .05))) * rot[i]).normalized()
 				break
-	_shaking[i] = .22
+	_shaking[i] = HitSpots.LIFE
 	if shove > 0:
 		var away := center(i) - from
 		away.y = maxf(away.y, 0.0) + .45 * away.length()
@@ -1164,7 +1195,7 @@ func damage(i: int, amount: float, from: Vector3, credit := true, shove := 0.0) 
 
 
 ## Shards fly off. They go to the player's hopper when the player is close and has room.
-func _shed(i: int, from: Vector3, part: float, credit: bool) -> void:
+func _shed(i: int, from: Vector3, part: float, credit: bool, at: Vector3) -> void:
 	var c := center(i)
 	if world.player == null:
 		return
@@ -1174,27 +1205,27 @@ func _shed(i: int, from: Vector3, part: float, credit: bool) -> void:
 	var away := c - from
 	away.y = 0
 	var near := credit and p.carried < p.capacity() and p.position.distance_to(c) < maxf(Game.stat.magnet, p.reach()) + rad[i] + .6
-	world.shards.burst(type[i], _xform(i, lerpf(.68, 1.0, maxf(0, hp[i]) / hp0[i])), away.limit_length(1.0) * 2.4, Vector2(tint[i], fmod(i * .618, 1.0) * 3), p if near else null, part)
+	world.shards.burst(type[i], pose(i), away.limit_length(1.0) * 2.4, Vector2(tint[i], fmod(i * .618, 1.0) * 3), p if near else null, part, at)
 
 
-func _break(i: int, from: Vector3, credit := true, silent := false) -> void:
+func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vector3.ZERO) -> void:
 	var d: Dictionary = Data.trash[type[i]]
 	var tier: int = d.tier
 	if not silent:
-		_shed(i, from, 1.0, credit)
+		_shed(i, from, 1.0, by != null, at)
 	_remove(i)
 	Game.broken_total += 1
 	if not silent:
 		world.fx.shatter(center(i), rad[i], d.sound, tier, from)
 	world.scrap.burst(center(i), rad[i], d.mix, Data.TIER_UNITS[tier - 1], Data.TIER_CHUNKS[tier - 1], from)
-	item_broken.emit(tier)
-	if credit and randf() < Game.stat.lucky:
+	item_broken.emit(i, tier, by)
+	if by and randf() < Game.stat.lucky:
 		var w: float = Data.TIER_UNITS[tier - 1] * 12 * Data.CITIES[world.key].value * Game.stat.value
 		Game.add_watts(w)
 		Game.toast.emit("Power cell found  +%s W" % Game.fmt(w), "watts")
 	if Game.stat.quake > 0 and tier >= 4 and not silent:
 		for j in near(center(i), rad[i] + 1.5):
-			damage.call_deferred(j, hp0[i] * Game.stat.quake, center(i))
+			damage.call_deferred(j, hp0[i] * Game.stat.quake, center(i), by)
 
 
 func _remove(i: int) -> void:
@@ -1204,6 +1235,7 @@ func _remove(i: int) -> void:
 	alive_total -= 1
 	hp[i] = 0
 	_shaking.erase(i)
+	_spots.drop(i)
 	_marked.erase(i)
 	if bodies:
 		bodies.free_body(i)
@@ -1262,12 +1294,17 @@ func _process(dt: float) -> void:
 	var expired := 0
 	for i in _shaking:
 		_shaking[i] -= dt
-		var k: float = maxf(0, _shaking[i] / .22)
+		var k: float = maxf(0, _shaking[i] / HitSpots.LIFE)
 		if k <= 0:
 			_expired[expired] = i
 			expired += 1
+			_spots.drop(i)
+		else:
+			_spots.follow(i, pose(i), k)
 		var a: float = .035 * k * minf(1.0, .5 / maxf(rad[i], .1) + .4)
-		_push(i, -1, k * .5, Vector3(randf_range(-a, a), 0, randf_range(-a, a)))
+		_push(i, Vector3(randf_range(-a, a), 0, randf_range(-a, a)))
+	if not _shaking.is_empty():
+		_spots.upload()
 	for slot in expired:
 		_shaking.erase(_expired[slot])
 	expired = 0
@@ -1277,8 +1314,8 @@ func _process(dt: float) -> void:
 			_expired[expired] = i
 			expired += 1
 			_push(i)
-		else:
-			_push(i, -1, _scan_flash(i))
+		elif not _shaking.has(i):
+			_push(i)
 	for slot in expired:
 		_marked.erase(_expired[slot])
 	_sweep_wait -= dt
@@ -1290,7 +1327,7 @@ func _process(dt: float) -> void:
 					_remove(i)
 					continue
 				world.fx.dissolve(center(i), rad[i])
-				_break(i, center(i), false, true)
+				_break(i, center(i), null, true)
 	_check_zones()
 
 

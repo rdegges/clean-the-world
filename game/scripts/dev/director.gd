@@ -9,6 +9,7 @@ extends Node
 ##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch  pan:yaw,pitch,s
 ##         launch as first step: start on the title screen, as with a saved game.  tap:action   press and release
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
+##         item:van_wreck,1   stand in front of trash of one kind   aim   look at it   stat:name,value
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
@@ -375,6 +376,28 @@ func _step(k: String, v: String) -> void:
 				p.spawn_at(Vector3(from.x, 0, from.z), atan2(side.x, side.z))
 				p.cam.pitch = deg_to_rad(-12)
 				await _wait(.3)
+		"item":   # id,distance[,cam distance]: stand at the clearest side of a piece of trash of that kind
+			var a := v.split(",")
+			var best := INF
+			var stand := Vector3.ZERO
+			var face := Vector3.ZERO
+			for i in w.trash.count:
+				if not w.trash.alive[i] or w.trash.hid[i] or Data.trash[w.trash.type[i]].id != a[0]:
+					continue
+				for q in 8:
+					var side := Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 8)
+					var c := w.trash.pos[i]
+					var from := c - side * (w.trash.rad[i] + float(a[1]))
+					var s := absf(w.trash.floor_height(from.x, from.z) - c.y) * 4 + w.trash.near(from + Vector3(0, 1, 0), 2.0).size() + c.length() * .02
+					if w.is_water(from.x, from.z):
+						s += 99
+					if s < best:
+						best = s
+						stand = from
+						face = side
+						_target = i
+			print("WHERE item ", a[0], " from ", stand, " score ", best)
+			await _step("at", "%f,%f,%f,-14,%s" % [stand.x, stand.z, rad_to_deg(atan2(-face.x, -face.z)), a[2] if a.size() > 2 else "4.6"])
 		"top":   # x,z: height of the pile there
 			var n := v.split_floats(",")
 			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])
@@ -385,6 +408,13 @@ func _step(k: String, v: String) -> void:
 			p.carried = full
 			for m in 5:
 				p.hopper[m] = full * [.3, .25, .25, .12, .08][m]
+		"aim":   # look at the item of the last "item" step
+			var d := w.trash.center(_target) - p.cam.cam.global_position
+			p.cam.yaw = atan2(-d.x, -d.z)
+			p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+			await _wait(.2)
+		"stat":   # name,value: until the next purchase
+			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
 		"time": Engine.time_scale = float(v)
@@ -624,7 +654,7 @@ func _step(k: String, v: String) -> void:
 					while cursor < targets.size() and hits < 12:
 						var id := targets[cursor]
 						cursor += 1
-						if w.trash.damage(id, 1e6, p.position, false):
+						if w.trash.damage(id, 1e6, p.position):
 							hits += 1
 					await _wait(.35)
 				await _wait(3.0)
