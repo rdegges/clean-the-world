@@ -15,6 +15,7 @@ const TIPS := [
 	"Stand still on the steel plate to unload your hopper.",
 	"Clear 90% of a district, and life does the rest.",
 	"Break things in quick succession for a bonus. Hits on something big keep the streak alive.",
+	"Big wrecks have a glowing weak point. Punch it for at least double damage.",
 	"Press punch just as an armful lands in the Reclaimer. The next one is faster and pays more.",
 	"Dig into the foot of a pile, and what lies on top comes down.",
 	"Heavy trash crushes smaller things when it falls.",

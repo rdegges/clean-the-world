@@ -50,6 +50,7 @@ var _grid := {}
 var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, zone, node}
 var bodies: TrashBodies
 var blasts: Blasts
+var weak: WeakSpots
 var _top_owner := PackedInt32Array() # Only removing the highest slab can lower a sample.
 var _top := PackedFloat32Array()     ## height of the piles above the terrain, one value per metre
 var _shown := PackedFloat32Array()   ## the same, easing towards _top
@@ -243,6 +244,9 @@ func generate() -> void:
 	blasts = Blasts.new()
 	blasts.tf = self
 	add_child(blasts)
+	weak = WeakSpots.new()
+	add_child(weak)
+	weak.setup(self)
 
 
 ## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.
@@ -1086,7 +1090,9 @@ func center(i: int) -> Vector3:
 
 ## The item an aim ray means: the first one hit, else the closest one inside a forgiving cone.
 func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
-	var best := -1
+	var best := weak.aimed(from, dir, body, reach)
+	if best >= 0:
+		return best
 	var bs := INF
 	var found := near_into(_aim_ids, body, reach)
 	for slot in found:

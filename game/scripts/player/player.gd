@@ -37,6 +37,7 @@ var scan_cd := 0.0
 var pulling := false
 var aim_item := -1
 var aim_help := AimHelp.new()
+var aim_weak := false                 ## the next punch lands on the weak point of aim_item
 var prev_pos := Vector3.ZERO
 var ground_y := 0.0
 
@@ -225,6 +226,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ else -1
+	aim_weak = aim_item >= 0 and world.trash.weak.aimed(cam.aim_from(), cam.aim_dir(), chest(), reach()) == aim_item
 	aim_help.look(dt)
 	_punch_cd -= dt
 	wave_cd = maxf(0, wave_cd - dt)
@@ -398,7 +400,12 @@ func _land_punch() -> void:
 	var contact := chest() + toward.normalized() * maxf(.4, toward.length() - tf.rad[i] * .7)
 	var spot := tf.struck(i, cam.aim_from(), cam.aim_dir(), chest(), reach())
 	var sound: String = Data.trash[tf.type[i]].sound
-	var crit: bool = randf() < Game.stat.crit
+	var weak := tf.weak.aimed(cam.aim_from(), cam.aim_dir(), chest(), reach()) == i
+	if weak:
+		spot = tf.weak.point(i)
+		tf.weak.flare(i)
+		Sfx.play_at("break_glass", spot, -9, 1.35)
+	var crit: bool = weak or randf() < Game.stat.crit
 	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)
 	combo = minf(1.0, combo + .09)
 	var broke := false
@@ -414,7 +421,7 @@ func _land_punch() -> void:
 			broke = true
 			top = maxi(top, Data.trash[tf.type[j]].tier)
 	impact.strike(top, toward)
-	world.fx.hit(spot, sound, 1.0)
+	world.fx.hit(spot, sound, 2.0 if weak else 1.0)
 	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
 	cam.punch_fov(1.2 if broke else .6)

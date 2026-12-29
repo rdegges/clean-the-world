@@ -54,6 +54,8 @@ func slow(stick: float) -> float:
 
 
 func _friction(i: int) -> float:
+	if on() and i >= 0 and i == player.aim_item and player.aim_weak:      # small, also on a bus
+		return SLOW
 	var tf := player.world.trash
 	if i < 0 or not on() or tf.slab[i]:      # packed scrap is everywhere in a pile, that is not a target
 		return 1.0

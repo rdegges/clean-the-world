@@ -141,6 +141,7 @@ func _warm_effects() -> void:
 	cam.make_current()
 	world.fx.warm_effects(cam)
 	world.shards.warm_effects(cam)
+	world.trash.weak.warm(cam)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	cam.free()

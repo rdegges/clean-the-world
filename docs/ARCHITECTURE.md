@@ -201,6 +201,13 @@ Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count
 call it, so chain collapses, bots and falls have none. It is the only game code that sets `Engine.time_scale`, and it does so only
 with one player. Code that must run on the player's clock, such as stick aim, uses `Player.impact.real` instead of `dt`.
 
+### Weak points
+
+`world/weak_spots.gd` (`TrashField.weak`) gives each item of tier 5 and up one glowing point while a player is near. A punch on it is a critical
+hit, for the player's punch only. The point moves when the item passes 75, 50 and 25 % HP. It is always on the drawn model, at punching
+height, with free ground in front of it, so a wreck deep in a pile has none until you dig it out. `pick()` prefers a weak point that lies
+right under the aim. Nothing is saved.
+
 ### Time capsules
 
 `world/capsules.gd` hides three per district inside the piles, from the city's seed. They are not trash items, so `LAYOUT` and the trash

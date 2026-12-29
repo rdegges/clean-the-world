@@ -329,6 +329,9 @@ func _draw() -> void:
 		else:      # a step away: the punch goes there
 			for k in 4:
 				draw_arc(c, 15, k * PI / 2 + .35, (k + 1) * PI / 2 - .35, 8, Color(1, .8, .45, .5), 1.6, true)
+		if i == player.aim_item and player.aim_weak:
+			for k in 4:
+				draw_line(c + Vector2.from_angle(PI * (.25 + .5 * k)) * 12, c + Vector2.from_angle(PI * (.25 + .5 * k)) * 22, Color(1, .42, .26), 3.0, true)
 		var d: Dictionary = Data.trash[world.trash.type[i]]
 		var hp := world.trash.hp[i] / world.trash.hp0[i]
 		if d.tier >= 2 or hp < 1:
