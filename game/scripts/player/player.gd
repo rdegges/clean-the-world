@@ -25,6 +25,7 @@ var cam: CamRig
 var battery := 100.0
 var hopper := PackedFloat32Array([0, 0, 0, 0, 0])
 var carried := 0.0
+var recovery: ScrapSim.Recovery
 var facing := 0.0
 var input_locked := false
 var dead := false
@@ -655,11 +656,13 @@ func _shutdown() -> void:
 	seat.rumble(.5, .2, .8)
 	shutdown_started.emit()
 	if Game.stat.blackbox <= 0:
+		var drop := ScrapSim.Recovery.new()
 		for m in 5:
 			var lost := hopper[m] * (1.0 - Data.SHUTDOWN_KEEP)
 			hopper[m] -= lost
 			if lost > .2:
-				world.scrap.spawn(position + Vector3(0, 1.4, 0), Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), m, lost)
+				world.scrap.spawn(position + Vector3(0, 1.4, 0), Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), m, lost, drop)
+				recovery = drop
 		carried *= Data.SHUTDOWN_KEEP
 	await get_tree().create_timer(3.2, false).timeout
 	if not is_inside_tree():

@@ -32,6 +32,19 @@ var _mm: Array[MultiMesh] = []
 var _drawn := PackedInt32Array() # fixed PER slots per material
 var _used := PackedInt32Array()
 var live := 0
+var _drops: Dictionary[int, Recovery] = {}   # loose piece ID to shutdown load
+
+
+## One player's latest loss. The pieces can scatter into different bundles.
+class Recovery:
+	var pieces: Array[int] = []
+	var bundles: Array[ScrapBundles.Bundle] = []
+
+	func location(scrap: ScrapSim) -> Vector3:
+		for b in bundles:
+			if is_instance_valid(b) and b.total > .01:
+				return b.position
+		return scrap.p[pieces[0]] if pieces else Vector3.INF
 
 
 func _ready() -> void:
@@ -87,11 +100,16 @@ func is_full() -> bool:
 
 
 ## Returns the number of the new piece, or -1 when there are too many and the scrap went straight into a bundle.
-func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> int:
+func spawn(at: Vector3, vel: Vector3, m: int, u: float, drop: Recovery = null) -> int:
 	if live == MAX or _used[m] >= PER:
-		world.bundles.add(at, m, u)
+		var b := world.bundles.add(at, m, u)
+		if drop:
+			drop.bundles.append(b)
 		return -1
 	var i := _free[MAX - live - 1]
+	if drop:
+		_drops[i] = drop
+		drop.pieces.append(i)
 	rest[i] = 0
 	live += 1
 	p[i] = at
@@ -110,6 +128,12 @@ func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> int:
 
 
 func remove(i: int) -> void:
+	if _drops.has(i):
+		var drop := _drops[i]
+		drop.pieces.erase(i)
+		_drops.erase(i)
+		if target[i] is ScrapBundles.Bundle and target[i] not in drop.bundles:
+			drop.bundles.append(target[i])
 	# Keep resting pieces in the visible prefix without redrawing them.
 	var m := mat[i]
 	var mm := _mm[m]

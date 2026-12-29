@@ -122,8 +122,10 @@ func _for(at: Vector3) -> Bundle:
 
 
 ## Adds scrap at once, without pieces flying.
-func add(at: Vector3, m: int, u: float) -> void:
-	_for(at).collect(m, u)
+func add(at: Vector3, m: int, u: float) -> Bundle:
+	var b := _for(at)
+	b.collect(m, u)
+	return b
 
 
 ## Hand scrap to who, piece by piece. room: how much who can still take.

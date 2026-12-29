@@ -374,6 +374,8 @@ func _draw() -> void:
 	if _hit_left > 0:
 		_draw_hit(c)
 	_compass(W, M)
+	if player.recovery and not player.dead:
+		_recovery()
 	if partner:
 		_name_partner()
 		_draw_partner_warning(Vector2(W * .5 - 62, M + 104))
@@ -442,6 +444,41 @@ func _draw_card(c: Vector2) -> void:
 	_text(Vector2(c.x, y + 50), _card.sub, 24, Color(_card.color, a), 1, _fs)
 	if _card.body != "":
 		_text(Vector2(c.x, y + 94), _card.body, 27, Color(UiKit.TEXT, a * smoothstep(1.0, 2.2, _card.t) * .9), 1, _fm)
+
+
+## Pin the lost load to the world, or point back to it from the edge of this player's view.
+func _recovery() -> void:
+	var at := player.recovery.location(world.scrap)
+	if at == Vector3.INF:
+		player.recovery = null
+		return
+	var cam := player.cam.cam
+	var d := at - player.position
+	var label := "Lost scrap  %d m" % roundi(d.length())
+	var width := _fb.get_string_size(label, 0, -1, int(24 * Game.settings.text_scale)).x + 32
+	var margin := width * .5 + 36
+	at.y += 1.5
+	var tip := Vector2.ZERO
+	var side := 0
+	if cam.is_position_behind(at):
+		side = 1 if cam.to_local(at).x >= 0 else -1
+	else:
+		tip = cam.unproject_position(at) * area / cam.get_viewport().get_visible_rect().size
+		if tip.x < margin or tip.x > area.x - margin:
+			side = -1 if tip.x < area.x * .5 else 1
+	var pos := Vector2(tip.x, clampf(tip.y - 56, 150, area.y * .58))
+	if side:
+		pos = Vector2(margin if side < 0 else area.x - margin, area.y * .45)
+	var height: float = 32 * Game.settings.text_scale + 10
+	var rect := Rect2(pos - Vector2(width, height) * .5, Vector2(width, height))
+	draw_style_box(UiKit.box(Color(.03, .06, .07, .92), UiKit.CORE, 2, 8), rect)
+	_text(pos + Vector2(0, 8 * Game.settings.text_scale), label, 24, UiKit.TEXT, 1, _fb)
+	var dir := Vector2(side, 0) if side else Vector2.DOWN
+	var end := pos + dir * ((width if side else height) * .5 + 20)
+	var wing := dir.orthogonal() * 11
+	var arrow := PackedVector2Array([end - dir * 10 - wing, end, end - dir * 10 + wing])
+	draw_polyline(arrow, Color(0, 0, 0, .8), 9, true)
+	draw_polyline(arrow, UiKit.CORE, 5, true)
 
 
 ## Point at the same piece the pulse named, even when it rolls away. Guide a turn if it's behind us.
