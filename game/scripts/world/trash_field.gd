@@ -1224,6 +1224,7 @@ func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vec
 		_shed(i, from, 1.0, by != null, at)
 	_remove(i)
 	Game.broken_total += 1
+	_count(i)
 	if not silent:
 		world.fx.shatter(center(i), rad[i], d.sound, tier, from)
 	world.scrap.burst(center(i), rad[i], d.mix, Data.TIER_UNITS[tier - 1], Data.TIER_CHUNKS[tier - 1], from)
@@ -1235,6 +1236,11 @@ func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vec
 	if Game.stat.quake > 0 and tier >= 4 and not silent:
 		for j in near(center(i), rad[i] + 1.5):
 			damage.call_deferred(j, hp0[i] * Game.stat.quake, center(i), by)
+
+
+func _count(i: int) -> void:
+	var id: String = Data.trash[type[i]].id
+	Game.kinds[id] = Game.kinds.get(id, 0) + 1
 
 
 func _remove(i: int) -> void:
@@ -1365,6 +1371,8 @@ func dead_bits() -> String:
 
 func _load_dead() -> void:
 	var st := Game.city_state(world.key)
+	var counted: bool = st.get("counted", false)      # not in saves from before the journal: count what is gone, once
+	st.counted = true
 	if not st.dead is String:
 		return
 	if st.get("count", -1) == count and st.get("layout", 1) == LAYOUT:
@@ -1376,6 +1384,10 @@ func _load_dead() -> void:
 		for i in count:
 			if zone[i] < st.restored.size() and st.restored[zone[i]]:
 				_remove(i)
+	if not counted:
+		for i in count:
+			if alive[i] == 0 and not wreck.has(i):      # wreckage may just as well have sunk
+				_count(i)
 	# What stood on cleared trash has come down since.
 	var order := []
 	for i in count:

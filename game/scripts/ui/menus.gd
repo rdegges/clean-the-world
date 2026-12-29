@@ -121,6 +121,7 @@ func _show() -> void:
 		"pause": _pause()
 		"settings": _settings()
 		"map": _map()
+		"journal": _journal()
 		"world": _world()
 		"confirm_new": _confirm_new()
 		"controls": _controls()
@@ -292,6 +293,7 @@ func _pause() -> void:
 		v.add_child(UiKit.label("A controller is gone. Press [A] on another one.", 24, UiKit.WARN.lightened(.2), "Medium"))
 	_btn(v, "Resume", back)
 	_btn(v, "Map", func(): open("map", true))
+	_btn(v, "Journal", func(): open("journal", true))
 	if Controls.seats.is_empty():
 		_btn(v, "Photo mode", func(): open("photo", true))
 	_btn(v, "Settings", func(): open("settings", true))
@@ -423,6 +425,28 @@ func _map() -> void:
 	v.add_child(CityMap.legend(world))
 	_btn(v, "World map", func(): open("world", true))
 	_btn(v, "Back", back)
+
+
+func _journal() -> void:
+	var v := _panel("JOURNAL     " + Data.CITIES[world.key].title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var j := Journal.new(world)
+	var tabs: Array[Button] = []
+	var mark := func():
+		for i in tabs.size():
+			tabs[i].add_theme_color_override("font_color", UiKit.AMBER if i == j.page else UiKit.TEXT)
+	for i in Journal.PAGES.size():
+		tabs.append(_btn(row, Journal.PAGES[i], func():
+			j.turn_to(i)
+			mark.call()))
+	_btn(row, "Back", back)
+	for b: Button in row.get_children():
+		b.custom_minimum_size.x = 0
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mark.call()
+	v.add_child(j)
 
 
 func _world() -> void:

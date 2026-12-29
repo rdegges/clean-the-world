@@ -24,9 +24,10 @@ var skills := {}
 var stat := {}
 var city := "portland"
 var unlocked := ["portland"]
-var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int]}
+var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "counted": its dead trash is in `kinds`}
 var play_time := 0.0
 var broken_total := 0
+var kinds := {}           ## trash id -> how many were broken, in all cities
 var tutorial := 0
 var settings := DEFAULT_SETTINGS.duplicate()
 var third_person := true
@@ -50,7 +51,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}
-	play_time = 0; broken_total = 0; tutorial = 0
+	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0
 	recompute()
 
 
@@ -160,7 +161,7 @@ func recompute() -> void:
 # ---- world-dependent multipliers ---------------------------------------------
 func city_state(key := city) -> Dictionary:
 	if not cities.has(key):
-		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": []}
+		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": [], "counted": true}
 	return cities[key]
 
 
@@ -244,7 +245,7 @@ func save() -> void:
 	if not save_enabled:
 		return
 	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
-		"cities": cities, "time": play_time, "broken": broken_total, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
+		"cities": cities, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
 		"at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -267,6 +268,9 @@ func load_game() -> bool:
 	watts = d.watts; total_watts = d.total; cores = int(d.cores); city = d.city
 	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99))
 	third_person = d.get("third", true); cam_dist = d.get("cam", 4.6)
+	var had: Dictionary = d.get("kinds", {})
+	for id in had:
+		kinds[id] = int(had[id])
 	for id in d.skills:
 		if Data.SKILLS.has(id):
 			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
@@ -275,6 +279,8 @@ func load_game() -> bool:
 			var c: Dictionary = d.cities[k]
 			c.memories = c.memories.map(func(x): return int(x))
 			c.capsules = c.get("capsules", []).map(func(x): return int(x))
+			if not d.has("kinds"):      # from before the journal, or saved again by such a version
+				c.erase("counted")
 			cities[k] = c
 	recompute()
 	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)

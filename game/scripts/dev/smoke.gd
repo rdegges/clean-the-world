@@ -35,6 +35,10 @@ func _loose() -> float:
 	return n
 
 
+func _sum(d: Dictionary) -> int:
+	return d.values().reduce(func(a, b): return a + b, 0)
+
+
 ## Trash left, without the street wreckage, which sinks by itself as a place heals.
 func _left() -> int:
 	var t: TrashField = main.world.trash
@@ -43,6 +47,48 @@ func _left() -> int:
 		if t.alive[i] and not t.wreck.has(i):
 			n += 1
 	return n
+
+
+## Everything found is in the journal, and nothing else is named.
+func _journal() -> void:
+	var menus: Menus = main.menus
+	var st := Game.city_state()
+	await _tap("pause")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check("journal: opens from the pause menu", menus.stack == ["pause", "journal"])
+	var j: Journal = menus._root.find_children("*", "Journal", true, false)[0]
+	var read := func() -> Array: return j._scroll.find_children("*", "Label", true, false).map(func(l): return l.text)
+	var said: Array = read.call()
+	var fine: bool = said[0].begins_with("%d of 5 memories     %d of 15 " % [st.memories.size(), st.capsules.size()])
+	for z in 5:
+		var zn: Dictionary = main.world.def.zones[z]
+		fine = fine and (zn.memory in said) == (z in st.memories)
+		for k in Capsules.PER_ZONE:
+			fine = fine and (zn.capsules[k] in said) == (z * Capsules.PER_ZONE + k in st.capsules)
+	_check("journal: shows the memories and capsules that were found, and hides the others", fine and st.memories.size() == 1 and st.capsules.size() > 0)
+	j._scroll.get_child(0).custom_minimum_size.y = 2000      # as if the page were long
+	Input.action_press("ui_down")
+	await _frames(12)
+	Input.action_release("ui_down")
+	_check("journal: down scrolls", j._scroll.scroll_vertical > 0 and menus.stack[-1] == "journal")
+	var had: Array = st.species
+	st.species = [main.world.fauna.returning()[1]]
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_A)
+	said = read.call()
+	_check("journal: names only the species that returned", j.page == 1 and j._scroll.scroll_vertical == 0 and st.species[0] in said and said.size() == 2)
+	st.species = had
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_A)
+	said = read.call()
+	var list := Journal.kinds(main.world, false) + Journal.kinds(main.world, true)
+	_check("journal: names only the trash that was broken (%d of %d kinds)" % [list.filter(func(k): return k[1] > 0).size(), list.size()],
+		j.page == 2 and list.all(func(k): return (k[0] in said) == (k[1] > 0)))
+	await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_B)
+	_check("journal: B goes back to play", not menus.is_open() and not get_tree().paused)
 
 
 ## The map button draws the city; the world list is one button further.
@@ -185,6 +231,7 @@ func _photo_mode() -> void:
 	var eye: Camera3D = p.cam.cam
 	await _press(JOY_BUTTON_START)
 	var was := [p.position, eye.global_transform, p.battery, get_viewport().scaling_3d_scale]
+	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
@@ -1523,6 +1570,8 @@ func _run() -> void:
 	await _frames(20)
 	await _until(func(): return caps.all.all(func(c): return not c.buried or c.id >= Capsules.PER_ZONE), 5)
 	_check("time capsules surface in a restored district", caps.all.filter(func(c): return not c.buried).size() >= Capsules.PER_ZONE)
+	_check("the journal counts every piece broken", _sum(Game.kinds) == Game.broken_total and Game.broken_total > 0)
+	await _journal()
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
@@ -1532,15 +1581,32 @@ func _run() -> void:
 	var left := _left()
 	var loose := _loose()
 	var had := [Game.watts, Game.cores, Game.skills.duplicate()]
+	var kinds := Game.kinds.duplicate()
 	await main.to_title()
 	Game.new_game()
 	_check("save loads", Game.load_game())
+	_check("the journal's counts survive", Game.kinds == kinds)
+	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	past.erase("kinds")      # as in a save from before the journal
+	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(past))
+	file.close()
+	Game.new_game()
+	Game.load_game()
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("draw slots after reload", _draw_slots_ok(main.world.trash))
 	_check("loading lights no fuse", main.world.trash.blasts.burning.is_empty())
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
+	var gone := {}
+	for i in main.world.trash.count:
+		if not main.world.trash.alive[i] and not main.world.trash.wreck.has(i):
+			var id: String = Data.trash[main.world.trash.type[i]].id
+			gone[id] = gone.get(id, 0) + 1
+	_check("an old save gets its counts from the trash that is gone (%d)" % _sum(gone), Game.kinds == gone and _sum(gone) > 0)
+	main.world.trash._load_dead()
+	_check("and only once", Game.kinds == gone)
 	caps = main.world.capsules
 	_check("time capsules survive in their places", Game.city_state().capsules == opened and caps.all.size() == hidden_left and
 		caps.all.all(func(c): return Vector2(c.position.x, c.position.z).distance_to(Vector2(places[c.id].x, places[c.id].z)) < .01))

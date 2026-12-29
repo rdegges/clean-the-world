@@ -200,6 +200,15 @@ func get_all_species() -> Array:
 	return _species.map(func(s: Species) -> String: return s.title)
 
 
+## Only those that left and can come back, not the animals of the ruin.
+func returning() -> Array[String]:
+	var out: Array[String] = []
+	for s in _species:
+		if s.at > .05:
+			out.append(s.title)
+	return out
+
+
 func count() -> int:
 	var n := 0
 	for s in _species:
