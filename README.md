@@ -62,6 +62,8 @@ The journal in the pause menu keeps what you found: memories, time capsules, ani
 
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
 
+With a controller, *Aim help* slows the right stick over small things, and a punch steps up to a piece just out of reach. You can switch it off in Settings.
+
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 
 ### Photo mode

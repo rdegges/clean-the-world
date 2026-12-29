@@ -372,7 +372,7 @@ func _settings() -> void:
 		Game.settings.quality = i
 		apply_video())
 	g.add_child(o)
-	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["taa", "Temporal anti-aliasing"], ["invert_y", "Invert look"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
+	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["taa", "Temporal anti-aliasing"], ["invert_y", "Invert look"], ["aim_help", "Aim help (controller)"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
 		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
 		var c := CheckButton.new()
 		c.button_pressed = Game.settings[s[0]]

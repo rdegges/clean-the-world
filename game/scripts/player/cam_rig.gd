@@ -142,8 +142,9 @@ func _process(dt: float) -> void:
 		# Response curve: fine aim near the centre, fast turns at the edge.
 		var mag := l.length()
 		_look = _look.lerp(l * mag * mag if mag > 0 else Vector2.ZERO, 1.0 - exp(-18.0 * dt))
-		yaw -= _look.x * 3.6 * Game.settings.pad_sens * dt
-		pitch -= _look.y * 2.4 * Game.settings.pad_sens * dt * (-1.0 if Game.settings.invert_y else 1.0)
+		var turn: float = Game.settings.pad_sens * player.aim_help.slow(mag) * dt
+		yaw -= _look.x * 3.6 * turn
+		pitch -= _look.y * 2.4 * turn * (-1.0 if Game.settings.invert_y else 1.0)
 	pitch = clampf(pitch, -1.35, 1.2)
 	yaw = wrapf(yaw, -PI, PI)
 	blend = move_toward(blend, 1.0 if third and not tight else 0.0, dt * 4.5)

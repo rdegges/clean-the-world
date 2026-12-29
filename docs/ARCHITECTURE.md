@@ -95,6 +95,13 @@ interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Trav
 
 `player/pad_travel.gd` is the first user: the list of Relay Pads. `Player.beam_to()` moves a robot there, and Recall uses it too.
 
+## Aiming
+
+`TrashField.pick()` finds what a punch hits, for every device. `player/aim_help.gd` adds two things for a player on a controller: the look
+stick slows down over a small item, and `AimHelp.item` is a piece just out of reach that the next punch steps up to and hits. A piece in
+reach comes first, unless the aim clearly misses it and the reticle is on a small piece behind it. `AimHelp.target()` is what the next punch
+goes for. `Player.aim_item` stays separate and is always within reach.
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,

@@ -317,11 +317,15 @@ func _draw() -> void:
 			_text(Vector2(ax + 28, by + 14), player.seat.glyph(a[1]), 18, UiKit.DIM, 1)
 	# --- centre: reticle, target, charge ring
 	var c := area * .5
-	var hot := player.aim_item >= 0
+	var i := player.aim_help.target()
+	var hot := i >= 0
 	draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
 	if hot:
-		draw_arc(c, 13, 0, TAU, 32, Color(1, .8, .45, .5), 1.6, true)
-		var i := player.aim_item
+		if i == player.aim_item:
+			draw_arc(c, 13, 0, TAU, 32, Color(1, .8, .45, .5), 1.6, true)
+		else:      # a step away: the punch goes there
+			for k in 4:
+				draw_arc(c, 15, k * PI / 2 + .35, (k + 1) * PI / 2 - .35, 8, Color(1, .8, .45, .5), 1.6, true)
 		var d: Dictionary = Data.trash[world.trash.type[i]]
 		var hp := world.trash.hp[i] / world.trash.hp0[i]
 		if d.tier >= 2 or hp < 1:
