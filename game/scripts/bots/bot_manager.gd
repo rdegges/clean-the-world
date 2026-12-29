@@ -13,6 +13,7 @@ var _runners: Array[Bot] = []       ## whose ways the finder works out now
 
 
 func _ready() -> void:
+	world.bots = self
 	for k in Data.BOT_EVOLVE:
 		_tiers[k] = Evolution.bot_tier(k)
 	_ranks = Evolution.bought(false)

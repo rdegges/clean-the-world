@@ -191,6 +191,8 @@ var trash: Array[Dictionary] = []
 var trash_index := {}
 var wrecks := {}                  ## model name of breakable wreckage -> type
 var slabs: Array[int] = []        ## types of packed scrap: what the big piles are made of
+var sorters: Array = []           ## stations of the sorting line, in the order of the belt
+var machines := {}                ## id -> machine of the Recycling Compound
 
 
 func _enter_tree() -> void:
@@ -213,6 +215,41 @@ func _enter_tree() -> void:
 		wrecks[k] = trash.size()
 		var mix := {"metals": .75, "polymers": .15, "circuits": .10} if w[2] == "metal" else {"metals": .25, "glass": .15, "polymers": .25, "organics": .35}
 		trash.append({"id": k, "name": w[0], "tier": w[1], "sound": w[2], "mix": mix, "cities": ["-"], "dims": w[3], "wreck": true})
+	sorters = JSON.parse_string(FileAccess.get_file_as_string("res://data/sorters.json"))
+	for m in JSON.parse_string(FileAccess.get_file_as_string("res://data/machines.json")):
+		machines[m.id] = m
+	for problem in compound_problems(sorters, machines):
+		push_error("Compound data: " + problem)
+
+
+## What is wrong with the stations and machines. Every unit must find a way off the belt, so the last station takes all.
+static func compound_problems(stations: Array, plant: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var ids := {}
+	var fed := {}
+	for s in stations:
+		if ids.has(s.id):
+			out.append("station %s is there twice" % s.id)
+		ids[s.id] = true
+		if s.gates.is_empty() and not s.get("optional", false):
+			out.append("station %s takes nothing" % s.id)
+		for g in s.gates:
+			fed[g.machine] = true
+			if not g.material in MATERIALS:
+				out.append("station %s: unknown material %s" % [s.id, g.material])
+			if g.share <= 0 or g.share > 1:
+				out.append("station %s: share %s is not in 0..1" % [s.id, g.share])
+			if not plant.has(g.machine) or not g.stream in plant[g.machine].accepts:
+				out.append("station %s: %s does not accept %s" % [s.id, g.machine, g.stream])
+	for m in MATERIALS:
+		if stations.is_empty() or not stations[-1].gates.any(func(g): return g.material == m and g.share == 1 and g.machine == "reclaimer"):
+			out.append("the last station does not send all %s to the Reclaimer" % m)
+	for id in plant:
+		if not fed.has(id):
+			out.append("nothing feeds the %s" % id)
+		if id != "reclaimer" and (plant[id].batch <= 0 or plant[id].seconds <= 0 or plant[id].capacity < plant[id].batch):
+			out.append("%s cannot run a batch" % id)
+	return out
 
 
 func model_path(t: int) -> String:

@@ -230,8 +230,8 @@ func _process(dt: float) -> void:
 
 
 # ---- persistence ------------------------------------------------------------------------------
-## Loose pieces are saved as bundles too, so no scrap is lost.
-func store() -> void:
+## Loose pieces are saved as bundles too, and so is what somebody carries, as [where, units]. So no scrap is lost.
+func store(carried := []) -> void:
 	var out := []
 	for b in all:
 		out.append([snappedf(b.position.x, .01), snappedf(b.position.z, .01)] + Array(b.units))
@@ -239,16 +239,21 @@ func store() -> void:
 	for i in s.MAX:
 		if s.state[i] == 0 or s.state[i] == 4:
 			continue
-		var into: Array = []
-		for o in out:
-			if Vector2(o[0] - s.p[i].x, o[1] - s.p[i].z).length() < JOIN:
-				into = o
-				break
-		if into.is_empty():
-			into = [snappedf(s.p[i].x, .01), snappedf(s.p[i].z, .01), 0.0, 0.0, 0.0, 0.0, 0.0]
-			out.append(into)
-		into[2 + s.mat[i]] += s.units[i]
+		_saved_at(out, s.p[i])[2 + s.mat[i]] += s.units[i]
+	for c in carried:
+		for m in 5:
+			if c[1][m] > 0:
+				_saved_at(out, c[0])[2 + m] += c[1][m]
 	Game.city_state(world.key).bundles = out
+
+
+## The saved bundle for scrap at this place, a new one if there is none near.
+func _saved_at(out: Array, at: Vector3) -> Array:
+	for o in out:
+		if Vector2(o[0] - at.x, o[1] - at.z).length() < JOIN:
+			return o
+	out.append([snappedf(at.x, .01), snappedf(at.z, .01), 0.0, 0.0, 0.0, 0.0, 0.0])
+	return out[-1]
 
 
 func restore() -> void:

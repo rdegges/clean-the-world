@@ -1012,7 +1012,7 @@ func _unload(how: String) -> Array:
 	var p: Player = main.player
 	var w: CityWorld = main.world
 	var un := p.unloader
-	await _until(func(): return not un.owns_punch() and w.queued <= 0, 20)
+	await _until(func(): return not un.owns_punch() and w.compound.queued <= 0, 20)
 	Game.stat.press = 0.0      # so that everything stays in the queue, where it can be counted
 	p.battery = Game.stat.battery
 	p.hopper.fill(0)
@@ -1033,10 +1033,10 @@ func _unload(how: String) -> Array:
 	while (p.carried > 0 or un.owns_punch() or un._air > 0) and Time.get_ticks_msec() - t < 20000:
 		await get_tree().process_frame
 		var beat := un.rhythm.beats
-		if w.queued > got and beat.size():
+		if w.compound.queued > got and beat.size():
 			_landed += 1
 			_astray = maxf(_astray, absf(beat[0]))
-		got = w.queued
+		got = w.compound.queued
 		var hint: bool = main.hud._hint.ends_with("ring closes")
 		if hint and not shown:
 			shown = true
@@ -1050,17 +1050,17 @@ func _unload(how: String) -> Array:
 			else:
 				Input.action_release("punch")
 	Input.action_release("punch")
-	var out := [w.queued / p.capacity(), (Time.get_ticks_msec() - t) / 1000.0, p._side != side]
+	var out := [w.compound.queued / p.capacity(), (Time.get_ticks_msec() - t) / 1000.0, p._side != side]
 	await get_tree().process_frame      # the Tipping Frame returns to idle before the rhythm clears
 	if how == "beat":
 		var extra := 0.0
 		for m in 5:
-			extra += (w.queue[m] - load_units[m]) * Game.unit_value(Data.MATERIALS[m], w.heal)
+			extra += (w.compound.queue[m] - load_units[m]) * Game.unit_value(Data.MATERIALS[m], w.heal)
 		_check("press recap matches the extra scrap in the queue", un.rhythm._recap_t > 0 and absf(un.rhythm._recap - extra) < .001)
 	else:
 		_check("no press recap without extra scrap", un.rhythm._recap_t == 0)
-	w.queue.fill(0)
-	w.queued = 0
+	w.compound.queue.fill(0)
+	w.compound.queued = 0
 	Game.stat.press = Data.BASE.press
 	return out
 
@@ -2610,6 +2610,174 @@ func _rally(p: Player) -> void:
 	p.cam.blend = 1.0 if third else 0.0
 
 
+## The stations and machines, and that a mistake in them would be found.
+func _compound_data() -> void:
+	_check("compound: the catalogues are sound", Data.compound_problems(Data.sorters, Data.machines).is_empty())
+	_check("compound: seven stations in order, six machines", Data.sorters.map(func(s): return s.id) == ["trommel", "magnet", "eddy", "optical", "arm", "pick", "residue"]
+		and Data.machines.keys() == ["composter", "foundry", "shredder", "glass_furnace", "disassembler", "reclaimer"])
+	var bad: Array = Data.sorters.duplicate(true)
+	bad[0].gates[0].machine = "oven"
+	bad[-1].gates.pop_back()
+	_check("compound: a gate to nowhere and scrap that stays on the belt are found", Data.compound_problems(bad, Data.machines).size() == 3)      # and nothing feeds the Composter
+
+
+func _units(a: Array) -> float:
+	return a.reduce(func(x, y): return x + y, 0.0)
+
+
+## The scrap that the saved state of this city holds in bundles.
+func _bundled() -> float:
+	return Game.city_state().bundles.reduce(func(a, b): return a + _units(b.slice(2)), 0.0)
+
+
+## No unit may get lost between the plate, the machines and the save, and the sorter may not change what scrap is worth.
+func _compound() -> void:
+	var playing := func(): return main.state == "play" and not main._busy
+	var load_ := PackedFloat32Array([3.0, 5.5, 7.25, 2.0, 1.5])
+	var worth := func(units: Array) -> float: return range(5).reduce(func(a, m): return a + units[m] * Game.unit_value(Data.MATERIALS[m], main.world.heal), 0.0)
+	# The Reclaimer burns every unit for the plain price.
+	var c := Compound.new()
+	for m in 5:
+		c.route(m, load_[m])
+	_check("compound: without machines all scrap goes to the Reclaimer", c.queue == load_ and is_equal_approx(c.queued, 19.25) and c.gate("foundry") == Compound.MISSING and c.gate("reclaimer") == Compound.OPEN)
+	var had := Game.watts
+	var pressed := 0.0
+	var bales := []
+	for i in 4000:
+		pressed += c.press(1.0 / 60, main.world.heal)
+		var b := c.bale()
+		if not b.is_empty():
+			bales.append(b)
+	_check("compound: every unit is pressed (%.3f)" % pressed, absf(pressed - 19.25) < .01 and c.queued < .01)
+	_check("compound: for exactly the plain price (%.3f W)" % (Game.watts - had), absf(Game.watts - had - worth.call(load_)) < .02)
+	_check("compound: bales show the main material and carry all the Watts", bales.size() > 1 and bales[0].m == 2 and absf(bales.reduce(func(a, b): return a + b.watts, 0.0) - (Game.watts - had)) < .001)
+	Game.watts = had
+	# What the next steps build on: a machine takes its share until it is full, and the rest rides on.
+	Game.compound = Game.clean_compound({"machines": {"foundry": {"buffer": {"steel": 100.0}}, "oven": {}}})
+	c = Compound.new()
+	c.route(2, 10.0)
+	_check("compound: magnet and eddy current split the metals", is_equal_approx(Game.compound.machines.foundry.buffer.steel, 107) and is_equal_approx(Game.compound.machines.foundry.buffer.nonferrous, 3) and c.queued == 0)
+	c.route(2, 30.0)
+	_check("compound: what a full machine cannot take goes to the Reclaimer", is_equal_approx(c.held("foundry"), 120) and is_equal_approx(c.queued, 20) and c.gate("foundry") == Compound.FULL)
+	_check("compound: a machine that no longer exists is left out", Game.compound.machines.keys() == ["foundry"])
+	Game.compound = Game.clean_compound({})
+
+	# The line itself.
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var line := w.sort_belt
+	p.spawn_at(p.base_spot(), 0)
+	p.hopper.fill(0)
+	p.carried = 0
+	await _until(func(): return line.running and w.compound.queued <= 0, 20)
+	_check("sorter: few pieces, and no bodies", line.pieces.size() <= 48 and line.find_children("*", "CollisionObject3D", true, false).is_empty())
+	_check("sorter: a gate at every station that takes something, open only to the Reclaimer", line.gates.map(func(g): return g.state) == [0, 0, 0, 0, 0, 1])
+	Game.stat.press = 0.0
+	main.bots._add("picker", 9)
+	var bot: BotManager.Bot = main.bots.bots[-1]
+	bot.set_process(false)
+	bot.load_ = load_.duplicate()
+	bot.amount = 19.25
+	var queued := w.compound.queued
+	bot._deliver()
+	_check("sorter: what a bot delivers comes in", absf(w.compound.queued - queued - 19.25) < .01)
+	await _until(func(): return line.pieces.any(func(n): return n.visible), 3)
+	_check("sorter: and rides on the belt", line.pieces.any(func(n): return n.visible))
+	p.spawn_at(w.reclaimer.position + Vector3(0, 0, -70), 0)
+	await _until(func(): return not line.running, 3)
+	var still: float = line._belt.uv1_offset.y
+	w.press_add(0, 1.0)
+	await _frames(10)
+	_check("sorter: stands still while nobody is near, but counts", not line.running and line._belt.uv1_offset.y == still and _units(line._waiting) == 0 and w.compound.queued > queued + 20)
+
+	# An autosave: nothing changes in the city, and the save holds everything.
+	p.hopper = load_.duplicate()
+	p.carried = 19.25
+	bot.load_ = load_.duplicate()
+	var loose := _loose()
+	queued = w.compound.queued
+	main.store(false)
+	var others := 0.0
+	for b in main.bots.bots:
+		others += _units(b.load_)
+	_check("autosave: the robot keeps its load", p.carried == 19.25 and p.hopper == load_ and w.compound.queued == queued)
+	var before := Game.compound.duplicate(true)
+	Game.compound = {}
+	var known := _bundled()
+	_check("autosave: the save has the load in a bundle (%.2f)" % known, absf(known - loose - 19.25 - others) < .1)
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	Game.compound = Game.clean_compound(saved.compound)
+	c = Compound.new()
+	c.restore()
+	_check("autosave: and what waits for the press", absf(c.queued - queued) < .01 and absf(_units(before.queue) - queued) < .01)
+	Game.compound = before
+
+	# Quitting to the title and travelling, with an armful in the air.
+	for how in ["quit", "travel"]:
+		w = main.world
+		p = main.player
+		Game.stat.press = 0.0
+		main.bots._add("picker", 9)
+		bot = main.bots.bots[-1]
+		bot.set_process(false)
+		p.spawn_at(w.reclaimer.to_global(Unloader.PLATE), 0)
+		p.battery = Game.stat.battery
+		p.hopper = PackedFloat32Array([0, 0, p.capacity(), 0, 0])
+		p.carried = p.capacity()
+		w.press_add_all(load_)
+		await _until(func(): return not p.unloader.flying.is_empty(), 8)
+		_check("%s: an armful is in the air" % how, p.unloader.flying.size() == 1)
+		bot.load_ = load_.duplicate()
+		var stays := _loose() + p.carried + _units(p.unloader.in_hands())
+		for b in main.bots.bots:
+			stays += _units(b.load_)
+		var pays := Array(w.compound.queue)
+		for a in p.unloader.flying:
+			for m in 5:
+				pays[m] += a.units[m]
+		var due: float = Game.watts + w.compound._paid + worth.call(pays) + (0 if p.streak.count == 0 else p.streak.worth())
+		if how == "quit":
+			main.to_title()      # both save before their first pause, so nothing can move in between
+		else:
+			main.menus.travel.emit(Game.city, Game.shift)
+		_check("%s: the press pays all it holds (%.2f W, due %.2f)" % [how, Game.watts, due], absf(Game.watts - due) < .05)
+		_check("%s: every load waits in the city (%.2f units, was %.2f)" % [how, _bundled(), stays], absf(_bundled() - stays) < .1)
+		_check("%s: nothing is counted twice" % how, _units(Game.compound.queue) == 0 and Game.compound.owed == 0 and p.carried == 0)
+		var watts := Game.watts
+		await _until(func(): return not main._busy and main.state == ("title" if how == "quit" else "play") and main.player != null)
+		if how == "quit":
+			Game.new_game()
+			_check("quit: the save has it too", Game.load_game() and absf(_bundled() - stays) < .1 and absf(Game.watts - watts) < 1)
+			main._drop_world()
+			main.menus.play_continue.emit()
+			await _until(playing)
+		var there: float = _loose() + main.player.carried + main.world.compound.queued
+		for q in main.bots.bots:
+			there += _units(q.load_)
+		_check("%s: and it is there afterwards (%.2f)" % [how, there], absf(there - stays) < 1)
+
+	# Closing the window.
+	main.player.hopper = load_.duplicate()
+	main.player.carried = 19.25
+	main.store(false)
+	var stays := _bundled()
+	main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check("closing the window: the load waits in the city", main.player.carried == 0 and absf(_bundled() - stays) < .1 and Game.compound.owed == 0)
+
+	# A save from before the compound.
+	main.store()
+	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	past.erase("compound")
+	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(past))
+	file.close()
+	Game.compound = {}
+	_check("compound: an older save starts with an empty one", Game.load_game() and Game.compound == {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "machines": {}})
+	for junk in [null, 5, {"queue": "x", "machines": []}, {"machines": {"foundry": 1}}]:
+		if Game.clean_compound(junk) != Game.compound:
+			_check("compound: a broken entry %s loads as empty" % [junk], false)
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -2618,6 +2786,7 @@ func _run() -> void:
 	for t in Data.trash.size():
 		if not ResourceLoader.exists(Data.model_path(t)):
 			_check("model for %s" % Data.trash[t].id, false)
+	_compound_data()
 
 	# The loading screen follows the real work. Frames must get through, or its bar would stand still.
 	var bar: LoadScreen = main.loading
@@ -3090,8 +3259,10 @@ func _run() -> void:
 	Game.stat.carry = capacity
 	await _throwing(main.player)
 	await _dive()
+	await _compound()
 
 	# Save, go to the title, continue: nothing may change.
+	main.world.pack_up()      # else the load is on the robot now and in a bundle after
 	main.store()
 	var left := _left()
 	var loose := _loose()
@@ -3220,8 +3391,8 @@ func _second_shift(full: int) -> void:
 	click.call("Not now")
 	_check("shift: No leads back", menus.stack[-1] == "world" and Game.shift == 1)
 	click.call("PORTLAND, SHIFT 2")
-	main.world.queue[2] = 100.0
-	main.world.queued = 100.0
+	main.world.compound.queue[2] = 100.0
+	main.world.compound.queued = 100.0
 	main.player.hopper[1] = 9.0
 	main.player.carried = 9.0
 	var due := Game.watts + 100 * Game.unit_value("metals", main.world.heal)

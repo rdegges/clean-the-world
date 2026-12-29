@@ -19,6 +19,7 @@ var mode := IDLE
 var u := 0.0
 var side := 1
 var armful: Armful
+var flying: Array[Armful] = []        ## thrown, not landed yet
 var _units := PackedFloat32Array([0, 0, 0, 0, 0])
 var _still := 0.0
 var _poured := 0.0
@@ -173,6 +174,18 @@ func _stop() -> void:
 		rhythm.clear()
 
 
+## Units of the armful that is out of the hopper but not thrown yet.
+func in_hands() -> PackedFloat32Array:
+	return _units if armful and armful.held else PackedFloat32Array([0, 0, 0, 0, 0])
+
+
+## The robot leaves: what flies lands now, and what it holds goes back into the hopper.
+func finish() -> void:
+	_stop()
+	for a in flying.duplicate():
+		a.arrive()
+
+
 func _armful(dt: float, at: Vector3) -> void:
 	var was := u
 	u += dt / cycle()
@@ -208,7 +221,10 @@ func _let_go(at: Vector3) -> void:
 	var w := player.world
 	var units := _units.duplicate()
 	var press: bool = player.near_base
+	armful.units = units
+	flying.append(armful)
 	armful.fly(at, func(a: Armful):
+		flying.erase(a)
 		_deliver(units)
 		if fights():      # no beat, so nothing to keep the bonus going
 			rhythm.chain = 0
@@ -287,6 +303,7 @@ func phase3() -> Vector3:
 ## A bundle of scrap: in the hands, in the air, or between the drums.
 class Armful extends Node3D:
 	var held := true
+	var units := PackedFloat32Array([0, 0, 0, 0, 0])
 	var size := 1.0
 	var _from := Vector3.ZERO
 	var _to := Vector3.ZERO
@@ -348,5 +365,8 @@ class Armful extends Node3D:
 		global_position = _from.lerp(_to, k) + Vector3(0, sin(k * PI) * .35 + (1.0 - k) * k * .5, 0)
 		rotation.x -= dt * 5.0
 		if _t >= 1.0:
-			_t = -1.0
-			_land.call(self)
+			arrive()
+
+	func arrive() -> void:
+		_t = -1.0
+		_land.call(self)

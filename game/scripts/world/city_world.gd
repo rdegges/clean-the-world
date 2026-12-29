@@ -28,6 +28,9 @@ var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var bundles: ScrapBundles
 var capsules: Capsules
+var compound: Compound
+var sort_belt: SortBelt
+var bots: BotManager                  ## once the robots are here
 var rally := Rally.new()               ## where the player called the bots
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
@@ -82,6 +85,8 @@ func pace(share: float) -> void:
 
 func setup(city: String) -> void:
 	key = city
+	compound = Compound.new()
+	compound.restore()
 	def = load_def(city)
 	water_level = def.water_level
 	_noise.seed = def.seed_ * 7919
@@ -174,6 +179,10 @@ func setup(city: String) -> void:
 					Game.record(key).species.append(n)
 				species_arrived.emit(n))
 	Game.zone_restored.connect(_celebrate)
+	# After the trash, which is placed around what stands there already.
+	sort_belt = SortBelt.new()
+	sort_belt.world = self
+	add_child(sort_belt)
 	await pace(.96)
 	_apply_air(true)
 	# World edge: invisible walls.
@@ -185,18 +194,12 @@ func setup(city: String) -> void:
 
 
 # ---- the press ----------------------------------------------------------------------------
-var queue := PackedFloat32Array([0, 0, 0, 0, 0])
-var queued := 0.0
-var _paid := 0.0
-var _batch := PackedFloat32Array([0, 0, 0, 0, 0])   ## in the next bale
-var _paid_t := 0.0
 var _income_t := 0.0
 
 
+## Everything that players, bots and Relay Pads deliver.
 func press_add(m: int, u: float) -> void:
-	queue[m] += u
-	queued += u
-	_batch[m] += u
+	compound.route(m, u)
 
 
 func press_add_all(a: PackedFloat32Array) -> void:
@@ -211,51 +214,51 @@ func _press(dt: float) -> void:
 		var w := Game.passive_income()
 		if w > 0:
 			Game.add_watts(w)
-	Sfx.loop("press_loop", queued > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
-	reclaimer.busy = queued > .01
-	if queued > .001:
-		var n := minf(queued, Game.stat.press * dt)
-		var share := n / queued
-		for m in 5:
-			var u := queue[m] * share
-			queue[m] -= u
-			_paid += u * Game.unit_value(Data.MATERIALS[m], heal)
-		queued = maxf(0, queued - n)
-		if Game.stat.charge_on_deposit > 0:
-			for p in players:
-				p.battery = minf(Game.stat.battery, p.battery + n * Game.stat.charge_on_deposit)
-	_paid_t = _paid_t + dt if _paid > 0 else 0.0
-	if _paid > 0 and _paid_t > .8:
-		Game.add_watts(_paid)
-		var m := 0   # the bale shows what most of the load was
-		var sum := 0.0
-		for q in 5:
-			sum += _batch[q]
-			if _batch[q] > _batch[m]:
-				m = q
-		reclaimer.bale(m, clampf(log(1.0 + sum) / 5.0, 0, 1), "+%s W" % Game.fmt(_paid))
-		_batch.fill(0)
-		_paid = 0
-		_paid_t = 0
+	Sfx.loop("press_loop", compound.queued > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
+	reclaimer.busy = compound.queued > .01
+	var n := compound.press(dt, heal)
+	if n > 0 and Game.stat.charge_on_deposit > 0:
+		for p in players:
+			p.battery = minf(Game.stat.battery, p.battery + n * Game.stat.charge_on_deposit)
+	var bale := compound.bale()
+	if not bale.is_empty():
+		reclaimer.bale(bale.m, clampf(log(1.0 + bale.units) / 5.0, 0, 1), "+%s W" % Game.fmt(bale.watts))
 
 
-## Before the robots travel on: what the press still holds is paid now, and what they carry waits here in a bundle.
+## Before the robots leave, to another city or to the title: what the press still holds is paid now, and what they and the
+## bots carry waits here in a bundle.
 func pack_up() -> void:
 	for p in players:
-		p.unloader._stop()      # an armful in its hands goes back into the hopper
-	for m in 5:
-		_paid += queue[m] * Game.unit_value(Data.MATERIALS[m], heal)
-		for p in players:
+		p.unloader.finish()
+		for m in 5:
 			if p.hopper[m] > 0:
 				bundles.add(p.position, m, p.hopper[m])
-				p.hopper[m] = 0
-	for p in players:
+		p.hopper.fill(0)
 		p.carried = 0
-	queue.fill(0)
-	queued = 0
-	if _paid > 0:
-		Game.add_watts(_paid)
-	_paid = 0
+	for b in bots.bots if bots else []:
+		for m in 5:
+			if b.load_[m] > 0:
+				bundles.add(b.position, m, b.load_[m])
+		b.load_.fill(0)
+		b.amount = 0
+		b.state = "seek"
+	compound.settle(heal)
+
+
+## Writes all scrap of this city into Game, wherever it is now. Changes nothing here, so an autosave can do it too.
+func store_scrap() -> void:
+	var landing := PackedFloat32Array([0, 0, 0, 0, 0])
+	var carried := []      # [where, units]
+	for p in players:
+		carried.append([p.position, p.hopper])
+		carried.append([p.position, p.unloader.in_hands()])
+		for a in p.unloader.flying:
+			for m in 5:
+				landing[m] += a.units[m]
+	for b in bots.bots if bots else []:
+		carried.append([b.position, b.load_])
+	bundles.store(carried)
+	compound.store(landing)
 
 
 ## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the press.
