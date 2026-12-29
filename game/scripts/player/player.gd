@@ -113,6 +113,15 @@ func spawn_at(p: Vector3, yaw: float) -> void:
 	velocity = Vector3.ZERO
 
 
+## Thrown back, for example by a blast.
+func push(v: Vector3) -> void:
+	if locked():
+		return
+	velocity += Vector3(v.x, 0, v.z)
+	_vy = maxf(_vy, v.length() * .45)
+	_air = true
+
+
 func capacity() -> float:
 	return Game.stat.carry
 

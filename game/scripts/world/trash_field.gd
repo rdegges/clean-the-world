@@ -11,6 +11,7 @@ const GRID := 3.0
 const CHUNK := 52.0
 const LAYOUT := 3                    ## raise it when trash is placed differently, so old saves do not clear the wrong items
 const SLAB_CHUNK := 18.0
+const HUSH := 6.0                    ## s after a sweep until the last pieces have come down
 const FINES := .45                   ## how far the loose fines lie below the top of a pile, m
 const VIS := [48.0, 85.0, 150.0, 0.0, 0.0, 0.0]
 
@@ -47,6 +48,7 @@ var alive_total := 0
 var _grid := {}
 var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, zone, node}
 var bodies: TrashBodies
+var blasts: Blasts
 var _top_owner := PackedInt32Array() # Only removing the highest slab can lower a sample.
 var _top := PackedFloat32Array()     ## height of the piles above the terrain, one value per metre
 var _shown := PackedFloat32Array()   ## the same, easing towards _top
@@ -97,6 +99,7 @@ var _split_views := []               ## split screen: [transform, projection] of
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
 var _sweep_wait := 0.0
+var _hush := 0.0                     ## s in which nothing that falls or a bot hits can explode: a sweep makes piles fall
 
 
 func _key(x: float, z: float) -> int:
@@ -235,6 +238,9 @@ func generate() -> void:
 	bodies.tf = self
 	add_child(bodies)
 	bodies.setup()
+	blasts = Blasts.new()
+	blasts.tf = self
+	add_child(blasts)
 
 
 ## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.
@@ -1161,7 +1167,8 @@ func struck(i: int, from: Vector3, dir: Vector3, body: Vector3, reach: float) ->
 	return surface(i, from + dir * clampf((at - from).dot(dir), 0, reach))
 
 
-## Returns true when the item broke. from = where the force came from, by = the player who gets the credit (null: nobody),
+## Returns true when the item broke. A volatile one only starts to hiss, see Blasts.
+## from = where the force came from, by = the player who gets the credit (null: nobody),
 ## shove = speed it gives a loose item, m/s, at = the point that was struck (left out: the side towards from).
 func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.0, at := Vector3.INF) -> bool:
 	if alive[i] == 0:
@@ -1172,7 +1179,9 @@ func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.
 	var on_model := pose(i).affine_inverse() * at
 	hp[i] -= amount
 	at = pose(i) * on_model      # the blow squashes the item, and the point goes with it
-	if hp[i] <= 0.0:
+	if hp[i] <= 0.0 and Data.trash[type[i]].has("volatile") and (by or _hush <= 0):      # it blows up a moment later
+		blasts.light(i, from, by)
+	elif hp[i] <= 0.0:
 		_break(i, from, by, false, at)
 		return true
 	_spots.add(i, at, pose(i))
@@ -1319,6 +1328,7 @@ func _process(dt: float) -> void:
 	for slot in expired:
 		_marked.erase(_expired[slot])
 	_sweep_wait -= dt
+	_hush = HUSH if not _sweep.is_empty() else maxf(0, _hush - dt)
 	if _sweep_wait <= 0 and not _sweep.is_empty():
 		for n in mini(ceili(dt * 60 * maxf(1, _sweep.size() / 160.0)), _sweep.size()):
 			var i: int = _sweep.pop_back()

@@ -132,6 +132,10 @@ tells everything else what broke and who broke it. The item is already gone then
 A hit on trash lights only about a metre around the contact point (`world/hit_spots.gd`, `world/contact.gd`; street wreckage only shakes); `INSTANCE_CUSTOM.y` holds the survey glow and the spot number,
 and `INSTANCE_CUSTOM.w` is free.
 
+An item with `"volatile": true` in the catalogue does not break at its last blow. `world/blasts.gd` lets it hiss for 0.75 s, then breaks it and
+damages everything around it, and other volatile items follow one by one. All of it counts for the player (`by`) who struck first. Only
+`damage()` lights a fuse, so loading is quiet, and `_hush` keeps piles that fall during the sweep of a district from exploding. A blast pushes players and does not hurt them.
+
 Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count towards a district.
 
 ### Time capsules
@@ -172,7 +176,7 @@ plain data (position, rotation, HP).
 
 `{"id", "name", "tier": 1-6, "sound": "metal|plastic|glass|soft|rubber|wood|stone",
 "mix": {"organics","polymers","metals","glass","circuits": shares that sum to 1}, "cities": [] = everywhere or a list of city keys,
-"dims": [x, y_up, z] written by the build}`
+"volatile": true only on what blows up, "dims": [x, y_up, z] written by the build}`
 
 Tier is size and toughness: 1 litter (< 0.35 m), 2 crates and tyres, 3 TVs and trolleys, 4 fridges and sofas,
 5 cars, 6 buses and tanks.
