@@ -80,7 +80,7 @@ With a controller, *Aim help* slows the right stick over small things, and a pun
 
 ### Photo mode
 
-Pause and select **Photo mode**. The city stands still, and you fly a camera around the robot. You can zoom and roll it. The buttons are on the screen, and you can hide them. Photos are saved without them as PNG files in the folder `Clean the World` in your Pictures folder. The game shows the full path. Photo mode is for one player only.
+Pause and select **Photo mode**. The city stands still, and you fly a camera around the robot. Press **V** or click the **right stick** for a wide city view with your robot in the foreground. Press again to return to your previous shot. You can zoom and roll the camera in either view. The buttons are on the screen, and you can hide them. Photos are saved without them as PNG files in the folder `Clean the World` in your Pictures folder. The game shows the full path. Photo mode is for one player only.
 
 ### Split screen co-op
 
