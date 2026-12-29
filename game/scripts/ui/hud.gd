@@ -358,6 +358,8 @@ func _draw() -> void:
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
 		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER}.get(t.kind, UiKit.TEXT)
+		if t.kind in Data.MATERIALS:      # a survey, in the colour of its marks
+			col = Survey.color(t.kind).lerp(UiKit.TEXT, .35)
 		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
 	if not _card.is_empty():
 		_draw_card(c)

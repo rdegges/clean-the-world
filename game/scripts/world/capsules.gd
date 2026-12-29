@@ -19,6 +19,7 @@ var world: CityWorld
 var all: Array[TimeCapsule] = []     ## not opened yet: buried ones, and free ones that wait for the robot
 var _open: Array[TimeCapsule] = []
 var _t := 0.0
+var _hints := {}                     ## capsule -> the light that the survey pulse put above it
 
 
 class TimeCapsule extends Node3D:
@@ -98,15 +99,7 @@ func _make(id: int, at: Vector3) -> void:
 	all.append(c)
 
 
-## Out of the pile: it gets its model and its light only now.
-func _free(c: TimeCapsule, quiet: bool) -> void:
-	c.buried = false
-	c.visible = true
-	c.age = RISE if quiet else 0.0
-	c.drop = 0.0 if quiet else -3.2      # a little hop
-	var model := Mats.model("res://assets/models/robots/time_capsule.glb", Mats.surf("bundle", {"tex_scale": 2.0, "grime": .1}))
-	c.add_child(model)
-	c.lid = model.find_child("Lid", true, false)
+func _haze() -> MeshInstance3D:
 	var haze := MeshInstance3D.new()
 	haze.mesh = QuadMesh.new()
 	var mat := ShaderMaterial.new()
@@ -115,7 +108,22 @@ func _free(c: TimeCapsule, quiet: bool) -> void:
 	haze.material_override = mat
 	haze.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 7, 4))
 	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	c.add_child(haze)
+	return haze
+
+
+## Out of the pile: it gets its model and its light only now.
+func _free(c: TimeCapsule, quiet: bool) -> void:
+	if _hints.has(c):
+		_hints[c].queue_free()
+		_hints.erase(c)
+	c.buried = false
+	c.visible = true
+	c.age = RISE if quiet else 0.0
+	c.drop = 0.0 if quiet else -3.2      # a little hop
+	var model := Mats.model("res://assets/models/robots/time_capsule.glb", Mats.surf("bundle", {"tex_scale": 2.0, "grime": .1}))
+	c.add_child(model)
+	c.lid = model.find_child("Lid", true, false)
+	c.add_child(_haze())
 	c.light = OmniLight3D.new()
 	c.light.position.y = .95
 	c.light.light_color = GLOW
@@ -127,6 +135,33 @@ func _free(c: TimeCapsule, quiet: bool) -> void:
 	if not quiet:
 		Sfx.play_at("bundle", c.position, -2, 1.3)
 		world.fx.ring(c.position, 1.6, .7, Color(GLOW, .6))
+
+
+## The survey pulse shows the capsules around p for a while, also buried ones: a shaft of light on the pile above.
+## Returns how many there are.
+func hint(p: Vector3, r: float) -> int:
+	var n := 0
+	for c in all:
+		if c.position.distance_to(p) > r:
+			continue
+		n += 1
+		if not c.buried:      # it has its own light
+			continue
+		if _hints.has(c):
+			_hints[c].queue_free()
+		var haze := _haze()
+		haze.position = Vector3(c.position.x, world.trash.floor_height(c.position.x, c.position.z), c.position.z)
+		haze.scale = Vector3.ONE * .01
+		add_child(haze)
+		_hints[c] = haze
+		var fade := haze.create_tween()
+		fade.tween_property(haze, "scale", Vector3.ONE, .5)
+		fade.tween_interval(Survey.SHOW - 1.0)
+		fade.tween_property(haze, "scale", Vector3.ONE * .01, .5)
+		fade.tween_callback(func():
+			_hints.erase(c)
+			haze.queue_free())
+	return n
 
 
 ## Which ones came free, and what the free ones stand on.

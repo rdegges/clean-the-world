@@ -149,7 +149,10 @@ which the player walks on. It is also the global texture `pile_top`, which shape
 `TrashField.damage()` takes the player who struck (`by`, null for bots and falling trash) and the contact point. `item_broken(i, tier, by)`
 tells everything else what broke and who broke it. The item is already gone then, but its arrays (`type`, `pos`, `hp0`) stay readable.
 A hit on trash lights only about a metre around the contact point (`world/hit_spots.gd`, `world/contact.gd`; street wreckage only shakes); `INSTANCE_CUSTOM.y` holds the survey glow and the spot number,
-and `INSTANCE_CUSTOM.w` is free.
+and `INSTANCE_CUSTOM.w` the colour of the survey mark.
+
+`world/survey.gd` decides what the survey pulse shows: colour is the material that makes up most of the worth, brightness is the worth,
+volatile items blink red, and packed scrap stays faint. It also writes the line on the HUD.
 
 An item with `"volatile": true` in the catalogue does not break at its last blow. `world/blasts.gd` lets it hiss for 0.75 s, then breaks it and
 damages everything around it, and other volatile items follow one by one. All of it counts for the player (`by`) who struck first. Only

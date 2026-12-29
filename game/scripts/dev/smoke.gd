@@ -454,6 +454,28 @@ func _indexed_shards_ok(shards: Shards) -> bool:
 	return vertices < corners
 
 
+## The survey pulse says what the trash around a time capsule is worth.
+func _survey_ok(w: CityWorld, cap: Capsules.TimeCapsule) -> void:
+	var t := w.trash
+	var s := t._survey
+	for key in ["trash", "crust"]:      # whoever asks for a material first decides how it looks
+		var mat := Mats.surf(key)
+		_check("%s keeps its own texture scale and has the mark colours" % key, mat.get_shader_parameter("tex_scale") == {"trash": 1.7, "crust": 1.1}[key] and mat.get_shader_parameter("mark_color") != null)
+	var of := func(id: String) -> int: return Data.trash_index[id]
+	_check("survey marks: more worth is brighter", s.glow[of.call("apple_core")] < s.glow[of.call("fridge")] and s.glow[of.call("fridge")] < s.glow[of.call("city_bus")])
+	_check("survey marks stay within the range of the shader", Array(s.glow).all(func(g): return g > 0 and g < 1))
+	_check("survey marks: the main material gives the colour", s.kind[of.call("fridge")] == 3 and s.kind[of.call("laptop")] == 5 and s.kind[of.call("gas_cylinder")] == Survey.VOLATILE)
+	_check("survey marks: packed scrap is the faintest", s.glow[Data.slabs[0]] <= s.glow[of.call("apple_core")])
+	var said := t.survey(cap.position, 12)
+	var loose := t._marked.keys().filter(func(i): return not t.slab[i])
+	var rich: int = loose.reduce(func(a, b): return b if s.total[t.type[b]] > s.total[t.type[a]] else a)
+	_check("the survey counts and names the richest item (%s)" % said.text, said.text.begins_with("%d items" % loose.size()) and
+		Data.trash[t.type[rich]].name in said.text and said.kind in Data.MATERIALS and "time capsule" in said.text)
+	_check("the survey lights a buried time capsule", w.capsules._hints.has(cap) and cap.buried and not cap.visible)
+	_check("a survey of nothing says so", t.survey(Vector3(0, 500, 0), 5).text == "No trash in range")
+	t._marked.clear()
+
+
 ## Can the robot walk to within reach of every buried capsule, once the trash is gone? Fills the city from the spawn, scenery only.
 func _capsules_reachable() -> Array[int]:
 	var w: CityWorld = main.world
@@ -1434,6 +1456,7 @@ func _run() -> void:
 	for c in caps.all:
 		places[c.id] = c.position
 	_check("every time capsule is buried", places.size() == main.world.def.zones.size() * Capsules.PER_ZONE and caps.all.all(func(c): return c.buried and not c.visible))
+	_survey_ok(main.world, caps.all[0])
 	var cut_off := _capsules_reachable()
 	_check("every time capsule can be reached on foot %s" % [cut_off], cut_off.is_empty())
 

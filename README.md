@@ -56,6 +56,8 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 
 Some actions need an upgrade first.
 
+The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.
+
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.

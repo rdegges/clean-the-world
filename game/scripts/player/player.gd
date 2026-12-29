@@ -241,11 +241,10 @@ func _process(dt: float) -> void:
 		_do_wave()
 	if seat.just("scan") and scan_cd <= 0:
 		scan_cd = 4
-		var n := world.trash.mark(position, Game.stat.scan)
+		var found := world.trash.survey(position, Game.stat.scan)
 		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
 		Sfx.play("scan", -6)
-		if n == 0:
-			told.emit("No trash in range", "info")
+		told.emit(found.text, found.kind)
 	if seat.just("recall"):
 		_do_recall()
 	if seat.just("interact"):
