@@ -1260,14 +1260,27 @@ func _coop() -> void:
 	b.battery = Game.stat.battery * .29
 	await _until(func(): return not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
+	b.hopper[2] = 6
+	b.carried = 6
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
+	var drop := b.recovery
+	_check("co-op: only player 2 tracks their lost scrap", a.recovery == null and drop != null and drop.location(main.world.scrap) != Vector3.INF)
 	await _press(JOY_BUTTON_START, 1)
 	_check("co-op: the other can still pause", menus.stack == ["pause"] and get_tree().paused)
 	await _press(JOY_BUTTON_B, 1)
 	await _until(func(): return not b.dead, 8)
 	_check("co-op: and gets back up", not b.dead)
+	if drop:
+		await _until(func(): return not drop.bundles.is_empty(), 8)
+		var lost := drop.location(main.world.scrap)
+		_check("co-op: the beacon follows the settled bundle", lost != Vector3.INF and drop.pieces.is_empty())
+		if lost != Vector3.INF:
+			a.spawn_at(lost, 0)
+			await _until(func(): return drop.location(main.world.scrap) == Vector3.INF and a.carried > 0, 5)
+			_check("co-op: player 1 collecting the load clears player 2's beacon", drop.location(main.world.scrap) == Vector3.INF and a.carried > 0)
+			a.spawn_at(a.base_spot(), 0)
 	# Player 2 keeps playing with their thumbs while player 1 shops.
 	Game.skills.d_pow = 1
 	Game.recompute()
