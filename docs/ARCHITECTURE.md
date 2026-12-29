@@ -146,7 +146,8 @@ fewest obstacles.
 
 `world/fauna.gd` steers every animal. Each has a distance (`flee`) at which it runs from a robot. `player/greeting.gd` measures how calm its robot is:
 after 2 s of standing still nothing runs from it, and one animal at a time comes to it (`Fauna.come()`), a species never met before first.
-While an animal has a `host` it does nothing on its own. Interact makes HOD-7 kneel and hold out its hand; any move ends that.
+None comes to a robot in a charging ring. While an animal has a `host` it does nothing on its own, except run from the other robot.
+Interact makes HOD-7 kneel and hold out its hand; any move ends that.
 Walkers, birds that land and ducks (they fly ashore) can be met; what only swims or soars and the animals of the ruin cannot.
 The first meeting is kept as `met` in the state of the city (species: district) and is written on the Wildlife page. It pays nothing.
 

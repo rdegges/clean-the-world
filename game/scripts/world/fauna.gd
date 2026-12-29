@@ -514,7 +514,7 @@ func _flock(s: Species, dt: float) -> void:
 			_choose_landing(s, a)
 			_launch(s, a, a.goal)
 			continue
-		if a.host:
+		if a.host and a.t < 90.0:
 			_attend(s, a, dt)
 			a.pos.y = world.height_at(a.pos.x, a.pos.z) + absf(sin(a.phase * .5)) * .06 * a.amp
 		elif a.state == MOVE:
@@ -564,7 +564,7 @@ func _flock(s: Species, dt: float) -> void:
 	if startled >= 0:       # alarm spreads to the neighbours
 		var c := s.list[startled].pos
 		for a in s.list:
-			if a.state != FLY and a.host == null and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
+			if a.state != FLY and a.host == null and a.trust <= 0.0 and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
 				a.t = 100.0 + _rng.randf() * .7
 
 
@@ -704,7 +704,7 @@ func _walk(s: Species, dt: float) -> void:
 			a.t = _rng.randf_range(2.5, 4.5)
 			a.goal = _escape(a, dx / maxf(d, .1), dz / maxf(d, .1), flee)
 			for b in s.list:        # the herd goes together
-				if b != a and b.state != FLEE and b.pos.distance_squared_to(a.pos) < 80.0 and s.id == "deer":
+				if b != a and b.state != FLEE and b.trust <= 0.0 and b.pos.distance_squared_to(a.pos) < 80.0 and s.id == "deer":
 					b.state = FLEE
 					b.t = _rng.randf_range(2.5, 4.0)
 					b.goal = a.goal + (b.pos - a.pos) * .8
@@ -791,10 +791,12 @@ func _swim(s: Species, dt: float) -> void:
 			continue
 		a.t -= dt
 		if a.host or not world.is_water(a.pos.x, a.pos.z):      # ashore, until nobody needs it there
+			var least := _wary(a, flee, dt)
+			if a.t < 0.0 or a.pos.distance_squared_to(_eye) < least * least:
+				_launch(s, a, _water_near(a.home, 4.0))
+				continue
 			if a.host:
 				_attend(s, a, dt)
-			elif a.t < 0.0:
-				_launch(s, a, _water_near(a.home, 4.0))
 			a.pose = 1.0
 			a.pitch = move_toward(a.pitch, 0.0, dt * 4.0)
 			a.roll = move_toward(a.roll, 0.0, dt * 4.0)

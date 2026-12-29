@@ -1297,6 +1297,7 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_A, 4)
 	_check("co-op: a new controller takes the free seat", Controls.seats == [1, 4] and b._air and not a._air)
 	await _aim_help(b, "co-op: aim help of player 2")
+	await _shy(a, b)
 	await main.to_title()
 	_check("co-op: the title is for one player again", main.players.size() == 1 and Controls.seats.is_empty() and main._huds().size() == 1 and not get_tree().root.disable_3d)
 	# Player 2 on the keyboard.
@@ -1419,6 +1420,49 @@ func _travel() -> void:
 	Game.recompute()
 
 
+## Takes the animals of the city away. Returns what to put back.
+func _no_animals() -> Dictionary:
+	var all := {}
+	for q in main.world.fauna._species:
+		all[q] = q.list
+		q.list = [] as Array[Fauna.Animal]
+	return all
+
+
+## An animal that waits for one player still flees from the other.
+func _shy(p: Player, other: Player) -> void:
+	var w: CityWorld = main.world
+	var all := _no_animals()
+	var met: Dictionary = Game.city_state().met
+	var g := p.greeting
+	for id in ["pigeon", "duck", "rabbit"]:
+		var s: Fauna.Species = w.fauna._species.filter(func(q): return q.id == id)[0]
+		other.spawn_at(Vector3(24, 0, 20), 0)
+		p.spawn_at(Vector3(30, 0, -6), 0)
+		var a := Fauna.Animal.new()
+		a.fade = 1.0
+		a.pos = Vector3(50, w.water_level, -6) if id == "duck" else Vector3(30, 0, -16)
+		a.home = a.pos
+		a.t = 60.0
+		s.list = [a] as Array[Fauna.Animal]
+		g._let_go()      # one may have come already
+		var had := met.duplicate()
+		met.erase(s.title)
+		g._wait = 0
+		await _until(func(): return g.here, 20)
+		var came := g.here
+		if came:
+			g.begin()
+			other.spawn_at(a.pos + Vector3(1, 0, 0), 0)
+			other.greeting.calm = 0
+			await _until(func(): return g.guest == null, 3)
+		_check("co-op: a %s flees from the other robot, and was not met" % id, came and g.guest == null and a.state != Fauna.IDLE and not met.has(s.title))
+		met.merge(had)
+		s.list = [] as Array[Fauna.Animal]
+	for q in all:
+		q.list = all[q]
+
+
 ## An animal runs from a moving robot, comes to one that stands still, and is greeted.
 func _greeting() -> void:
 	var w: CityWorld = main.world
@@ -1426,10 +1470,8 @@ func _greeting() -> void:
 	var g := p.greeting
 	var st := Game.city_state()
 	var s: Fauna.Species = w.fauna._species.filter(func(q): return q.id == "rabbit")[0]
-	var others := {}      # whatever else already lives here stays out of it
-	for q in w.fauna._species:
-		others[q] = q.list
-		q.list = [] as Array[Fauna.Animal]
+	var others := _no_animals()
+	g._let_go()
 	var a := Fauna.Animal.new()
 	a.fade = 1.0
 	s.list.append(a)
@@ -1445,7 +1487,8 @@ func _greeting() -> void:
 		a.home = a.pos
 		a.state = Fauna.IDLE
 		a.t = 5.0
-	p.greeting._told = false
+	g._told = false
+	g._wait = 0
 	g.calm = 0
 	put.call(5.0)
 	Input.action_press("move_left")
@@ -1478,6 +1521,28 @@ func _greeting() -> void:
 	_check("animals: later meetings are not announced", g.touching() and told.size() == 2)
 	await _until(func(): return g.at < 0, 5)
 	p.told.disconnect(hear)
+	var herd: Fauna.Species = w.fauna._species.filter(func(q): return q.id == "deer")[0]
+	for z in [-9.0, -5.0]:
+		var d := Fauna.Animal.new()
+		d.pos = p.position + Vector3(0, 0, z)
+		d.home = d.pos
+		d.t = 5.0
+		herd.list.append(d)
+	herd.list[0].trust = 5.0
+	g.calm = 0
+	await _until(func(): return herd.list[1].state == Fauna.FLEE, 3)
+	await _frames(3)
+	_check("animals: one that was greeted does not run with its herd", herd.list[1].state == Fauna.FLEE and herd.list[0].state != Fauna.FLEE)
+	g._let_go()
+	herd.list.clear()
+	p.spawn_at(p.base_spot(), 0)
+	await _until(func(): return p.near_base, 3)
+	put.call(8.0)
+	g.calm = 1
+	g._wait = 0
+	await _frames(5)
+	_check("animals: none comes to a charging ring", p.near_base and g.guest == null and g._wait > 0)
+	p.spawn_at(Vector3(24, 0, -6), 0)
 	for q in others:
 		q.list = others[q]
 	st.species.append(s.title)      # it came back, so the journal lists it

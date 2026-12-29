@@ -32,7 +32,7 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	var p := player
-	var noise := p.locked() or p.unloader.busy() or p._air or p.carry.holding() or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0 or p.seat.pressed("punch")
+	var noise := p.locked() or p.wave_cd > 4.0 or p.unloader.busy() or p._air or p.carry.holding() or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0 or p.seat.pressed("punch")
 	if noise:
 		calm = 0.0
 	else:
@@ -44,7 +44,7 @@ func _process(dt: float) -> void:
 		_wait = .4
 		if calm >= 1.0:
 			_invite()
-		elif not _told:
+		elif not _told and not p.locked():
 			_hint()
 
 
@@ -85,6 +85,9 @@ func touching() -> bool:
 func _host(dt: float, noise: bool) -> void:
 	_left -= dt
 	if at >= 0:
+		if guest.state != Fauna.IDLE:      # another robot scared it away
+			_let_go()
+			return
 		var was := at
 		at += dt
 		if was <= TOUCH and at > TOUCH:
@@ -120,10 +123,11 @@ func _touch() -> void:
 		player.told.emit("First meeting: %s. It is in your journal." % kind.title, "life")
 
 
-## The nearest animal that can come, but one never met before any other.
+## The nearest animal that can come, but one never met before any other. None in a charging ring: robots stand there for other
+## reasons, and the prompt would hide what the HUD says about them.
 func _invite() -> void:
 	var p := player
-	if p.interact.best.get("priority", 0) > PRIORITY or absf(p.position.y - p.world.height_at(p.position.x, p.position.z)) > .4:
+	if p.near_base or p.near_pad or p.interact.best.get("priority", 0) > PRIORITY or absf(p.position.y - p.world.height_at(p.position.x, p.position.z)) > .4:
 		return
 	var met: Dictionary = Game.city_state(p.world.key).get("met", {})
 	var all: Array = p.world.fauna.around(p.position, FAR)
@@ -169,7 +173,8 @@ func _way(s: Fauna.Species, from: Vector3, to: Vector3) -> bool:
 		return false
 	if s.how != "walk":      # it flies
 		return true
-	if f._blocked(from + up, to + up):
+	var me := Vector2(player.position.x, player.position.z)
+	if f._blocked(from + up, to + up) or Geometry2D.get_closest_point_to_segment(me, Vector2(from.x, from.z), Vector2(to.x, to.z)).distance_to(me) < player.rig.size:
 		return false
 	var n := ceili(from.distance_to(to))
 	for i in range(1, n + 1):
@@ -184,7 +189,7 @@ func _clear(c: Vector3) -> bool:
 	return player.world.trash.floor_height(c.x, c.z) - player.world.height_at(c.x, c.z) < .2
 
 
-## Said once, when the first animals run away.
+## Said once in a session, until there is a first meeting: when the first animals run away.
 func _hint() -> void:
 	if Game.cities.values().any(func(c): return not c.get("met", {}).is_empty()):
 		_told = true
