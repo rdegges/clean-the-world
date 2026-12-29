@@ -101,7 +101,11 @@ func _listen(dt: float, at: Vector3) -> void:
 ## A well-fed press gets more out of the same scrap.
 func _pay(units: PackedFloat32Array, share: float) -> void:
 	for m in 5:
-		player.world.press_add(m, units[m] * share)
+		var extra := units[m] * share
+		if extra > 0:
+			player.world.press_add(m, extra)
+			# Value just this player's extra scrap at the rates when it enters the shared press.
+			rhythm.extra_watts += extra * Game.unit_value(Data.MATERIALS[m], player.world.heal)
 
 
 func _begin() -> void:

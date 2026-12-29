@@ -928,7 +928,9 @@ func _unload(how: String) -> Array:
 	Game.stat.press = 0.0      # so that everything stays in the queue, where it can be counted
 	p.battery = Game.stat.battery
 	p.hopper.fill(0)
-	p.hopper[2] = p.capacity()
+	p.hopper[2] = p.capacity() * .75
+	p.hopper[4] = p.capacity() * .25
+	var load_units := p.hopper.duplicate()
 	p.carried = p.capacity()
 	var side := p._side
 	var t := Time.get_ticks_msec()
@@ -961,6 +963,14 @@ func _unload(how: String) -> Array:
 				Input.action_release("punch")
 	Input.action_release("punch")
 	var out := [w.queued / p.capacity(), (Time.get_ticks_msec() - t) / 1000.0, p._side != side]
+	await get_tree().process_frame      # the Tipping Frame returns to idle before the rhythm clears
+	if how == "beat":
+		var extra := 0.0
+		for m in 5:
+			extra += (w.queue[m] - load_units[m]) * Game.unit_value(Data.MATERIALS[m], w.heal)
+		_check("press recap matches the extra scrap in the queue", un.rhythm._recap_t > 0 and absf(un.rhythm._recap - extra) < .001)
+	else:
+		_check("no press recap without extra scrap", un.rhythm._recap_t == 0)
 	w.queue.fill(0)
 	w.queued = 0
 	Game.stat.press = Data.BASE.press
