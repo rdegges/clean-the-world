@@ -3,6 +3,7 @@ extends Node
 ## third-person action games, so Steam Input's default "Gamepad" template works without changes.
 
 signal device_changed(pad: bool)
+signal pad_lost
 
 const MAP := {
 	# action: [keys / mouse, pad buttons / axes, label]
@@ -51,11 +52,40 @@ func _enter_tree() -> void:
 			InputMap.action_add_event(a, _kb(k))
 		for b in MAP[a][1]:
 			InputMap.action_add_event(a, _joy(b))
-	# Menus: D-pad, left stick, A and B already drive ui_* by default. Add tab switching on the shoulders.
+	# Menus: Godot binds only the D-pad and left stick to ui_* by default. Add A to select and B to go back.
+	InputMap.action_add_event("ui_accept", _joy(JOY_BUTTON_A))
+	InputMap.action_add_event("ui_cancel", _joy(JOY_BUTTON_B))
+	# Tab switching on the shoulders.
 	for p in [["ui_tab_left", JOY_BUTTON_LEFT_SHOULDER, KEY_Q], ["ui_tab_right", JOY_BUTTON_RIGHT_SHOULDER, KEY_E]]:
 		InputMap.add_action(p[0])
 		InputMap.action_add_event(p[0], _joy(p[1]))
 		InputMap.action_add_event(p[0], _kb(p[2]))
+
+
+func _ready() -> void:
+	# A console player may never touch a keyboard, so show pad prompts from the start when one is present.
+	for id in Input.get_connected_joypads():
+		_use(true, id)
+		break
+	Input.joy_connection_changed.connect(func(id: int, on: bool):
+		if on:
+			_use(true, id)
+		elif pad and id == pad_id:
+			pad_lost.emit())
+
+
+func _use(p: bool, id := pad_id) -> void:
+	pad_id = id
+	if p != pad:
+		pad = p
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			show_cursor()
+		device_changed.emit(pad)
+
+
+## Leave mouse capture for a menu. The pointer stays hidden while a pad is in use.
+func show_cursor() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if pad else Input.MOUSE_MODE_VISIBLE
 
 
 func _kb(k: Variant) -> InputEvent:
@@ -82,15 +112,12 @@ func _joy(b: Variant) -> InputEvent:
 
 
 func _input(e: InputEvent) -> void:
-	var p := pad
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .5):
-		p = true
-		pad_id = e.device
-	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 6):
-		p = false
-	if p != pad:
-		pad = p
-		device_changed.emit(pad)
+		_use(true, e.device)
+	elif e is InputEventKey or e is InputEventMouseButton:
+		_use(false)
+	elif e is InputEventMouseMotion and e.relative.length() > 6 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_use(false)   # not in play: Steam Input sends trackpad and gyro aim as mouse motion
 
 
 ## Short name of the button that triggers an action on the device in use.

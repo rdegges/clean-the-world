@@ -34,6 +34,7 @@ func _ready() -> void:
 	menus.play_continue.connect(func(): start(Game.city))
 	menus.travel.connect(start)
 	menus.to_title.connect(to_title)
+	Controls.pad_lost.connect(_open_screen.bind("pause"))
 	menus.apply_video()
 	Game.zone_restored.connect(_pad)
 	if OS.get_cmdline_user_args().has("--smoke"):
@@ -119,7 +120,7 @@ func to_title() -> void:
 	hud.visible = false
 	player.rig.set_first_person(false)
 	menus.open("title")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Controls.show_cursor()
 	Sfx.music_single("title")
 	Sfx.ambience({world.def.ambience_ruin[0]: .5})
 
@@ -153,18 +154,22 @@ func _resume() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if state != "play" or _busy or tree.visible or menus.is_open() or player == null or player.dead:
-		return
 	for a in ["pause", "upgrades", "map"]:
-		if e.is_action_pressed(a):
+		if e.is_action_pressed(a) and _open_screen(a):
 			get_viewport().set_input_as_handled()
-			get_tree().paused = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			if a == "upgrades":
-				tree.open()
-			else:
-				menus.open(a, true)
 			return
+
+
+func _open_screen(screen: String) -> bool:
+	if state != "play" or _busy or tree.visible or menus.is_open() or player == null or player.dead:
+		return false
+	get_tree().paused = true
+	Controls.show_cursor()
+	if screen == "upgrades":
+		tree.open()
+	else:
+		menus.open(screen, true)
+	return true
 
 
 func _process(dt: float) -> void:

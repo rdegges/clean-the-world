@@ -143,6 +143,12 @@ static func theme() -> Theme:
 	t.set_stylebox("grabber_area", "HSlider", ga)
 	t.set_stylebox("grabber_area_highlight", "HSlider", ga)
 	t.set_stylebox("focus", "HSlider", box(Color(1, .7, .3, .08), AMBER, 2, 6))
+	# A switch that is on must not look like the focused one.
+	var off := box(Color(.10, .10, .105, .85), Color(.25, .24, .22), 1, 12)
+	off.content_margin_left = 22
+	off.content_margin_right = 22
+	for n in ["normal", "pressed", "hover", "hover_pressed"]:
+		t.set_stylebox(n, "CheckButton", off)
 	t.set_stylebox("focus", "CheckButton", box(Color(1, .7, .3, .08), AMBER, 2, 6))
 	t.set_stylebox("panel", "PopupMenu", box(Color(.08, .08, .085, .98), LINE, 1, 8))
 	_theme = t

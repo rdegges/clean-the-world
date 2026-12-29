@@ -39,6 +39,7 @@ var _punch_cd := 0.0
 var _punch_hit := -1.0
 var _side := 1
 var _dash_t := 0.0
+var _resumed := -1   # frame in which the last menu closed
 var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
 var _take_t := 0.0
@@ -112,6 +113,11 @@ func shown_pos() -> Vector3:
 	return prev_pos.lerp(position, Engine.get_physics_interpolation_fraction())
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_UNPAUSED:
+		_resumed = Engine.get_process_frames()
+
+
 func _physics_process(dt: float) -> void:
 	prev_pos = position
 	_fit_body()
@@ -178,7 +184,7 @@ func _process(dt: float) -> void:
 		_punch_hit -= dt
 		if _punch_hit < 0:
 			_land_punch()
-	if locked():
+	if locked() or _resumed == Engine.get_process_frames():   # the button that closed a menu must not also act here
 		slam_charge = -1
 		pulling = false
 		return

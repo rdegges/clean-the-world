@@ -48,6 +48,7 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 | Recall, map | D-pad up, down | B, M |
 | Upgrades | View / Back | Tab |
 | Pause | Menu | Esc |
+| Menus: move, select, back | D-pad or left stick, A, B | Arrow keys, Enter, Esc |
 
 Some actions need an upgrade first.
 
