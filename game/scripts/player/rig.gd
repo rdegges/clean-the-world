@@ -6,6 +6,7 @@ extends Node3D
 signal rebuilt
 
 const POP_TIME := .8
+const LAMP := 10.5        ## headlamp energy in full ruin
 const HEAD_SIZE := [1.0, 1.05, 1.12, 1.20, 1.30]
 
 var player: Player
@@ -42,6 +43,7 @@ var _model: Node3D
 var _eye: OmniLight3D
 var _core: OmniLight3D
 var _lamp: SpotLight3D
+var _dark := 1.0            ## 1 in ruin, 0 where the ground is alive again: how much HOD-7 needs its own light
 var _fill: OmniLight3D   ## keeps the robot readable in the dark, third person only
 
 
@@ -57,11 +59,13 @@ func _ready() -> void:
 	_fill.light_color = Color(.62, .82, 1.)
 	add_child(_fill)
 	_lamp = SpotLight3D.new()
-	_lamp.light_color = Color(1, .84, .62)
-	_lamp.spot_angle = 42
-	_lamp.light_energy = 3.2
+	_lamp.light_color = Color(1, .87, .68)
+	_lamp.spot_angle = 39
+	_lamp.spot_angle_attenuation = .7      # a bright middle with a soft rim
+	_lamp.spot_attenuation = .35           # carries to the next pile without burning out the arms
+	_lamp.light_volumetric_fog_energy = 2.0
 	_lamp.shadow_enabled = false
-	_lamp.rotation_degrees.x = -8
+	_dark = _darkness()
 	tiers = _wanted()
 	_extras = Evolution.extras()
 	_build()
@@ -71,6 +75,12 @@ func _ready() -> void:
 
 func _second() -> bool:
 	return player.seat.index == 1
+
+
+## Follows the ground under the robot, not the city: a healed park needs no lamp, the next street still does.
+## It fades out where the street lamps come on.
+func _darkness() -> float:
+	return 1.0 - smoothstep(.4, .8, player.world.heal_at(player.position.x, player.position.z))
 
 
 func _omni(r: float) -> OmniLight3D:
@@ -393,9 +403,25 @@ func _process(dt: float) -> void:
 	var lit := (1.0 - _slump) * (.5 + .5 * clampf(p.battery / 25.0, 0, 1))
 	_eye.light_energy = .35 * lit
 	_core.light_energy = .22 * tiers.body * lit
-	_lamp.light_energy = (6.5 - 5.6 * p.world.heal) * lit
+	_dark = move_toward(_dark, _darkness(), dt * 1.2)
+	_lamp.light_energy = LAMP * _dark * lit
+	_lamp.visible = _lamp.light_energy > .01
+	_aim_lamp(1.0 - exp(-12.0 * dt))
 	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
-	_fill.light_energy = (.0 if fp else .8) * (1.0 - p.world.heal)
+	_fill.light_energy = (.0 if fp else 1.3) * _dark
+
+
+## The lamp swivels on the head towards the reticle, so what the player looks at is what is lit.
+## When HOD-7 faces the camera the reticle is behind its hopper, so the lamp swings back to light the way ahead.
+func _aim_lamp(k: float) -> void:
+	var to := Vector3(0, -.09, -1)
+	if not player.cam.override and _slump <= 0:
+		to = (_lamp.get_parent() as Node3D).global_basis.orthonormalized().inverse() * (player.cam.aim_from() + player.cam.aim_dir() * 8.0 - _lamp.global_position)
+		var yaw := atan2(-to.x, -to.z)
+		var on := 1.0 - smoothstep(1.4, 2.4, absf(yaw))
+		yaw = clampf(yaw, -1.3, 1.3) * on
+		to = Vector3(-sin(yaw), lerpf(-.09, clampf(to.y / maxf(.1, Vector2(to.x, to.z).length()), -1.2, 1.2), on), -cos(yaw))
+	_lamp.basis = _lamp.basis.orthonormalized().slerp(Basis.looking_at(to), k)
 
 
 ## Keeps the armful between the hands, or in the one that pulled it out.

@@ -52,6 +52,7 @@ var _lamps: Array = []
 var _petals: GPUParticles3D
 var _local_life := 0.0
 var _air_mix := -1.0
+var _exposure := 1.15      ## before the player's Brightness setting
 var _rain: GPUParticles3D
 var _ash: GPUParticles3D
 var _motes: GPUParticles3D
@@ -872,7 +873,7 @@ func _build_sky() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	_env.tonemap_exposure = 1.15
+	_env.tonemap_exposure = _exposure
 	_env.glow_enabled = true
 	_env.glow_intensity = .55
 	_env.glow_bloom = .03
@@ -940,6 +941,11 @@ func apply_quality() -> void:
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if is_inside_tree():
 		get_viewport().mesh_lod_threshold = [7.0, 5.0, 3.0, 1.5][q]
+
+
+## The player's Brightness setting scales the exposure, so highlights still roll off softly.
+func apply_brightness() -> void:
+	_env.tonemap_exposure = _exposure * Game.settings.brightness
 
 
 func _weather(kind: String) -> GPUParticles3D:
@@ -1054,7 +1060,8 @@ func _apply_air(snap := false) -> void:
 	_sun.light_color = L.call("sun_color")
 	_sun.light_energy = L.call("sun_energy")
 	_env.ambient_light_energy = L.call("ambient")
-	_env.tonemap_exposure = lerpf(def.air.exposure[0], def.air.exposure[1], h)
+	_exposure = lerpf(def.air.exposure[0], def.air.exposure[1], h)
+	apply_brightness()
 	_env.fog_light_color = L.call("fog_color")
 	_env.fog_light_energy = .55 + .35 * h
 	_env.fog_density = L.call("fog_density")

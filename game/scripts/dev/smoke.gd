@@ -458,6 +458,16 @@ func _run() -> void:
 	await _press(JOY_BUTTON_DPAD_LEFT)
 	_check("controller: D-pad moves a slider", slider.value < volume)
 	slider.value = volume
+	var bright: HSlider = main.menus._root.find_child("brightness", true, false)
+	bright.grab_focus()
+	var exposure: float = main.world._env.tonemap_exposure
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("controller: Brightness lights the world behind the menu", main.world._env.tonemap_exposure > exposure and Game.settings.brightness > 1)
+	main.world._apply_air(true)
+	_check("the air keeps the Brightness setting", main.world._env.tonemap_exposure > exposure)
+	bright.value = 1.0
+	_check("Brightness 1 is the original look", is_equal_approx(main.world._env.tonemap_exposure, exposure))
+	slider.grab_focus()
 	var e := InputEventJoypadButton.new()
 	e.device = 1
 	e.button_index = JOY_BUTTON_DPAD_DOWN
@@ -499,6 +509,43 @@ func _run() -> void:
 	# Break the nearest small piece of trash.
 	var w: CityWorld = main.world
 	var p: Player = main.player
+	# The headlamp follows the ground under the robot, not the city average.
+	var cell := w._cell(p.position.x, p.position.z)
+	var ruin := w._heal[cell]
+	await _until(func(): return p.rig._lamp.light_energy > 5 and p.rig._fill.light_energy > 0, 10)
+	_check("headlamp is on in ruin", p.rig._lamp.visible and p.rig._lamp.light_energy > 5 and p.rig._fill.light_energy > 0)
+	var beam := func(turn: float) -> Vector3:      # where the lamp points when HOD-7 is turned this far from the view
+		p.rig.rotation.y = p.cam.yaw + turn
+		p.rig._aim_lamp(1.0)
+		return -p.rig._lamp.global_basis.z.normalized()
+	p.rig.parts.Head.rotation = Vector3.ZERO
+	var aim := p.cam.aim_from() + p.cam.aim_dir() * 8.0
+	var hits := true
+	for turn in [-.8, 0.0, .8]:
+		hits = hits and beam.call(turn).dot(p.rig._lamp.global_position.direction_to(aim)) > .99
+	_check("headlamp points at the reticle", hits)
+	var ahead := true
+	for turn in [PI - .1, PI + .1]:
+		var shine: Vector3 = beam.call(turn)
+		ahead = ahead and shine.dot(-p.rig.global_basis.z) > .9
+	_check("headlamp lights the way when HOD-7 runs at the camera", ahead)
+	var average := w.heal
+	w.heal = 1.0
+	w._apply_air(true)
+	var bloom := w._env.tonemap_exposure
+	w.apply_quality()      # what a graphics toggle does, with the world paused
+	w.apply_brightness()
+	_check("Brightness keeps the exposure of a healed city", is_equal_approx(w._env.tonemap_exposure, bloom))
+	w.heal = average
+	w._apply_air(true)
+	w.set_process(false)      # or the city mends the cell back to ruin
+	w._heal[cell] = 1.0
+	await _until(func(): return not p.rig._lamp.visible, 10)
+	_check("headlamp goes off on healed ground", not p.rig._lamp.visible and p.rig._fill.light_energy == 0 and w.heal < .1)
+	w._heal[cell] = ruin
+	w.set_process(true)
+	await _until(func(): return p.rig._dark == 1.0, 10)
+	_check("headlamp comes back in the next ruin", p.rig._lamp.visible)
 	var field := w.trash
 	if field._render_cells.is_empty():
 		field._build_visibility()

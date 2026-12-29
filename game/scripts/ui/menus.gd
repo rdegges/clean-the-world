@@ -329,9 +329,10 @@ func _settings() -> void:
 	v.add_child(g)
 	var first: Control = null
 	for s in [["master", "Master volume", 0, 1], ["music", "Music", 0, 1], ["sfx", "Sound effects", 0, 1], ["ambience", "Ambience", 0, 1],
-			["mouse_sens", "Mouse sensitivity", .2, 3], ["pad_sens", "Stick sensitivity", .3, 2.5], ["fov", "Field of view", 55, 100], ["shake", "Camera shake", 0, 1.5], ["text_scale", "HUD text size", .8, 1.5]]:
+			["mouse_sens", "Mouse sensitivity", .2, 3], ["pad_sens", "Stick sensitivity", .3, 2.5], ["fov", "Field of view", 55, 100], ["shake", "Camera shake", 0, 1.5], ["text_scale", "HUD text size", .8, 1.5], ["brightness", "Brightness", .6, 2.2]]:
 		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
 		var sl := HSlider.new()
+		sl.name = s[0]
 		sl.min_value = s[2]
 		sl.max_value = s[3]
 		sl.step = (s[3] - s[2]) / 20.0
@@ -340,13 +341,18 @@ func _settings() -> void:
 		var k: String = s[0]
 		sl.value_changed.connect(func(x):
 			Game.settings[k] = x
-			Sfx.apply_volumes())
+			Sfx.apply_volumes()
+			get_tree().call_group("city", "apply_brightness"))      # the world is paused behind the menu
 		# Godot does not draw a focus frame on sliders.
 		sl.draw.connect(func():
 			if sl.has_focus():
 				sl.draw_style_box(sl.get_theme_stylebox("focus"), Rect2(Vector2.ZERO, sl.size)))
 		sl.focus_entered.connect(sl.queue_redraw)
 		sl.focus_exited.connect(sl.queue_redraw)
+		if k == "brightness":      # you have to see the world to judge it
+			var shade: ColorRect = _root.get_child(0)
+			sl.focus_entered.connect(shade.set.bind("color", Color(0, 0, 0, .05)))
+			sl.focus_exited.connect(shade.set.bind("color", shade.color))
 		g.add_child(sl)
 		if first == null:
 			first = sl
