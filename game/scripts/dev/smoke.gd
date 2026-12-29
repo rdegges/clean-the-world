@@ -508,9 +508,23 @@ func _run() -> void:
 
 	await _tap("upgrades")
 	_check("upgrade screen opens and pauses", main.tree.visible and get_tree().paused)
+	var show: UpgradeShow = main.tree.show_
+	Game.add_watts(1e6)
+	main.tree.cur = "c_batt"
+	main.tree.buy()
+	await _frames(3)
+	_check("popup shows the old robot first", show.visible and not show.swapped and show._before.visible and not show._after.visible)
+	await _until(func(): return show.swapped, 8)
+	_check("popup shows the upgraded robot next", show._after.visible and not show._before.visible)
+	await _tap("ui_cancel")
+	await _until(func(): return not show.visible, 3)
+	_check("cancel closes only the popup", not show.visible and main.tree.visible)
+	_check_looks(show)
 	await _tap("ui_cancel")
 	await _frames(5)
 	_check("upgrade screen closes", not main.tree.visible and not get_tree().paused)
+	await _until(func(): return p.rig._ranks == Evolution.bought(true), 5)
+	_check("the robot in play wears the new parts", p.rig._ranks.c_batt == Game.rank("c_batt") and p.rig.parts.Torso.has_node("Fit"))
 	await _tap("pause")
 	_check("pause menu opens", main.menus.is_open() and get_tree().paused)
 	await _tap("ui_cancel")
@@ -596,3 +610,31 @@ func _run() -> void:
 	DirAccess.remove_absolute(Game.save_path)
 	print("SMOKE %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))
 	get_tree().quit(1 if _failed else 0)
+
+
+## Every rank of every upgrade must change a robot, at every tier that robot can have, and the popup must point it out.
+func _check_looks(show: UpgradeShow) -> void:
+	var missing := []
+	for id in Data.SKILLS:
+		var ranks: int = Data.SKILLS[id][3]
+		if id in UpgradeShow.SQUADS or Evolution.DOCTRINES.has(id):
+			continue
+		var files: Array = ["body", "arms", "hopper"] if Data.SKILLS[id][0] != "swarm" else UpgradeShow.SHOWN_ON.get(id, UpgradeShow.BOTS.keys())
+		var tiers := 5 if Data.SKILLS[id][0] != "swarm" else 4
+		for t in tiers:
+			var on: Array = files.filter(func(f): return Fittings.ranks_shown("fit_%s_%d" % [f, t], id) == ranks)
+			if on.is_empty() or (tiers == 4 and on.size() < files.size()):
+				missing.append("%s@%d" % [id, t])
+	_check("every upgrade rank has a visible part %s" % [missing], missing.is_empty())
+	var silent := []
+	for id in Data.SKILLS:
+		for r in [1, Data.SKILLS[id][3]]:
+			var to := {"s_pick": 2, "s_break": 1, "s_haul": 1, "s_sow": 1}
+			to[id] = r
+			var from := to.duplicate()
+			from[id] = r - 1
+			show.present(id, from, to)
+			if show.new_parts == 0:
+				silent.append("%s %d" % [id, r])
+			show.hide_now()
+	_check("the popup has something new to show for every upgrade %s" % [silent], silent.is_empty())

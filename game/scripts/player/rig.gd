@@ -18,6 +18,7 @@ var phase := 0.0
 var fp := false
 var gait := 0.0
 var _extras := []
+var _ranks := {}          ## upgrades the current model shows
 var _dirty := false
 var _wait := 0.0
 var _pops := {}           ## module -> 0..1 progress of its rebuild moment
@@ -81,11 +82,11 @@ func _omni(r: float) -> OmniLight3D:
 
 
 func _wanted() -> Dictionary:
-	return {"arms": Evolution.tier("arms"), "body": Evolution.tier("body"), "hopper": Evolution.tier("hopper")}
+	return Evolution.tiers()
 
 
 func _gain() -> float:
-	return 1.0 + Data.SIZE_GAIN * (tiers.arms + tiers.body + tiers.hopper) / 12.0
+	return Evolution.gain(tiers)
 
 
 func _goal_size() -> float:
@@ -100,7 +101,8 @@ func _build() -> void:
 		_model.queue_free()
 	_model = Node3D.new()
 	add_child(_model)
-	parts = RobotParts.build(_model, _mat, tiers.body, tiers.arms, tiers.hopper, _extras)
+	_ranks = Evolution.bought(true)
+	parts = RobotParts.build(_model, _mat, tiers.body, tiers.arms, tiers.hopper, _extras, _ranks)
 	rest = {}
 	_scales = {}
 	for n in parts:
@@ -146,7 +148,7 @@ func _evolve(dt: float) -> void:
 			return
 	_dirty = false
 	var x := Evolution.extras()
-	if x != _extras:
+	if x != _extras or Evolution.bought(true) != _ranks:
 		_extras = x
 		_build()
 		player.world.fx._fire("spark", hopper_pos(), 1.0)

@@ -6,20 +6,29 @@ var world: CityWorld
 var player: Player
 var bots: Array[Bot] = []
 var _tiers := {}
+var _ranks := {}       ## swarm upgrades the bots show
 
 
 func _ready() -> void:
 	for k in Data.BOT_EVOLVE:
 		_tiers[k] = Evolution.bot_tier(k)
+	_ranks = Evolution.bought(false)
 	Game.stats_changed.connect(sync)
 	sync.call_deferred()
 
 
 ## Upgrades are bought while the game is paused, so the rebuild plays when the player is back to see it.
 func _process(_dt: float) -> void:
+	var ranks := Evolution.bought(false)
+	var refit := ranks != _ranks
+	_ranks = ranks
 	for k in _tiers:
 		var t := Evolution.bot_tier(k)
 		if t == _tiers[k]:
+			if refit:
+				for b in bots:
+					if b.kind == k:
+						b.rebuild(t, false)
 			continue
 		var better: bool = t > _tiers[k]
 		_tiers[k] = t
@@ -104,10 +113,12 @@ class Bot extends Node3D:
 		if _model:
 			_model.queue_free()
 		_parts = {}
-		_model = Mats.model("res://assets/models/robots/%s_%d.glb" % [kind, tier], Mats.surf("bot", {"grime": .2, "tex_scale": 1.6}))
+		var mat := Mats.surf("bot", {"grime": .2, "tex_scale": 1.6})
+		_model = Mats.model("res://assets/models/robots/%s_%d.glb" % [kind, tier], mat)
 		add_child(_model)
 		for n in _model.find_children("*", "MeshInstance3D", true, false):
 			_parts[String(n.name)] = n
+		Fittings.mount("fit_%s_%d" % [kind, tier], _parts, Game.skills, mat)
 		if _parts.has("ArmC"):
 			_ram_z = _parts.ArmC.position.z
 		if show:
