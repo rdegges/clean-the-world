@@ -83,6 +83,7 @@ func _load_city(city: String) -> void:
 	world.progress.connect(loading.advance)
 	add_child(world)
 	await world.setup(city)
+	menus.world = world
 	if not _effects_warmed and DisplayServer.get_name() != "headless":
 		await _warm_effects()
 		_effects_warmed = true
@@ -170,6 +171,7 @@ func start(city: String) -> void:
 	if _busy:
 		return
 	_pad_gone = false
+	_busy = true      # no screen may open on the city that is about to go
 	menus.close_all()
 	_share_screen()
 	for h in _huds():
@@ -181,7 +183,6 @@ func start(city: String) -> void:
 	get_tree().paused = false
 	if state == "title" and world and world.key == city:
 		# The title screen shows the saved city already. Only the robot starts afresh.
-		_busy = true
 		await get_tree().create_timer(.1).timeout
 		_add_players()
 		_busy = false

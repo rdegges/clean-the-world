@@ -42,6 +42,45 @@ func _left() -> int:
 	return n
 
 
+## The map button draws the city; the world list is one button further.
+func _city_map() -> void:
+	var menus: Menus = main.menus
+	var w: CityWorld = main.world
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("controller: D-pad down opens the city map", menus.stack == ["map"] and get_tree().paused)
+	var map: CityMap = menus._root.find_children("*", "CityMap", true, false)[0]
+	var sum := 0.0
+	for u in map.left:
+		sum += u
+	var due := 0.0
+	for m in w.trash.zone_mass:
+		due += m
+	_check("the map shows all trash that counts (%.0f of %.0f)" % [sum, due], absf(sum - due) < 1)
+	var own := CityMap.owners(w)
+	var astray := PackedFloat32Array()
+	astray.resize(w.def.zones.size())
+	for i in w.trash.count:
+		if w.trash.alive[i] and not w.trash.wreck.has(i) and own[w._cell(w.trash.pos[i].x, w.trash.pos[i].z)] != w.trash.zone[i]:
+			astray[w.trash.zone[i]] += Data.TIER_UNITS[Data.trash[w.trash.type[i]].tier - 1] / w.trash.zone_mass0[w.trash.zone[i]]
+	_check("clearing what the map shows inside a border restores that district (outside: %s)" % [Array(astray).map(func(v): return "%.1f%%" % (v * 100))],
+		Array(astray).max() < 1 - Data.ZONE_RESTORE)
+	var ends := [map.at(w.def.bounds.position.x, w.def.bounds.position.y), map.at(w.def.bounds.end.x, w.def.bounds.end.y)]
+	_check("the whole playable area is on the map", ends.all(func(e): return Rect2(Vector2.ZERO, map.size).has_point(e)) and map.size.y > 800)
+	await _press(JOY_BUTTON_A)
+	_check("controller: A on the city map opens the world map", menus.stack == ["map", "world"])
+	await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_B)
+	_check("controller: B goes back to play", not menus.is_open() and not get_tree().paused)
+	for open in [true, false]:
+		for on in [true, false]:
+			var e := InputEventKey.new()
+			e.physical_keycode = KEY_M
+			e.pressed = on
+			Input.parse_input_event(e)
+			await _frames(3)
+		_check("the M key %s the city map" % ("opens" if open else "closes"), menus.stack == (["map"] if open else []) and get_tree().paused == open)
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -648,6 +687,7 @@ func _run() -> void:
 	await _frames(3)
 	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
 	await _press(JOY_BUTTON_START)
+	await _city_map()
 	var third := Game.third_person
 	await _tap("view")
 	_check("view switches", Game.third_person != third)

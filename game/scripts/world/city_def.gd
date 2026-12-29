@@ -13,6 +13,7 @@ var base_yaw := 0.0                    ## degrees; its intake faces -Z at 0
 var water_level := -100.0
 var water_color := Color(.05, .22, .30)  ## healed water
 var item_count := 12000                ## trash items in the whole city
+var bridges: Array[Rect2] = []         ## seen from above, x and z; only for the city map
 var collision_boxes := {}            ## fixed local bounds for scenery that affects seeded trash placement
 var peaks: Array = []                  ## trash mountains placed by hand: [x, z, radius, height]
 var seed_ := 1
