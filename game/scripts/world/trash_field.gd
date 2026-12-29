@@ -1110,6 +1110,7 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 
 
 ## Y is the highest walkable top. XZ is the horizontal shove out of taller obstacles.
+## WayFinder copies these rules: change both together.
 func collide(p: Vector3, body_r: float, step: float) -> Vector3:
 	var y := floor_height(p.x, p.z)
 	var on := world.reclaimer.to_local(p) - Unloader.PLATE
