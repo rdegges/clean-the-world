@@ -10,6 +10,7 @@ var _gaps := 0       ## frames of the last _unload() in which the hint went away
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	_check("compound: every lane has a setting before any save is loaded", Game.compound.lanes.keys() == Data.lanes.keys() and Data.lanes.size() == 6)
 	Game.save_path = "user://smoke_save.json"
 	Game.new_game()
 	Game.save()
@@ -1439,6 +1440,16 @@ func _coop() -> void:
 	await _until(func(): return a.near_pad and b.near_pad, 5)
 	_check("co-op: both stand side by side on one pad", a.near_pad and b.near_pad and a.position.distance_to(b.position) > 1.2)
 	Game.recompute()
+	# The compound belongs to both, so its screen stops both.
+	b.spawn_at(main.world.reclaimer.to_global(SortBelt.DESK), 0)
+	await _frames(20)
+	await _press(JOY_BUTTON_X, 2)
+	_check("co-op: the Compound screen of player 2 pauses both", menus.stack == ["compound"] and get_tree().paused and a.locked() and b.locked())
+	var before: String = Game.compound.lanes.organics
+	await _press(JOY_BUTTON_DPAD_RIGHT, 2)
+	_check("co-op: the lanes are shared", Game.compound.lanes.organics != before)
+	await _press(JOY_BUTTON_B, 2)
+	_check("co-op: and both go on", not menus.is_open() and not get_tree().paused)
 	await _press(JOY_BUTTON_BACK, 1)
 	Input.joy_connection_changed.emit(2, false)
 	await _press(JOY_BUTTON_B, 1)
@@ -2618,6 +2629,8 @@ func _compound_data() -> void:
 	var bad: Array = Data.sorters.duplicate(true)
 	bad[0].gates[0].machine = "oven"
 	bad[-1].gates.pop_back()
+	_check("compound: the streams of each material add up to all of it", Data.MATERIALS.all(func(m): return is_equal_approx(1.0,
+		Data.STREAMS.values().reduce(func(a, s): return a + (s.part if s.material == m else 0.0), 0.0))))
 	_check("compound: a gate to nowhere and scrap that stays on the belt are found", Data.compound_problems(bad, Data.machines).size() == 3)      # and nothing feeds the Composter
 
 
@@ -2639,7 +2652,7 @@ func _compound() -> void:
 	var c := Compound.new()
 	for m in 5:
 		c.route(m, load_[m])
-	_check("compound: without machines all scrap goes to the Reclaimer", c.queue == load_ and is_equal_approx(c.queued, 19.25) and c.gate("foundry") == Compound.MISSING and c.gate("reclaimer") == Compound.OPEN)
+	_check("compound: without machines all scrap goes to the Reclaimer", c.queue == load_ and is_equal_approx(c.queued, 19.25) and Data.lanes.keys().all(func(s): return c.gate(s) == Compound.MISSING))
 	var had := Game.watts
 	var pressed := 0.0
 	var bales := []
@@ -2653,14 +2666,21 @@ func _compound() -> void:
 	_check("compound: bales show the main material and carry all the Watts", bales.size() > 1 and bales[0].m == 2 and absf(bales.reduce(func(a, b): return a + b.watts, 0.0) - (Game.watts - had)) < .001)
 	Game.watts = had
 	# What the next steps build on: a machine takes its share until it is full, and the rest rides on.
-	Game.compound = Game.clean_compound({"machines": {"foundry": {"buffer": {"steel": 100.0}}, "oven": {}}})
+	Game.compound = Game.clean_compound({"machines": {"foundry": {"buffer": {"steel": 100.0}}, "oven": {}}, "lanes": {"nonferrous": "machine"}})
 	c = Compound.new()
+	c.route(2, 10.0)      # 8 steel, 60% caught, half of it kept. 2 non-ferrous, 60% caught, all kept
+	var buffer: Dictionary = Game.compound.machines.foundry.buffer
+	_check("compound: magnet and eddy current split the metals", is_equal_approx(buffer.steel, 102.4) and is_equal_approx(buffer.nonferrous, 1.2) and is_equal_approx(c.queued, 6.4) and c.gate("steel") == Compound.OPEN)
+	Game.compound.lanes.steel = "burn"
+	Game.compound.lanes.nonferrous = "burn"
 	c.route(2, 10.0)
-	_check("compound: magnet and eddy current split the metals", is_equal_approx(Game.compound.machines.foundry.buffer.steel, 107) and is_equal_approx(Game.compound.machines.foundry.buffer.nonferrous, 3) and c.queued == 0)
-	c.route(2, 30.0)
-	_check("compound: what a full machine cannot take goes to the Reclaimer", is_equal_approx(c.held("foundry"), 120) and is_equal_approx(c.queued, 20) and c.gate("foundry") == Compound.FULL)
+	_check("compound: Burn sends all to the Reclaimer, machine or not", is_equal_approx(c.held("foundry"), 103.6) and is_equal_approx(c.queued, 16.4) and c.gate("steel") == Compound.SHUT and c.routed(0.0) == 0)
+	Game.compound.lanes.steel = "machine"
+	c.route(2, 100.0)
+	_check("compound: what a full machine cannot take goes to the Reclaimer", is_equal_approx(c.held("foundry"), 120) and is_equal_approx(c.queued, 100) and c.gate("steel") == Compound.FULL and c.gate("nonferrous") == Compound.SHUT)
 	_check("compound: a machine that no longer exists is left out", Game.compound.machines.keys() == ["foundry"])
 	Game.compound = Game.clean_compound({})
+	_lanes(load_, worth)
 
 	# The line itself.
 	var w: CityWorld = main.world
@@ -2671,7 +2691,7 @@ func _compound() -> void:
 	p.carried = 0
 	await _until(func(): return line.running and w.compound.queued <= 0, 20)
 	_check("sorter: few pieces, and no bodies", line.pieces.size() <= 48 and line.find_children("*", "CollisionObject3D", true, false).is_empty())
-	_check("sorter: a gate at every station that takes something, open only to the Reclaimer", line.gates.map(func(g): return g.state) == [0, 0, 0, 0, 0, 1])
+	_check("sorter: a gate at every station that takes something, open only to the Reclaimer", line.gates.map(func(g): return g.state) == [0, 0, 0, 0, 0, 0, 1])
 	Game.stat.press = 0.0
 	main.bots._add("picker", 9)
 	var bot: BotManager.Bot = main.bots.bots[-1]
@@ -2688,7 +2708,13 @@ func _compound() -> void:
 	var still: float = line._belt.uv1_offset.y
 	w.press_add(0, 1.0)
 	await _frames(10)
-	_check("sorter: stands still while nobody is near, but counts", not line.running and line._belt.uv1_offset.y == still and _units(line._waiting) == 0 and w.compound.queued > queued + 20)
+	_check("sorter: stands still while nobody is near, but counts", not line.running and line._belt.uv1_offset.y == still and _units(line._waiting.values()) == 0 and w.compound.queued > queued + 20)
+
+	await _belt_gates(line)
+	await _compound_screen()
+	Game.compound.lanes.steel = "burn"
+	Game.compound.lanes.glass = "machine"
+	var lanes: Dictionary = Game.compound.lanes.duplicate()
 
 	# An autosave: nothing changes in the city, and the save holds everything.
 	p.hopper = load_.duplicate()
@@ -2709,6 +2735,7 @@ func _compound() -> void:
 	Game.compound = Game.clean_compound(saved.compound)
 	c = Compound.new()
 	c.restore()
+	_check("autosave: and the lane settings", Game.compound.lanes == lanes)
 	_check("autosave: and what waits for the press", absf(c.queued - queued) < .01 and absf(_units(before.queue) - queued) < .01)
 	Game.compound = before
 
@@ -2751,6 +2778,7 @@ func _compound() -> void:
 			main._drop_world()
 			main.menus.play_continue.emit()
 			await _until(playing)
+		_check("%s: the lane settings stay" % how, Game.compound.lanes == lanes)
 		var there: float = _loose() + main.player.carried + main.world.compound.queued
 		for q in main.bots.bots:
 			there += _units(q.load_)
@@ -2772,10 +2800,132 @@ func _compound() -> void:
 	file.store_string(JSON.stringify(past))
 	file.close()
 	Game.compound = {}
-	_check("compound: an older save starts with an empty one", Game.load_game() and Game.compound == {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "machines": {}})
-	for junk in [null, 5, {"queue": "x", "machines": []}, {"machines": {"foundry": 1}}]:
+	_check("compound: an older save starts with an empty one", Game.load_game() and Game.compound == {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "machines": {},
+		"lanes": {"organics": "half", "steel": "half", "nonferrous": "half", "polymers": "half", "glass": "half", "ewaste": "half"}})
+	for junk in [null, 5, {"queue": "x", "machines": []}, {"machines": {"foundry": 1}}, {"lanes": 3}, {"lanes": {"steel": 1, "glass": ["burn"], "gold": "burn"}}]:
 		if Game.clean_compound(junk) != Game.compound:
 			_check("compound: a broken entry %s loads as empty" % [junk], false)
+
+
+## The split of the metals, and what the settings of the lanes pay.
+func _lanes(load_: PackedFloat32Array, worth: Callable) -> void:
+	var exact := true
+	for u in [1.0, .1, 1.0 / 3, 7.25, 19.37, 1e-6, 123456.789]:
+		var parts := Compound.sort(2, u)
+		exact = exact and parts.keys() == ["steel", "nonferrous"] and parts.steel + parts.nonferrous == u and is_equal_approx(parts.steel, u * .8)
+	_check("compound: metals are 80% steel and 20% non-ferrous, to the last bit", exact)
+	_check("compound: circuits are sorted as e-waste, the others stay whole", Compound.sort(4, 1.7) == {"ewaste": 1.7} and Compound.sort(0, 1.7) == {"organics": 1.7} and Compound.sort(1, 1.7) == {"polymers": 1.7} and Compound.sort(3, 1.7) == {"glass": 1.7})
+	var due: float = worth.call(load_)
+	var had := Game.watts
+	var full := {"machines": {}}
+	for id in Data.machines:
+		if id != "reclaimer":
+			full.machines[id] = {"buffer": {}}
+	for built in [false, true]:
+		var paid := {}
+		for setting in Data.LANE_SHARE:
+			Game.compound = Game.clean_compound(full if built else {})
+			for s in Game.compound.lanes:
+				Game.compound.lanes[s] = setting
+			var c := Compound.new()
+			var fed := {}
+			c.fed.connect(func(s, u, _taken): fed[s] = fed.get(s, 0.0) + u)
+			for m in 5:
+				c.route(m, load_[m])
+			var kept: float = Game.compound.machines.keys().reduce(func(a, id): return a + c.held(id), 0.0)
+			_check("compound: %s, machines %s: every unit is somewhere (%.4f burns, %.4f kept)" % [setting, built, c.queued, kept], absf(c.queued + kept - 19.25) < 1e-4 and absf(_units(fed.values()) - 19.25) < 1e-4
+				and is_equal_approx(kept, 19.25 * .6 * Data.LANE_SHARE[setting] if built else 0.0))
+			var goes := c.routed(main.world.heal)
+			Game.watts = 0
+			c.settle(main.world.heal)
+			paid[setting] = Game.watts
+			_check("compound: %s, machines %s: the screen's estimate is what is paid" % [setting, built], absf(Game.watts - due * (1 - goes)) < .001)
+		if built:
+			_check("compound: no setting beats Burn %s" % paid, absf(paid.burn - due) < .001 and paid.half < paid.burn and paid.machine < paid.half)
+		else:
+			_check("compound: without machines every setting pays the Watts of Burn %s" % paid, absf(paid.burn - due) < .001 and paid.half == paid.burn and paid.machine == paid.burn)
+	Game.watts = had
+	Game.compound = Game.clean_compound({})
+
+
+## The gates follow the settings and the machines, and the pieces follow the gates.
+func _belt_gates(line: SortBelt) -> void:
+	var p: Player = main.player
+	p.spawn_at(p.base_spot(), 0)
+	await _until(func(): return line.running, 3)
+	var steel: Dictionary = line.gates.filter(func(g): return g.stream == "steel")[0]
+	var angle := func(): return steel.flap.rotation.z
+	Game.compound.machines.foundry = {"buffer": {}, "batch": 0.0}
+	Game.compound.lanes.steel = "machine"
+	await _until(func(): return angle.call() < -1.8, 3)
+	_check("sorter: a gate opens to a machine with room", steel.state == Compound.OPEN and angle.call() < -1.8)
+	main.world.press_add(2, 40.0)
+	await _until(func(): return line.pieces.any(func(n): return n.visible and n.position.x > SortBelt.X + .4), 8)
+	_check("sorter: caught pieces leave through it, in the colour of the station", line.pieces.any(func(n): return n.visible and n.position.x > SortBelt.X + .4 and n.material_overlay == line._glow.steel))
+	Game.compound.lanes.steel = "burn"
+	await _until(func(): return angle.call() == 0, 3)
+	_check("sorter: Burn shuts the gate", steel.state == Compound.SHUT and angle.call() == 0)
+	Game.compound.lanes.steel = "machine"
+	Game.compound.machines.foundry.buffer.steel = 120.0
+	await _frames(3)
+	_check("sorter: so does a full machine", steel.state == Compound.FULL and angle.call() == 0)
+	Game.compound.machines.erase("foundry")
+
+
+## The Compound screen: from the desk at the line, and from the pause menu.
+func _compound_screen() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var menus: Menus = main.menus
+	var lesson := Game.tutorial
+	Game.tutorial = 7
+	Game.compound.lanes.steel = "half"
+	Game.stat.relay = 1
+	p.spawn_at(p.base_spot(), 0)
+	await _frames(20)
+	_check("compound screen: the steel plate still offers travel", p.interact.best.get("text") == "Travel")
+	p.spawn_at(w.reclaimer.to_global(SortBelt.DESK), 0)
+	await _frames(20)
+	_check("compound screen: at the desk it goes before travel", not p.travel.offer().is_empty() and SortBelt.PRIORITY > PadTravel.PRIORITY and p.interact.best.get("text") == "Compound" and main.hud._hint.ends_with("]  Compound"))
+	_check("compound screen: nobody unloads at the desk", p.unloader.spot() == Vector3.INF)
+	await _press(JOY_BUTTON_X)
+	_check("compound screen: Interact opens it and stops the city", menus.stack == ["compound"] and get_tree().paused and not p.travel.open)
+	if menus.stack != ["compound"]:
+		return
+	var screen: CompoundScreen = menus._root.find_children("*", "CompoundScreen", true, false)[0]
+	var on := func(s: String) -> bool: return screen.rows[s].has_focus()
+	var shown := func(s: String) -> Array: return screen._cells[s].map(func(l): return l.text)
+	_check("compound screen: a row for each lane, starting on the first", screen.rows.keys() == ["organics", "steel", "nonferrous", "polymers", "glass", "ewaste"] and on.call("organics"))
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down goes to the next lane, and opens no map", on.call("steel") and menus.stack == ["compound"])
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("compound screen: right turns Half into Machine", Game.compound.lanes.steel == "machine" and on.call("steel") and shown.call("steel") == ["<  MACHINE  >", "Foundry: not built yet", "0% routed, 100% burned"])
+	_check("compound screen: no machine, so all Watts burn", "0% of its Watts routed to machines, 100% burned" in screen._sum.text)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	_check("compound screen: left goes back, to Burn", Game.compound.lanes.steel == "burn" and Game.compound.lanes.organics == "half")
+	await _key(KEY_DOWN)
+	await _key(KEY_RIGHT)
+	_check("compound screen: the arrow keys do the same", on.call("nonferrous") and Game.compound.lanes.nonferrous == "machine")
+	Game.compound.machines.foundry = {"buffer": {}, "batch": 0.0}
+	screen.refresh()
+	_check("compound screen: shows what a machine gets", shown.call("nonferrous") == ["<  MACHINE  >", "Foundry: ready", "60% routed, 40% burned"] and shown.call("steel")[2] == "0% routed, 100% burned")
+	Game.compound.machines.erase("foundry")
+	p.dash_cd = 0
+	await _press(JOY_BUTTON_B)
+	_check("compound screen: B closes it", not menus.is_open() and not get_tree().paused and p.dash_cd <= 0)
+	await _tap("pause")
+	for b in menus._buttons():
+		if b.text == "Compound":
+			b.pressed.emit()
+	_check("compound screen: opens from the pause menu", menus.stack == ["pause", "compound"])
+	await _press(JOY_BUTTON_B)
+	_check("compound screen: and leads back there", menus.stack == ["pause"] and get_tree().paused)
+	await _press(JOY_BUTTON_B)
+	p.spawn_at(p.base_spot(), 0)
+	Game.tutorial = lesson
+	Game.recompute()
+	Game.stat.press = 0.0
 
 
 func _run() -> void:

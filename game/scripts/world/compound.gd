@@ -3,48 +3,68 @@ extends RefCounted
 ## The books of the Recycling Compound: where delivered scrap goes, what waits in the machines, and what the Reclaimer
 ## still has to press. Everything that is delivered comes in through route(). See docs/ARCHITECTURE.md.
 ##
-## A machine works once it has an entry in Game.compound.machines. Nothing can be built yet, so all scrap is residue
-## and goes to the Reclaimer, at the same worth as without a sorter.
+## The belt sorts the five materials into the streams of Data.STREAMS. The station of a stream catches a part of it, and the
+## lane setting says how much of that goes to the machine. A machine works once it has an entry in Game.compound.machines.
+## Nothing can be built yet, so all scrap is residue and goes to the Reclaimer, at the same worth as without a sorter.
 
-signal fed(m: int, u: float)         ## scrap of material m came in
+signal fed(stream: String, u: float, taken: float)      ## scrap came in, and `taken` of it goes to a machine
 
-enum {MISSING, OPEN, FULL}           ## what the gate to a machine shows
-
-const RECLAIMER := "reclaimer"       ## always there, never full
+enum {MISSING, OPEN, FULL, SHUT}     ## what the gate of a lane shows. SHUT: the lane is set to burn
 
 var queue := PackedFloat32Array([0, 0, 0, 0, 0])      ## waits for the Reclaimer
 var queued := 0.0
 var _batch := PackedFloat32Array([0, 0, 0, 0, 0])     ## in the next bale
 var _paid := 0.0                     ## earned, but its bale is not out yet
 var _paid_t := 0.0
-var _gates: Array[Array] = [[], [], [], [], []]       ## per material, in the order of the belt
-
-
-func _init() -> void:
-	for s in Data.sorters:
-		for g in s.gates:
-			_gates[Data.MATERIALS.find(g.material)].append(g)
+var _seen := PackedFloat32Array([0, 0, 0, 0, 0])      ## delivered since the city was loaded
 
 
 # ---- routing ------------------------------------------------------------------
-## Each gate takes its share of what is left on the belt, as far as its machine has room. The rest rides on to the Reclaimer.
+## Units of each stream in u units of material m. The last stream gets the remainder, so nothing is lost to rounding.
+static func sort(m: int, u: float) -> Dictionary:
+	var out := {}
+	var left := u
+	var last := ""
+	for s in Data.STREAMS:
+		if Data.STREAMS[s].material == Data.MATERIALS[m]:
+			if last != "":
+				out[last] = u * Data.STREAMS[last].part
+				left -= out[last]
+			last = s
+	out[last] = left
+	return out
+
+
+## Each lane takes its share, as far as its machine has room. All the rest rides on to the Reclaimer.
 func route(m: int, u: float) -> void:
 	if u <= 0:
 		return
-	var left := u
-	for g in _gates[m]:
-		var n := minf(left * g.share, room(g.machine))
-		if n <= 0:
-			continue
-		left -= n
-		if g.machine == RECLAIMER:
-			queue[m] += n
-			queued += n
-			_batch[m] += n
-		else:
-			var buffer: Dictionary = Game.compound.machines[g.machine].buffer
-			buffer[g.stream] = buffer.get(g.stream, 0.0) + n
-	fed.emit(m, u)
+	var burns := u
+	var parts := sort(m, u)
+	for s in parts:
+		var id: String = Data.lanes[s].machine
+		var n := minf(parts[s] * share(s), room(id))
+		if n > 0:
+			var buffer: Dictionary = Game.compound.machines[id].buffer
+			buffer[s] = buffer.get(s, 0.0) + n
+			burns -= n
+		fed.emit(s, parts[s], n)
+	burns = maxf(0, burns)
+	queue[m] += burns
+	queued += burns
+	_batch[m] += burns
+	_seen[m] += u
+
+
+## The share of a stream that its lane sends to the machine, if there is one with room.
+func share(stream: String) -> float:
+	return Data.lanes[stream].capture * Data.LANE_SHARE[Game.compound.lanes[stream]]
+
+
+## The next (1) or previous (-1) setting of a lane.
+func turn(stream: String, step: int) -> void:
+	var all := Data.LANE_SHARE.keys()
+	Game.compound.lanes[stream] = all[posmod(all.find(Game.compound.lanes[stream]) + step, all.size())]
 
 
 ## Units that wait in front of a machine.
@@ -57,15 +77,35 @@ func held(id: String) -> float:
 
 
 func room(id: String) -> float:
-	if id == RECLAIMER:
-		return INF
 	return maxf(0, Data.machines[id].capacity - held(id)) if Game.compound.machines.has(id) else 0.0
 
 
-func gate(id: String) -> int:
-	if id != RECLAIMER and not Game.compound.machines.has(id):
+## Is the machine of a lane there, and has it room? Whatever the lane is set to.
+func machine(stream: String) -> int:
+	var id: String = Data.lanes[stream].machine
+	if not Game.compound.machines.has(id):
 		return MISSING
 	return OPEN if room(id) > 0 else FULL
+
+
+func gate(stream: String) -> int:
+	return SHUT if Game.compound.lanes[stream] == "burn" else machine(stream)
+
+
+## The share of the Watts in a load that goes to machines instead of the fire, 0..1. The load is what was delivered here so far, or
+## packed scrap before that. `all`: as if every machine was there and had room.
+func routed(heal: float, all := false) -> float:
+	var sum := 0.0
+	var part := 0.0
+	var fresh := _seen == PackedFloat32Array([0, 0, 0, 0, 0])
+	for m in 5:
+		var mat: String = Data.MATERIALS[m]
+		var watts: float = (Data.trash[Data.slabs[0]].mix[mat] if fresh else _seen[m]) * Game.unit_value(mat, heal)
+		sum += watts
+		for s in Data.STREAMS:
+			if Data.STREAMS[s].material == mat and (all or gate(s) == OPEN):
+				part += watts * Data.STREAMS[s].part * share(s)
+	return part / sum
 
 
 # ---- the Reclaimer --------------------------------------------------------------

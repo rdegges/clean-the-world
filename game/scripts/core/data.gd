@@ -8,6 +8,17 @@ const MAT_COLOR := {
 	"glass": Color("8fc0ac"), "circuits": Color("e0b23c")}
 const MAT_VALUE := {"organics": 1.0, "polymers": 1.3, "metals": 1.8, "glass": 1.5, "circuits": 4.0}
 
+## What the sorting line makes of the five materials. "part" is the share of the material; the parts of one add up to 1.
+## The robots, bots and saves only know the materials.
+const STREAMS := {
+	"organics": {"name": "Organics", "material": "organics", "part": 1.0, "color": Color("7fa04a")},
+	"steel": {"name": "Steel", "material": "metals", "part": .8, "color": Color("aeb9c4")},
+	"nonferrous": {"name": "Non-ferrous", "material": "metals", "part": .2, "color": Color("d9713c")},
+	"polymers": {"name": "Polymers", "material": "polymers", "part": 1.0, "color": Color("4f8fd0")},
+	"glass": {"name": "Glass", "material": "glass", "part": 1.0, "color": Color("7fd6b4")},
+	"ewaste": {"name": "E-waste", "material": "circuits", "part": 1.0, "color": Color("e0b23c")}}
+const LANE_SHARE := {"burn": 0.0, "half": .5, "machine": 1.0}      ## settings of a lane: how much of what its station catches goes to the machine
+
 ## Index 0 = tier 1.
 const TIER_HP := [2.0, 6.0, 20.0, 70.0, 260.0, 900.0]
 const TIER_UNITS := [1.0, 2.0, 4.0, 10.0, 26.0, 70.0]
@@ -192,6 +203,7 @@ var trash_index := {}
 var wrecks := {}                  ## model name of breakable wreckage -> type
 var slabs: Array[int] = []        ## types of packed scrap: what the big piles are made of
 var sorters: Array = []           ## stations of the sorting line, in the order of the belt
+var lanes := {}                   ## stream -> {"station": name, "capture": share it catches, "machine"}, in the order of the belt
 var machines := {}                ## id -> machine of the Recycling Compound
 
 
@@ -218,6 +230,10 @@ func _enter_tree() -> void:
 	sorters = JSON.parse_string(FileAccess.get_file_as_string("res://data/sorters.json"))
 	for m in JSON.parse_string(FileAccess.get_file_as_string("res://data/machines.json")):
 		machines[m.id] = m
+	for s in sorters:
+		for g in s.gates:
+			if g.stream != "residue":
+				lanes[g.stream] = {"station": s.name, "capture": g.capture, "machine": g.machine}
 	for problem in compound_problems(sorters, machines):
 		push_error("Compound data: " + problem)
 
@@ -237,13 +253,21 @@ static func compound_problems(stations: Array, plant: Dictionary) -> Array[Strin
 			fed[g.machine] = true
 			if not g.material in MATERIALS:
 				out.append("station %s: unknown material %s" % [s.id, g.material])
-			if g.share <= 0 or g.share > 1:
-				out.append("station %s: share %s is not in 0..1" % [s.id, g.share])
+			if g.stream != "residue" and STREAMS.get(g.stream, {}).get("material") != g.material:
+				out.append("station %s: no %s in %s" % [s.id, g.stream, g.material])
+			if g.capture <= 0 or g.capture > 1:
+				out.append("station %s: capture %s is not in 0..1" % [s.id, g.capture])
 			if not plant.has(g.machine) or not g.stream in plant[g.machine].accepts:
 				out.append("station %s: %s does not accept %s" % [s.id, g.machine, g.stream])
 	for m in MATERIALS:
-		if stations.is_empty() or not stations[-1].gates.any(func(g): return g.material == m and g.share == 1 and g.machine == "reclaimer"):
+		if stations.is_empty() or not stations[-1].gates.any(func(g): return g.material == m and g.capture == 1 and g.machine == "reclaimer"):
 			out.append("the last station does not send all %s to the Reclaimer" % m)
+	for stream in STREAMS:
+		var takers := 0
+		for s in stations:
+			takers += s.gates.filter(func(g): return g.stream == stream).size()
+		if takers != 1:
+			out.append("%d stations take %s" % [takers, stream])
 	for id in plant:
 		if not fed.has(id):
 			out.append("nothing feeds the %s" % id)

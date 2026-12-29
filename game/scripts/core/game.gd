@@ -30,7 +30,7 @@ var unlocked := ["portland"]
 var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "met": {species: district}, "counted": its dead trash is in `kinds`}
 var shift := 1            ## of the loaded city. 1 is the first, which stays restored for good; see "shifts" below
 var shifts := {}          ## key -> the state of the latest later shift, as in `cities`, with its number as "shift"
-var compound := clean_compound({})      ## the Recycling Compound, see clean_compound()
+var compound := {}        ## the Recycling Compound, see clean_compound()
 var play_time := 0.0
 var broken_total := 0
 var kinds := {}           ## trash id -> how many were broken, in all cities
@@ -46,6 +46,7 @@ var has_save := false
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	compound = clean_compound({})      # not earlier: Data has to know the lanes
 	load_settings()
 	has_save = FileAccess.file_exists(save_path)
 	recompute()
@@ -335,15 +336,23 @@ func save() -> void:
 
 ## The state of the compound from a save, with defaults for all that is missing or broken:
 ## {"queue": units per material that wait for the Reclaimer, "owed": Watts pressed but not paid out yet,
+## "lanes": {stream: a key of Data.LANE_SHARE},
 ## "machines": {id: {"buffer": {stream: units}, "batch": seconds into the running batch}}, only those that are built}
 static func clean_compound(saved: Variant) -> Dictionary:
-	var out := {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "machines": {}}
+	var out := {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "lanes": {}, "machines": {}}
+	for stream in Data.lanes:
+		out.lanes[stream] = "half"
 	if not saved is Dictionary:
 		return out
 	var waits = saved.get("queue")
 	if waits is Array and waits.size() == 5:
 		out.queue = waits.map(func(u): return maxf(0, float(u)))
 	out.owed = maxf(0, float(saved.get("owed", 0)))
+	var set_ = saved.get("lanes")
+	if set_ is Dictionary:
+		for stream in out.lanes:
+			if set_.get(stream) in Data.LANE_SHARE:
+				out.lanes[stream] = set_[stream]
 	var had = saved.get("machines")
 	if had is Dictionary:
 		for id in had:

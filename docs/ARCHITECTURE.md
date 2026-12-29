@@ -112,7 +112,7 @@ interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Trav
 ```
 
 * The source is asked every frame, so it must be cheap. It returns `{}` while it has nothing to offer. There is nothing to unregister.
-* The highest `priority` wins, then the nearest `at`. In use: travel 20, greeting an animal 10, picking up and throwing 1. Use something between for things that the player only walks past.
+* The highest `priority` wins, then the nearest `at`. In use: the Compound desk 30, travel 20, greeting an animal 10, picking up and throwing 1. Use something between for things that the player only walks past.
 * The HUD shows the winner as `[E]  text`. An empty text still works but shows nothing. `interact.best` is the winner, or `{}`.
 * Nothing is offered while `Player.locked()` is true.
 
@@ -264,20 +264,31 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 ### Recycling Compound
 
 `world/compound.gd` keeps the books between a delivery and its Watts. Everything that players, bots and Relay Pads deliver comes in through
-`CityWorld.press_add()`, which calls `Compound.route()`. It takes the load past the stations in `game/data/sorters.json`, in the order of the
-belt. Each gate takes its `share` of what is left of its material, as far as its machine has room, and the last station sends the rest to the
-Reclaimer. A machine exists once it has an entry in `Game.compound.machines`. None can be built yet, so all scrap is pressed at
-`Game.unit_value()`.
+`CityWorld.press_add()`, which calls `Compound.route()`. There the five materials become the streams of `Data.STREAMS`: metals split into steel
+(80%) and non-ferrous (20%), and circuits are called e-waste. Only the sorter and its screen know streams. Everything else counts materials.
 
-* `sorters.json`: `{"id", "name", "optional": true if it may take nothing, "gates": [{"material", "share": 0..1, "stream", "machine"}]}`.
-  A stream is what a machine gets, for example steel and non-ferrous metal, which are both `metals` in the trash catalogue.
+Each stream has a lane. Its station catches a share of it (`capture`), and the setting of the lane in `Game.compound.lanes` says how much of that
+goes to the machine: `burn` none, `half` half, `machine` all (`Data.LANE_SHARE`). The machine takes it as far as it has room. The rest, with
+all that was missed, goes to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`. None can be built yet, so all
+scrap is pressed at `Game.unit_value()`.
+
+* `sorters.json`, in the order of the belt: `{"id", "name", "optional": true if it may take nothing, "gates": [{"material", "stream", "capture": 0..1, "machine"}]}`.
+  Exactly one gate takes each stream. The last station sends the `residue` of every material to the Reclaimer.
 * `machines.json`: `{"id", "name", "accepts": [streams], "capacity": units it can hold, "batch": units per batch, "seconds": per batch, "product"}`.
   The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
 * `Data.compound_problems()` checks both when the game starts. The save key `compound` is described at `Game.clean_compound()`.
 
 `world/sort_belt.gd` is only for show. It is built after the trash, so it moves no item, and stands still while no player is within 40 m.
-Its pieces come from a pool of 48 meshes. The gates show `Compound.gate()`: dark while there is no machine, open and green, or shut and red
-while it is full.
+Its pieces come from a pool of 48 meshes. A piece that its station catches gets the colour of the stream, and leaves through the gate if the
+lane feeds a machine. The gates show `Compound.gate()`: dark while there is no machine, open and green, shut and red while it is full, or
+shut and amber while the lane burns.
+
+![The line with the gates of the two metal lanes open](img/lanes.jpg)
+
+Nothing can be built in the game yet. For this picture, `tools/direct` added a Foundry with `machine:foundry` and sent scrap with `deliver:300`.
+
+`ui/compound_screen.gd` is a screen of `Menus` with a row for each lane. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
+the pause menu. `Compound.routed()` estimates the share of the Watts that goes to machines, from what was delivered since the city was loaded.
 
 `CityWorld.pack_up()` runs before the robots leave, to another city or to the title: the press pays what it holds, and what robots and bots carry
 becomes bundles. `store_scrap()` writes the same into the save without changing the city, so an autosave loses nothing either.

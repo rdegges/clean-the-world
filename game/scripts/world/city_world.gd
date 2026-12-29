@@ -3,6 +3,7 @@ extends Node3D
 ## Builds a city from its CityDef and runs its healing. See docs/ARCHITECTURE.md.
 
 signal species_arrived(name: String)
+signal compound_asked                 ## a player wants the Compound screen
 signal progress(share: float)         ## while loading, 0 to 1
 
 const HALF := 128.0
