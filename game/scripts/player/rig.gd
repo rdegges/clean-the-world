@@ -425,7 +425,7 @@ func _process(dt: float) -> void:
 	_lamp.visible = _lamp.light_energy > .01
 	_aim_lamp(1.0 - exp(-12.0 * dt))
 	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
-	_fill.light_energy = (.0 if fp else 1.3) * _dark
+	_fill.light_energy = (.0 if fp else 1.3) * _dark * (1.0 - _slump)
 
 
 ## The lamp swivels on the head towards the reticle, so what the player looks at is what is lit.

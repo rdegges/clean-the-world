@@ -116,7 +116,7 @@ func _process(dt: float) -> void:
 			_toasts.erase(t)
 	if _card.is_empty() and _cards.size():
 		_card = _cards.pop_front()
-	elif not _card.is_empty():
+	elif not _card.is_empty() and not get_tree().paused:      # nothing is drawn behind a menu
 		_card.t += dt
 		if _card.t > (8.0 if _card.body != "" else 4.5):
 			_card = {}

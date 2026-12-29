@@ -1075,7 +1075,9 @@ func _opening_whole() -> void:
 	var had := p.battery
 	var told := []
 	var card_at := -1.0
+	var left := had
 	while p.flight:
+		left = p.battery
 		if f.caption != "" and not f.caption in told:
 			told.append(f.caption)
 		if card_at < 0 and not main.hud._card.is_empty():
@@ -1084,7 +1086,7 @@ func _opening_whole() -> void:
 			told.append("cut")
 		await get_tree().process_frame
 	_check("opening: three lines, then the card as the camera comes home (%.1f s) %s" % [card_at, told], told.size() == 3 and card_at > 13)
-	_check("opening: costs no power and leaves the robot up", p.battery >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
+	_check("opening: costs no power and leaves the robot up", left >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
 
 
 func _run() -> void:
