@@ -121,6 +121,10 @@ func _process(dt: float) -> void:
 			q = Vector3(.36, -.46, d0 * 1.35)
 			q.y += sin(_t * 47.0) * .004
 			aim = Vector3(-.10, .12, -1)
+		if s > 0:      # an open hand for an animal
+			var out := p.greeting.hand()
+			q = q.lerp(Vector3(.12, -.42, d0 * 1.45), out)
+			aim = aim.lerp(Vector3(-.05, .05, -1), out)
 		if p.slam_charge >= 0:
 			var c := smoothstep(0, .5, p.slam_charge)
 			q = q.lerp(Vector3(.50, .66, d0 * .95), c)

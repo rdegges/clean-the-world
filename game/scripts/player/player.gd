@@ -61,6 +61,7 @@ var way_home: WayHome
 var impact := Impact.new()
 var carry := Carry.new()
 var dive := Dive.new()
+var greeting := Greeting.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -101,6 +102,9 @@ func _ready() -> void:
 	way_home = WayHome.new()
 	way_home.player = self
 	add_child(way_home)
+	greeting.player = self
+	add_child(greeting)
+	interact.add(greeting.offer)
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)

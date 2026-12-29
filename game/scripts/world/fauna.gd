@@ -57,7 +57,7 @@ const SPECIES := {
 	"finch": {"model": "songbird", "name": "Goldfinch", "at": .50, "count": 9, "how": "flock", "speed": 8.5, "flee": 5.0, "spot": "meadow", "hops": true, "flaps": 11.0, "size": .92, "tints": [Color(2.0, 1.45, .30)]},
 	"pigeon": {"model": "pigeon", "name": "Rock pigeon", "at": .42, "count": 14, "how": "flock", "speed": 11.0, "flee": 4.0, "spot": "meadow", "flaps": 6.5,
 		"tints": [Color(1, 1, 1), Color(.8, .8, .84), Color(1.15, 1.05, .98), Color(.65, .64, .68)]},
-	"duck": {"model": "duck", "name": "Mallard", "at": .45, "count": 7, "how": "swim", "speed": .45, "flee": 6.0, "sink": .09},
+	"duck": {"model": "duck", "name": "Mallard", "at": .45, "count": 7, "how": "swim", "speed": .45, "flee": 6.0, "sink": .09, "air": 9.0, "flaps": 7.0},
 	"gull": {"model": "gull", "name": "Western gull", "at": .47, "count": 6, "how": "soar", "speed": 8.0, "alt": Vector2(9, 17), "radius": Vector2(10, 24), "flaps": 2.4},
 	"rabbit": {"model": "rabbit", "name": "Cottontail rabbit", "at": .55, "count": 7, "how": "walk", "speed": 1.1, "run": 6.0, "flee": 7.0, "stride": .62, "roam": 7.0, "hop": .11, "graze": .6, "still": Vector2(2, 7), "size": 1.05},
 	"squirrel": {"model": "squirrel", "name": "Gray squirrel", "at": .58, "count": 6, "how": "walk", "speed": 1.4, "run": 5.0, "flee": 5.0, "stride": .42, "roam": 9.0, "hop": .07, "graze": .5, "still": Vector2(1, 4), "size": 1.1},
@@ -116,6 +116,8 @@ class Animal:
 	var a := 0.0                 # angle, spare
 	var r := 0.0
 	var tint := Color.WHITE
+	var host: Greeting           # the player it comes to and waits for
+	var trust := 0.0             # seconds in which it runs from nobody
 
 
 class Species:
@@ -142,7 +144,8 @@ var _spots := {}
 var _taken := {}
 var _rng := RandomNumberGenerator.new()
 var _eye := Vector3(1e4, 0, 1e4)
-var _eyes := PackedVector3Array()     ## split screen: both players. _look_near() picks the one that matters.
+var _eyes := PackedVector3Array()     ## every player. _look_near() picks the nearest, _wary() the one that scares most.
+var _calm := PackedFloat32Array()     ## of each, see Greeting
 var _time := 0.0
 var _hush := 3.0         # time until the next new species may return
 var _splashes: Array[GPUParticles3D] = []
@@ -227,13 +230,87 @@ func _look_near(p: Vector3) -> void:
 			_eye = e
 
 
+## How near _eye may come before this animal flees. A robot that stands still is let nearer.
+func _wary(a: Animal, flee: float, dt: float) -> float:
+	a.trust = maxf(0.0, a.trust - dt)
+	var out := flee
+	var least := INF
+	for i in _eyes.size():
+		var f := flee * (1.0 - _calm[i])
+		var gap := _eyes[i].distance_to(a.pos) - f
+		if gap < least:
+			least = gap
+			out = f
+			_eye = _eyes[i]
+	return 0.0 if a.trust > 0.0 else out
+
+
+## The animals near a place that can be met, as [Species, Animal]. Not those of the ruin, nor any that never land.
+func around(p: Vector3, r: float) -> Array:
+	var out := []
+	for s in _species:
+		if _meets(s):
+			for a in s.list:
+				if a.host == null and a.state != FLY and a.pos.distance_squared_to(p) < r * r:
+					out.append([s, a])
+	return out
+
+
+## Those that come ashore: not what only swims, soars or leaps. A duck ("air") flies over from the water.
+func _meets(s: Species) -> bool:
+	return s.at > .05 and (s.how in ["flock", "walk"] or s.d.has("air"))
+
+
+## Can the player ever meet it? By name.
+func can_meet(title: String) -> bool:
+	return _species.any(func(s: Species) -> bool: return s.title == title and _meets(s))
+
+
+## Metres from the middle of an animal of size 1 to its nose.
+static func nose(s: Species) -> float:
+	return float(LOOK[s.d.model].body_len) * (.75 if s.how == "walk" else .5)
+
+
+## Sends an animal to a robot that stands still.
+func come(s: Species, a: Animal, to: Vector3, host: Greeting) -> void:
+	a.host = host
+	a.goal = to
+	a.want_look = 0.0
+	match s.how:
+		"flock", "swim":
+			if a.on_perch >= 0:
+				_taken.erase(a.on_perch)
+				a.on_perch = -1
+			_launch(s, a, to)
+		"walk":
+			a.state = MOVE
+			a.t = Greeting.STAY
+
+
+## A guest turns to its host. When the robot holds out its hand, small ones hop and big ones put their head down to it.
+func _attend(s: Species, a: Animal, dt: float) -> void:
+	var to := a.host.player.position - a.pos
+	a.yaw = rotate_toward(a.yaw, atan2(-to.x, -to.z), dt * 3.5)
+	a.t = 1.0
+	var small := float(LOOK[s.d.model].body_len) < .6
+	var glad := a.host.touching()
+	a.want_look = (-.5 if small else .38 + .10 * sin(_time * 3.0)) if glad else -.15
+	if glad and small:
+		a.amp = .75
+		a.phase += dt * 11.0
+	else:
+		a.amp = move_toward(a.amp, 0.0, dt * 4.0)
+
+
 func tick(dt: float) -> void:
 	_time += dt
 	_hush -= dt
 	_eyes.clear()
-	if "players" in world and world.players.size() > 1:
+	_calm.clear()
+	if "players" in world and not world.players.is_empty():
 		for p in world.players:
 			_eyes.append(p.global_position)
+			_calm.append(p.greeting.calm)
 		_eye = _eyes[0]
 	elif player:
 		_eye = player.global_position
@@ -425,19 +502,22 @@ func _flock(s: Species, dt: float) -> void:
 		if a.state == FLY:
 			_fly(s, a, dt, flaps)
 			continue
-		_look_near(a.pos)
+		var near := _wary(a, flee, dt)
 		var dx := a.pos.x - _eye.x
 		var dz := a.pos.z - _eye.z
 		var d2 := dx * dx + dz * dz
 		a.t -= dt
-		if d2 < flee * flee and absf(a.pos.y - _eye.y) < flee * 1.2 and a.t < 90.0:
+		if d2 < near * near and absf(a.pos.y - _eye.y) < near * 1.2 and a.t < 90.0:
 			a.t = 100.0 + _rng.randf() * .25       # startled: up in a moment
 			startled = i
 		if a.t > 90.0 and a.t < 100.0:
 			_choose_landing(s, a)
 			_launch(s, a, a.goal)
 			continue
-		if a.state == MOVE:
+		if a.host:
+			_attend(s, a, dt)
+			a.pos.y = world.height_at(a.pos.x, a.pos.z) + absf(sin(a.phase * .5)) * .06 * a.amp
+		elif a.state == MOVE:
 			var to := a.goal - a.pos
 			to.y = 0
 			var dist := to.length()
@@ -484,7 +564,7 @@ func _flock(s: Species, dt: float) -> void:
 	if startled >= 0:       # alarm spreads to the neighbours
 		var c := s.list[startled].pos
 		for a in s.list:
-			if a.state != FLY and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
+			if a.state != FLY and a.host == null and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
 				a.t = 100.0 + _rng.randf() * .7
 
 
@@ -527,7 +607,7 @@ func _launch(s: Species, a: Animal, to: Vector3) -> void:
 	a.goal = to
 	var d := to - a.pos
 	var flat := Vector2(d.x, d.z).length()
-	a.dur = maxf(1.2, flat * 1.15 / float(s.d.speed) + .5)
+	a.dur = maxf(1.2, flat * 1.15 / float(s.d.get("air", s.d.speed)) + .5)
 	a.arc = clampf(flat * .16, 1.5, 9.0) * _rng.randf_range(.8, 1.3)
 	if _blocked(a.pos + Vector3(0, a.arc, 0), to + Vector3(0, a.arc, 0)):
 		a.arc += 14.0
@@ -611,7 +691,7 @@ func _walk(s: Species, dt: float) -> void:
 	var gone := -1
 	for i in s.list.size():
 		var a := s.list[i]
-		_look_near(a.pos)
+		var near := _wary(a, flee, dt)
 		a.fade = move_toward(a.fade, 0.0 if a.leaving and a.pos.distance_squared_to(_eye) > 200.0 else 1.0, dt * 1.5)
 		if a.leaving and a.fade <= 0.0:
 			gone = i
@@ -619,7 +699,7 @@ func _walk(s: Species, dt: float) -> void:
 		var dz := a.pos.z - _eye.z
 		var d := sqrt(dx * dx + dz * dz)
 		a.t -= dt
-		if a.state != FLEE and d < flee:
+		if a.state != FLEE and d < near:
 			a.state = FLEE
 			a.t = _rng.randf_range(2.5, 4.5)
 			a.goal = _escape(a, dx / maxf(d, .1), dz / maxf(d, .1), flee)
@@ -629,10 +709,13 @@ func _walk(s: Species, dt: float) -> void:
 					b.t = _rng.randf_range(2.5, 4.0)
 					b.goal = a.goal + (b.pos - a.pos) * .8
 		if a.state == IDLE:
-			a.amp = move_toward(a.amp, 0.0, dt * 4.0)
-			if d < flee * 1.7:
-				a.want_look = -.22       # head up, watching
-				a.t = maxf(a.t, .5)
+			if a.host:
+				_attend(s, a, dt)
+			else:
+				a.amp = move_toward(a.amp, 0.0, dt * 4.0)
+				if d < near * 1.7:
+					a.want_look = -.22       # head up, watching
+					a.t = maxf(a.t, .5)
 			if a.t <= 0.0:
 				if _rng.randf() < .5:
 					a.state = MOVE
@@ -646,15 +729,15 @@ func _walk(s: Species, dt: float) -> void:
 			var tx := a.goal.x - a.pos.x
 			var tz := a.goal.z - a.pos.z
 			var left := sqrt(tx * tx + tz * tz)
-			var top: float = s.d.run if a.state == FLEE else s.d.speed
+			var top: float = s.d.run if a.state == FLEE else maxf(s.d.speed * 2.0, 2.4) if a.host else s.d.speed
 			if left < maxf(.25, top * .12) or a.t <= 0.0:
-				if a.state == FLEE and d < flee * 1.6:
+				if a.state == FLEE and d < near * 1.6:
 					a.goal = _escape(a, dx / maxf(d, .1), dz / maxf(d, .1), flee)
 					a.t = 3.0
 				else:
 					a.state = IDLE
 					a.t = _rng.randf_range(s.d.still.x, s.d.still.y) * .6
-					a.want_look = -.2 if d < flee * 2.0 else (1.0 if _rng.randf() < graze else 0.0)
+					a.want_look = -.2 if d < near * 2.0 else (1.0 if _rng.randf() < graze else 0.0)
 					a.home = a.home.lerp(a.pos, .3)
 			else:
 				var ty := atan2(-tx, -tz)
@@ -703,10 +786,24 @@ func _swim(s: Species, dt: float) -> void:
 	var flee: float = s.d.flee
 	for a in s.list:
 		a.fade = move_toward(a.fade, 1.0, dt)
+		if a.state == FLY:
+			_fly(s, a, dt, float(s.d.flaps) * TAU)
+			continue
 		a.t -= dt
+		if a.host or not world.is_water(a.pos.x, a.pos.z):      # ashore, until nobody needs it there
+			if a.host:
+				_attend(s, a, dt)
+			elif a.t < 0.0:
+				_launch(s, a, _water_near(a.home, 4.0))
+			a.pose = 1.0
+			a.pitch = move_toward(a.pitch, 0.0, dt * 4.0)
+			a.roll = move_toward(a.roll, 0.0, dt * 4.0)
+			a.look = move_toward(a.look, a.want_look, dt * 3.0)
+			a.pos.y = world.height_at(a.pos.x, a.pos.z) + absf(sin(a.phase * .5)) * .05 * a.amp
+			continue
 		var to := Vector2(a.goal.x - a.pos.x, a.goal.z - a.pos.z)
-		_look_near(a.pos)
-		var near := flee > 0.0 and a.pos.distance_squared_to(_eye) < flee * flee
+		var wary := _wary(a, flee, dt)
+		var near := a.pos.distance_squared_to(_eye) < wary * wary
 		if to.length_squared() < .1 or a.t < 0.0:
 			a.goal = _water_near(a.home, 6.0)
 			a.t = _rng.randf_range(6, 14)

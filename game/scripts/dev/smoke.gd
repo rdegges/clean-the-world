@@ -74,11 +74,11 @@ func _journal() -> void:
 	Input.action_release("ui_down")
 	_check("journal: down scrolls", j._scroll.scroll_vertical > 0 and menus.stack[-1] == "journal")
 	var had: Array = st.species
-	st.species = [main.world.fauna.returning()[1]]
+	st.species = [st.met.keys()[0]]
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	await _press(JOY_BUTTON_A)
 	said = read.call()
-	_check("journal: names only the species that returned", j.page == 1 and j._scroll.scroll_vertical == 0 and st.species[0] in said and said.size() == 2)
+	_check("journal: names only the species that returned", j.page == 1 and j._scroll.scroll_vertical == 0 and st.species[0] in said and "met near The Cherry Walk" in said and said.size() == 3)
 	st.species = had
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	await _press(JOY_BUTTON_A)
@@ -1419,6 +1419,70 @@ func _travel() -> void:
 	Game.recompute()
 
 
+## An animal runs from a moving robot, comes to one that stands still, and is greeted.
+func _greeting() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var g := p.greeting
+	var st := Game.city_state()
+	var s: Fauna.Species = w.fauna._species.filter(func(q): return q.id == "rabbit")[0]
+	var others := {}      # whatever else already lives here stays out of it
+	for q in w.fauna._species:
+		others[q] = q.list
+		q.list = [] as Array[Fauna.Animal]
+	var a := Fauna.Animal.new()
+	a.fade = 1.0
+	s.list.append(a)
+	var told := []
+	var hear := func(text: String, _kind: String):
+		if "nimals" in text or "meeting" in text:
+			told.append(text)
+	p.told.connect(hear)
+	p.spawn_at(Vector3(24, 0, -6), 0)
+	await _frames(10)
+	var put := func(far: float) -> void:
+		a.pos = p.position + Vector3(0, 0, -far)
+		a.home = a.pos
+		a.state = Fauna.IDLE
+		a.t = 5.0
+	p.greeting._told = false
+	g.calm = 0
+	put.call(5.0)
+	Input.action_press("move_left")
+	await _until(func(): return a.state == Fauna.FLEE and told.size() == 1, 3)
+	Input.action_release("move_left")
+	_check("animals: run from a moving robot, and it is told what helps %s" % [told], a.state == Fauna.FLEE and told.size() == 1 and "Stand still" in told[0])
+	p.spawn_at(Vector3(24, 0, -6), 0)
+	put.call(11.0)
+	_check("animals: nothing to greet yet", g.offer().is_empty())
+	await _until(func(): return g.here, 20)
+	await _frames(3)
+	_check("animals: one comes to a robot that stands still (%.1f m)" % a.pos.distance_to(p.position), g.here and a.host == g and a.pos.distance_to(p.position) < 3 and main.hud._hint.ends_with("]  Greet"))
+	await _press(JOY_BUTTON_X)
+	_check("animals: the greeting begins, without a prompt", g.at >= 0 and main.hud._hint == "" and st.met.is_empty())
+	await _until(func(): return g.kneel() >= 1 and g.touching(), 4)
+	var knee: float = p.rig.parts["Shin" + g.side].global_position.y - p.position.y
+	_check("animals: HOD-7 is down on its knee (%.2f m)" % knee, knee < .3)
+	_check("animals: the first meeting goes into the journal", st.met == {s.title: 0} and told.size() == 2 and s.title in told[1])
+	Input.action_press("move_back")
+	await _until(func(): return g.at < 0, 2)
+	Input.action_release("move_back")
+	_check("animals: walking away ends it, and the animal stays calm", g.guest == null and a.host == null and a.trust > 0 and a.state != Fauna.FLEE)
+	a.trust = 0
+	g._wait = 0
+	p.spawn_at(Vector3(24, 0, -6), 0)
+	put.call(8.0)
+	await _until(func(): return g.here, 20)
+	await _press(JOY_BUTTON_X)
+	await _until(func(): return g.touching(), 4)
+	_check("animals: later meetings are not announced", g.touching() and told.size() == 2)
+	await _until(func(): return g.at < 0, 5)
+	p.told.disconnect(hear)
+	for q in others:
+		q.list = others[q]
+	st.species.append(s.title)      # it came back, so the journal lists it
+
+
 ## The camera flight over a restored district: when it can be skipped, and that the robot is safe meanwhile.
 func _flight() -> void:
 	var p: Player = main.player
@@ -2534,6 +2598,7 @@ func _run() -> void:
 	await _until(func(): return caps.all.all(func(c): return not c.buried or c.id >= Capsules.PER_ZONE), 5)
 	_check("time capsules surface in a restored district", caps.all.filter(func(c): return not c.buried).size() >= Capsules.PER_ZONE)
 	_check("the journal counts every piece broken", _sum(Game.kinds) == Game.broken_total and Game.broken_total > 0)
+	await _greeting()
 	await _journal()
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
@@ -2552,8 +2617,10 @@ func _run() -> void:
 	Game.new_game()
 	_check("save loads", Game.load_game())
 	_check("the journal's counts survive", Game.kinds == kinds)
+	_check("first meetings survive", Game.city_state().met.size() == 1)
 	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 	past.erase("kinds")      # as in a save from before the journal
+	past.cities.portland.erase("met")
 	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(past))
 	file.close()

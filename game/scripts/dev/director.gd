@@ -722,8 +722,47 @@ func _step(k: String, v: String) -> void:
 					var ms := (Time.get_ticks_usec() - t0) / 30000.0
 					if ms > .03:
 						print("CPU %.2f ms %s %s" % [ms, c.get_script().resource_path.get_file(), c.name])
+		"near":   # species,distance[,cam distance]: stand on open ground this far from an animal, looking at it
+			var a := v.split(",")
+			var most := -INF
+			var stand := Vector3.ZERO
+			var yaw := 0.0
+			for s in w.fauna._species:
+				for b in s.list if s.id == a[0] else []:
+					for q in 16:
+						var dir := Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 16)
+						var score: float = -.02 * b.pos.distance_to(Vector3(24, 0, -10))
+						for m in range(-5, int(a[1])):      # nothing lies between, nor behind the robot
+							var c: Vector3 = b.pos - dir * (float(a[1]) - m)
+							score -= maxf(0, w.trash.floor_height(c.x, c.z) - w.height_at(c.x, c.z) - .1) * 9 + (2.0 if w.is_water(c.x, c.z) else 0.0) + absf(w.height_at(c.x, c.z) - b.pos.y)
+						var from: Vector3 = b.pos - dir * (float(a[1]) + 5)
+						if w.fauna._blocked(from + Vector3(0, 1.5, 0), b.pos + Vector3(0, .5, 0)):
+							score -= 50
+						if score > most:
+							most = score
+							stand = b.pos - dir * float(a[1])
+							yaw = atan2(-dir.x, -dir.z)
+			print("WHERE near %s at %s yaw %.0f score %.1f" % [a[0], stand, rad_to_deg(yaw), most])
+			await _step("at", "%f,%f,%f,-10,%s" % [stand.x, stand.z, rad_to_deg(yaw), a[2] if a.size() > 2 else "4.6"])
+		"bring":   # species,x,z: put the first animal of a species there
+			var a := v.split(",")
+			for s in w.fauna._species:
+				if s.id == a[0] and not s.list.is_empty():
+					var b = s.list[0]
+					b.pos = Vector3(float(a[1]), w.height_at(float(a[1]), float(a[2])), float(a[2]))
+					b.home = b.pos
+					b.state = 0
+					b.t = 4.0
+		"met":   # species: every other one counts as met, so that this one comes
+			var met := {}
+			for s in w.fauna._species:
+				if s.id != v and w.fauna.has_method("can_meet") and w.fauna.can_meet(s.title):
+					met[s.title] = 0
+			Game.city_state().met = met
 		"animals":   # every species of the healed city, at once
 			w.fauna.set_seen(w.fauna.get_all_species())
+			if w.fauna.has_method("returning"):
+				Game.city_state().species = w.fauna.returning()
 			for q in 900:
 				w.fauna.tick(.1)
 		"film":   # film:species,distance,height,seconds[,fov]   follows one animal
