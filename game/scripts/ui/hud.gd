@@ -25,6 +25,8 @@ var _hint := ""
 var _idle := 0.0
 var _hauled := false           ## this player once filled the hopper
 var _flash := 0.0
+var _hit_left := 0.0
+var _critical := false
 var _ready_line := ReadyLine.new()
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
@@ -64,6 +66,10 @@ func bind(w: CityWorld, p: Player) -> void:
 		toast(r, "warn")
 		Sfx.play("denied", -10))
 	p.told.connect(toast)
+	_hit_left = 0.0
+	p.punch_landed.connect(func(critical: bool):
+		_hit_left = .26
+		_critical = critical)
 	w.species_arrived.connect(func(n):
 		toast("%s returned to the city" % n, "life")
 		if p.seat.index < 1:
@@ -110,6 +116,7 @@ func _process(dt: float) -> void:
 	_pulse = maxf(0, _pulse - dt * 2.5)
 	_core_pulse = maxf(0, _core_pulse - dt * .8)
 	_flash = maxf(0, _flash - dt * .7)
+	_hit_left = maxf(0, _hit_left - dt)
 	_fade = move_toward(_fade, _fade_goal, dt * .9)
 	_zone_t += dt
 	for t in _toasts.duplicate():
@@ -352,6 +359,8 @@ func _draw() -> void:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	player.streak.draw(self, c)
 	player.rally_call.draw(self, c)
+	if _hit_left > 0:
+		_draw_hit(c)
 	_compass(W, M)
 	if partner:
 		_name_partner()
@@ -379,6 +388,22 @@ func _draw() -> void:
 		if player.dead:
 			_text(c, "POWER LOST", 54, Color(UiKit.WARN, _fade), 1, _title)
 			_text(c + Vector2(0, 46), "A Reclaimer winch drags you home. Half your load stays behind." if Game.stat.blackbox <= 0 else "A Reclaimer winch drags you home. Your load is safe.", 26, Color(UiKit.DIM, _fade), 1)
+
+
+## Fixed ticks leave the aim dot clear. Critical hits point inward, even without colour.
+func _draw_hit(c: Vector2) -> void:
+	var alpha := smoothstep(0, .14, _hit_left)
+	var ink := Color(UiKit.AMBER if _critical else Color.WHITE, alpha)
+	for k in 4:
+		var dir := Vector2.from_angle(k * PI / 2)
+		var tip := c + dir * 18
+		var end := c + dir * 32
+		var line := PackedVector2Array([tip, end])
+		if _critical:
+			var wing := dir.orthogonal() * 10
+			line = PackedVector2Array([end - wing, tip, end + wing])
+		draw_polyline(line, Color(0, 0, 0, .85 * alpha), 8, true)
+		draw_polyline(line, ink, 4, true)
 
 
 func _scrim(r: Rect2, corner: int) -> void:

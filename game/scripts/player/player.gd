@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## HOD-7. Movement, power, hopper and every attack. The rig (Rig) and camera (CamRig) only read from here.
 
 signal load_changed
+signal punch_landed(critical: bool)
 signal shutdown_started
 signal rebooted
 signal denied(reason: String)
@@ -440,6 +441,8 @@ func _land_punch() -> void:
 		if tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)):
 			broke = true
 			top = maxi(top, Data.trash[tf.type[j]].tier)
+	if hits > 0:
+		punch_landed.emit(crit)
 	impact.strike(top, toward)
 	world.fx.hit(spot, sound, 2.0 if weak else 1.0)
 	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
