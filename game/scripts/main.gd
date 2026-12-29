@@ -87,6 +87,7 @@ func _load_city(city: String, shift := 1) -> void:
 	world.process_mode = PROCESS_MODE_PAUSABLE
 	world.add_to_group("city")
 	world.progress.connect(loading.advance)
+	world.compound_asked.connect(func(): _open_screen("compound"))
 	add_child(world)
 	await world.setup(city)
 	menus.world = world

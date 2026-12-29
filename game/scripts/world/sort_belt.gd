@@ -12,14 +12,24 @@ const POOL := 48                     ## most pieces on it
 const GAP := .12                     ## seconds between two pieces. GAP * POOL is longer than the ride.
 const NEAR := 40.0                   ## stands still while every player is further away, m
 const CLEAT := .5                    ## metres of belt per repeat of its texture
+const DESK := Vector3(-3.5, 0, -5.2) ## stand here for the Compound screen: beside the intake, clear of the steel plate
+const DESK_R := 1.1
+const PRIORITY := 30                 ## above travel: the desk stands inside the charging ring, where travel is always on offer
+enum {MISSED, CAUGHT, LEAVES}        ## what the station does with a piece
 const FLAP := Vector3(.05, .26, .5)
 
 var world: CityWorld
 var running := false
 var pieces: Array[MeshInstance3D] = []
-var gates: Array[Dictionary] = []    ## one per station: {"machines": ids behind it, "state", "flap", "lamp"}
-var _meshes: Array[Mesh] = []
-var _waiting := PackedFloat32Array([0, 0, 0, 0, 0])      ## came in, not on the belt yet
+var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z"}
+var _meshes := {}                    ## stream -> mesh of its pieces
+var _waiting := {}                   ## stream -> units that came in and are not on the belt yet
+var _taken := {}                     ## stream -> how many of them go to a machine
+var _gate_of := {}                   ## stream -> its entry in gates
+var _luck := {}                      ## stream -> grows by the capture rate with each piece. At 1 the station catches it
+var _riding: Array[String] = []      ## the stream of each piece
+var _fate := PackedInt32Array()
+var _glow := {}                      ## stream -> what a caught piece shines with
 var _next := 0
 var _due := 0.0
 var _look_t := 0.0
@@ -30,7 +40,7 @@ var _st: SurfaceTool
 
 func _ready() -> void:
 	transform = world.reclaimer.transform
-	for c in [Color("3a3a38"), Color("5fe08a"), Color("ff4a30")]:      # Compound.MISSING, OPEN, FULL
+	for c in [Color("3a3a38"), Color("5fe08a"), Color("ff4a30"), Color("ffa63d")]:      # Compound.MISSING, OPEN, FULL, SHUT
 		var lamp := StandardMaterial3D.new()
 		lamp.albedo_color = c
 		lamp.emission_enabled = c != Color("3a3a38")
@@ -39,8 +49,18 @@ func _ready() -> void:
 		_lamps.append(lamp)
 	_build()
 	_lay_belt()
-	for m in Data.MATERIALS:
-		_meshes.append(Mats.mesh("res://assets/models/robots/scrap_%s.glb" % m))
+	for s in Data.lanes:
+		_meshes[s] = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.STREAMS[s].material)
+		_waiting[s] = 0.0
+		_taken[s] = 0.0
+		_luck[s] = 0.0
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(Data.STREAMS[s].color, .55)
+		_glow[s] = glow
+	_fate.resize(POOL)
+	_riding.resize(POOL)
 	for i in POOL:
 		var n := MeshInstance3D.new()
 		n.material_override = Mats.surf("scrap", {"tex_scale": 2.5, "grime": .15})
@@ -55,9 +75,18 @@ func _ready() -> void:
 	world.block(to_global(Vector3(-3.4, .75, 1.6)), Vector3(2.0, 1.5, .6), rotation_degrees.y)
 
 
-func _feed(m: int, u: float) -> void:
+## Source for Interact, asked by each player.
+func offer(p: Player) -> Dictionary:
+	var at := to_global(DESK)
+	if Vector2(p.position.x - at.x, p.position.z - at.z).length() > DESK_R or absf(p.position.y - at.y) > 2.0:
+		return {}
+	return {"text": "Compound", "priority": PRIORITY, "at": at, "run": func(): world.compound_asked.emit()}
+
+
+func _feed(stream: String, u: float, taken: float) -> void:
 	if running:
-		_waiting[m] += u
+		_waiting[stream] += u
+		_taken[stream] += taken
 
 
 func _process(dt: float) -> void:
@@ -69,50 +98,74 @@ func _process(dt: float) -> void:
 		var middle := to_global(Vector3(X, 0, (START + END) * .5))
 		running = world.nearest(middle).position.distance_to(middle) < NEAR
 		if not running:
-			_waiting.fill(0)
+			for s in _waiting:
+				_waiting[s] = 0.0
+				_taken[s] = 0.0
 	if not running:
 		return
 	_belt.uv1_offset.y = fposmod(_belt.uv1_offset.y - dt * SPEED / CLEAT, 1.0)
 	_show_gates(false, dt)
-	for n in pieces:
-		if n.visible:
-			n.position.z += SPEED * dt
-			n.visible = n.position.z < END
+	for i in POOL:
+		if pieces[i].visible:
+			_ride(i, dt)
 	_due -= dt
 	if _due <= 0:
 		_put()
 
 
+## A piece shines in the colour of its stream once its station has caught it. It leaves through the gate, or rides on to the end.
+func _ride(i: int, dt: float) -> void:
+	var n := pieces[i]
+	var g: Dictionary = _gate_of[_riding[i]]
+	if n.position.x > X + .3 or _fate[i] == LEAVES and n.position.z >= g.z and g.state == Compound.OPEN:
+		n.position.x += SPEED * dt
+		if n.position.x > X + .5:
+			n.position.y -= SPEED * dt
+		n.visible = n.position.y > .3
+		return
+	n.position.z += SPEED * dt
+	n.visible = n.position.z < END
+	if _fate[i] != MISSED and n.position.z >= g.z - .34:
+		n.material_overlay = _glow[_riding[i]]
+
+
 ## Lays the next piece on the belt. The more waits, the bigger it is, so a full hopper does not queue up for minutes.
 func _put() -> void:
-	var m := 0
+	var s := "organics"
 	var sum := 0.0
-	for k in 5:
+	for k in _waiting:
 		sum += _waiting[k]
-		if _waiting[k] > _waiting[m]:
-			m = k
+		if _waiting[k] > _waiting[s]:
+			s = k
 	if sum <= .01:
 		return
 	_due = GAP
-	var u := minf(_waiting[m], maxf(1.0, sum * .08))
-	_waiting[m] -= u
+	var u := minf(_waiting[s], maxf(1.0, sum * .08))
+	_waiting[s] -= u
+	_riding[_next] = s
+	_fate[_next] = MISSED
+	_luck[s] += Data.lanes[s].capture
+	if _luck[s] >= 1:
+		_luck[s] -= 1
+		_fate[_next] = LEAVES if _taken[s] > 0 else CAUGHT
+		if _taken[s] > 0:
+			_taken[s] = maxf(0, _taken[s] - u)
+	if _waiting[s] <= 0:
+		_taken[s] = 0.0
 	var n := pieces[_next]
+	n.material_overlay = null
 	_next = (_next + 1) % POOL
-	n.mesh = _meshes[m]
+	n.mesh = _meshes[s]
 	n.position = Vector3(X + randf_range(-.2, .2), TOP + .1, START + .3)
 	n.rotation = Vector3(randf(), randf(), randf()) * TAU
 	n.scale = Vector3.ONE * clampf(.75 + pow(u, .33) * .28, .7, 1.9)
 	n.visible = true
 
 
-## A gate opens over a machine that has room. It is shut while the machine is full, or not there.
+## A gate is open while its lane feeds a machine that has room. It is shut while the lane burns, or the machine is full or not there.
 func _show_gates(snap: bool, dt: float) -> void:
 	for g in gates:
-		var now := Compound.MISSING
-		for id in g.machines:
-			var s := world.compound.gate(id)
-			if s == Compound.OPEN or now == Compound.MISSING:
-				now = s
+		var now := Compound.OPEN if g.stream == "residue" else world.compound.gate(g.stream)
 		if snap or now != g.state:
 			g.state = now
 			g.lamp.material_override = _lamps[now]
@@ -131,6 +184,16 @@ func _box(center: Vector3, size: Vector3, color: Color, layer := 0, code := .15)
 		_st.set_uv(Vector2((layer + .5) / 16.0, code))
 		_st.set_color(color)
 		_st.add_vertex(center + arr[Mesh.ARRAY_VERTEX][i])
+
+
+func _flap(color: Color) -> Mesh:
+	var st := _st      # the frame is still being built
+	_st = SurfaceTool.new()
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_box(Vector3.ZERO, FLAP, color)
+	var mesh := _take_mesh()
+	_st = st
+	return mesh
 
 
 func _take_mesh() -> Mesh:
@@ -156,8 +219,6 @@ func _build() -> void:
 	var paint := Color("8f5a1a")
 	_st = SurfaceTool.new()
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_box(Vector3.ZERO, FLAP, paint)
-	var flap := _take_mesh()
 	_box(Vector3.ZERO, Vector3(.10, .07, .5), Color.WHITE)
 	var lamp := _take_mesh()
 	var middle := (START + END) * .5
@@ -178,29 +239,39 @@ func _build() -> void:
 			_box(Vector3(X + s * .6, (foot + 2.1) * .5, z), Vector3(.09, 2.1 - foot, .12), frame, 2)
 		_box(Vector3(X, 2.1, z), Vector3(1.35, .22, .42), dark if station.gates.is_empty() else paint)
 		# The marker: one glowing field for each material that leaves here.
-		var marks: Array = station.gates.map(func(g): return Data.MAT_COLOR[g.material])
+		var marks: Array = station.gates.map(func(g): return Data.STREAMS[g.stream].color if g.stream != "residue" else Data.MAT_COLOR[g.material])
 		for k in marks.size():
 			var wide := .40 / marks.size()
 			_box(Vector3(X + .69, 2.1, z - .20 + wide * (k + .5)), Vector3(.04, .14, wide - .02), marks[k].darkened(.35), 0, .53)
-		if station.gates.is_empty():
-			continue
-		var ids := []
+		var streams := []
 		for g in station.gates:
-			if not g.machine in ids:
-				ids.append(g.machine)
-		var hinge := Node3D.new()
-		hinge.position = Vector3(X + .56, TOP + .05, z + .34)
-		add_child(hinge)
-		var plate := _show(flap)
-		plate.reparent(hinge, false)
-		plate.position.y = FLAP.y * .5
-		gates.append({"machines": ids, "state": Compound.MISSING, "flap": hinge, "lamp": _show(lamp, Vector3(X + .60, TOP + .40, z + .34))})
+			if not g.stream in streams:
+				streams.append(g.stream)
+		for k in streams.size():      # its gates share the space up to the next station
+			var wide := 1.0 if streams.size() == 1 else .56
+			var at := z + .34 if streams.size() == 1 else z + .36 + .30 * k
+			var hinge := Node3D.new()
+			hinge.position = Vector3(X + .56, TOP + .05, at)
+			add_child(hinge)
+			var plate := _show(_flap(paint if streams[k] == "residue" else Data.STREAMS[streams[k]].color.darkened(.2)))
+			plate.reparent(hinge, false)
+			plate.position.y = FLAP.y * .5
+			plate.scale.z = wide
+			var light := _show(lamp, Vector3(X + .60, TOP + .40, at))
+			light.scale.z = wide
+			gates.append({"stream": streams[k], "state": Compound.MISSING, "flap": hinge, "lamp": light, "z": at})
+			_gate_of[streams[k]] = gates[-1]
+	# The desk: a post with a lit screen, turned to whoever stands at DESK.
+	_box(Vector3(X + .80, .5, DESK.z), Vector3(.14, 1.4, .22), frame, 2)
+	_box(Vector3(X + .82, 1.32, DESK.z), Vector3(.16, .46, .66), paint)
 	# The residue goes on to the Reclaimer.
 	_box(Vector3(X, TOP + .22, END - .15), Vector3(1.1, .60, .5), frame, 2)
 	_box(Vector3(-3.3, TOP + .05, END - .8), Vector3(2.4, .42, .42), frame, 2)
 	for x in [-4.0, -3.2, -2.5]:
 		_box(Vector3(x, TOP + .05, END - .8), Vector3(.10, .52, .52), paint)
 	_show(_take_mesh())
+	_box(Vector3(X + .91, 1.34, DESK.z), Vector3(.03, .32, .52), Color.WHITE)
+	_show(_take_mesh()).material_override = _lamps[Compound.SHUT]
 	_st = null
 
 

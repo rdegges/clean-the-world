@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.33).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.34).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver. No machines are connected to it yet, so everything still becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
+Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). No machines are connected to it yet, so everything still becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
 
 ### Controls
 
@@ -78,6 +78,18 @@ With a controller, *Aim help* slows the right stick over small things, and a pun
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 
+### The Compound
+
+![The Compound screen: a row for each lane with its station, material, capture rate, setting and machine](docs/img/compound.jpg)
+
+The line beside the Reclaimer has a lane for each kind of scrap: organics, steel, non-ferrous metal, polymers, glass and e-waste. Stand at the lit desk by its intake and press Interact, or select **Compound** in the pause menu. Up and down choose a lane, left and right its setting:
+
+- **Burn:** all of it goes to the Reclaimer for Watts.
+- **Half:** half of what the station catches goes to the machine. Every lane starts with this.
+- **Machine:** all that the station catches goes to the machine.
+
+What a station misses, and what a machine has no room for, burns for full Watts. The machines themselves come in a later version. Until then, every setting pays the same.
+
 ### Photo mode
 
 Pause and select **Photo mode**. The city stands still, and you fly a camera around the robot. Press **V** or click the **right stick** for a wide city view with your robot in the foreground. Press again to return to your previous shot. You can zoom and roll the camera in either view. The buttons are on the screen, and you can hide them. Photos are saved without them as PNG files in the folder `Clean the World` in your Pictures folder. The game shows the full path. Photo mode is for one player only.
@@ -90,7 +102,7 @@ Two people can clean one city together on the same screen. Select **Split screen
 
 - Co-op continues your saved city, or starts a new one if there is no save. You can go on alone later.
 - Watts, Cores and upgrades are shared. Each robot has its own battery, hopper and camera.
-- Pause, upgrades and the map stop the game for both players. Whoever opens the upgrades chooses them.
+- Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
 - If a controller disconnects, the game pauses. Reconnect it, or press A on another one to take over.
 - In co-op, controllers aim with the right stick. The game cannot tell whose trackpad moved the mouse, so trackpad motion turns the keyboard player's camera, or nothing if both players use controllers.
 - The game draws the city twice. If it is slow, set Graphics lower.

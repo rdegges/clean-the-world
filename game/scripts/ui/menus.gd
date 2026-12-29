@@ -109,6 +109,8 @@ func _prompts() -> void:
 		_foot.text = "[%s] Back" % ("B" if Controls.pad else "Esc")
 	elif _root:
 		var back_ := "" if stack[-1] == "title" else "      [%s] Back" % ("B" if Controls.pad else "Esc")
+		if stack[-1] == "compound":
+			back_ = "      [%s] Change setting" % ("D-LEFT / D-RIGHT" if Controls.pad else "Left / Right") + back_
 		_foot.text = ("[A] Select" if Controls.pad else "[Enter] Select") + back_
 
 
@@ -123,6 +125,7 @@ func _show() -> void:
 		"settings": _settings()
 		"map": _map()
 		"journal": _journal()
+		"compound": _compound()
 		"world": _world()
 		"confirm_new": _confirm_new()
 		"confirm_shift": _confirm_shift()
@@ -300,6 +303,7 @@ func _pause() -> void:
 	_btn(v, "Journal", func(): open("journal", true))
 	if Controls.seats.is_empty():
 		_btn(v, "Photo mode", func(): open("photo", true))
+	_btn(v, "Compound", func(): open("compound", true))
 	_btn(v, "Settings", func(): open("settings", true))
 	_btn(v, "Controls", func(): open("controls", true))
 	_btn(v, "Save and quit to title", func(): to_title.emit())
@@ -451,6 +455,12 @@ func _journal() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mark.call()
 	v.add_child(j)
+
+
+func _compound() -> void:
+	var v := _panel("RECYCLING COMPOUND")
+	v.add_child(CompoundScreen.new(world))
+	_btn(v, "Back", back)
 
 
 func _world() -> void:

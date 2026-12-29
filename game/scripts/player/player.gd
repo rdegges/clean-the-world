@@ -107,6 +107,7 @@ func _ready() -> void:
 	travel.player = self
 	add_child(travel)
 	interact.add(travel.offer)
+	interact.add(func(): return world.sort_belt.offer(self))
 	streak = BreakStreak.new()
 	streak.player = self
 	add_child(streak)

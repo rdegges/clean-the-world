@@ -1,16 +1,16 @@
 [
- {"id": "trommel", "name": "Trommel and air knife", "gates": [{"material": "organics", "share": 1.0, "stream": "organics", "machine": "composter"}]},
- {"id": "magnet", "name": "Drum magnet", "gates": [{"material": "metals", "share": 0.7, "stream": "steel", "machine": "foundry"}]},
- {"id": "eddy", "name": "Eddy-current separator", "gates": [{"material": "metals", "share": 1.0, "stream": "nonferrous", "machine": "foundry"}]},
+ {"id": "trommel", "name": "Trommel and air knife", "gates": [{"material": "organics", "stream": "organics", "capture": 0.6, "machine": "composter"}]},
+ {"id": "magnet", "name": "Drum magnet", "gates": [{"material": "metals", "stream": "steel", "capture": 0.6, "machine": "foundry"}]},
+ {"id": "eddy", "name": "Eddy-current separator", "gates": [{"material": "metals", "stream": "nonferrous", "capture": 0.6, "machine": "foundry"}]},
  {"id": "optical", "name": "Optical sorter", "gates": [
-  {"material": "polymers", "share": 1.0, "stream": "polymers", "machine": "shredder"},
-  {"material": "glass", "share": 1.0, "stream": "glass", "machine": "glass_furnace"}]},
- {"id": "arm", "name": "Sorting arm", "gates": [{"material": "circuits", "share": 1.0, "stream": "ewaste", "machine": "disassembler"}]},
+  {"material": "polymers", "stream": "polymers", "capture": 0.6, "machine": "shredder"},
+  {"material": "glass", "stream": "glass", "capture": 0.6, "machine": "glass_furnace"}]},
+ {"id": "arm", "name": "Sorting arm", "gates": [{"material": "circuits", "stream": "ewaste", "capture": 0.6, "machine": "disassembler"}]},
  {"id": "pick", "name": "Pick station", "optional": true, "gates": []},
  {"id": "residue", "name": "Residue", "gates": [
-  {"material": "organics", "share": 1.0, "stream": "residue", "machine": "reclaimer"},
-  {"material": "polymers", "share": 1.0, "stream": "residue", "machine": "reclaimer"},
-  {"material": "metals", "share": 1.0, "stream": "residue", "machine": "reclaimer"},
-  {"material": "glass", "share": 1.0, "stream": "residue", "machine": "reclaimer"},
-  {"material": "circuits", "share": 1.0, "stream": "residue", "machine": "reclaimer"}]}
+  {"material": "organics", "stream": "residue", "capture": 1.0, "machine": "reclaimer"},
+  {"material": "polymers", "stream": "residue", "capture": 1.0, "machine": "reclaimer"},
+  {"material": "metals", "stream": "residue", "capture": 1.0, "machine": "reclaimer"},
+  {"material": "glass", "stream": "residue", "capture": 1.0, "machine": "reclaimer"},
+  {"material": "circuits", "stream": "residue", "capture": 1.0, "machine": "reclaimer"}]}
 ]

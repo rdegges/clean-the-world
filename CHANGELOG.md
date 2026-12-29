@@ -2,6 +2,18 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.34.0
+
+The sorting line gets its stations and settings. There are still no machines, so it earns exactly as many Watts as before.
+
+- **Added:** a lane for each kind of scrap, set to Burn, Half or Machine. Half is the default. The settings are saved, and older saves start with Half.
+- **Added:** the Compound screen, with the stations, their capture rates, the settings, the machines, and how many of the Watts burn. Open it with Interact at the lit desk by the intake of the line, or from the pause menu. It stops the game for both players in co-op, who share the settings.
+- **Added:** metals are sorted into steel (80%) and non-ferrous (20%), and circuits are called e-waste on the line. What you collect and carry stays the same.
+- **Changed:** a station catches 60% of its scrap. What it misses burns for full Watts, as does all that a machine cannot take.
+- **Changed:** on the belt, a piece shines in the colour of its station once it is caught. Each lane has its own gate in that colour. Its lamp is green when open, red when the machine is full, amber when set to Burn, and dark without a machine.
+
+![The Compound screen](docs/img/compound.jpg)
+
 ## v0.33.0
 
 First step of the Recycling Compound. It earns exactly as many Watts as before.
