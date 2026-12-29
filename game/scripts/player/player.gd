@@ -35,6 +35,8 @@ var slam_charge := -1.0
 var wave_cd := 0.0
 var dash_cd := 0.0
 var scan_cd := 0.0
+var scan_item := -1
+var scan_left := 0.0                 ## another player's pulse can refresh the shared glow
 var pulling := false
 var aim_item := -1
 var aim_help := AimHelp.new()
@@ -246,6 +248,10 @@ func _process(dt: float) -> void:
 	wave_cd = maxf(0, wave_cd - dt)
 	dash_cd = maxf(0, dash_cd - dt)
 	scan_cd = maxf(0, scan_cd - dt)
+	if scan_item >= 0:
+		scan_left -= dt
+		if scan_left <= 0 or not world.trash.alive[scan_item]:
+			scan_item = -1
 	_full_warn -= dt
 	combo = maxf(0, combo - dt * .35)
 	interact.poll()
@@ -279,6 +285,8 @@ func _process(dt: float) -> void:
 	if seat.just("scan") and scan_cd <= 0:
 		scan_cd = SCAN_COOLDOWN
 		var found := world.trash.survey(position, Game.stat.scan)
+		scan_item = found.item
+		scan_left = Survey.SHOW
 		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
 		Sfx.play("scan", -6)
 		told.emit(found.text, found.kind)

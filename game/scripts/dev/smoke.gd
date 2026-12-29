@@ -895,9 +895,10 @@ func _survey_ok(w: CityWorld, cap: Capsules.TimeCapsule) -> void:
 	var loose := t._marked.keys().filter(func(i): return not t.slab[i])
 	var rich: int = loose.reduce(func(a, b): return b if s.total[t.type[b]] > s.total[t.type[a]] else a)
 	_check("the survey counts and names the richest item (%s)" % said.text, said.text.begins_with("%d items" % loose.size()) and
-		Data.trash[t.type[rich]].name in said.text and said.kind in Data.MATERIALS and "time capsule" in said.text)
+		said.item == rich and Data.trash[t.type[rich]].name in said.text and said.kind in Data.MATERIALS and "time capsule" in said.text)
 	_check("the survey lights a buried time capsule", w.capsules._hints.has(cap) and cap.buried and not cap.visible)
-	_check("a survey of nothing says so", t.survey(Vector3(0, 500, 0), 5).text == "No trash in range")
+	var empty := t.survey(Vector3(0, 500, 0), 5)
+	_check("a survey of nothing has no target", empty.text == "No trash in range" and empty.item == -1)
 	t._marked.clear()
 
 
@@ -2316,6 +2317,10 @@ func _rally(p: Player) -> void:
 	p.scan_cd = 0
 	await hold.call(.2)
 	_check("rally: a short press is only the survey pulse", not r.on() and p.scan_cd > 0 and not t._marked.is_empty())
+	_check("the survey points to a marked item", t._marked.has(p.scan_item))
+	p.scan_left = .01
+	await _frames(3)
+	_check("the pointer expires independently of the shared glow", p.scan_item == -1 and not t._marked.is_empty())
 	await hold.call(.8)
 	_check("rally: holding calls every breaker and picker to the wreck (%s)" % Data.trash[t.type[goal]].name, r.on() and r.item == goal and crew.size() == 6 and
 		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
@@ -2367,7 +2372,11 @@ func _rally(p: Player) -> void:
 	pickers[1].amount = 0
 	r.start(t, goal)
 	_check("rally: a picker with a full bin goes home first, without an answer", pickers[0]._reply < 0 and pickers[0]._rush > 0 and pickers[1]._reply >= 0)
+	p.scan_item = goal
+	p.scan_left = Survey.SHOW
 	t.damage(goal, 1e10, t.pos[goal] + Vector3(1, 0, 0))
+	await _frames(2)
+	_check("breaking the survey target clears the pointer", p.scan_item == -1)
 	await _until(func(): return breakers.all(func(b): return b.item >= 0 and b.item != goal), 5)
 	_check("rally: then they clear what lies around it", r.on() and r.item == -1 and breakers.all(func(b): return b.item >= 0 and t.pos[b.item].distance_to(r.at) < Rally.AREA + 6))
 	var far := 0.0      # from the Reclaimer and from the middle of each district, past walls and piles
