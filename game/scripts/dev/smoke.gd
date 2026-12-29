@@ -160,6 +160,34 @@ func _off_mesh(type: int, x: Transform3D, p: Vector3) -> float:
 	return best
 
 
+## Look through a can towards a van, then back through the van towards the can.
+func _litter_aim() -> void:
+	var t := TrashField.new()
+	t.weak = WeakSpots.new()
+	for id in ["tin_can", "van_wreck"]:
+		var k: int = Data.trash_index[id]
+		t.type.append(k)
+		t.rot.append(Quaternion.IDENTITY)
+		t.scl.append(1)
+		t.hp.append(1)
+		t.hp0.append(1)
+		t.rad.append(t._radius(k))
+		t.hgt.append(Data.trash[k].dims[1])
+		t.off.append(Vector3.ZERO)
+		t.hid.append(0)
+		t.slab.append(0)
+	t.pos = PackedVector3Array([Vector3(0, .8, -2), Vector3(0, 0, -4)])
+	t.rot[1] = Quaternion(Vector3.UP, PI / 2)
+	t._grid_add(0)
+	t._grid_add(1)
+	var eye := Vector3(.04, t.center(0).y, 0)
+	_check("a precise punch picks the exposed can in front of a van", t.pick(eye, Vector3.FORWARD, eye, 2.5) == 0)
+	eye.z = -6
+	_check("a precise punch cannot go through the van", t.pick(eye, Vector3.BACK, eye, 4.5) == 1)
+	t.weak.free()
+	t.free()
+
+
 ## A hit lights only the contact point, and the break event says who did it.
 func _hits_ok(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -2713,6 +2741,7 @@ func _run() -> void:
 	w.trash.damage(best, 1e6, at + Vector3(1, 1, 0))
 	await _frames(10)
 	_check("trash breaks", w.trash.alive_total < full)
+	_litter_aim()
 	await _hits_ok(p)
 	_streaks(p)
 	await _weak_ok(p)

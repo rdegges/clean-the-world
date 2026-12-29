@@ -1088,6 +1088,13 @@ func center(i: int) -> Vector3:
 	return pos[i] + Vector3(0, hgt[i] * .4, 0)
 
 
+func _ray_hit(i: int, from: Vector3, dir: Vector3) -> Vector3:
+	var x := pose(i)
+	var inv := x.affine_inverse()
+	var hit := Contact.ray(type[i], inv * from, inv.basis * dir)
+	return x * hit if hit.is_finite() else Vector3.INF
+
+
 ## The item an aim ray means: the first one hit, else the closest one inside a forgiving cone.
 func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 	var best := weak.aimed(from, dir, body, reach)
@@ -1095,6 +1102,7 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 		return best
 	var bs := INF
 	var found := near_into(_aim_ids, body, reach)
+	var near_litter := false
 	for slot in found:
 		var i := _aim_ids[slot]
 		var c := center(i)
@@ -1104,6 +1112,8 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 		if along < 0:
 			continue
 		var off := (to - dir * along).length()
+		if off < r * 2.0 and Data.trash[type[i]].tier <= 2:
+			near_litter = true
 		var miss := maxf(0, off - r * .8)
 		var gap := maxf(0, (c - body).length() - r)
 		# How centred the aim is matters most, so a big wreck cannot steal hits from the small thing in front of it.
@@ -1111,6 +1121,24 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 		if miss < 1.1 and s < bs:
 			bs = s
 			best = i
+	if near_litter and found > 1:
+		# A pole's broad aim cone must not steal the punch, but its surface can block it.
+		var nearest := INF
+		var direct := -1
+		var hit_litter := false
+		for slot in found:
+			var i := _aim_ids[slot]
+			var hit := _ray_hit(i, from, dir)
+			if not hit.is_finite():
+				continue
+			if Data.trash[type[i]].tier <= 2:
+				hit_litter = true
+			var distance := from.distance_squared_to(hit)
+			if distance < nearest:
+				direct = i
+				nearest = distance
+		if hit_litter:
+			return direct
 	if best < 0:   # nothing under the aim: take what lies right ahead, such as litter at the feet
 		var ahead := Vector2(dir.x, dir.z).normalized()
 		for slot in found:
@@ -1174,10 +1202,9 @@ func surface(i: int, p: Vector3) -> Vector3:
 
 ## Where a fist aimed along a ray lands on item i. When the ray misses it: the near side, close to the ray.
 func struck(i: int, from: Vector3, dir: Vector3, body: Vector3, reach: float) -> Vector3:
-	var x := pose(i)
-	var hit := Contact.ray(type[i], x.affine_inverse() * from, x.basis.inverse() * dir)
-	if hit.is_finite() and (x * hit).distance_to(body) < reach * 1.5:      # pick() measures to the middle of a wreck, so it reaches further on big ones
-		return x * hit
+	var hit := _ray_hit(i, from, dir)
+	if hit.is_finite() and hit.distance_to(body) < reach * 1.5:      # pick() measures to the middle of a wreck, so it reaches further on big ones
+		return hit
 	var at := surface(i, body)
 	return surface(i, from + dir * clampf((at - from).dot(dir), 0, reach))
 
