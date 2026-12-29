@@ -223,6 +223,29 @@ func _hits_ok(p: Player) -> void:
 	_check("a fall is nobody's blow", told.any(func(e): return e[0] == fall) and told.all(func(e): return e[2] == null))
 
 
+## A hit must not send a wreck through the ground, also with a pile on top of it, like the bus by the Reclaimer.
+func _wrecks_stay_up(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var bus := -1
+	for i in t.count:
+		if t.alive[i] and Data.trash[t.type[i]].id == "city_bus" and (bus < 0 or t.pos[i].distance_to(p.base_spot()) < t.pos[bus].distance_to(p.base_spot())):
+			bus = i
+	for n in 4:
+		t.damage(bus, 1.0, t.pos[bus] + Vector3(6, 1, -6), p, 1.3)
+		await get_tree().create_timer(.6).timeout
+	var ground := Vector3(t.pos[bus].x, main.world.height_at(t.pos[bus].x, t.pos[bus].z), t.pos[bus].z)
+	var back := []      # it lay on the ground, or 4 m up on a pile, and is deep in the ground now
+	for up in [0.0, 4.0]:
+		var lay := Transform3D(Basis(), ground + Vector3(0, up + 1.2, 0))
+		var sunk := lay.translated(Vector3(2, -50, 0))
+		var state := {"x": lay, "from": ground + Vector3(0, up, 0)}
+		back.append(t.bodies._sunk(bus, sunk, state))
+		back.append(t.bodies._raised(bus, sunk, state).origin)
+	_check("a sunk wreck goes back to the ground, never up on a pile", back[0] and back[2] and back[1].is_equal_approx(ground + Vector3(0, 1.2, 0)) and
+		absf(back[3].y - main.world.height_at(back[3].x, back[3].z) - 1.2) < .01)
+	_check("a wreck under a pile does not fall through the ground", t.alive[bus] and t.center(bus).y > main.world.height_at(t.pos[bus].x, t.pos[bus].z))
+
+
 ## Pause menu, photo mode, a photo, and back to play with nothing changed.
 func _photo_mode() -> void:
 	var menus: Menus = main.menus
@@ -2016,6 +2039,7 @@ func _run() -> void:
 	_check("trash breaks", w.trash.alive_total < full)
 	await _hits_ok(p)
 	_streaks(p)
+	await _wrecks_stay_up(p)
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:

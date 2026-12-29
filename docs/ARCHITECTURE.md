@@ -212,6 +212,8 @@ count stay the same, and they are not memories. The lines are `capsules` in `Cit
 
 `world/trash_bodies.gd` gives each item one body on the Jolt server, without nodes. A body is static until something under or
 beside it goes. Then it becomes a rigid body, falls, damages what it hits, and becomes static again at rest. At most 150 bodies are awake at a time.
+A tier 5 or 6 wreck that the pile on top presses through the ground goes back to where it lay, or onto the ground when it lay higher,
+and stays there (`_wedged`).
 The player does not collide with these bodies: `TrashField.collide()` handles that. Ray queries must use mask 1.
 
 ## From trash to power
