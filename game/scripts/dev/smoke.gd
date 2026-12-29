@@ -1260,6 +1260,7 @@ func _coop() -> void:
 	b.battery = Game.stat.battery * .29
 	await _until(func(): return not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
+	_check("co-op: only player 1 sees the partner warning", main.hud._partner_warning() == "P2 LOW BATTERY" and main.hud_2._partner_warning().is_empty())
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
@@ -1268,6 +1269,7 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_B, 1)
 	await _until(func(): return not b.dead, 8)
 	_check("co-op: and gets back up", not b.dead)
+	_check("co-op: reboot clears the partner warning", main.hud._partner_warning().is_empty())
 	# Player 2 keeps playing with their thumbs while player 1 shops.
 	Game.skills.d_pow = 1
 	Game.recompute()
