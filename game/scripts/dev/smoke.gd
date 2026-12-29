@@ -1997,6 +1997,40 @@ func _streaks(p: Player) -> void:
 
 
 ## The trail of light that shows the way to a charging ring, and that a robot can really walk it.
+func _full_hopper_route() -> void:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var trail := p.way_home
+	var relay: float = Game.stat.relay
+	Game.stat.relay = 0
+	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)      # the parkway, behind a pile
+	p.hopper.fill(0)
+	var plate := w.reclaimer.to_global(Unloader.PLATE)
+	p.carried = p.capacity()
+	p.hopper[0] = p.carried
+	p.battery = Game.stat.battery * .35
+	await _frames(2)
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("a full hopper leads to the plate above low power", trail.places() == [plate] and not trail.way.is_empty() and trail.way[-1].distance_to(Vector2(plate.x, plate.z)) < Unloader.PLATE_R)
+	p.battery = Game.stat.battery * .29
+	await _frames(3)
+	_check("low power takes priority over unloading", trail.on and trail.places() == [w.charge.middle])
+	p.spawn_at(plate + Vector3(3.5, 0, 0), 0)
+	await _frames(4)
+	_check("inside the charging ring the full hopper still needs the plate", p.near_base and trail.on and trail.places() == [plate])
+	p.spawn_at(plate, 0)
+	await _frames(3)
+	_check("the unloading trail ends on the plate", not trail.on and trail.way.is_empty())
+	Game.stat.relay = 1
+	var pad: Vector3 = w.pads[0]
+	p.spawn_at(pad + Vector3(6, 0, 0), 0)
+	p.battery = Game.stat.battery
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("a full hopper can use a nearby Relay Pad", trail.on and not trail.way.is_empty() and trail.way[-1].distance_to(Vector2(pad.x, pad.z)) < 2)
+	p.take_from_hopper(p.carried)
+	Game.stat.relay = relay
+
+
 func _way_home() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -2051,7 +2085,7 @@ func _way_home() -> void:
 	p.spawn_at(pad + Vector3(-7, 0, 0), 0)
 	p.battery = Game.stat.battery * .29
 	await _until(func(): return trail.way != old, 5)
-	_check("leaving the trail finds a new one", trail.way != old and trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2)
+	_check("leaving the trail finds a new one", not trail.way.is_empty() and trail.way != old and trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2)
 	Game.stat.relay = relay
 	# Wreckage closes the way only while it is there.
 	p.battery = Game.stat.battery
@@ -2935,7 +2969,12 @@ func _run() -> void:
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
+	await _full_hopper_route()
+	# Loose scrap along the walk must not start an unloading trail in the charging tests.
+	var capacity: float = Game.stat.carry
+	Game.stat.carry = 1000000
 	await _way_home()
+	Game.stat.carry = capacity
 	await _throwing(main.player)
 	await _dive()
 
