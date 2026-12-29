@@ -159,7 +159,9 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
    picked up in parts by the player or a picker bot.
 3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
 4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Reclaimer, or tips
-   the whole hopper after the Tipping Frame upgrade. An armful counts when it lands.
+   the whole hopper after the Tipping Frame upgrade. An armful counts when it lands. Each landing is a beat
+   (`player/press_rhythm.gd`): a press of punch on it makes the next armful faster and adds up to 15 % more scrap. While
+   `Unloader.owns_punch()` is true, the punch button belongs to the beat; on a Relay Pad with trash in reach it stays a punch.
 5. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
    The watts count at once; the number appears when the bale burns.
 
