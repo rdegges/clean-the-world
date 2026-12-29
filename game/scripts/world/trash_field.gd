@@ -1220,7 +1220,7 @@ func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vec
 	world.scrap.burst(center(i), rad[i], d.mix, Data.TIER_UNITS[tier - 1], Data.TIER_CHUNKS[tier - 1], from)
 	item_broken.emit(i, tier, by)
 	if by and randf() < Game.stat.lucky:
-		var w: float = Data.TIER_UNITS[tier - 1] * 12 * Data.CITIES[world.key].value * Game.stat.value
+		var w := Game.power_cell(tier)
 		Game.add_watts(w)
 		Game.toast.emit("Power cell found  +%s W" % Game.fmt(w), "watts")
 	if Game.stat.quake > 0 and tier >= 4 and not silent:

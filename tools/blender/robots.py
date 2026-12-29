@@ -1566,6 +1566,30 @@ def bundle(n):
     return make
 
 
+def time_capsule():
+    """What people buried for whoever comes next: an enamel canister with brass bands, .8 high. The lid turns on a hinge at the back."""
+    m = Model("time_capsule")
+    ENAMEL, BRASS, DARK = rgb("#7f9a92"), (.95, .72, .34), (.30, .29, .27)
+    m.lathe([(.0, .0), (.17, .0), (.205, .03), (.205, .56), (.19, .56), (.19, .50), (.0, .50)], mat="paint", color=ENAMEL, seg=28, gloss=.5)
+    m.cyl(.186, .02, (0, 0, .50), mat="plastic", color=(.62, .92, 1), seg=24, emit=.7)
+    for z in (.07, .52):
+        m.torus(.207, .016, (0, 0, z), mat="steel", color=BRASS, seg=28, tseg=8, gloss=.6)
+    for i in range(3):      # feet, so that it stands on rubble
+        a = math.radians(90 + i * 120)
+        m.box((.05, .05, .10), (math.cos(a) * .19, math.sin(a) * .19, .02), (0, 0, 90 + i * 120), "steel", DARK, .01)
+    m.box((.17, .012, .11), (0, .207, .31), mat="steel", color=BRASS, bevel=.004, gloss=.6)      # the name plate
+    for z in (.335, .31, .285):
+        m.box((.11, .006, .008), (0, .2145, z), mat="steel", color=DARK)
+    m.box((.10, .05, .06), (0, -.215, .56), mat="steel", color=DARK, bevel=.01)
+    m.part("Lid", (0, -.215, .575))
+    m.lathe([(.0, .575), (.205, .575), (.205, .63), (.17, .70), (.09, .74), (.0, .75)], mat="paint", color=ENAMEL, seg=28, gloss=.5)
+    m.torus(.207, .016, (0, 0, .60), mat="steel", color=BRASS, seg=28, tseg=8, gloss=.6)
+    m.torus(.055, .013, (0, 0, .77), (90, 0, 0), mat="steel", color=BRASS, seg=16, tseg=6, gloss=.6)
+    m.box((.05, .03, .11), (0, .22, .575), mat="steel", color=BRASS, bevel=.008, gloss=.6)
+    m.export_opts = dict(ao_dist=.15, ao_floor=.4)
+    return m
+
+
 def scrap(kind):
     """Hand-sized loose scrap, one per material."""
     def make():
@@ -1600,6 +1624,6 @@ REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "gl
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
            picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,
-           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate)
+           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate, time_capsule=time_capsule)
 if __name__ == "__main__":
     main(REG, "game/assets/models/robots")

@@ -10,6 +10,7 @@ extends Node
 ##         launch as first step: start on the title screen, as with a saved game.  tap:action   press and release
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         item:van_wreck,1   stand in front of trash of one kind   aim   look at it   stat:name,value
+##         capsule:n[,away]   stand this far from time capsule n (id), looking at it.  capsules   list them
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
@@ -398,6 +399,14 @@ func _step(k: String, v: String) -> void:
 						_target = i
 			print("WHERE item ", a[0], " from ", stand, " score ", best)
 			await _step("at", "%f,%f,%f,-14,%s" % [stand.x, stand.z, rad_to_deg(atan2(-face.x, -face.z)), a[2] if a.size() > 2 else "4.6"])
+		"capsules", "capsule":
+			var n := v.split_floats(",")
+			for c in main.world.capsules.all:   # untyped, so that this file also runs in older versions
+				if k == "capsules":
+					print("WHERE capsule %d at %s buried=%s under %.1f m" % [c.id, c.position, c.buried, w.trash.floor_height(c.position.x, c.position.z) - c.position.y])
+				elif c.id == int(n[0]):
+					p.spawn_at(c.position + Vector3(0, 0, n[1] if n.size() > 1 else 4.0), 0)
+					await _wait(.3)
 		"top":   # x,z: height of the pile there
 			var n := v.split_floats(",")
 			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])

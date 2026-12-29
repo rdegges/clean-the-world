@@ -67,6 +67,7 @@ func bind(w: CityWorld, p: Player) -> void:
 		toast("%s returned to the city" % n, "life")
 		if p.seat.index < 1:
 			Sfx.play("memory_found", -10))
+	w.capsules.opened.connect(func(line, watts): card("TIME CAPSULE", "+%s W" % Game.fmt(watts), line, UiKit.AMBER))
 	_fade = 1
 	_fade_goal = 0
 
@@ -395,6 +396,9 @@ func _compass(W: float, M: float) -> void:
 			var r := clampf(3.0 + b.size_ * 1.6, 3.5, 6.5)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]),
 				Color(UiKit.AMBER, (1.0 - absf(ang) * .55) * smoothstep(70, 45, d.length())))
+	for t in world.capsules.all:      # time capsules that came free
+		if not t.buried and t.position.distance_to(player.position) < 45:
+			marks.append([t.position, "", UiKit.CORE, ""])
 	for m in marks:
 		var d: Vector3 = m[0] - player.position
 		d.y = 0

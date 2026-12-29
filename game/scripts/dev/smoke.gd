@@ -233,6 +233,36 @@ func _indexed_shards_ok(shards: Shards) -> bool:
 	return vertices < corners
 
 
+## Can the robot walk to within reach of every buried capsule, once the trash is gone? Fills the city from the spawn, scenery only.
+func _capsules_reachable() -> Array[int]:
+	var w: CityWorld = main.world
+	var shape := SphereShape3D.new()
+	shape.radius = .5
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = 1
+	var space := w.get_world_3d().direct_space_state
+	var todo: Array[Vector2i] = [Vector2i(int(w.def.spawn.x), int(w.def.spawn.z))]
+	var seen := {todo[0]: true}
+	var missing: Array[int] = []
+	for c in w.capsules.all:
+		missing.append(c.id)
+	while todo.size():
+		var at: Vector2i = todo.pop_back()
+		for c in w.capsules.all:
+			if Vector2(c.position.x, c.position.z).distance_to(at) < Capsules.REACH - .8:
+				missing.erase(c.id)
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var to: Vector2i = at + d
+			if seen.has(to) or not w.def.bounds.has_point(to) or w.is_water(to.x, to.y):
+				continue
+			seen[to] = true
+			q.transform.origin = Vector3(to.x, w.height_at(to.x, to.y) + 1.0, to.y)
+			if space.intersect_shape(q, 1).is_empty():
+				todo.append(to)
+	return missing
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -691,6 +721,15 @@ func _run() -> void:
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
 
+	# Time capsules: hidden well, and dug free one at a time.
+	var caps: Capsules = main.world.capsules
+	var places := {}
+	for c in caps.all:
+		places[c.id] = c.position
+	_check("every time capsule is buried", places.size() == main.world.def.zones.size() * Capsules.PER_ZONE and caps.all.all(func(c): return c.buried and not c.visible))
+	var cut_off := _capsules_reachable()
+	_check("every time capsule can be reached on foot %s" % [cut_off], cut_off.is_empty())
+
 	# The animated piston pins are separate meshes on both sides at every tier.
 	for t in RobotParts.FIST_WIDTH.size():
 		var arms: Node3D = load(RobotParts.DIR + "hod_arms_%d.glb" % t).instantiate()
@@ -996,6 +1035,22 @@ func _run() -> void:
 		Input.parse_input_event(b)
 		await _frames(2)
 
+	# Dig out a time capsule of the second district. It waits until the robot is there.
+	var cap: Capsules.TimeCapsule = caps.all.filter(func(c): return c.id == Capsules.PER_ZONE)[0]
+	p.spawn_at(cap.position + Vector3(0, 0, 9), 0)
+	for i in w.trash.near(cap.position, 30, true):
+		if w.trash.slab[i] and Vector2(w.trash.pos[i].x - cap.position.x, w.trash.pos[i].z - cap.position.z).length() < 3:
+			w.trash._remove(i)
+	await _until(func(): return not cap.buried, 8)
+	await _frames(80)
+	_check("a time capsule comes free and waits", not cap.buried and cap.visible and Capsules.found(w.key).is_empty())
+	var rich := Game.watts
+	p.battery = Game.stat.battery
+	p.spawn_at(cap.position + Vector3(0, 0, 1.5), 0)
+	await _until(func(): return not Game.city_state().capsules.is_empty(), 5)
+	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
+	_check("a time capsule is no memory", Game.total_memories() == 0)
+
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)
 	await _until(func(): return w.trash.zone_progress(0) > .97, 40)
@@ -1003,7 +1058,11 @@ func _run() -> void:
 	_check("district restores and pays a core", Game.city_state().restored[0] and Game.cores >= 1)
 	await _flight()
 	await _frames(20)
+	await _until(func(): return caps.all.all(func(c): return not c.buried or c.id >= Capsules.PER_ZONE), 5)
+	_check("time capsules surface in a restored district", caps.all.filter(func(c): return not c.buried).size() >= Capsules.PER_ZONE)
 	await _travel()
+	var opened: Array = Game.city_state().capsules.duplicate()
+	var hidden_left: int = places.size() - opened.size()
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()
@@ -1018,6 +1077,9 @@ func _run() -> void:
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("draw slots after reload", _draw_slots_ok(main.world.trash))
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
+	caps = main.world.capsules
+	_check("time capsules survive in their places", Game.city_state().capsules == opened and caps.all.size() == hidden_left and
+		caps.all.all(func(c): return Vector2(c.position.x, c.position.z).distance_to(Vector2(places[c.id].x, places[c.id].z)) < .01))
 	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])

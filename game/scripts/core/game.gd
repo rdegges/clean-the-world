@@ -24,7 +24,7 @@ var skills := {}
 var stat := {}
 var city := "portland"
 var unlocked := ["portland"]
-var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int]}
+var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int]}
 var play_time := 0.0
 var broken_total := 0
 var tutorial := 0
@@ -160,7 +160,7 @@ func recompute() -> void:
 # ---- world-dependent multipliers ---------------------------------------------
 func city_state(key := city) -> Dictionary:
 	if not cities.has(key):
-		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": []}
+		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": []}
 	return cities[key]
 
 
@@ -200,6 +200,11 @@ func value_mult(heal: float) -> float:
 ## Watts one unit of a material brings in the current city.
 func unit_value(mat: String, heal: float) -> float:
 	return Data.MAT_VALUE[mat] * stat["v_" + mat] * value_mult(heal) * Data.CITIES[city].value
+
+
+## Watts in a power cell that lies in trash of this tier.
+func power_cell(tier: int) -> float:
+	return Data.TIER_UNITS[tier - 1] * 12 * Data.CITIES[city].value * stat.value
 
 
 ## Watts per second from living land in every city, plus bots left behind.
@@ -269,6 +274,7 @@ func load_game() -> bool:
 		if Data.CITIES.has(k):
 			var c: Dictionary = d.cities[k]
 			c.memories = c.memories.map(func(x): return int(x))
+			c.capsules = c.get("capsules", []).map(func(x): return int(x))
 			cities[k] = c
 	recompute()
 	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)
