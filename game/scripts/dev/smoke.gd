@@ -793,9 +793,16 @@ func _weight_ok(p: Player) -> void:
 	if near.is_empty():
 		p.spawn_at(t.pos[target], 0)
 	im._since_stop = INF
-	p.slam_charge = 1.0
-	p._do_slam(.016)
+	Input.action_press("slam")
+	await _frames(3)
+	var footprint := p.rig._footprint
+	var start := footprint.size.x
+	_check("slam: footprint follows the fists", footprint.visible and footprint.global_position.is_equal_approx(p.slam_center()))
+	await _until(func(): return p.slam_charge >= 1, 2)
+	_check("slam: footprint grows to the equipped diameter", footprint.size.x > start and is_equal_approx(footprint.size.x, 2.0 * Game.stat.slam_radius))
+	Input.action_release("slam")
 	await _until(func(): return Engine.time_scale < .1, 1)
+	_check("slam: release clears the footprint", not footprint.visible)
 	_check("weight: a slam that hits stops time", Engine.time_scale < .1)
 	await _until(func(): return Engine.time_scale == 1.0, 2)
 	Game.stat.slam = slam

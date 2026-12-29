@@ -448,6 +448,14 @@ func _land_punch() -> void:
 	seat.rumble(.25, .35 if not broke else .7, .09)
 
 
+func slam_center() -> Vector3:
+	return position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+
+
+func slam_radius(charge: float) -> float:
+	return Game.stat.slam_radius * (.55 + .45 * charge)
+
+
 func _do_slam(dt: float) -> void:
 	if carry.holding():
 		return
@@ -470,8 +478,8 @@ func _do_slam(dt: float) -> void:
 	await get_tree().create_timer(.12, false).timeout
 	if not is_inside_tree():
 		return
-	var r: float = Game.stat.slam_radius * (.55 + .45 * c)
-	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+	var r := slam_radius(c)
+	var at := slam_center()
 	var d: float = _damage_now() * Game.stat.slam_power * c * c
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)

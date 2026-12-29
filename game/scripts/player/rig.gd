@@ -29,6 +29,8 @@ var _punch := 1.0
 var _punch_len := .5
 var _side := 1
 var _slam := 1.0
+var _footprint := Decal.new()
+static var _rim: ImageTexture
 var _lean := 0.0
 var _compression := 0.0
 var _bank := 0.0
@@ -54,6 +56,11 @@ var _fill: OmniLight3D   ## keeps the robot readable in the dark, third person o
 
 func _ready() -> void:
 	top_level = true
+	_footprint.visible = false
+	_footprint.layers = CamRig.hands_layer(player.seat.index)
+	_footprint.texture_emission = _slam_rim()
+	_footprint.normal_fade = .7
+	add_child(_footprint)
 	var look := {"grime": .20, "tex_scale": 1.6, "edge_light": .24}
 	if _second():
 		look.repaint = true
@@ -223,6 +230,22 @@ func punch(side: int, time: float) -> void:
 	player.cam.hands.punch(side, _punch_len)
 
 
+## A steady amber rim with a soft wash inside. The decal projects it onto slopes and piles.
+static func _slam_rim() -> ImageTexture:
+	if _rim:
+		return _rim
+	const N := 192
+	var image := Image.create(N, N, true, Image.FORMAT_RGB8)
+	for y in N:
+		for x in N:
+			var r := (Vector2(x + .5, y + .5) / N - Vector2(.5, .5)).length() * 2
+			var light := (.15 + .85 * smoothstep(.93, .98, r)) * smoothstep(1, .985, r)
+			image.set_pixel(x, y, Color(light, light * .68, light * .25))
+	image.generate_mipmaps()
+	_rim = ImageTexture.create_from_image(image)
+	return _rim
+
+
 func slam() -> void:
 	_slam = 0
 	player.cam.hands.slam()
@@ -293,6 +316,12 @@ func _process(dt: float) -> void:
 		body_yaw = p.cam.yaw
 	p.facing = body_yaw
 	rotation = Vector3(0, body_yaw, 0)
+	_footprint.visible = p.slam_charge >= 0
+	if _footprint.visible:
+		var diameter := 2.0 * p.slam_radius(p.slam_charge)
+		_footprint.global_position = p.slam_center()
+		_footprint.size = Vector3.ONE * diameter
+		_footprint.emission_energy = 1.4 + p.slam_charge
 
 	var fwd := hv.dot(Vector2(-sin(body_yaw), -cos(body_yaw)))
 	var side := hv.dot(Vector2(cos(body_yaw), -sin(body_yaw)))
