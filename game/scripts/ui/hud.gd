@@ -351,6 +351,8 @@ func _draw() -> void:
 	if player.slam_charge >= 0:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	player.streak.draw(self, c)
+	if player.scan_item >= 0 and world.trash.alive[player.scan_item]:
+		_richest(player.scan_item)
 	player.rally_call.draw(self, c)
 	_compass(W, M)
 	if partner:
@@ -404,6 +406,30 @@ func _draw_card(c: Vector2) -> void:
 	_text(Vector2(c.x, y + 50), _card.sub, 24, Color(_card.color, a), 1, _fs)
 	if _card.body != "":
 		_text(Vector2(c.x, y + 94), _card.body, 27, Color(UiKit.TEXT, a * smoothstep(1.0, 2.2, _card.t) * .9), 1, _fm)
+
+
+## Point at the same piece the pulse named, even when it rolls away. Guide a turn if it's behind us.
+func _richest(i: int) -> void:
+	var cam := player.cam.cam
+	var at := world.trash.center(i)
+	var target: Vector2
+	if cam.is_position_behind(at):
+		target = Vector2(-area.x if cam.to_local(at).x < 0 else area.x * 2, area.y * .5)
+	else:
+		target = cam.unproject_position(at) * area / cam.get_viewport().get_visible_rect().size
+	var dir := Vector2.UP if target.y < 164 else Vector2.DOWN
+	if target.x < 100 or target.x > area.x - 100:
+		dir = Vector2.LEFT if target.x < 100 else Vector2.RIGHT
+	var offset := 64 if dir.x == 0 else 118
+	var margin := Vector2(118, 100)
+	var label := (target - dir * offset).clamp(margin, area - margin)
+	var tip := label + dir * (offset - 18)
+	var side := dir.orthogonal()
+	var a := clampf(player.scan_left, 0, 1)
+	var col := Color(UiKit.AMBER, a)
+	_text(label + Vector2(0, 8), "Richest", 25, col, 1, _fb)
+	draw_colored_polygon(PackedVector2Array([tip + dir * 3, tip - dir * 21 + side * 17, tip - dir * 21 - side * 17]), Color(0, 0, 0, .8 * a))
+	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18 + side * 12, tip - dir * 18 - side * 12]), col)
 
 
 ## Thin bearing strip: Reclaimer, districts, relay pads.
