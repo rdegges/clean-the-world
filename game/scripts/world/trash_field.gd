@@ -1007,16 +1007,18 @@ func _push(i: int, shake := Vector3.ZERO) -> void:
 
 
 ## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
-func veil(points: PackedVector3Array, slack: float, seat := -1) -> void:
+func veil(lens: Vector3, end: Vector3, slack: float, seat := -1) -> void:
 	var now := {}
-	for p in points:
-		for i in near(p, slack + 1.0):
-			if now.has(i) or wreck.has(i):
-				continue
-			var b: AABB = slot_mm[i].mesh.get_aabb()   # the drawn model is larger than its physics box
-			var l: Vector3 = (rot[i].inverse() * (p - pos[i] - off[i]) - b.get_center() * scl[i]).abs() - b.size * .5 * scl[i]
-			if maxf(l.x, maxf(l.y, l.z)) < slack:
-				now[i] = true
+	# Long, tilted wrecks extend well past their gameplay radius. Search once for the whole sightline.
+	var reach := lens.distance_to(end) * .5 + slack + 3.0
+	for i in near(lens.lerp(end, .5), reach):
+		if wreck.has(i):
+			continue
+		var inv := pose(i).affine_inverse()
+		var box := slot_mm[i].mesh.get_aabb().grow(slack / scl[i])
+		var start := inv * lens
+		if box.has_point(start) or box.intersects_segment(start, inv * end) != null:
+			now[i] = true
 	if seat >= 0:      # keep what lies on the other player's lens hidden too
 		_veils[seat] = now
 		now = now.duplicate()
