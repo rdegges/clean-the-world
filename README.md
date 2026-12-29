@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.21).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.22).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -61,6 +61,8 @@ The map shows the city you are in: its districts, how much trash is left and whe
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
 
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
+
+With a controller, *Aim help* slows the right stick over small things, and a punch steps up to a piece just out of reach. You can switch it off in Settings.
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 

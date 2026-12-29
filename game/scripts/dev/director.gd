@@ -14,7 +14,9 @@ extends Node
 ##         part:zone,share,x,z  clear one district around a point, up to a share of it, without its milestones
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
-##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
+##         stick:x,y,s   push the look stick (-1..1)
+##         litter:n,dist[,yaw off]   put the reticle on the n-th small thing from dist m away, with nothing else in reach
+##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
 
 var main: Node
 var out := ""
@@ -46,6 +48,7 @@ var _models := PackedInt32Array()
 var _last_frame_us := 0
 var _timing := false
 var log_ := []
+var _spots := []
 
 
 func _ready() -> void:
@@ -345,6 +348,49 @@ func _step(k: String, v: String) -> void:
 					await _wait(.07)
 					_press("punch", false)
 					t += .07
+		"pad": Controls.pad = v == "1"
+		"stick":
+			var n := v.split_floats(",")
+			var push := {"look_right": n[0], "look_left": -n[0], "look_down": n[1], "look_up": -n[1]}
+			for a in push:
+				if push[a] > 0:
+					Input.action_press(p.seat.act(a), push[a])
+			await _wait(n[2])
+			for a in push:
+				Input.action_release(p.seat.act(a))
+		"litter":
+			var n := v.split_floats(",")
+			var spots := _spots      # listed once, so that n means the same thing after some are broken
+			for i in w.trash.count if spots.is_empty() else 0:
+				if w.trash.alive[i] and Data.trash[w.trash.type[i]].tier <= 2 and not w.trash.slab[i] and not w.trash.wreck.has(i):
+					var c := w.trash.center(i)
+					for a in 8:
+						var from := c + Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8)) * n[1]
+						from.y = w.trash.floor_height(from.x, from.z)
+						if absf(from.y - w.trash.pos[i].y) < .3 and not w.is_water(from.x, from.z) and w.trash.near(from + Vector3(0, 1.25, 0), 2.6).is_empty():
+							var clear := true      # open sky, and nothing between the camera, the robot and the thing
+							for ray in [[from + (from - c) * 1.8 + Vector3(0, 2.2, 0), c + Vector3(0, .2, 0)], [from + Vector3(0, .5, 0), c + (c - from) * .3 + Vector3(0, .4, 0)], [from + Vector3(0, 2, 0), from + Vector3(0, 30, 0)]]:
+								clear = clear and not w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ray[0], ray[1], 1))
+							if clear:
+								spots.append([i, from])
+								break
+			if spots.is_empty():
+				print("WHERE no such place")
+				return
+			if n[0] == 0:
+				for q in spots.size():
+					print("WHERE place %d: %s %s" % [q, Data.trash[w.trash.type[spots[q][0]]].id, spots[q][1]])
+			var at: Array = spots[int(n[0]) % spots.size()]
+			var side: Vector3 = w.trash.center(at[0]) - at[1]
+			print("WHERE litter %d of %d: %s from %s" % [int(n[0]), spots.size(), Data.trash[w.trash.type[at[0]]].id, at[1]])
+			p.spawn_at(at[1], atan2(-side.x, -side.z))
+			for q in 8:      # the camera swings round the robot, so aim a few times
+				await _wait(.08)
+				var to: Vector3 = w.trash.center(at[0]) - p.cam.cam.global_position
+				p.cam.yaw = atan2(-to.x, -to.z)
+				p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+			p.cam.yaw += deg_to_rad(n[2]) if n.size() > 2 else 0.0
+			await _wait(.1)
 		"slam":
 			_press("slam", true)
 			await _wait(1.0)

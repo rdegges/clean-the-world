@@ -35,6 +35,7 @@ var dash_cd := 0.0
 var scan_cd := 0.0
 var pulling := false
 var aim_item := -1
+var aim_help := AimHelp.new()
 var prev_pos := Vector3.ZERO
 var ground_y := 0.0
 
@@ -77,6 +78,7 @@ func _ready() -> void:
 	battery = Game.stat.battery
 	collision_layer = 2          # tumbling trash passes the player; collide() keeps them apart
 	collision_mask = 1
+	aim_help.player = self
 	unloader = Unloader.new()
 	unloader.player = self
 	add_child(unloader)
@@ -165,10 +167,15 @@ func _physics_process(dt: float) -> void:
 		_dash_t -= dt
 		hv = _dash_dir * (17.0 * clampf(_dash_t / .22, .35, 1))
 		_dash_hits()
+	var lunge := aim_help.step(dt)
+	if lunge:
+		hv = lunge
 	velocity = hv
 	move_and_slide()
 	hv = Vector3(velocity.x, 0, velocity.z)
 	speed_now = hv.length()
+	if lunge:
+		velocity = dir * top      # the step to a target leaves no momentum behind
 	# Vertical motion follows the height field, heaps and item tops. There is no ground collider.
 	var hit := world.trash.collide(position, _shape.radius - .03, .55 * minf(rig.size, 1.4))
 	position += Vector3(hit.x, 0, hit.z) * minf(1.0, dt * 14)
@@ -200,6 +207,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ else -1
+	aim_help.look(dt)
 	_punch_cd -= dt
 	wave_cd = maxf(0, wave_cd - dt)
 	dash_cd = maxf(0, dash_cd - dt)
@@ -353,6 +361,7 @@ func _start_punch() -> void:
 	battery -= .30 * Game.stat.drain
 	rig.punch(_side, t)
 	_punch_hit = minf(t * .38, .2)
+	aim_help.start(_punch_hit)
 	Sfx.play("swing", -12, randf_range(.92, 1.08))
 
 
@@ -362,7 +371,9 @@ func _damage_now() -> float:
 
 func _land_punch() -> void:
 	var tf := world.trash
-	var i := tf.pick(cam.aim_from(), cam.aim_dir(), chest(), reach())
+	var i := aim_help.landed()
+	if i < 0:
+		i = tf.pick(cam.aim_from(), cam.aim_dir(), chest(), reach())
 	if i < 0:
 		return
 	var at := tf.center(i)

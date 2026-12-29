@@ -852,6 +852,7 @@ func _coop() -> void:
 	await _frames(20)
 	await _press(JOY_BUTTON_A, 4)
 	_check("co-op: a new controller takes the free seat", Controls.seats == [1, 4] and b._air and not a._air)
+	await _aim_help(b, "co-op: aim help of player 2")
 	await main.to_title()
 	_check("co-op: the title is for one player again", main.players.size() == 1 and Controls.seats.is_empty() and main._huds().size() == 1 and not get_tree().root.disable_3d)
 	# Player 2 on the keyboard.
@@ -860,6 +861,7 @@ func _coop() -> void:
 	await _frames(10)
 	await _key(KEY_SPACE)
 	_check("co-op: overlays stay in their own half", main._huds().all(func(h): return h.clip_contents) and absf(main.hud.size.x - main.hud_2.size.x) < 1 and absf(main.hud_2.position.x - main.hud.size.x) < 1)
+	_check("co-op: aim help is for the player with the controller", main.players[0].aim_help.on() and not main.players[1].aim_help.on())
 	_check("co-op: keyboard and controller play together", main.players[1]._air and not main.players[0]._air)
 
 
@@ -1134,6 +1136,143 @@ func _opening_whole() -> void:
 		await get_tree().process_frame
 	_check("opening: three lines, then the card as the camera comes home (%.1f s) %s" % [card_at, told], told.size() == 3 and card_at > 13)
 	_check("opening: costs no power and leaves the robot up", left >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
+
+
+## A small thing alone on open ground, one step out of reach.
+func _aim_help(p: Player, who := "aim help") -> void:
+	var w: CityWorld = main.world
+	var tf := w.trash
+	var help := p.aim_help
+	var pick := -1
+	var dir := Vector3.ZERO
+	const FAR := 1.0
+	for i in tf.count:
+		if pick < 0 and tf.alive[i] and Data.trash[tf.type[i]].tier <= 2 and not tf.slab[i] and not tf.wreck.has(i) and tf.pos[i].distance_to(w.reclaimer.position) > 15:
+			for a in 8:
+				var d := Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8))
+				var from := tf.pos[i] - d * 5.0
+				p.spawn_at(from, 0)
+				if tf.near(p.chest(), 7.0).size() < 30 and absf(p.position.y - tf.pos[i].y) < .2 and absf(tf.floor_height(tf.pos[i].x, tf.pos[i].z) - p.position.y) < .2 and not w.is_water(from.x, from.z) and not p.test_move(p.global_transform, d * 5.0):
+					pick = i
+					dir = d
+					break
+	if pick < 0:
+		_check(who + ": a place to try it", false)
+		return
+	tf.hold_zones = true
+	var other := -1      # a second small thing, for a cluttered place
+	for i in tf.near(tf.pos[pick], 12.0, true):
+		if other < 0 and i != pick and not tf.slab[i] and not tf.wreck.has(i) and tf.rad[i] < .3:
+			other = i
+		elif i != pick:
+			tf._remove(i)
+	_check(who + ": a second thing to try it with", other >= 0)
+	if other < 0:
+		return
+	tf.hp0[other] = 1e6
+	tf.hp[other] = 1e6
+	var put := func(at: Vector3) -> void:
+		tf.place(other, Transform3D(Basis(tf.rot[other]), at + Vector3(0, tf.hgt[other] / 2.1, 0)))
+	put.call(tf.pos[pick] + dir * 12.0)
+	tf.hp0[pick] = 1e6
+	tf.hp[pick] = 1e6
+	var away := func(extra: float) -> Vector3:      # so far that the thing lies `extra` metres out of reach
+		p.spawn_at(tf.pos[pick] - dir * 3.0, atan2(-dir.x, -dir.z))
+		return p.position - dir * (extra - help._gap(pick))
+	var punch := func() -> void:
+		p._punch_cd = 0
+		p._start_punch()
+		await get_tree().create_timer(.4).timeout
+	var place := func(extra: float) -> void:
+		await _until(func(): return tf._ease_count == 0 and tf.bodies.awake() == 0, 6)
+		for i in tf.near(tf.pos[pick], 10.0, true):      # pieces of the piles around can roll in
+			if i != pick and i != other:
+				tf._remove(i)
+		p.spawn_at(away.call(extra), atan2(-dir.x, -dir.z))
+		p._vy = 0
+		p.battery = Game.stat.battery
+		await _until(func(): return not p._air, 3)
+		await get_tree().create_timer(.4).timeout
+		tf.hp[pick] = 1e6
+	var aim := func() -> void:
+		for q in 6:      # the camera swings round the robot, so it takes a few times
+			var to := tf.center(pick) - p.cam.cam.global_position
+			p.cam.yaw = atan2(-to.x, -to.z)
+			p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+			await get_tree().create_timer(.1).timeout
+	var was_third := p.cam.third
+	p.cam.third = true
+	Controls.pad = true
+	await place.call(FAR)
+	var from := p.position
+	_check(who + ": offers what is one step away", p.aim_item < 0 and help.item == pick)
+	await punch.call()
+	_check(who + ": the punch steps up and hits (%.2f m)" % p.position.distance_to(from), tf.hp[pick] < 1e6 and p.position.distance_to(from) > .5 and p.position.distance_to(from) < AimHelp.LUNGE + .2)
+	tf.hp[pick] = 1e6
+	await place.call(AimHelp.LUNGE + .6)
+	from = p.position
+	await punch.call()
+	_check(who + ": leaves alone what is further away", help.item < 0 and tf.hp[pick] == 1e6 and p.position.distance_to(from) < .05)
+	await place.call(FAR)
+	from = p.position
+	Input.action_press(p.seat.act("move_back"))
+	await get_tree().create_timer(.05).timeout
+	await punch.call()
+	var shown := help.target()
+	Input.action_release(p.seat.act("move_back"))
+	_check(who + ": no step while backing off, and the reticle knows", shown < 0 and tf.hp[pick] == 1e6 and (p.position - from).dot(dir) < 0)
+	# The reticle on the thing, and another one in reach at the side.
+	await place.call(FAR)
+	await aim.call()
+	var right := dir.cross(Vector3.UP)
+	put.call(p.position + (dir * .7 + right * .7) * 1.8)
+	await get_tree().create_timer(.1).timeout
+	_check(who + ": goes for the thing under the reticle, not for one at the side", p.aim_item == other and help.item == pick)
+	tf.hp[other] = 1e6
+	await punch.call()
+	_check(who + ": and hits only that", tf.hp[pick] < 1e6 and tf.hp[other] == 1e6)
+	tf.hp[pick] = 1e6
+	await place.call(FAR)
+	put.call(p.position + dir * 1.9)
+	await get_tree().create_timer(.1).timeout
+	_check(who + ": a thing in reach under the reticle comes first", p.aim_item == other and help.item < 0)
+	put.call(tf.pos[pick] + dir * 12.0)
+	for act in ["dash", "jump"]:
+		await place.call(FAR)
+		p._punch_cd = 0
+		p._start_punch()
+		if act == "dash":
+			p._dash_dir = right
+			p._dash_t = .26
+		else:
+			p._vy = 6.6
+			p._air = true
+		await get_tree().create_timer(.1).timeout
+		_check(who + ": a %s ends the step" % act, help._goal < 0)
+		await get_tree().create_timer(.8).timeout
+	tf.hp[pick] = 1e6
+	for off in [["with the mouse", false, true], ["when switched off", true, false]]:
+		if not off[1] and p.seat.index >= 0:      # split screen: the seat decides
+			continue
+		Controls.pad = off[1]
+		Game.settings.aim_help = off[2]
+		await place.call(FAR)
+		from = p.position
+		await punch.call()
+		_check(who + ": no step %s" % off[0], help.item < 0 and tf.hp[pick] == 1e6 and p.position.distance_to(from) < .05 and help.slow(.5) == 1.0)
+	Controls.pad = true
+	Game.settings.aim_help = true
+	await place.call(0.0)
+	await aim.call()
+	var slow := help.slow(.5)
+	p.cam.yaw += .6
+	await get_tree().create_timer(.4).timeout
+	_check(who + ": the stick slows down over a small thing only (%.2f, %.2f)" % [slow, help.slow(.5)], slow < .75 and help.slow(.5) > .95)
+	_check(who + ": a full push still turns fast", help.slow(1.0) == 1.0)
+	p.cam.third = was_third
+	tf._remove(pick)
+	tf._remove(other)
+	tf.hold_zones = false
 
 
 func _run() -> void:
@@ -1560,6 +1699,9 @@ func _run() -> void:
 	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
 	_check("a time capsule is no memory", Game.total_memories() == 0)
 	await _milestones()
+
+
+	await _aim_help(p)
 
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)
