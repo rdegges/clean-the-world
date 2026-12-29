@@ -2795,7 +2795,8 @@ func _compound() -> void:
 			there += _units(q.load_)
 		_check("%s: and it is there afterwards (%.2f)" % [how, there], absf(there - stays) < 1)
 
-	# Closing the window.
+	# Closing the window. Far from where the robot starts, or it would pick the load up in one of the next tests.
+	main.player.spawn_at(main.world.reclaimer.position + Vector3(0, 0, -70), 0)
 	main.player.hopper = load_.duplicate()
 	main.player.carried = 19.25
 	main.store(false)
