@@ -2587,6 +2587,7 @@ func _run() -> void:
 			draw.get_instance_transform(vacant).is_equal_approx(original))
 	scrap.remove(b_id)
 	_check("loose scrap returns both slots", draw.visible_instance_count == previous - 2)
+	_magnet_ok(p)
 	var best := -1
 	for i in w.trash.count:
 		if w.trash.alive[i] and Data.trash[w.trash.type[i]].tier == 1 and (best < 0 or p.position.distance_to(w.trash.pos[i]) < p.position.distance_to(w.trash.pos[best])):
@@ -3040,6 +3041,43 @@ func _second_shift(full: int) -> void:
 	Game.enter("portland", 3)
 	_check("shift: the third starts empty, and nothing is forgotten", Game.total_restored() == 10 and Game.zones_restored("portland") == 0 and is_equal_approx(Game.city_hp(), Data.SHIFT_HP[0] * Data.SHIFT_HP[1]))
 	Game.enter("portland")
+
+
+func _magnet_ok(p: Player) -> void:
+	var scrap := p.world.scrap
+	var initial := p.battery
+	var charge := initial
+	var unlock: float = Game.stat.pull
+	Game.stat.pull = 1.0
+	Input.action_press(p.seat.act("magnet"))
+	p._collect(.1)
+	_check("empty cannon is idle", not p.pulling and p.battery == charge)
+	var near := scrap.spawn(p.position + Vector3.UP, Vector3.ZERO, 0, 1)
+	p._collect(.1)
+	_check("automatic pickup stays free", scrap.target[near] == p and not p.pulling and p.battery == charge)
+	scrap.remove(near)
+	var d := p.cam.aim_dir()
+	var front := p.position + Vector3(d.x, 0, d.z).normalized() * 5
+	var far := scrap.spawn(front, Vector3.ZERO, 0, 1)
+	p._collect(.1)
+	_check("cannon pulls loose scrap", p.pulling and p.battery < charge and scrap.target[far] == p)
+	scrap.remove(far)
+	charge = p.battery
+	p._collect(.1)
+	_check("cannon stops while held", not p.pulling and p.battery == charge)
+	var bundle := p.world.bundles._make(front)
+	bundle.position = front
+	bundle.collect(0, 1)
+	p._collect(.1)
+	_check("cannon pulls a distant bundle", p.pulling and p.battery < charge and bundle.total == 0)
+	Input.action_release(p.seat.act("magnet"))
+	p._collect(.1)
+	_check("release ends cannon feedback", not p.pulling)
+	for i in ScrapSim.MAX:
+		if scrap.state[i] == 3 and scrap._cannon[i] and is_same(scrap.target[i], p):
+			scrap.remove(i)
+	Game.stat.pull = unlock
+	p.battery = initial
 
 
 ## The line under the Watts must come with news, or at the Reclaimer, and else stay away.
