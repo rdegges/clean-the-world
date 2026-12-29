@@ -1223,6 +1223,26 @@ func _coop() -> void:
 	Game.zone_restored.emit(main.world.key, 0)
 	await _frames(3)
 	_check("co-op: a restored district shows only the card", a.flight == null and b.flight == null and not main.hud._card.is_empty())
+	# Player 2 calls the bots with their own button.
+	Game.stat.pickers = 1.0
+	for y in 12:
+		b.cam.yaw = y * TAU / 12
+		b.cam.pitch = -.05
+		await _frames(2)
+		if Rally.pick(main.world, b.cam.aim_from(), b.cam.aim_dir(), Game.stat.scan) >= 0:
+			break
+	var call := InputEventJoypadButton.new()
+	call.device = 2
+	call.button_index = JOY_BUTTON_LEFT_SHOULDER
+	call.pressed = true
+	Input.parse_input_event(call)
+	await _until(func(): return main.world.rally.on(), 3)
+	_check("co-op: player 2 calls the bots", main.world.rally.on() and a.scan_cd == 0 and b.scan_cd > 0)
+	call = call.duplicate()
+	call.pressed = false
+	Input.parse_input_event(call)
+	main.world.rally.left = 0
+	Game.recompute()
 	field.item_broken.emit(field.alive.find(1), 1, b)
 	_check("co-op: each player has their own streak", b.streak.count == 1 and a.streak.count == 0)
 	# Player 2 collects and unloads on their own; the watts are shared.
@@ -2214,6 +2234,155 @@ func _dive() -> void:
 	p.battery = Game.stat.battery
 
 
+## Hold survey on a wreck: breakers and pickers come running, stay for a while, and go back to their own work.
+func _rally(p: Player) -> void:
+	var w: CityWorld = main.world
+	var t := w.trash
+	var r := w.rally
+	var stat := Game.stat.duplicate()
+	var third: bool = p.cam.third
+	var denied := []
+	var hear := func(why: String): denied.append(why)
+	p.denied.connect(hear)
+	var goal := -1
+	var stand := Vector3.ZERO
+	for i in t.count:      # a wreck in plain view, out of reach of a punch
+		if goal >= 0:
+			break
+		if not t.alive[i] or t.hid[i] or t.slab[i] or t.wreck.has(i) or Data.trash[t.type[i]].tier < 4 or Data.trash[t.type[i]].has("volatile"):
+			continue
+		for q in 8:
+			var from := t.pos[i] + Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 8) * (t.rad[i] + 12.0)
+			from.y = t.floor_height(from.x, from.z)
+			var eye := from + Vector3(0, 1.6, 0)
+			if not w.is_water(from.x, from.z) and absf(from.y - t.pos[i].y) < 1.0 and Rally.pick(w, eye, eye.direction_to(t.center(i)), 30) == i:
+				goal = i
+				stand = from
+				break
+	_check("rally: finds a wreck far out of reach of a punch", goal >= 0)
+	if goal < 0:
+		return
+	var eyes := stand + Vector3(0, 1.6, 0)
+	_check("rally: not beyond its range, and never the sky", Rally.pick(w, eyes, eyes.direction_to(t.center(goal)), 4) != goal and Rally.pick(w, eyes, Vector3.UP, 60) == -1)
+	p.cam.third = false
+	p.cam.blend = 0
+	p.spawn_at(stand, 0)
+	p.battery = Game.stat.battery
+	var hold := func(s: float) -> void:
+		for on in [false, true]:
+			_hold_button(JOY_BUTTON_LEFT_SHOULDER, on)
+			var from := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - from < (s * 1000 if on else 100.0):
+				var to := t.center(goal) - p.cam.cam.global_position
+				p.cam.yaw = atan2(-to.x, -to.z)
+				p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+				await _frames(1)
+		_hold_button(JOY_BUTTON_LEFT_SHOULDER, false)
+		await _frames(3)
+	for k in ["breakers", "pickers"]:
+		Game.stat[k] = 0.0
+	Game.stats_changed.emit()
+	await hold.call(.8)
+	_check("rally: without bots it names the upgrade", not r.on() and denied.size() == 1 and "Picker" in denied[0])
+	for k in ["breakers", "pickers"]:
+		Game.stat[k] = 3.0
+	Game.stat.scan = 40.0
+	Game.stats_changed.emit()
+	var crew: Array = main.bots.bots.filter(func(b): return b.kind in ["breaker", "picker"])
+	for b in crew:      # some way off, busy with their own things
+		b.position = stand + (stand - t.pos[goal]).normalized() * 6.0
+	t._marked.clear()
+	p.scan_cd = 0
+	await hold.call(.2)
+	_check("rally: a short press is only the survey pulse", not r.on() and p.scan_cd > 0 and not t._marked.is_empty())
+	await hold.call(.8)
+	_check("rally: holding calls every breaker and picker to the wreck (%s)" % Data.trash[t.type[goal]].name, r.on() and r.item == goal and crew.size() == 6 and
+		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
+	t.hp[goal] = 1e5      # it must outlast this check
+	await _until(func(): return crew.all(func(b): return b._rush == 0), 12)
+	_check("rally: they run there (%.1f s left)" % r.left, r.left > Rally.TIME - 9 and crew.all(func(b): return r.reached(b.position)))
+	var breakers := crew.filter(func(b): return b.kind == "breaker")
+	var pickers := crew.filter(func(b): return b.kind == "picker")
+	await _until(func(): return r.left < Rally.TIME - 10, 10)
+	_check("rally: all breakers hit the wreck", breakers.all(func(b): return b.item == goal and b._stuck == 0) and t.hp[goal] < 1e5)
+	var close := INF
+	for a in breakers:
+		for b in breakers:
+			if a != b:
+				close = minf(close, a.position.distance_to(b.position))
+	_check("rally: they do not stand inside each other (%.1f m)" % close, close > .7)
+	r.left = .01
+	await _until(func(): return breakers.all(func(b): return b.item >= 0 and b.item != goal), 5)
+	_check("rally: when it ends, the breakers leave the wreck for their own work", not r.on() and t.alive[goal] and breakers.all(func(b): return b.item != goal and not b._sent))
+	# Pickers a little outside the place, on top of other scrap: they must leave that and take what lies at the wreck.
+	var out := (stand - t.pos[goal]).normalized()
+	var aside := r.at + out * (Rally.AREA + 6.0)
+	for b in pickers:
+		b.position = aside
+		b.amount = 0
+		b.load_.fill(0)
+		b.state = "seek"
+		b._rush = 0
+	r.start(t, goal)
+	for b in pickers:
+		b._rush = 0      # as if they had been there: only the choice of scrap counts
+	var baits := []
+	for q in 3:
+		baits.append(w.bundles._make(aside + out * q * 5.0))
+		baits[-1].collect(2, 50.0)
+	var prize := w.bundles._make(r.at + out * (t.rad[goal] + 1.0))
+	prize.collect(2, 500.0)
+	var after := func(b) -> Vector3:
+		return b.stash.position if is_instance_valid(b.stash) else (w.scrap.p[b.item] if b.item >= 0 else Vector3.INF)
+	await _until(func(): return pickers.all(func(b): return after.call(b).is_finite()), 5)
+	_check("rally: the pickers go for the scrap at the place, not for what they stand on", r.on() and pickers.all(func(b):
+		return after.call(b).distance_to(r.at) < Rally.AREA + 1 and b.position.distance_to(aside) < 8) and baits.all(func(b): return b.total >= 50.0))
+	r.start(t, goal)      # now they run
+	var bins := func() -> float: return pickers.reduce(func(n, b): return n + b.amount, 0.0)
+	await _until(func(): return bins.call() > 1, 12)
+	_check("rally: and fill their bins there (%.1f units)" % bins.call(), r.on() and bins.call() > 1)
+	pickers[0].amount = Game.stat.bot_bin
+	pickers[0].load_[2] = Game.stat.bot_bin
+	pickers[1].amount = 0
+	r.start(t, goal)
+	_check("rally: a picker with a full bin goes home first, without an answer", pickers[0]._reply < 0 and pickers[0]._rush > 0 and pickers[1]._reply >= 0)
+	t.damage(goal, 1e10, t.pos[goal] + Vector3(1, 0, 0))
+	await _until(func(): return breakers.all(func(b): return b.item >= 0 and b.item != goal), 5)
+	_check("rally: then they clear what lies around it", r.on() and r.item == -1 and breakers.all(func(b): return b.item >= 0 and t.pos[b.item].distance_to(r.at) < Rally.AREA + 6))
+	var far := 0.0      # from the Reclaimer and from the middle of each district, past walls and piles
+	var late := 0
+	for from: Vector3 in [w.reclaimer.position] + w.def.zones.map(func(z): return Vector3(z.pos.x, 0, z.pos.y)):
+		r.at = t.pos[goal]
+		r.left = Rally.TIME
+		for b in crew:
+			b.position = from + Vector3(b.index * 1.5 - 1.5, 0, 0 if b.kind == "picker" else 2)
+			b.amount = Game.stat.bot_bin if b == pickers[0] and far == 0 else 0.0      # one brings its load home first
+			far = maxf(far, b.position.distance_to(r.at))
+		r.called.emit()
+		await _until(func(): return crew.all(func(b): return b._rush == 0), 17)
+		late += crew.filter(func(b): return b._rush > 0 or b.position.distance_to(r.at) > r.size + Rally.AREA + 4).size()
+	# The piles lie differently in each run, and about one bot in fifty gets stuck on them. Without a way around them 14 of 36 are late.
+	_check("rally: bots from all over the city get there in time (%d m, %d late)" % [far, late], far > 60 and late <= 2)
+	Game.stat.breakers = 0.0
+	Game.stat.pickers = 0.0
+	await _frames(3)
+	_check("rally: ends without bots", not r.on())
+	Game.stat.breakers = 3.0
+	get_tree().paused = true
+	_hold_button(JOY_BUTTON_LEFT_SHOULDER, true)      # down while a menu closes
+	await _frames(3)
+	get_tree().paused = false
+	await get_tree().create_timer(.8).timeout
+	_hold_button(JOY_BUTTON_LEFT_SHOULDER, false)
+	await _frames(3)
+	_check("rally: a button held since a menu calls nobody", not r.on())
+	p.denied.disconnect(hear)
+	Game.stat = stat
+	Game.stats_changed.emit()
+	p.cam.third = third
+	p.cam.blend = 1.0 if third else 0.0
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -2652,6 +2821,7 @@ func _run() -> void:
 
 
 	await _aim_help(p)
+	await _rally(p)
 
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)

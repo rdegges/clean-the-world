@@ -62,6 +62,7 @@ var impact := Impact.new()
 var carry := Carry.new()
 var dive := Dive.new()
 var greeting := Greeting.new()
+var rally_call := RallyCall.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -87,6 +88,7 @@ func _ready() -> void:
 	collision_layer = 2          # tumbling trash passes the player; collide() keeps them apart
 	collision_mask = 1
 	aim_help.player = self
+	rally_call.player = self
 	unloader = Unloader.new()
 	unloader.player = self
 	add_child(unloader)
@@ -250,6 +252,7 @@ func _process(dt: float) -> void:
 		_punch_hit -= dt
 		if _punch_hit < 0:
 			_land_punch()
+	rally_call.tick(dt, awake())
 	if not awake():
 		slam_charge = -1
 		pulling = false

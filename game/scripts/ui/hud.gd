@@ -351,6 +351,7 @@ func _draw() -> void:
 	if player.slam_charge >= 0:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	player.streak.draw(self, c)
+	player.rally_call.draw(self, c)
 	_compass(W, M)
 	if partner:
 		_name_partner()

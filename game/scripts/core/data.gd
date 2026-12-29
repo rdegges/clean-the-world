@@ -144,10 +144,10 @@ const SKILLS := {
 	"l_over": ["logistics", "Doctrine: Overdrive", "The press runs x3 faster and every unit pressed recharges you.", 1, 1000, 1, 1, [["l_circ", 1]], {"press": ["x", 2.0], "charge_on_deposit": ["+", .5]}, [5, 0]],
 	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can drop off scrap, recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
 	# --- SWARM
-	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
+	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
 	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
 	"s_speed": ["swarm", "Bot Motors", "Bots move and work 17% faster per rank.", 8, 90, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .17]}, [2, 1]],
-	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
+	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own. Hold Survey to call them.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
 	"s_power": ["swarm", "Breaker Bits", "Breaker damage x1.3 per rank.", 16, 320, 1.56, 0, [["s_break", 1]], {"bot_power": ["x", .3]}, [4, 0]],
 	"s_haul": ["swarm", "Hauler Drones", "+1 hauler per rank. Haulers empty your hopper while you work.", 4, 900, 2.6, 1, [["s_bin", 2]], {"haulers": ["+", 1]}, [3, -2]],
 	"s_sow": ["swarm", "Sower Bots", "+1 sower per rank. Sowers walk healed ground and spread life.", 4, 700, 2.4, 0, [["s_speed", 2]], {"sowers": ["+", 1]}, [3, 2]],

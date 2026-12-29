@@ -504,7 +504,7 @@ func _step(k: String, v: String) -> void:
 						stand = from
 						face = side
 						_target = i
-			print("WHERE item ", a[0], " from ", stand, " score ", best)
+			print("WHERE item ", a[0], " ", w.trash.pos[_target], " from ", stand, " score ", best)
 			await _step("at", "%f,%f,%f,-14,%s" % [stand.x, stand.z, rad_to_deg(atan2(-face.x, -face.z)), a[2] if a.size() > 2 else "4.6"])
 		"bring":   # id,ahead,side[,yaw]: take one such item from the far end of the city and put it down near the player
 			var n := v.split(",")
@@ -592,6 +592,15 @@ func _step(k: String, v: String) -> void:
 			p.cam.yaw = atan2(-d.x, -d.z)
 			p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
 			await _wait(.2)
+		"botsat":   # x,z: put the breakers and pickers there, in a loose group
+			var n := v.split_floats(",")
+			var k2 := 0
+			for b in main.bots.bots:
+				if b.kind in ["breaker", "picker"]:
+					var at := Vector3(n[0] + (k2 % 4) * 1.5, 0, n[1] + (k2 / 4) * 1.5)
+					b.position = Vector3(at.x, w.trash.floor_height(at.x, at.z), at.z)
+					b.item = -1
+					k2 += 1
 		"stat":   # name,value: until the next purchase
 			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
 		"battery": p.battery = Game.stat.battery * float(v)      # share that is left
