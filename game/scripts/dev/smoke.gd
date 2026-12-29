@@ -11,6 +11,16 @@ var _gaps := 0       ## frames of the last _unload() in which the hint went away
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	Game.save_path = "user://smoke_save.json"
+	Game.new_game()
+	Game.save()
+	var scrap := PackedFloat32Array([0, 0, 1, 0, 0])
+	Game.reward_first_haul(scrap)
+	_check("saving before delivery keeps the bonus available", Game.load_game() and not Game.first_haul_paid)
+	Game.reward_first_haul(PackedFloat32Array([0, 0, 0, 0, 0]))
+	_check("empty deliveries earn nothing", Game.watts == 0 and not Game.first_haul_paid)
+	Game.reward_first_haul(scrap)
+	Game.reward_first_haul(scrap)
+	_check("two deliveries pay one shared bonus", Game.watts == Game.FIRST_HAUL and Game.total_watts == Game.FIRST_HAUL)
 	DirAccess.remove_absolute(Game.save_path)
 	Game.has_save = false
 	Game.new_game()
@@ -98,6 +108,9 @@ func _city_map() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("controller: D-pad down opens the city map", menus.stack == ["map"] and get_tree().paused)
 	var map: CityMap = menus._root.find_children("*", "CityMap", true, false)[0]
+	_check("map: small gains are visible", CityMap.percent(0) == "0%" and CityMap.percent(.0002) == "<0.1%" and CityMap.percent(.006) == "0.6%")
+	_check("map: bloom targets advance to restoration", CityMap.percent(.2499) == "24%" and CityMap.next_goal(.2499) == "Next bloom at 25%" and
+			CityMap.next_goal(.25) == "Next bloom at 50%" and CityMap.next_goal(.5) == "Next bloom at 75%" and CityMap.next_goal(.75) == "Restored at 90%")
 	var sum := 0.0
 	for u in map.left:
 		sum += u
@@ -294,6 +307,7 @@ func _weak_ok(p: Player) -> void:
 	var hp := t.hp[id]
 	p._land_punch()
 	var full: float = p._damage_now()      # combo has grown since, but does nothing yet
+	_check("a weak point lights the critical hit marker", main.hud._hit_left > 0 and main.hud._critical)
 	_check("a punch on the weak point is always a critical hit", is_equal_approx(hp - t.hp[id], full * Game.stat.crit_mult * t.item_mult(id)))
 	var off := func(up: float) -> int:
 		aim.call(weak.point(id) + Vector3(0, up, 0))
@@ -882,9 +896,10 @@ func _survey_ok(w: CityWorld, cap: Capsules.TimeCapsule) -> void:
 	var loose := t._marked.keys().filter(func(i): return not t.slab[i])
 	var rich: int = loose.reduce(func(a, b): return b if s.total[t.type[b]] > s.total[t.type[a]] else a)
 	_check("the survey counts and names the richest item (%s)" % said.text, said.text.begins_with("%d items" % loose.size()) and
-		Data.trash[t.type[rich]].name in said.text and said.kind in Data.MATERIALS and "time capsule" in said.text)
+		said.item == rich and Data.trash[t.type[rich]].name in said.text and said.kind in Data.MATERIALS and "time capsule" in said.text)
 	_check("the survey lights a buried time capsule", w.capsules._hints.has(cap) and cap.buried and not cap.visible)
-	_check("a survey of nothing says so", t.survey(Vector3(0, 500, 0), 5).text == "No trash in range")
+	var empty := t.survey(Vector3(0, 500, 0), 5)
+	_check("a survey of nothing has no target", empty.text == "No trash in range" and empty.item == -1)
 	t._marked.clear()
 
 
@@ -1845,13 +1860,24 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	await place.call(FAR)
 	var from := p.position
 	_check(who + ": offers what is one step away", p.aim_item < 0 and help.item == pick)
+	var hud: Hud = main.hud if p == main.player else main.hud_2
+	var marked: Array[bool] = []
+	var record := func(_critical: bool):
+		marked.append(hud._hit_left > 0 and not hud._critical and (hud == main.hud or main.hud._hit_left == 0))
+	p.punch_landed.connect(record)
+	var crit: float = Game.stat.crit
+	Game.stat.crit = 0.0
 	await punch.call()
+	Game.stat.crit = crit
+	_check(who + ": a normal hit marks only this player's view", marked == [true])
 	_check(who + ": the punch steps up and hits (%.2f m)" % p.position.distance_to(from), tf.hp[pick] < 1e6 and p.position.distance_to(from) > .5 and p.position.distance_to(from) < AimHelp.LUNGE + .2)
 	tf.hp[pick] = 1e6
 	await place.call(AimHelp.LUNGE + .6)
 	from = p.position
 	await punch.call()
 	_check(who + ": leaves alone what is further away", help.item < 0 and tf.hp[pick] == 1e6 and p.position.distance_to(from) < .05)
+	p.punch_landed.disconnect(record)
+	_check(who + ": the marker expires and a miss leaves it off", hud._hit_left == 0 and marked.size() == 1)
 	await place.call(FAR)
 	from = p.position
 	Input.action_press(p.seat.act("move_back"))
@@ -2084,6 +2110,34 @@ func _way_home() -> void:
 	p.set_physics_process(true)
 
 
+## Start on the same open patch as the dive checks.
+func _jumps(p: Player) -> void:
+	p.position.y += 1.5      # the ground drops away under the feet
+	await _until(func(): return p._air, 1)
+	await _tap("jump")
+	_check("jump: a late press after stepping off still launches", p._vy > 0 and p.dive.jumped)
+	await _tap("jump")
+	_check("jump: takeoff spends the grace period", p._coyote == 0 and p._jump_buffer > 0)
+	await _until(func(): return not p._air, 3)
+	_check("jump: an early second press expires before landing", not p._air and p._jump_buffer == 0)
+	for pause in [false, true]:
+		await _tap("jump")
+		await _until(func(): return p._vy < 0 and p.position.y - p.ground_y < .5, 3)
+		Input.action_press("jump")
+		await _frames(1)
+		Input.action_release("jump")
+		if pause:
+			get_tree().paused = true
+			await _frames(2)
+			get_tree().paused = false
+		await get_tree().create_timer(.2).timeout
+		if pause:
+			_check("jump: pause cancels a pending jump", not p._air)
+		else:
+			_check("jump: a tap just before landing launches once", p._air and p._vy > 0 and p._jump_buffer == 0)
+		await _until(func(): return not p._air, 3)
+
+
 ## Punch in the air: when it dives, what it hits, and what it must not do.
 func _dive() -> void:
 	var p: Player = main.player
@@ -2110,6 +2164,7 @@ func _dive() -> void:
 	t.hp[item] = t.hp0[item]
 	Game.stat.battery = 1000.0      # none of this is about running dry
 	p.battery = 1000.0
+	await _jumps(p)
 	var dived := [0]
 	var ticks := [0, 0]      # physics steps: all of them, and those spent on the fist. Game time, whatever the frame rate
 	var see := func():
@@ -2320,6 +2375,10 @@ func _rally(p: Player) -> void:
 	p.scan_cd = 0
 	await hold.call(.2)
 	_check("rally: a short press is only the survey pulse", not r.on() and p.scan_cd > 0 and not t._marked.is_empty())
+	_check("the survey points to a marked item", t._marked.has(p.scan_item))
+	p.scan_left = .01
+	await _frames(3)
+	_check("the pointer expires independently of the shared glow", p.scan_item == -1 and not t._marked.is_empty())
 	await hold.call(.8)
 	_check("rally: holding calls every breaker and picker to the wreck (%s)" % Data.trash[t.type[goal]].name, r.on() and r.item == goal and crew.size() == 6 and
 		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
@@ -2371,7 +2430,11 @@ func _rally(p: Player) -> void:
 	pickers[1].amount = 0
 	r.start(t, goal)
 	_check("rally: a picker with a full bin goes home first, without an answer", pickers[0]._reply < 0 and pickers[0]._rush > 0 and pickers[1]._reply >= 0)
+	p.scan_item = goal
+	p.scan_left = Survey.SHOW
 	t.damage(goal, 1e10, t.pos[goal] + Vector3(1, 0, 0))
+	await _frames(2)
+	_check("breaking the survey target clears the pointer", p.scan_item == -1)
 	await _until(func(): return breakers.all(func(b): return b.item >= 0 and b.item != goal), 5)
 	_check("rally: then they clear what lies around it", r.on() and r.item == -1 and breakers.all(func(b): return b.item >= 0 and t.pos[b.item].distance_to(r.at) < Rally.AREA + 6))
 	var far := 0.0      # from the Reclaimer and from the middle of each district, past walls and piles
@@ -2703,6 +2766,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _until(func(): return p.carried < p.capacity() * .9, 8)
 	_check("first armful leaves the hopper", p.carried > 0 and p.carried < p.capacity() * .9)
+	_check("first haul waits for the landing", not Game.first_haul_paid)
 	for q in BreakStreak.LEAST:
 		w.trash.item_broken.emit(best, 1, p)
 	p.streak.left = .1
@@ -2711,8 +2775,9 @@ func _run() -> void:
 	var extra := p.streak.paid
 	await _until(func(): return p.carried <= 0, 20)
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
-	await _until(func(): return Game.watts > extra, 8)
-	_check("scrap turns into watts", Game.watts > extra)
+	_check("first haul pays on delivery", Game.first_haul_paid)
+	await _until(func(): return Game.watts > extra + Game.FIRST_HAUL, 8)
+	_check("scrap turns into watts", Game.watts > extra + Game.FIRST_HAUL)
 	await _rhythm()
 	p.battery = 5
 	await _until(func(): return p.battery >= Game.stat.battery, 5)
@@ -2888,16 +2953,19 @@ func _run() -> void:
 	await main.to_title()
 	Game.new_game()
 	_check("save loads", Game.load_game())
+	_check("first haul stays paid", Game.first_haul_paid)
 	_check("the journal's counts survive", Game.kinds == kinds)
 	_check("first meetings survive", Game.record(Game.city).met.size() == 1)
 	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 	past.erase("kinds")      # as in a save from before the journal
+	past.erase("first_haul_paid")
 	past.cities.portland.erase("met")
 	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(past))
 	file.close()
 	Game.new_game()
 	Game.load_game()
+	_check("older saves skip the first haul bonus", Game.first_haul_paid)
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
