@@ -1112,7 +1112,7 @@ func _run() -> void:
 	w._apply_air(true)
 	w.set_process(false)      # or the city mends the cell back to ruin
 	w._heal[cell] = 1.0
-	await _until(func(): return not p.rig._lamp.visible, 10)
+	await _until(func(): return p.rig._dark == 0.0, 10)
 	_check("headlamp goes off on healed ground", not p.rig._lamp.visible and p.rig._fill.light_energy == 0 and w.heal < .1)
 	w._heal[cell] = ruin
 	w.set_process(true)
