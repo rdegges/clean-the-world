@@ -136,7 +136,8 @@ func _paint() -> ShaderMaterial:
 	for i in 2:
 		m.set_shader_parameter(["owner_a", "owner_b"][i], ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, own[i])))
 	m.set_shader_parameter("restored", done)
-	m.set_shader_parameter("here", world.zone_at(world.player.position.x, world.player.position.z) if world.players.size() < 2 else -1)
+	var stand := world._cell(world.player.position.x, world.player.position.z)
+	m.set_shader_parameter("here", owner_of[stand] if world.players.size() < 2 and stand >= 0 else -1)
 	m.set_shader_parameter("water", world.def.water_color)
 	return m
 
