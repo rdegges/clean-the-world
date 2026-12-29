@@ -100,6 +100,16 @@ func locked_reason(id: String) -> String:
 	return ""
 
 
+## Every upgrade that can be bought right now, the cheapest first.
+func ready_upgrades() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in Data.SKILLS:
+		if locked_reason(id) == "":
+			out.append(id)
+	out.sort_custom(func(a, b): return cost(a) < cost(b))
+	return out
+
+
 func buy(id: String) -> bool:
 	if locked_reason(id) != "":
 		return false

@@ -10,6 +10,7 @@ extends Node
 ##         launch as first step: start on the title screen, as with a saved game.  tap:action   press and release
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
+##         hold:action,s    press, keep it down and release
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
 
 var main: Node
@@ -224,6 +225,14 @@ func _step(k: String, v: String) -> void:
 			var n := v.split_floats(",")
 			_almost(int(n[0]), Vector2(n[1], n[2]), deg_to_rad(n[3]) if n.size() > 3 else 0.0)
 			await _wait(.6)
+		"hold":
+			var n := v.split(",")
+			for on in [true, false]:
+				var e := InputEventAction.new()
+				e.action = n[0]
+				e.pressed = on
+				Input.parse_input_event(e)
+				await _wait(float(n[1]) if on else .1)
 		"at", "p2":
 			var n := v.split_floats(",")
 			if k == "p2":
@@ -381,9 +390,11 @@ func _step(k: String, v: String) -> void:
 		"time": Engine.time_scale = float(v)
 		"tree":
 			var n := v.split(",")   # id[,2]: the second player opens it
-			main.tree.cur = n[0] if n[0] != "" else "d_pow"
 			get_tree().paused = true
 			main.tree.open(main.players[1].seat if n.size() > 1 else main.player.seat)
+			main.tree.cur = n[0] if n[0] != "" else "d_pow"
+			main.tree._goal = main.tree.pos[main.tree.cur]
+			main.tree.view = main.tree._goal
 			await _wait(.5)
 		"ui":
 			if v == "":

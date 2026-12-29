@@ -68,6 +68,10 @@ part. A new upgrade, or a higher maximum rank, needs a fitting too: `tools/smoke
 `ui/upgrade_show.gd` is the popup in the upgrade screen: the old robot turns once, then the upgraded one, with the new parts lit.
 To see all fittings at once: `tools/direct build/fits portland fits:20,1` (yaw, share of the ranks).
 
+`Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
+first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Reclaimer or a pad.
+It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
+
 ## Interact button
 
 `player/interact.gd` decides what the interact button (E / X) does. A feature adds a source once, for example in `Player._ready()`:

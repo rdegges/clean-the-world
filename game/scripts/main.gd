@@ -33,6 +33,8 @@ func _ready() -> void:
 	loading = LoadScreen.new()
 	ui.add_child(loading)
 	tree.closed.connect(func():
+		for h in _huds():
+			h._ready_line.seen()
 		_resume()
 		if Controls.seat_lost():      # a controller went away while the upgrades were open
 			_open_screen("pause"))
