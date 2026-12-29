@@ -7,6 +7,7 @@ extends Node3D
 const BIG := 1 << 9
 const LITTER := 1 << 10
 const LAND := 1 << 11
+const SOLID := 1 | BIG | LAND
 ## Friction, restitution, linear damping and angular damping. Use the same
 ## material classification as impact audio and the GPU fracture effect.
 const RESPONSE := {
@@ -62,7 +63,7 @@ func setup() -> void:
 		PhysicsServer3D.body_add_shape(b, _shape(i))
 		var litter: bool = Data.trash[tf.type[i]].tier == 1
 		PhysicsServer3D.body_set_collision_layer(b, LITTER if litter else BIG)
-		PhysicsServer3D.body_set_collision_mask(b, 1 | BIG | LAND)
+		PhysicsServer3D.body_set_collision_mask(b, SOLID)
 		PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
 		PhysicsServer3D.body_set_space(b, space)
 
@@ -158,12 +159,16 @@ func launch(i: int, v: Vector3, by: Player = null) -> void:
 	s.dry = by.position if by else tf.pos[i]
 	PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
 	PhysicsServer3D.body_set_collision_layer(b, BIG)
-	PhysicsServer3D.body_set_collision_mask(b, 1 | BIG | LAND)
+	PhysicsServer3D.body_set_collision_mask(b, SOLID)
 	PhysicsServer3D.body_set_enable_continuous_collision_detection(b, true)
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, 0.0)      # or soft things fall short
 	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
 	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
-	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3(v.z, 0, -v.x) * .3)
+	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, spin(v))
+
+
+static func spin(v: Vector3) -> Vector3:
+	return Vector3(v.z, 0, -v.x) * .3
 
 
 func free_body(i: int) -> void:

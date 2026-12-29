@@ -11,17 +11,25 @@ const POWER := [3.0, 5.0]       ## a direct hit, times the damage of a punch. A 
 const SLOW := .85               ## walking speed with a load
 const LESSONS := 3              ## throws after which the prompt stays away
 const WATCH := 1.3              ## seconds in which HOD-7 keeps looking at what it threw
+const DOTS := 32
+const TICKS := 4                ## one sweep and one dot every four physics ticks
 const RANGE := 40.0
 const SEEN := 1 | TrashBodies.BIG | TrashBodies.LITTER | TrashBodies.LAND
 
 var player: Player
-var item := -1
+var item := -1:
+	set(value):
+		item = value
+		if item < 0 and _trail:
+			_trail.hide()
 var _t := 0.0
 var _from := Transform3D()
 var grip := 0.0                 ## 1 = narrow: the fists close on its sides. 0 = wide: it lies on top of them
 var _now := false               ## throw was pressed while the item was still on its way up
 var _gone := -1                ## the item thrown last
 var _since := WATCH            ## seconds since then
+var _trail: MultiMeshInstance3D
+var _sweep := PhysicsShapeQueryParameters3D.new()
 var _ids := PackedInt32Array()
 
 
@@ -82,7 +90,7 @@ func toss() -> void:
 ## Out of the hands without a throw.
 func drop() -> void:
 	if holding():
-		_clear(item)
+		player.world.trash.place(item, _release_pose(item))
 		player.world.trash.bodies.launch(item, Vector3.ZERO)
 		item = -1
 
@@ -120,6 +128,8 @@ func _process(dt: float) -> void:
 	tf._push(item)
 	if _now and _t >= LIFT:
 		_throw()
+	elif _t >= LIFT:
+		_preview()
 
 
 ## Where the middle of the item belongs. The long side lies across both hands.
@@ -134,7 +144,7 @@ func _overhead(half: Vector3) -> Transform3D:
 
 
 ## Hands reach through walls, in first person far. Bring the item back to this side before its body is solid again.
-func _clear(i: int) -> void:
+func _release_pose(i: int) -> Transform3D:
 	var tf := player.world.trash
 	var x := tf.bodies._at(i)
 	var chest := player.chest()
@@ -143,7 +153,73 @@ func _clear(i: int) -> void:
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, x.origin + to.normalized() * room, 1))
 	if hit:
 		x.origin = chest + to.normalized() * maxf(0, chest.distance_to(hit.position) - room)
-		tf.place(i, x)
+	return x
+
+
+func _make_trail() -> void:
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color = Color(.35, 1, 1)
+	var dot := SphereMesh.new()
+	dot.radial_segments = 8
+	dot.rings = 4
+	dot.material = ink
+	var dots := MultiMesh.new()
+	dots.transform_format = MultiMesh.TRANSFORM_3D
+	dots.mesh = dot
+	dots.instance_count = DOTS
+	_trail = MultiMeshInstance3D.new()
+	_trail.multimesh = dots
+	_trail.layers = CamRig.hands_layer(player.seat.index)
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail.top_level = true
+	add_child(_trail)
+
+
+## Step as the rigid body does. Sweep its box between dots, stopping at the first contact.
+func _preview() -> Vector3:
+	if not _trail:
+		_make_trail()
+	var tf := player.world.trash
+	var tier: int = Data.trash[tf.type[item]].tier
+	var x := _release_pose(item)
+	var v := aim(x.origin, SPEED[tier - 2])
+	var spin := TrashBodies.spin(v)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var gravity := _gravity() * dt
+	var drag := 1.0 - float(ProjectSettings.get_setting("physics/3d/default_linear_damp")) * dt
+	var damp: float = PhysicsServer3D.body_get_param(tf.bodies._body[item], PhysicsServer3D.BODY_PARAM_ANGULAR_DAMP)
+	var turn := 1.0 - (damp + float(ProjectSettings.get_setting("physics/3d/default_angular_damp"))) * dt
+	var space := player.get_world_3d().direct_space_state
+	_sweep.shape_rid = tf.bodies._shape(item)
+	_sweep.collision_mask = TrashBodies.SOLID
+	var dots := _trail.multimesh
+	_trail.show()
+	for i in DOTS:
+		_sweep.transform = x
+		var angle := 0.0
+		for tick in TICKS:
+			v.y -= gravity
+			v *= drag
+			x.origin += v * dt
+			spin *= turn
+			angle += spin.length() * dt
+		_sweep.motion = x.origin - _sweep.transform.origin
+		if angle > 0:
+			x.basis = x.basis.rotated(spin.normalized(), angle)
+		var fraction := space.cast_motion(_sweep)[0]
+		var hit := fraction < 1.0
+		var at := _sweep.transform.origin + _sweep.motion * fraction
+		dots.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * (.40 if hit else .13)), at))
+		if hit:
+			dots.visible_instance_count = i + 1
+			return at
+	dots.visible_instance_count = DOTS
+	return Vector3.INF
+
+
+func _gravity() -> float:
+	return TrashBodies.GRAVITY * float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 
 
 func _throw() -> void:
@@ -154,7 +230,7 @@ func _throw() -> void:
 	item = -1
 	_gone = i
 	_since = 0
-	_clear(i)
+	tf.place(i, _release_pose(i))
 	p.battery -= COST * Game.stat.drain
 	p.rig.slam()      # both arms come down
 	tf.bodies.launch(i, aim(tf.bodies._at(i).origin, SPEED[tier - 2]), p)
@@ -176,7 +252,7 @@ func aim(from: Vector3, speed: float) -> Vector3:
 	if hit:
 		var to: Vector3 = hit.position - from
 		var far := maxf(.1, Vector2(to.x, to.z).length())
-		var g: float = TrashBodies.GRAVITY * float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+		var g := _gravity()
 		var s := speed * speed
 		var root := s * s - g * (g * far * far + 2.0 * to.y * s)
 		flat = Vector3(to.x, 0, to.z) / far
