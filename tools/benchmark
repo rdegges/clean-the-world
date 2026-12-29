@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Same workload in the Steam Machine package and the Docker development build.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+steps=(ultra1080 wait:2 stats:opening shot:opening wait:1 playstats:salvage shot:salvage wait:1 stressstats:collapse shot:collapse
+  clear:1 cam:27,1.48,16,-51,5,62 wait:2 stats:cherries shot:cherries
+  cam:42.5,2,2,-83,9,49 wait:1 stats:river shot:river)
+if [[ -x "$here/clean-the-world.x86_64" ]]; then
+  out="${XDG_STATE_HOME:-$HOME/.local/state}/clean-the-world/benchmark"
+  mkdir -p "$out"
+  # Don't load or change player settings, progress or the normal shader cache.
+  export XDG_DATA_HOME="$out/data" XDG_CONFIG_HOME="$out/config" XDG_CACHE_HOME="$out/cache"
+  run=("$here/clean-the-world.x86_64" --resolution 1920x1080 --rendering-driver vulkan
+    --disable-vsync -- --dev "$out" portland)
+else
+  cd "$here/.."
+  out=build/benchmark
+  mkdir -p "$out"
+  unset MOVIE
+  export RES=1920x1080
+  run=(tools/direct "$out" portland)
+fi
+"${run[@]}" "${steps[@]}" 2>&1 | tee "$out/results.log"
+grep -q '^BENCHMARK size=1920x1080 scale=1.00 preset=3 taa=true renderer=forward_plus' "$out/results.log"
+if grep -Eq 'SCRIPT ERROR|SHADER ERROR' "$out/results.log"; then exit 1; fi
+for scene in opening salvage collapse cherries river; do
+  grep -q "^MEMORY $scene " "$out/results.log"
+  grep -q "^PACING $scene " "$out/results.log"
+done
+test -s "$out/frames.csv"
+grep -Eq '^ACTIVITY collapse broken=[1-9][0-9]* ' "$out/results.log"
+if [[ $(grep -c '^PACING .*target_met=true' "$out/results.log") == 5 ]]; then
+  result="ON TARGET"
+else
+  result="BELOW TARGET"
+fi
+echo "$result | every sampled frame within 1/60 second in every scene" | tee "$out/summary.txt"
+echo "Results saved to $out"

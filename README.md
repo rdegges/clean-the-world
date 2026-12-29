@@ -22,6 +22,7 @@ The robot grows with your upgrades:
 2. Extract it.
 3. Start the program:
    - **Linux:** run `clean-the-world.x86_64` or `clean-the-world.arm64`.
+   - **Steam Machine:** extract `steam-machine.tar.gz` and add `clean-the-world.x86_64` to Steam. Keep the adjacent PCK file in place. Run `./benchmark` from the extracted directory for the [native 1080p Ultra test](docs/STEAM_MACHINE.md).
    - **Windows:** run `clean-the-world.exe`. The file is not signed, so SmartScreen shows a warning.
    - **macOS:** open `Clean the World.app`. The app is not notarized. If macOS blocks it, go to System Settings, Privacy & Security, and select Open Anyway.
 

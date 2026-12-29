@@ -26,17 +26,50 @@ var _deaths := 0
 var _drift := Vector3.ZERO
 var _last_hp := 0.0
 var _side := 0.0
-var _frames: Array[float] = []
+var _frames := PackedFloat64Array()
+var _samples := 0
+var _memory := PackedInt64Array()
+var _rss := PackedInt64Array()
+var _objects := PackedInt64Array()
+var _statm: FileAccess
+var _page_kib := 0
+var _peak_awake := 0
+var _peak_shards := 0
+var _models := PackedInt32Array()
+var _last_frame_us := 0
+var _timing := false
 var log_ := []
 
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	process_priority = -10
+	# Keep the profiler from growing its own arrays during a sample.
+	for buffer in [_frames, _memory, _rss, _objects, _models]:
+		buffer.resize(8192)
+	if OS.get_name() == "Linux" and FileAccess.file_exists("/proc/self/smaps"):
+		var maps := FileAccess.open("/proc/self/smaps", FileAccess.READ)
+		if maps:
+			for i in 8:
+				var line := maps.get_line()
+				if line.begins_with("KernelPageSize:"):
+					_page_kib = line.to_int()
+					break
+		if _page_kib > 0:
+			_statm = FileAccess.open("/proc/self/statm", FileAccess.READ)
 	Game.save_enabled = false
 	var a := OS.get_cmdline_user_args()
 	var i := a.find("--dev")
 	out = a[i + 1]
+	if a.has("ultra1080"):
+		# Configure the renderer before the city creates its shadow and foliage batches.
+		Game.settings = Game.DEFAULT_SETTINGS.duplicate()
+		Game.settings.quality = 3
+		Game.settings.taa = true
+		Game.settings.vsync = false
+		main.menus.apply_video()
+	if a.has("lightingcheck"):
+		seed(247)
 	Game.new_game()
 	Game.tutorial = 99
 	await get_tree().process_frame
@@ -53,9 +86,76 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	_frames.append(dt)
+	if _timing:
+		var now := Time.get_ticks_usec()
+		if _last_frame_us:
+			if _samples == _frames.size():
+				push_error("Benchmark sample buffer exhausted")
+				get_tree().quit(2)
+				return
+			_frames[_samples] = (now - _last_frame_us) * .000001
+			var heap := OS.get_static_memory_usage()
+			_memory[_samples] = heap if heap > 0 else -1
+			_objects[_samples] = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+			_rss[_samples] = _resident_kib()
+			var w: CityWorld = main.world
+			_models[_samples] = w.bundles.visual_allocations
+			_peak_awake = maxi(_peak_awake, w.trash.bodies.awake())
+			_peak_shards = maxi(_peak_shards, w.shards._live.size())
+			_samples += 1
+		_last_frame_us = now
 	if _auto and main.player and not main.player.dead:
 		_autopilot(dt)
+
+
+# Read the resident page count without splitting strings in the timed loop.
+func _resident_kib() -> int:
+	if not _statm:
+		return -1
+	# Force a fresh procfs read instead of rewinding within stdio's cached page.
+	_statm.seek(65536)
+	_statm.seek(0)
+	var pages := 0
+	var resident := false
+	for i in 64:
+		var ch := _statm.get_8()
+		if ch == 32:
+			if resident:
+				return pages * _page_kib
+			resident = true
+		elif ch < 48 or ch > 57:
+			break
+		elif resident:
+			pages = pages * 10 + ch - 48
+	return -1
+
+
+func _report_memory(scene: String) -> void:
+	# Net deltas between frames cannot see allocations freed within the same frame.
+	var peak := _memory[0]
+	var rss_peak := _rss[0]
+	var growth := 0
+	var rss_growth := 0
+	var object_growth := 0
+	var model_growth := 0
+	var worst := 0
+	var log_file := FileAccess.open(out.path_join("frames.csv"), FileAccess.READ_WRITE)
+	if log_file:
+		log_file.seek_end()
+	for i in _samples:
+		peak = maxi(peak, _memory[i])
+		rss_peak = maxi(rss_peak, _rss[i])
+		if _frames[i] > _frames[worst]:
+			worst = i
+		if i > 0:
+			growth = maxi(growth, _memory[i] - _memory[i - 1])
+			rss_growth = maxi(rss_growth, _rss[i] - _rss[i - 1])
+			model_growth = maxi(model_growth, _models[i] - _models[i - 1])
+			object_growth = maxi(object_growth, _objects[i] - _objects[i - 1])
+		if log_file:
+			log_file.store_line("%s,%d,%.3f,%d,%d,%d,%d" % [scene, i, _frames[i] * 1000, _memory[i], _rss[i], _objects[i], _models[i]])
+	print("MEMORY %s heap_peak_bytes=%d heap_max_rise_bytes=%d rss_peak_kib=%d rss_max_rise_kib=%d max_object_rise=%d max_new_models=%d worst_frame=%d awake_peak=%d shard_peak=%d" % [
+		scene, peak, growth if peak >= 0 else -1, rss_peak, rss_growth if rss_peak >= 0 else -1, object_growth, model_growth, worst, _peak_awake, _peak_shards])
 
 
 func _press(a: String, on: bool) -> void:
@@ -259,6 +359,10 @@ func _step(k: String, v: String) -> void:
 				get_tree().paused = v != "title"
 				main.menus.open(v, true)
 			await _wait(.5)
+		"taa":
+			Game.settings.taa = v == "1"
+			main.menus.apply_video()
+			await _wait(.5)
 		"quality":
 			Game.settings.quality = int(v)
 			main.menus.apply_video()
@@ -399,22 +503,103 @@ func _step(k: String, v: String) -> void:
 				p.cam.cam.look_at(at + Vector3(0, an.size * .45, 0))
 				p.cam.cam.fov = float(n[4]) if n.size() > 4 else 45.0
 				await get_tree().process_frame
+		"lightingcheck":
+			main.hud.visible = false
+			await _step("shot", "color")
+			get_viewport().debug_draw = Viewport.DEBUG_DRAW_SSAO
+			await _step("shot", "ao")
+			get_viewport().debug_draw = Viewport.DEBUG_DRAW_DISABLED
+			await _wait(.5)
+			get_viewport().debug_draw = Viewport.DEBUG_DRAW_SSIL
+			await _step("shot", "indirect")
+			get_viewport().debug_draw = Viewport.DEBUG_DRAW_DISABLED
+			main.hud.visible = true
 		"env": w._env.set(v.split("=")[0], str_to_var(v.split("=")[1]))
 		"hud":
 			main.hud.bare = v == "0"
 			main.hud._cards.clear()
 			main.hud._card = {}
 			main.hud._toasts.clear()
-		"stats":
+		"ultra1080":
+			await _wait(1.)
+			var vp := get_viewport()
+			var size := vp.get_texture().get_size()
+			var renderer := RenderingServer.get_current_rendering_method()
+			print("BENCHMARK size=%dx%d scale=%.2f preset=%d taa=%s renderer=%s gpu=%s" % [
+				size.x, size.y, vp.scaling_3d_scale, Game.settings.quality, vp.use_taa, renderer, RenderingServer.get_video_adapter_name()])
+			if size != Vector2(1920, 1080) or vp.scaling_3d_scale != 1.0 or renderer != "forward_plus" or Game.settings.quality != 3 or not vp.use_taa:
+				push_error("Benchmark requires native 1920x1080 Ultra with Forward+ and TAA")
+				get_tree().quit(2)
+				await get_tree().process_frame
+		"stats", "playstats", "stressstats":
+			var targets := PackedInt32Array()
+			if k == "stressstats":
+				for id in w.trash.near(p.position, 30.0):
+					if not w.trash.wreck.has(id):
+						targets.append(id)
+				targets.sort()
+			var broken_before := Game.broken_total
+			var starts := w.trash.bodies.starts
+			var bursts := w.shards.bursts
+			var recycled := w.shards.recycled
 			var vp := get_viewport().get_viewport_rid()
 			RenderingServer.viewport_set_measure_render_time(vp, true)
-			_frames = []
-			await _wait(3.0)
-			_frames.sort()
+			# Wall time includes stalls that the simulation delta can clamp.
+			if _samples == 0:
+				var csv := FileAccess.open(out.path_join("frames.csv"), FileAccess.WRITE)
+				if csv:
+					csv.store_line("scene,frame,interval_ms,heap_bytes,rss_kib,objects,bundle_models_created")
+					csv.close()
+			_samples = 0
+			_peak_awake = 0
+			_peak_shards = 0
+			await get_tree().process_frame
+			_timing = true
+			if k == "playstats":
+				await _step("play", "6")
+			elif k == "stressstats":
+				# Prime the interval clock before the first hit. Use real damage and physics.
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var cursor := 0
+				for wave in 4:
+					var hits := 0
+					while cursor < targets.size() and hits < 12:
+						var id := targets[cursor]
+						cursor += 1
+						if w.trash.damage(id, 1e6, p.position, false):
+							hits += 1
+					await _wait(.35)
+				await _wait(3.0)
+			else:
+				await _wait(3.0)
+			_timing = false
+			_last_frame_us = 0
+			if _samples == 0:
+				push_error("No benchmark samples")
+				get_tree().quit(2)
+				return
+			_report_memory(v)
+			print("ACTIVITY %s broken=%d wakes=%d bursts=%d recycled=%d" % [v, Game.broken_total - broken_before,
+				w.trash.bodies.starts - starts, w.shards.bursts - bursts, w.shards.recycled - recycled])
+			var frames := _frames.slice(0, _samples)
+			frames.sort()
 			var s := 0.0
-			for f in _frames:
+			for f in frames:
 				s += f
-			print("STATS gpu_ms=%.1f cpu_render_ms=%.1f %s fps=%.1f p95=%.1fms draw=%d prims=%dk trash=%d heal=%.3f progress=%.3f watts=%s total=%s broken=%d proc=%.2fms phys=%.2fms gpu=%s" % [RenderingServer.viewport_get_measured_render_time_gpu(vp), RenderingServer.viewport_get_measured_render_time_cpu(vp), v, _frames.size() / s, _frames[int(_frames.size() * .95)] * 1000,
+			var missed := 0
+			for frame in frames:
+				if frame > 1.0 / 60.0:
+					missed += 1
+			var p95 := frames[ceili(frames.size() * .95) - 1]
+			var slow_count := ceili(frames.size() * .01)
+			var slow_seconds := 0.0
+			for i in slow_count:
+				slow_seconds += frames[-1 - i]
+			print("PACING %s frames=%d p99_ms=%.2f worst_ms=%.2f low_1pct_fps=%.1f over_budget=%d target_met=%s" % [
+				v, frames.size(), frames[ceili(frames.size() * .99) - 1] * 1000,
+				frames[-1] * 1000, slow_count / slow_seconds, missed, missed == 0])
+			print("STATS gpu_ms=%.1f cpu_render_ms=%.1f %s fps=%.1f p95=%.1fms draw=%d prims=%dk trash=%d heal=%.3f progress=%.3f watts=%s total=%s broken=%d proc=%.2fms phys=%.2fms gpu=%s" % [RenderingServer.viewport_get_measured_render_time_gpu(vp), RenderingServer.viewport_get_measured_render_time_cpu(vp), v, frames.size() / s, p95 * 1000,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
 				w.trash.alive_total, w.heal, w.trash.progress(), Game.fmt(Game.watts), Game.fmt(Game.total_watts), Game.broken_total,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, RenderingServer.get_video_adapter_name()])

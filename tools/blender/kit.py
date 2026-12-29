@@ -329,7 +329,7 @@ class Model:
     # ---- architecture ----------------------------------------------------
     def wall(self, w, h, nx, ny, loc=(0, 0, 0), rot=(0, 0, 0), mat="plaster", color=(.6, .58, .54),
              win=(.6, .62), depth=.22, frame=(.16, .16, .16), glass=(.05, .065, .07), broken=.35, boarded=.12,
-             lit=.25, sill=True, base=0.0, top=.0, lit_color=(1, .74, .42), frames=True, skip=None):
+             lit=.25, sill=True, base=0.0, top=.0, lit_color=(1, .74, .42), frames=True, skip=None, rooms=False):
         """Facade in the local XZ plane, facing +Y, bottom-left at loc, with nx * ny REAL recessed windows.
 
         win = window size as a fraction of its cell. base/top = blank bands (m) below/above.
@@ -386,7 +386,31 @@ class Model:
             V, F = [], []
             for x0, z0, x1, z1 in lst:
                 quad((x1, -depth, z0), (x0, -depth, z0), (x0, -depth, z1), (x1, -depth, z1))
-            if kind == "glass":
+            if rooms and kind in ("glass", "lit"):
+                # Recessed rooms behind the mullions. Keep the shell inside
+                # the wall cell so neighbouring corner windows don't intersect.
+                for x0, z0, x1, z1 in lst:
+                    x, z = (x0 + x1) / 2, (z0 + z1) / 2
+                    glow = .29 if kind == "lit" else 0
+                    shade = lit_color if glow else (.13, .18, .22)
+                    reach = min(.95, (cw - ww) / 2 + .16)
+                    back = -depth - reach
+                    self.box((ww+.1, .06, wh+.1), (x, back, z), mat="plastic", color=shade, wake=glow)
+                    for side in (-1, 1):
+                        self.box((.04, reach, wh), (x+side*(ww/2+.02), back+reach/2, z),
+                                 mat="plastic", color=shade, wake=glow*.47)
+                        self.box((ww+.1, reach, .04), (x, back+reach/2, z+side*(wh/2+.02)),
+                                 mat="plastic", color=shade, wake=glow*(.7 if side > 0 else .16))
+                    roll = .5 + .5 * math.sin(73*x + 27*z)
+                    if roll > .22:
+                        drop = wh * (.12 + .5 * roll**3)
+                        self.box((ww, .04, drop), (x, -depth-.09, z1-drop/2),
+                                 mat="fabric", color=(.52, .43, .32), wake=glow*.55)
+                        self.box((ww, .055, .035), (x, -depth-.09, z1-drop), color=frame)
+                    if glow:
+                        self.cyl(.012, .55, (x, back+.32, z1-.275), color=frame, seg=5)
+                        self.cyl(.20, .19, (x, back+.32, z1-.61), r2=.075, color=lit_color, wake=1, seg=10)
+            elif kind == "glass":
                 self.poly(V, F, "plastic", glass, gloss=.85)
             elif kind == "void":
                 self.poly(V, F, "concrete", (.02, .02, .022))

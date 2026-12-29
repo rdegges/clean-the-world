@@ -10,8 +10,7 @@ var _at := PackedVector3Array()     ## lowest first
 var _rot := PackedVector3Array()
 var _kind := PackedInt32Array()     ## material in each spot, -1 = empty
 var _pop := PackedFloat32Array()    ## 0 = just landed .. 1 = settled
-var _slot := PackedInt32Array()
-var _free: Array = []
+var _counts := PackedInt32Array([0, 0, 0, 0, 0])
 var _mm: Array[MultiMesh] = []
 var _piece := 1.0
 var top := Vector3.ZERO             ## middle of the open end
@@ -51,7 +50,6 @@ func setup(ld: Node3D) -> void:
 		_rot.append(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
 		_kind.append(-1)
 		_pop.append(1.0)
-		_slot.append(0)
 	var lamp := OmniLight3D.new()      # cargo lamp, so the load reads in the dark
 	lamp.light_color = Color(1, .80, .56)
 	lamp.light_energy = .55
@@ -65,12 +63,9 @@ func setup(ld: Node3D) -> void:
 		mm.use_custom_data = true
 		mm.mesh = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.MATERIALS[m])
 		mm.instance_count = PER
-		var f := []
+		mm.visible_instance_count = 0
 		for i in PER:
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 			mm.set_instance_custom_data(i, Color(.08, 0, 0, 0))
-			f.append(PER - 1 - i)
-		_free.append(f)
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = Mats.surf("scrap", {"tex_scale": 2.5, "grime": .15})
@@ -90,6 +85,7 @@ func update(dt: float, fill: float, amounts: PackedFloat32Array, sway: Vector2, 
 	_bounce = move_toward(_bounce, 0, dt * 3)
 	_sway = _sway.lerp(sway, 1.0 - exp(-7.0 * dt))
 	var want := int(ceilf(fill * COUNT)) if fill > .004 else 0
+	_counts.fill(0)
 	var sum := 0.0
 	for a in amounts:
 		sum += a
@@ -102,15 +98,12 @@ func update(dt: float, fill: float, amounts: PackedFloat32Array, sway: Vector2, 
 				r -= amounts[m]
 				m += 1
 			for q in 5:   # a full material hands over to the next
-				if not _free[m].is_empty():
+				if _counts[m] < PER:
 					break
 				m = (m + 1) % 5
 			_kind[i] = m
-			_slot[i] = _free[m].pop_back()
 			_pop[i] = 0.0
 		elif i >= want and m >= 0:
-			_mm[m].set_instance_transform(_slot[i], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
-			_free[m].append(_slot[i])
 			_kind[i] = -1
 			continue
 		if m < 0:
@@ -123,4 +116,8 @@ func update(dt: float, fill: float, amounts: PackedFloat32Array, sway: Vector2, 
 		p += Vector3(_sway.x * loose, absf(sin(step + i * 1.7)) * loose * .35 * minf(1.0, _sway.length() + .2), _sway.y * loose)
 		p.y += (1.0 - k) * (1.0 - k) * .5 + _bounce * sin(_t * 40.0 + i) * .012
 		var b := Basis.from_euler(_rot[i] + Vector3(_sway.y, 0, _sway.x) * up * .18 + Vector3.ONE * (1.0 - k) * 2.0)
-		_mm[m].set_instance_transform(_slot[i], Transform3D(b.scaled(Vector3.ONE * _piece * (.4 + .6 * k)), p))
+		_mm[m].set_instance_transform(_counts[m], Transform3D(b.scaled(Vector3.ONE * _piece * (.4 + .6 * k)), p))
+		_counts[m] += 1
+	for m in _mm.size():
+		if _mm[m].visible_instance_count != _counts[m]:
+			_mm[m].visible_instance_count = _counts[m]

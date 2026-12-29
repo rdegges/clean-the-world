@@ -1,5 +1,5 @@
 class_name Mats
-## Shared materials. Every opaque model uses the same aged-surface shader (shaders/surf.gdshader).
+## Shared materials. Compile only the surface features each draw family needs.
 
 static var _cache := {}
 
@@ -8,9 +8,21 @@ static func surf(key := "default", params := {}) -> ShaderMaterial:
 	if _cache.has(key):
 		return _cache[key]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/surf_shard.gdshader" if key == "shard" else "res://shaders/surf_crust.gdshader" if key.begins_with("crust") else "res://shaders/surf_rebuild.gdshader" if key.begins_with("rebuild") else "res://shaders/surf_fade.gdshader" if params.has("near_fade") else "res://shaders/surf.gdshader")
+	var variant := "surf"
+	if key == "shard":
+		variant = "surf_shard"
+	elif key.begins_with("crust"):
+		variant = "surf_crust"
+	elif key.begins_with("rebuild"):
+		variant = "surf_rebuild"
+	elif params.has("near_fade"):
+		variant = "surf_fade"
+	elif params.has("ivy"):
+		variant = "surf_facade"
+	m.shader = load("res://shaders/%s.gdshader" % variant)
 	m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
 	m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
+	m.set_shader_parameter("microdetail", load("res://assets/textures/microdetail.png"))
 	for k in params:
 		m.set_shader_parameter(k, params[k])
 	_cache[key] = m

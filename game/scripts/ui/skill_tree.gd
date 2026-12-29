@@ -212,7 +212,9 @@ func _draw() -> void:
 		var col: Color = Data.BRANCHES[s[0]].color
 		for q in s[7]:
 			var ok: bool = Game.rank(q[0]) >= q[1]
-			draw_line(_to_screen(pos[q[0]]), _to_screen(pos[id]), Color(col, .75) if ok else Color(.3, .29, .27, .7), (3.0 if ok else 2.0) * zoom, true)
+			var focus: bool = id == cur or q[0] == cur
+			var line := Color(col, .75) if ok else Color(.3, .29, .27, .7)
+			draw_line(_to_screen(pos[q[0]]), _to_screen(pos[id]), col.lightened(.2) if focus else line, (5.0 if focus else (3.0 if ok else 2.0)) * zoom, true)
 	for f in Data.FORKS:
 		var a := _to_screen(pos[f[0]])
 		var b2 := _to_screen(pos[f[1]])
@@ -250,7 +252,8 @@ func _node(id: String) -> void:
 	var open_: bool = not why.begins_with("Needs ") or why.contains(" W") or why.contains("Core")
 	var rr := R * zoom * (1.12 if s[6] > 0 else 1.0)
 	if id == cur:
-		rr *= 1.10
+		rr *= 1.15
+		draw_arc(c, rr * 1.26, 0, TAU, 48, col.lightened(.3), 3, true)
 		draw_circle(c, rr * 1.55, Color(col, .13 + .05 * sin(_t * 4)))
 	if _burst.has(id):
 		draw_arc(c, rr * (1 + (1 - _burst[id]) * 2.2), 0, TAU, 48, Color(col, _burst[id]), 4, true)
@@ -323,10 +326,11 @@ func _panel() -> void:
 	after[cur] = mini(r + 1, s[3])
 	var nxt := Game.derive(after)
 	for k in s[8]:
+		draw_rect(Rect2(X - 8, y - 29, W + 16, 39), Color(B.color, .14))
 		_txt(Vector2(X, y), STAT_TXT[k][0], 24, UiKit.DIM, 0, _fm)
 		if r < s[3]:
 			var better: bool = (nxt[k] > Game.stat[k]) != (k == "drain")
-			var w := _txt(Vector2(X + W, y), _fmt_stat(k, nxt[k]), 26, UiKit.LIFE if better else UiKit.WARN, 2)
+			var w := _txt(Vector2(X + W, y), _fmt_stat(k, nxt[k]), 32, UiKit.LIFE if better else UiKit.WARN, 2)
 			_txt(Vector2(X + W - w - 12, y), _fmt_stat(k, Game.stat[k]) + "  >", 24, UiKit.DIM, 2, _fm)
 		else:
 			_txt(Vector2(X + W, y), _fmt_stat(k, Game.stat[k]), 26, UiKit.TEXT, 2)

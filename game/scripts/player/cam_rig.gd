@@ -5,6 +5,8 @@ extends Node3D
 const MIN_TP := 2.2
 const MAX_TP := 9.0
 
+var _boom_ray := PhysicsRayQueryParameters3D.new()
+var _wreck_ids := PackedInt32Array()
 var player: Player
 var cam: Camera3D
 var hands: Hands
@@ -87,7 +89,8 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Big wrecks have no physics bodies, so shorten the boom when one stands between robot and lens.
 func _clear_of_wrecks(from: Vector3, back: Vector3, d: float) -> float:
 	var tf := player.world.trash
-	for i in tf.near(from + back * d * .6, d * .5):
+	for slot in tf.near_into(_wreck_ids, from + back * d * .6, d * .5):
+		var i := _wreck_ids[slot]
 		if tf.rad[i] < .75:
 			continue
 		var c := tf.pos[i] + Vector3(0, tf.hgt[i] * .5, 0)
@@ -140,7 +143,9 @@ func _process(dt: float) -> void:
 	var goal := boom
 	var from := base + Vector3(0, 1.7 * size, 0)
 	var back := piv + rot * Vector3(0, 0, boom)
-	var q := PhysicsRayQueryParameters3D.create(from, back)
+	var q := _boom_ray
+	q.from = from
+	q.to = back
 	q.collision_mask = 1
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:

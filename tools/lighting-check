@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Compare stock and specialized Godot at matched simulation times. This is
+# an image regression check only. Never use fixed-rate capture for timing.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools/run bash -ec '
+  for variant in stock fast; do
+    engine=godot
+    if [[ $variant == fast ]]; then engine=tools/godot-lighting; fi
+    dir=/work/build/lighting-check/$variant
+    mkdir -p "$dir"
+    rm -f "$dir"/{color,ao,indirect}.png
+    xvfb-run -a -s "-screen 0 1920x1080x24" "$engine" --audio-driver Dummy --fixed-fps 15 \
+      --path game --resolution 1920x1080 -- --dev "$dir" portland ultra1080 wait:1 lightingcheck >"$dir/results.log" 2>&1
+    grep "^BENCHMARK size=1920x1080 scale=1.00 preset=3 taa=true renderer=forward_plus" "$dir/results.log"
+    if grep -E "SCRIPT ERROR|SHADER ERROR|Embedded shader code is corrupt" "$dir/results.log"; then exit 1; fi
+  done'
+tools/run python3 -c '
+from pathlib import Path
+import numpy as np
+from PIL import Image
+root = Path("build/lighting-check")
+for name in ["ao", "indirect", "color"]:
+    a, b = [np.asarray(Image.open(root / variant / (name + ".png")).convert("RGB"), dtype=np.int16)
+            for variant in ("stock", "fast")]
+    if a.shape != (1080, 1920, 3) or a.shape != b.shape or a.max() == a.min():
+        raise SystemExit("Invalid reference or output for " + name)
+    delta = np.abs(a - b)
+    print(name, "changed pixels", np.count_nonzero(delta.max(axis=2)), "largest channel difference", delta.max())
+    if delta.max() > 1:
+        raise SystemExit("Inspect lighting captures in build/lighting-check")
+'

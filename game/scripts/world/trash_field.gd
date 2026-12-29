@@ -34,6 +34,7 @@ var rot: Array[Quaternion] = []
 var off := PackedVector3Array()      ## from pos to the origin of the model
 var home := PackedVector2Array()     ## where it lay at first; healing counts it there
 var alive := PackedByteArray()
+var _batches: Array[MultiMeshInstance3D] = []
 var slot_mm: Array[MultiMesh] = []
 var slot_i := PackedInt32Array()
 var tint := PackedFloat32Array()
@@ -45,16 +46,50 @@ var alive_total := 0
 var _grid := {}
 var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, zone, node}
 var bodies: TrashBodies
+var _top_owner := PackedInt32Array() # Only removing the highest slab can lower a sample.
 var _top := PackedFloat32Array()     ## height of the piles above the terrain, one value per metre
 var _shown := PackedFloat32Array()   ## the same, easing towards _top
-var _ease := {}                      ## cells where they differ
-var _dirty := {}                     ## cells to measure again
+var _ease := PackedInt32Array()
+var _easing := PackedByteArray()
+var _ease_count := 0
+var _changed_tiles := {}
+var _expired := PackedInt32Array()
+var _aim_ids := PackedInt32Array()
+var _collision_ids := PackedInt32Array()
+const CARDINAL := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
+# Fixed-capacity FIFO. Each height cell can be pending at most once.
+var _queued := PackedByteArray()
+var _dirty := PackedInt32Array()
+var _head := 0
+var _pending := 0
+var _visited_buckets := {}
+var _top_image: Image
 var _tw := 0
 var _th := 0
 var _t0 := Vector2.ZERO
 var _top_tex: ImageTexture
+# Physics can advance several ticks before presentation. Queue stable IDs
+# so swap-removal cannot redirect a pending transform to a different item.
+var _motion_ids := PackedInt32Array()
+var _moving := PackedByteArray()
+var _motion_count := 0
 var _shaking := {}                   ## item -> time left
 var _veiled := {}
+# A render cell is smaller than a draw batch. It only controls the occupied
+# prefix of existing batches, never physics, the spatial index or save IDs.
+const RENDER_CELL := 3.5
+const VIEW_MARGIN := .2
+var _cell_extent := 0.0
+var _outside := PackedByteArray()
+var _detached := PackedByteArray()
+var _render_cells: Array[Array] = []
+var _centres := PackedVector3Array()
+var _radii := PackedFloat32Array()
+var _culled := PackedByteArray()
+var _last_view := Transform3D()
+var _last_projection := Projection()
+var _view_valid := false
+
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
 
@@ -85,6 +120,10 @@ func generate() -> void:
 	_tw = int(def.bounds.size.x) + 8
 	_th = int(def.bounds.size.y) + 8
 	_top.resize(_tw * _th)
+	_top_owner.resize(_top.size())
+	_top_owner.fill(-1)
+	_ease.resize(_top.size())
+	_easing.resize(_top.size())
 	zone_mass0.resize(def.zones.size())
 	zone_mass.resize(def.zones.size())
 	zone_left.resize(def.zones.size())
@@ -163,12 +202,23 @@ func generate() -> void:
 	_load_dead()
 	_top_all()
 	_shown = _top.duplicate()
-	_top_tex = ImageTexture.create_from_image(Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array()))
+	_expired.resize(count)
+	_moving.resize(count)
+	_outside.resize(count)
+	_detached.resize(count)
+	_motion_ids.resize(count)
+	_aim_ids.resize(count)
+	_collision_ids.resize(count)
+	_queued.resize(_top.size())
+	_dirty.resize(_top.size())
+	_top_image = Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array())
+	_top_tex = ImageTexture.create_from_image(_top_image)
 	RenderingServer.global_shader_parameter_set("pile_top", _top_tex)
 	RenderingServer.global_shader_parameter_set("pile_rect", Vector4(_t0.x, _t0.y, _tw, _th))
 	for i in count:
 		hid[i] = 1 if slab[i] and _buried(i) else 0
 	_build_multimeshes()
+	_build_occluders()
 	bodies = TrashBodies.new()
 	bodies.tf = self
 	add_child(bodies)
@@ -320,8 +370,9 @@ func _lay(i: int) -> void:
 			var y := _dome(i, cx, cz)
 			if y > _top[k]:
 				_top[k] = y
+				_top_owner[k] = i
 				if ready_:
-					_ease[k] = true
+					_schedule_ease(k)
 
 
 ## A slab left its place: measure again what is below.
@@ -329,21 +380,108 @@ func _lift(i: int) -> void:
 	var c := _cells(i)
 	for cz in range(c.position.y, c.end.y):
 		for cx in range(c.position.x, c.end.x):
-			_dirty[cz * _tw + cx] = true
+			var k := cz * _tw + cx
+			if _top_owner[k] == i and not _queued[k]:
+				_queued[k] = 1
+				_dirty[(_head + _pending) % _dirty.size()] = k
+				_pending += 1
 
 
 func _top_all() -> void:
 	_top.fill(0)
+	_top_owner.fill(-1)
 	for i in count:
 		if slab[i] and alive[i]:
 			_lay(i)
 
 
+# Look up the heaps sampling each dirty region, including the bilinear halo.
+# Invalidations are immediate. Refit at most one settled surface per frame.
+const OCC_TILE := 8
+var _occlusion_tiles := {}
+var _pending_refits := {}
+var _terrain_time := 0.0
+
+
+func _build_occluders() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for h in _heaps:
+		var surface: MeshInstance3D = h.node
+		var arrays := surface.mesh.surface_get_arrays(0)
+		var occ := OccluderInstance3D.new()
+		occ.hide()
+		occ.position = surface.position
+		occ.occluder = ArrayOccluder3D.new()
+		add_child(occ)
+		# Retain source geometry. Reading it back on a hit can stall rendering.
+		occ.set_meta("vertices", arrays[Mesh.ARRAY_VERTEX])
+		occ.set_meta("indices", arrays[Mesh.ARRAY_INDEX])
+		var center := Vector2(h.x, h.z) - _t0
+		var pad := Vector2.ONE * (float(h.r) * 1.25 + 1.1)
+		var lo := ((center - pad) / OCC_TILE).floor()
+		var hi := ((center + pad) / OCC_TILE).floor()
+		for z in range(int(lo.y), int(hi.y) + 1):
+			for x in range(int(lo.x), int(hi.x) + 1):
+				_occlusion_tiles.get_or_add(Vector2i(x, z), []).append(occ)
+		_refit(occ)
+
+
+func _refit(occ: OccluderInstance3D) -> void:
+	var verts: PackedVector3Array = occ.get_meta("vertices").duplicate()
+	var has_height := false
+	for i in verts.size():
+		var v := verts[i] + occ.position
+		var height := _bilinear(_shown, v.x, v.z)
+		has_height = has_height or height > .25
+		# Stay 5 cm below the surface displaced by heap.gdshader.
+		verts[i].y += height - .55 - (.6 if height <= .25 else 0.)
+	if has_height:
+		occ.occluder.set_arrays(verts, occ.get_meta("indices"))
+		occ.show()
+
+
+func _schedule_ease(k: int) -> void:
+	if not _easing[k]:
+		_easing[k] = 1
+		_ease[_ease_count] = k
+		_ease_count += 1
+
+
+func _update_occluders(dt: float) -> void:
+	if _occlusion_tiles.is_empty():
+		return
+	_terrain_time += dt
+	_changed_tiles.clear()
+	for slot in _ease_count:
+		var k := _ease[slot]
+		var tile := Vector2i(int(k) % _tw, int(k) / _tw) / OCC_TILE
+		if _changed_tiles.has(tile):
+			continue
+		_changed_tiles[tile] = true
+		if not _occlusion_tiles.has(tile):
+			continue
+		for occ in _occlusion_tiles[tile]:
+			if occ.visible:
+				occ.hide()
+			_pending_refits[occ] = _terrain_time + .35
+	var due: OccluderInstance3D
+	for occ in _pending_refits:
+		if _pending_refits[occ] <= _terrain_time:
+			due = occ
+			break
+	if due:
+		_refit(due)
+		_pending_refits.erase(due)
+
+
 func _measure(dt: float) -> void:
-	var n := 0
-	var most := maxi(40, _dirty.size() / 20)
-	for k in _dirty.keys():
-		_dirty.erase(k)
+	var most := mini(_pending, maxi(40, _pending / 20))
+	for slot in most:
+		var k := _dirty[_head]
+		_head = (_head + 1) % _dirty.size()
+		_pending -= 1
+		_queued[k] = 0
 		var cx: int = k % _tw
 		var cz: int = k / _tw
 		var x := _t0.x + cx
@@ -351,27 +489,41 @@ func _measure(dt: float) -> void:
 		var gx := int(floorf(x / GRID))
 		var gz := int(floorf(z / GRID))
 		var y := 0.0
+		var owner := -1
 		for a in range(gx - 1, gx + 2):
 			for b in range(gz - 1, gz + 2):
-				for i in _grid.get((a + 512) * 1024 + b + 512, []):
+				var key := (a + 512) * 1024 + b + 512
+				if not _grid.has(key):
+					continue
+				for i in _grid[key]:
 					if slab[i] and not moving[i]:
-						y = maxf(y, _dome(i, cx, cz))
+						var height := _dome(i, cx, cz)
+						if height > y:
+							y = height
+							owner = i
+		_top_owner[k] = owner
 		_top[k] = y
-		_ease[k] = true
-		n += 1
-		if n >= most:
-			break
-	if _ease.is_empty():
+		_schedule_ease(k)
+	_update_occluders(dt)
+	if _ease_count == 0:
 		return
-	for k in _ease.keys():
+	# _top stays fixed throughout uncovering. Adjacent cells share buckets.
+	_visited_buckets.clear()
+	var remaining := 0
+	for slot in _ease_count:
+		var k := _ease[slot]
 		var d := _top[k] - _shown[k]
 		if absf(d) < .02:
 			_shown[k] = _top[k]
-			_ease.erase(k)
+			_easing[k] = 0
 			_uncover(k)
 		else:
+			_ease[remaining] = k
+			remaining += 1
 			_shown[k] += clampf(d, -dt * 5.0, dt * 5.0) if absf(d) < 1.5 else d * minf(1.0, dt * 6.0)
-	_top_tex.update(Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array()))
+		_top_image.set_pixel(k % _tw, k / _tw, Color(_shown[k], 0, 0))
+	_ease_count = remaining
+	_top_tex.update(_top_image)
 
 
 ## Is this slab too deep inside a pile to be seen?
@@ -393,7 +545,13 @@ func _uncover(k: int) -> void:
 	var gz := int(floorf(z / GRID))
 	for a in range(gx - 1, gx + 2):
 		for b in range(gz - 1, gz + 2):
-			for i in _grid.get((a + 512) * 1024 + b + 512, []):
+			var key := (a + 512) * 1024 + b + 512
+			if _visited_buckets.has(key):
+				continue
+			_visited_buckets[key] = true
+			if not _grid.has(key):
+				continue
+			for i in _grid[key]:
 				if hid[i] and not _buried(i):
 					show_item(i)
 
@@ -401,6 +559,8 @@ func _uncover(k: int) -> void:
 func show_item(i: int) -> void:
 	if hid[i]:
 		hid[i] = 0
+		# Buried items were absent from both the original bounds and render cells.
+		_detached[i] = 1
 		_push(i)
 
 
@@ -511,25 +671,31 @@ func _xform(i: int, squash := 1.0) -> Transform3D:
 
 
 ## Half size of the box an item is for the physics, in its own axes, and the centre of that box.
-func box(i: int) -> Array:
+func box_half(i: int) -> Vector3:
 	var s := scl[i]
 	if slab[i]:
-		return [Vector3(Data.SLAB_STEP * .36, Data.SLAB_THICK * .46, Data.SLAB_STEP * .36) * s, Vector3.ZERO]
+		return Vector3(Data.SLAB_STEP * .36, Data.SLAB_THICK * .46, Data.SLAB_STEP * .36) * s
 	var d: Array = Data.trash[type[i]].dims
-	return [Vector3(maxf(d[0] * .41, .05), maxf(d[1] * .46, .04), maxf(d[2] * .41, .05)) * s, Vector3(0, d[1] * .48 * s, 0)]
+	return Vector3(maxf(d[0] * .41, .05), maxf(d[1] * .46, .04), maxf(d[2] * .41, .05)) * s
+
+
+func box_center(i: int) -> Vector3:
+	return Vector3.ZERO if slab[i] else Vector3(0, Data.trash[type[i]].dims[1] * .48 * scl[i], 0)
 
 
 ## The body of item i moved to x (centre of its box).
 func place(i: int, x: Transform3D) -> void:
-	var b := box(i)
-	var h: Vector3 = b[0]
+	# Its original cell is no longer a conservative bound.
+	_detached[i] = 1
+	_outside[i] = 0
+	var h := box_half(i)
 	rot[i] = x.basis.get_rotation_quaternion()
 	var m := x.basis
 	var half := Vector3(absf(m.x.x) * h.x + absf(m.y.x) * h.y + absf(m.z.x) * h.z, absf(m.x.y) * h.x + absf(m.y.y) * h.y + absf(m.z.y) * h.z,
 		absf(m.x.z) * h.x + absf(m.y.z) * h.y + absf(m.z.z) * h.z)
 	var was := _key(pos[i].x, pos[i].z)
 	pos[i] = x.origin - Vector3(0, half.y, 0)
-	off[i] = x.origin - m * (b[1] as Vector3) - pos[i]
+	off[i] = x.origin - m * box_center(i) - pos[i]
 	if not slab[i]:
 		hgt[i] = half.y * 2.1
 		rad[i] = (maxf(half.x, half.z) * .62 + minf(half.x, half.z) * .38) * 1.15
@@ -537,10 +703,31 @@ func place(i: int, x: Transform3D) -> void:
 	if now != was:
 		_grid[was].erase(i)
 		_grid_add(i)
-	_push(i)
+	if not _moving[i]:
+		_motion_ids[_motion_count] = i
+		_motion_count += 1
+		_moving[i] = 1
 
 
-const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -2, 0))
+# Draw only the occupied prefix of each batch. Swapping the last visible
+# instance into a hole keeps gameplay IDs and the save format independent of draw order.
+func _hide_instance(i: int) -> void:
+	var at := slot_i[i]
+	if at < 0:
+		return
+	var mm := slot_mm[i]
+	var last := mm.visible_instance_count - 1
+	if at != last:
+		var ids: Array = mm.get_meta("ids")
+		var moved: int = ids[last]
+		ids[at] = moved
+		slot_i[moved] = at
+		mm.set_instance_transform(at, mm.get_instance_transform(last))
+		mm.set_instance_custom_data(at, mm.get_instance_custom_data(last))
+	slot_i[i] = -1
+	mm.visible_instance_count = last
+	if last == 0:
+		mm.get_meta("batch").hide()
 
 
 func _build_multimeshes() -> void:
@@ -580,36 +767,171 @@ func _build_multimeshes() -> void:
 		var is_slab: bool = slab[ids[0]] == 1
 		if is_slab:
 			mi.material_override = packed
-		elif VIS[tier - 1] > 0:
-			mi.visibility_range_end = VIS[tier - 1] + CHUNK * .5
+		mi.set_meta("range", -1.0 if is_slab else VIS[tier - 1])
+		_batches.append(mi)
 		mi.lod_bias = .14 if is_slab else .5
 		if tier <= 2 or is_slab:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		for n in ids.size():
-			var i: int = ids[n]
+		mm.set_meta("batch", mi)
+		mm.set_meta("c", c)
+		var drawn: Array = []
+		drawn.resize(ids.size())
+		mm.set_meta("ids", drawn)
+		var n := 0
+		for i in ids:
 			slot_mm[i] = mm
+			slot_i[i] = -1
+			if hid[i]:
+				continue
 			slot_i[i] = n
+			drawn[n] = i
 			var x := _xform(i)
 			x.origin -= c
-			if hid[i]:
-				x = GONE
 			mm.set_instance_transform(n, x)
 			mm.set_instance_custom_data(n, Color(tint[i], 0, fmod(i * .618, 1.0) * 3, 0))
-		mm.set_meta("c", c)
+			n += 1
+		mm.visible_instance_count = n
+		mi.visible = n > 0
+		if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and n > 0:
+			# Camera-dependent compaction must not change the LOD distance.
+			mm.custom_aabb = mm.get_aabb()
+	apply_quality(Game.settings.quality)
+	if DisplayServer.get_name() != "headless":
+		_build_visibility()
+		RenderingServer.frame_pre_draw.connect(_cull_groups)
+
+
+# Each group makes one conservative visibility decision for both passes.
+# Shadow casters and moving objects stay under the renderer's own culling.
+func _build_visibility() -> void:
+	var cells := {}
+	var bounds: Array[AABB] = []
+	for i in count:
+		if slot_i[i] < 0 or not slot_mm[i]:
+			continue
+		var batch: MultiMeshInstance3D = slot_mm[i].get_meta("batch")
+		if batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			continue
+		var cell := Vector3i((pos[i] / RENDER_CELL).floor())
+		var local := slot_mm[i].mesh.get_aabb()
+		# Include the damaged pose. Intermediate squash factors stay inside.
+		var box := (_xform(i) * local).merge(_xform(i, .68) * local)
+		if not cells.has(cell):
+			cells[cell] = _render_cells.size()
+			_render_cells.append([])
+			bounds.append(box)
+		var j: int = cells[cell]
+		bounds[j] = bounds[j].merge(box)
+		_render_cells[j].append(i)
+	for box in bounds:
+		_centres.append(box.get_center())
+		_cell_extent = maxf(_cell_extent, box.get_center().length())
+		# Extra room for screen jitter and the hit animation.
+		_radii.append(box.size.length() * .5 + .5)
+	_culled.resize(_render_cells.size())
+
+
+func _can_reuse_view(view: Transform3D, projection: Projection) -> bool:
+	if not _view_valid or projection != _last_projection:
+		return false
+	# Bound the change in signed plane distance to every cell centre.
+	# The matrix Frobenius norm bounds the rotation of any unit normal.
+	# Always compare to the last full test so small motions accumulate.
+	var travel := view.origin.distance_to(_last_view.origin)
+	if travel > VIEW_MARGIN:
+		return false
+	var change := view.basis.x.distance_squared_to(_last_view.basis.x) + (
+		view.basis.y.distance_squared_to(_last_view.basis.y) +
+		view.basis.z.distance_squared_to(_last_view.basis.z))
+	return travel + sqrt(change) * (_cell_extent + _last_view.origin.length()) <= VIEW_MARGIN
+
+
+func _cull_groups() -> void:
+	if not is_inside_tree() or not is_visible_in_tree() or alive_total == 0:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if not cam:
+		return
+	var view := cam.get_camera_transform()
+	var projection := cam.get_camera_projection()
+	if _can_reuse_view(view, projection):
+		return
+	_view_valid = true
+	_last_view = view
+	_last_projection = projection
+	_update_visibility(cam.get_frustum())
+
+
+func _update_visibility(planes: Array[Plane]) -> void:
+	# Godot orders the side planes left, top, right, bottom after near/far.
+	var left := planes[2]
+	var top := planes[3]
+	var right := planes[4]
+	var bottom := planes[5]
+	for j in _render_cells.size():
+		var c := _centres[j]
+		# Keep the full jitter margin even at the limit of view reuse.
+		var r := _radii[j] + VIEW_MARGIN
+		var outside := left.distance_to(c) > r or right.distance_to(c) > r or (
+			top.distance_to(c) > r or bottom.distance_to(c) > r)
+		if outside != bool(_culled[j]):
+			_set_cell_hidden(j, outside)
+
+
+func _set_cell_hidden(j: int, outside: bool) -> void:
+	_culled[j] = int(outside)
+	for i in _render_cells[j]:
+		if _detached[i] or not alive[i]:
+			continue
+		_outside[i] = int(outside)
+		if outside:
+			_hide_instance(i)
+		else:
+			_push(i, -1, _scan_flash(i) if _marked.has(i) else 0.)
+
+
+func _scan_flash(i: int) -> float:
+	return (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * minf(1, _marked[i])
+
+
+func apply_quality(q: int) -> void:
+	for batch in _batches:
+		var end: float = batch.get_meta("range")
+		if end < 0:
+			# The continuous pile surface still follows excavation beyond this distance.
+			batch.visibility_range_end = [52.0, 68.0, 92.0, 0.0][q]
+		elif end > 0:
+			batch.visibility_range_end = CHUNK * .71 + end * [.42, .58, .78, 1.0][q]
+		batch.visibility_range_end_margin = 3.0 if batch.visibility_range_end > 0 else 0.0
 
 
 func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
-	if hid[i] or _veiled.has(i):
+	if not alive[i] or hid[i] or _outside[i] or _veiled.has(i):
 		return
 	if wreck.has(i):
 		world.wreck_shake(wreck[i], shake * 1.6)
 		return
+	if slot_i[i] < 0:
+		var mm := slot_mm[i]
+		var ids: Array = mm.get_meta("ids")
+		slot_i[i] = mm.visible_instance_count
+		ids[slot_i[i]] = i
+		mm.visible_instance_count += 1
+		if slot_i[i] == 0:
+			mm.get_meta("batch").show()
 	if slab[i]:
 		flash *= .3
 	var s := squash if squash > 0 else lerpf(.68, 1.0, hp[i] / hp0[i])
 	var x := _xform(i, s)
 	x.origin += shake - (slot_mm[i].get_meta("c") as Vector3)
+	if _detached[i]:
+		var batch := slot_mm[i]
+		var bounds := batch.custom_aabb
+		if bounds.has_volume():
+			var moved := x * batch.mesh.get_aabb()
+			if not bounds.encloses(moved):
+				batch.custom_aabb = bounds.merge(moved.grow(.5))
 	slot_mm[i].set_instance_transform(slot_i[i], x)
 	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], flash, fmod(i * .618, 1.0) * 3, 0))
 
@@ -629,7 +951,7 @@ func veil(points: PackedVector3Array, slack: float) -> void:
 	_veiled = now
 	for i in now:
 		if not old.has(i):
-			slot_mm[i].set_instance_transform(slot_i[i], GONE)
+			_hide_instance(i)
 	for i in old:
 		if alive[i] and not now.has(i):
 			_push(i)
@@ -651,6 +973,13 @@ func zone_progress(z: int) -> float:
 
 func near(p: Vector3, r: float, buried := false) -> PackedInt32Array:
 	var out := PackedInt32Array()
+	near_into(out, p, r, buried)
+	return out
+
+
+## Caller owns the buffer. Only the returned prefix is valid, including after a shorter query.
+func near_into(out: PackedInt32Array, p: Vector3, r: float, buried := false) -> int:
+	var found := 0
 	var c := int(ceilf((r + 1.0) / GRID))
 	var gx := int(floorf(p.x / GRID))
 	var gz := int(floorf(p.z / GRID))
@@ -664,8 +993,12 @@ func near(p: Vector3, r: float, buried := false) -> PackedInt32Array:
 					var d := pos[i] + Vector3(0, hgt[i] * .4, 0) - p
 					var rr := r + rad[i]
 					if d.length_squared() < rr * rr:
-						out.append(i)
-	return out
+						if found == out.size():
+							out.append(i)
+						else:
+							out[found] = i
+						found += 1
+	return found
 
 
 func center(i: int) -> Vector3:
@@ -676,7 +1009,9 @@ func center(i: int) -> Vector3:
 func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 	var best := -1
 	var bs := INF
-	for i in near(body, reach):
+	var found := near_into(_aim_ids, body, reach)
+	for slot in found:
+		var i := _aim_ids[slot]
 		var c := center(i)
 		var r := maxf(rad[i], hgt[i] * .45)
 		var to := c - from
@@ -693,7 +1028,8 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 			best = i
 	if best < 0:   # nothing under the aim: take what lies right ahead, such as litter at the feet
 		var ahead := Vector2(dir.x, dir.z).normalized()
-		for i in near(body, reach):
+		for slot in found:
+			var i := _aim_ids[slot]
 			var c := center(i) - body
 			var flat := Vector2(c.x, c.z)
 			var s := c.length() - rad[i]
@@ -703,19 +1039,20 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 	return best
 
 
-## Highest walkable top at or below feet + step. Pushes: horizontal shove out of anything taller.
-func collide(p: Vector3, body_r: float, step: float) -> Array:
+## Y is the highest walkable top. XZ is the horizontal shove out of taller obstacles.
+func collide(p: Vector3, body_r: float, step: float) -> Vector3:
 	var y := floor_height(p.x, p.z)
 	var on := world.reclaimer.to_local(p) - Unloader.PLATE
 	if absf(on.x) < 1.75 and absf(on.z) < 1.35:      # the steel plate
 		y = maxf(y, world.reclaimer.position.y + .12)
 	var push := Vector3.ZERO
-	for o in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:   # the broken face of a pile is a wall
+	for o in CARDINAL:   # the broken face of a pile is a wall
 		var d: Vector2 = o * (body_r + .35)
 		var up := floor_height(p.x + d.x, p.z + d.y) - p.y
 		if up > step + .95:
 			push -= Vector3(o.x, 0, o.y) * minf(.5, (up - step - .95) * .6 + .1)
-	for i in near(p, 1.2):
+	for slot in near_into(_collision_ids, p, 1.2):
+		var i := _collision_ids[slot]
 		var t: int = Data.trash[type[i]].tier
 		if t < 2 or wreck.has(i) or slab[i] and not moving[i]:
 			continue
@@ -729,7 +1066,7 @@ func collide(p: Vector3, body_r: float, step: float) -> Array:
 				y = maxf(y, top)
 		elif d < r + body_r and pos[i].y < p.y + 1.7 and t >= 3:
 			push += Vector3(dx, 0, dz) / maxf(d, .01) * (r + body_r - d)
-	return [y, push]
+	return Vector3(push.x, y, push.z)
 
 
 # ---- damage -------------------------------------------------------------------------------
@@ -813,7 +1150,7 @@ func _remove(i: int) -> void:
 	if wreck.has(i):
 		world.wreck_break(wreck[i])
 	if slot_mm[i]:
-		slot_mm[i].set_instance_transform(slot_i[i], GONE)
+		_hide_instance(i)
 	var z := zone[i]
 	zone_mass[z] = maxf(0, zone_mass[z] - m)
 	zone_left[z] -= 1
@@ -844,20 +1181,34 @@ func _process(dt: float) -> void:
 	if not ready_:
 		return
 	_measure(dt)
-	for i in _shaking.keys():
+	for j in _motion_count:
+		var i := _motion_ids[j]
+		_moving[i] = 0
+		if not _shaking.has(i) and not _marked.has(i):
+			_push(i)
+	_motion_count = 0
+	var expired := 0
+	for i in _shaking:
 		_shaking[i] -= dt
 		var k: float = maxf(0, _shaking[i] / .22)
 		if k <= 0:
-			_shaking.erase(i)
+			_expired[expired] = i
+			expired += 1
 		var a: float = .035 * k * minf(1.0, .5 / maxf(rad[i], .1) + .4)
 		_push(i, -1, k * .5, Vector3(randf_range(-a, a), 0, randf_range(-a, a)))
-	for i in _marked.keys():
+	for slot in expired:
+		_shaking.erase(_expired[slot])
+	expired = 0
+	for i in _marked:
 		_marked[i] -= dt
 		if _marked[i] <= 0:
-			_marked.erase(i)
+			_expired[expired] = i
+			expired += 1
 			_push(i)
 		else:
-			_push(i, -1, (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * minf(1, _marked[i]))
+			_push(i, -1, _scan_flash(i))
+	for slot in expired:
+		_marked.erase(_expired[slot])
 	if not _sweep.is_empty():
 		for n in mini(ceili(dt * 60 * maxf(1, _sweep.size() / 160.0)), _sweep.size()):
 			var i: int = _sweep.pop_back()

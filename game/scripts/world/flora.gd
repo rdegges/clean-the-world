@@ -1,7 +1,7 @@
 class_name Flora
 extends Node3D
 ## Every plant in a city. Queue with add_tree / add_plant / scatter_grass, then call commit() once.
-## Everything reacts to the heal map in its shader: nothing here costs CPU time after commit().
+## Everything reacts to the heal map in its shader: grass batches wake when the map changes.
 
 const DIR := "res://assets/models/flora/"
 const TREES: PackedStringArray = ["douglas_fir", "cherry", "palm_fan", "palm_coconut", "cypress", "elm", "banyan"]
@@ -28,6 +28,9 @@ static var _meshes := {}
 static var _mats := {}
 
 var _queue := {}            # "chunk x, chunk z, mesh" -> Array[Transform3D]
+var _grass_tiles := {}
+var _leaf_batches: Array[Dictionary] = []
+var _grass_batches := [[], [], []]
 var _grass := {}            # Vector2i -> PackedVector3Array (world space)
 var _rng := RandomNumberGenerator.new()
 var _clumps := 0
@@ -148,7 +151,7 @@ func commit() -> void:
 			_multi(_leaf_mesh(mesh_name, false), leaf_material(1.0, 52.0), list, c, 0.0, 70.0, false)
 			continue
 		if ResourceLoader.exists(DIR + mesh_name + ".glb"):
-			_multi(_wood_mesh(mesh_name), Mats.surf("trunk", {"near_fade": 3.5}), list, c, 0.0, end, not small)
+			_multi(_wood_mesh(mesh_name), Mats.surf("trunk", {"near_fade": 1.45}), list, c, 0.0, end, not small)
 		var near := 32.0 if small else TREE_NEAR
 		var solid := not small or mesh_name.begins_with("shrub") or mesh_name.begins_with("hydrangea")
 		_multi(_leaf_mesh(mesh_name, false), leaf_material(1.0, end), list, c, 0.0, near, false)
@@ -159,6 +162,7 @@ func commit() -> void:
 	for cell: Vector2i in _grass:
 		_build_grass(cell, _grass[cell])
 	_grass.clear()
+	apply_quality(Game.settings.quality)
 
 
 func _multi(mesh: Mesh, mat: Material, list: Array, center: Vector3, from: float, to: float, shadows: bool) -> MultiMeshInstance3D:
@@ -176,6 +180,20 @@ func _multi(mesh: Mesh, mat: Material, list: Array, center: Vector3, from: float
 		mm.set_instance_custom_data(i, Color(((h / 997) % 100) / 100.0 * .24 - .12, 0, seed_, 0))
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
+	if mesh.has_meta("growth_lod"):
+		# All vertices on a card sample the heal map at the instance origin.
+		# Track the four texels touched by bilinear filtering for every plant.
+		var samples := {}
+		for t: Transform3D in list:
+			var pos := Vector2(t.origin.x, t.origin.z)
+			var base := ((pos + Vector2.ONE * CityWorld.HALF) / CityWorld.CELL - Vector2.ONE * .5).floor()
+			for dz in 2:
+				for dx in 2:
+					var x := clampi(int(base.x) + dx, 0, CityWorld.CELLS - 1)
+					var z := clampi(int(base.y) + dz, 0, CityWorld.CELLS - 1)
+					samples[z * CityWorld.CELLS + x] = true
+		_leaf_batches.append({"node": n, "full": mesh, "bare": mesh.get_meta("growth_lod").bare,
+				"samples": PackedInt32Array(samples.keys()), "active": true})
 	n.material_override = mat
 	n.position = center
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -206,7 +224,6 @@ func _build_grass(cell: Vector2i, pts: PackedVector3Array) -> void:
 	for i in 3:
 		if rings[i].is_empty():
 			continue
-		var end: float = GRASS_RINGS[i][1]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -216,10 +233,57 @@ func _build_grass(cell: Vector2i, pts: PackedVector3Array) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.position = center
-		node.material_override = _grass_material(i)
+		_grass_batches[i].append(node)
+		_grass_tiles.get_or_add(cell, []).append(node)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = end + GRASS_CHUNK * .72
 		add_child(node)
+
+
+func update_growth_visibility(heal: PackedByteArray) -> void:
+	for batch in _leaf_batches:
+		var active := false
+		for sample_index in batch.samples:
+			if heal[sample_index] > 0:
+				active = true
+				break
+		if active != batch.active:
+			batch.active = active
+			var node: MultiMeshInstance3D = batch.node
+			node.visible = active or batch.bare != null
+			if node.visible:
+				node.multimesh.mesh = batch.full if active else batch.bare
+	_update_grass_visibility(heal)
+
+
+# grass.gdshader collapses every vertex to its root below .125 heal.
+# Include the scatter cell, root offsets and bilinear sample footprint.
+func _update_grass_visibility(heal: PackedByteArray) -> void:
+	const N := CityWorld.CELLS
+	const PAD := GRASS_CELL + .5 + CityWorld.CELL
+	for tile: Vector2i in _grass_tiles:
+		var start := (Vector2(tile) * GRASS_CHUNK + Vector2.ONE * (CityWorld.HALF - PAD)) / CityWorld.CELL
+		var end := start + Vector2.ONE * ((GRASS_CHUNK + PAD * 2.0) / CityWorld.CELL)
+		var growing := false
+		for z in range(clampi(floori(start.y), 0, N - 1), clampi(ceili(end.y), 1, N)):
+			for x in range(clampi(floori(start.x), 0, N - 1), clampi(ceili(end.x), 1, N)):
+				if heal[z * N + x] >= 31:
+					growing = true
+					break
+			if growing:
+				break
+		for batch in _grass_tiles[tile]:
+			batch.visible = growing
+
+
+func apply_quality(quality: int) -> void:
+	# Cull each batch only after its furthest corner has faded.
+	for i in GRASS_RINGS.size():
+		var distance_scale: float = [.48, .68, .88, 1.0][quality] if i == 0 else [.70, .86, 1.0, 1.0][quality]
+		var end := float(GRASS_RINGS[i][1]) * distance_scale
+		var material := _grass_material(i, end)
+		for node in _grass_batches[i]:
+			node.material_override = material
+			node.visibility_range_end = end + GRASS_CHUNK * .72
 
 
 # ---- shared resources ---------------------------------------------------------------------------
@@ -252,14 +316,13 @@ static func _atlas() -> Array:
 	return _mats["atlas"]
 
 
-static func _grass_material(ring: int) -> ShaderMaterial:
-	var key := "grass%d" % ring
+static func _grass_material(ring: int, end: float) -> ShaderMaterial:
+	var key := "grass%d/%.2f" % [ring, end]
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/grass.gdshader")
 		m.set_shader_parameter("atlas", _atlas()[0])
 		m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
-		var end: float = GRASS_RINGS[ring][1]
 		m.set_shader_parameter("fade_begin", end * .55)
 		m.set_shader_parameter("fade_end", end)
 		m.set_shader_parameter("widen", .022 if ring == 0 else .008)
@@ -286,6 +349,27 @@ static func _leaf_mesh(mesh_name: String, far: bool) -> Mesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	am.custom_aabb = am.get_aabb().grow(.4)
+	# Build a second index stream once per species and LOD. At zero heal,
+	# leaves.gdshader collapses a card if start * 1.15 - .10 - .03 >= 0.
+	# Retain all dry cards and keep the original bounds for LOD transitions.
+	var custom: PackedFloat32Array = arr[Mesh.ARRAY_CUSTOM0]
+	var indices: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		for j in 3:
+			if custom[4 * indices[i + j] + 1] < .114:
+				keep.append(indices[i])
+				keep.append(indices[i + 1])
+				keep.append(indices[i + 2])
+				break
+	if keep.size() < indices.size():
+		var bare: ArrayMesh
+		if not keep.is_empty():
+			arr[Mesh.ARRAY_INDEX] = keep
+			bare = ArrayMesh.new()
+			bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+			bare.custom_aabb = am.custom_aabb
+		am.set_meta("growth_lod", {"bare": bare})
 	_meshes[key] = am
 	return am
 

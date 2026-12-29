@@ -160,6 +160,8 @@ func _bar(r: Rect2, v: float, col: Color, seg := 0) -> void:
 
 
 func _draw() -> void:
+	if get_tree().paused:
+		return
 	if player == null:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _fade))
 		return
@@ -191,8 +193,16 @@ func _draw() -> void:
 	_text(Vector2(W - M, M + 18), Data.CITIES[world.key].title, 24, UiKit.TEXT, 2, _fs)
 	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)
 	_text(Vector2(W - M, M + 62), "%d%% alive" % int(world.heal * 100), 24, UiKit.DIM, 2, _fm)
+	# Survey expands the district ledger. Keep the active row in view otherwise.
+	var expanded := player.scan_cd > 0 or _zone < 0
+	var row_h := maxf(33, 27 * Game.settings.text_scale)
+	var rows := world.def.zones.size() if expanded else 1
+	draw_rect(Rect2(W - M - 396, M + 74, 406, rows * row_h + 10), Color(.018, .027, .032, .69))
+	draw_rect(Rect2(W - M - 396, M + 74, 4, rows * row_h + 10), UiKit.LIFE)
 	for i in world.def.zones.size():
-		var y := M + 96 + i * 30
+		if not expanded and i != _zone:
+			continue
+		var y := M + 78 + row_h * (.5 + (i if expanded else 0))
 		var p := clampf(world.trash.zone_progress(i) / Data.ZONE_RESTORE, 0, 1)
 		var done: bool = Game.city_state(world.key).restored[i]
 		var here := i == _zone
@@ -207,16 +217,19 @@ func _draw() -> void:
 	# --- bottom left: battery and hopper
 	var by := H - M
 	var bc := UiKit.WARN.lerp(Color(1, .7, .4), .5 + .5 * sin(now * 8)) if _batt < .2 else Color(.80, .77, .70)
-	draw_texture_rect(UiKit.icon("battery", bc), Rect2(M, by - 82, 34, 34), false)
-	_bar(Rect2(M + 48, by - 72, 270, 14), _batt, bc, int(clampf(Game.stat.battery / 25.0, 4, 16)))
+	draw_texture_rect(UiKit.icon("battery", bc), Rect2(M, by - 86, 42, 42), false)
+	_bar(Rect2(M + 48, by - 74, 270, 18), _batt, bc, int(clampf(Game.stat.battery / 25.0, 4, 16)))
+	if _batt < .2 and not player.near_base and not player.near_pad:
+		_text(Vector2(M, by - 104), "LOW BATTERY", 26, bc, 0, _fb)
 	var full := player.carried >= player.capacity()
 	var lc := UiKit.AMBER if full else Color(.80, .77, .70)
-	draw_texture_rect(UiKit.icon("hopper", lc), Rect2(M, by - 40, 34, 34), false)
-	var hr := Rect2(M + 48, by - 30, 270, 14)
+	draw_texture_rect(UiKit.icon("hopper", lc), Rect2(M, by - 44, 42, 42), false)
+	var hr := Rect2(M + 48, by - 32, 270, 18)
 	_bar(hr, 0, lc)
 	var x := hr.position.x
+	var fill_scale := minf(1, _load * player.capacity() / maxf(.01, player.carried))
 	for m in 5:   # stacked by material
-		var w := hr.size.x * player.hopper[m] / maxf(player.capacity(), player.carried)
+		var w := hr.size.x * fill_scale * player.hopper[m] / maxf(player.capacity(), player.carried)
 		draw_rect(Rect2(x, hr.position.y, w, hr.size.y), Data.MAT_COLOR[Data.MATERIALS[m]])
 		x += w
 	_text(Vector2(M + 334, by - 15), "%s / %s" % [Game.fmt(floorf(player.carried)), Game.fmt(player.capacity())], 24, lc)

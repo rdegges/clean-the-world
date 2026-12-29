@@ -19,6 +19,7 @@ var _ram := 0.0
 var _ram_y := 0.0
 var _bales: Array[Dictionary] = []
 var _stamp := false
+var _feed_light: OmniLight3D
 var _fire: OmniLight3D
 var _chew := 0.0
 var _jolt := 0.0
@@ -38,6 +39,11 @@ func _ready() -> void:
 	_fire.omni_range = 5.5
 	_fire.position = Vector3(1.75, 1.0, -.9)
 	add_child(_fire)
+	_feed_light = OmniLight3D.new()
+	_feed_light.light_color = Color("89e7ff")
+	_feed_light.omni_range = 3.2
+	_feed_light.light_energy = 0
+	add_child(_feed_light)
 
 
 func mouth() -> Vector3:
@@ -89,6 +95,9 @@ func _process(dt: float) -> void:
 	_turn += dt * _run * 3.4 * (1.0 - _chew * .55)          # the drums labour when they bite
 	_p.DrumA.rotation.x = _turn
 	_p.DrumB.rotation.x = -_turn
+	_feed_light.position = MOUTH.lerp(DOOR, 1.0 - _jolt) + Vector3(0, .24, -.65)
+	_feed_light.light_energy = 4.0 * _jolt
+	_feed_light.visible = _jolt > 0
 	_jolt = move_toward(_jolt, 0.0, dt * 3.0)
 	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * (.012 * _jolt + .004 * _chew)
 	for i in range(_meals.size() - 1, -1, -1):

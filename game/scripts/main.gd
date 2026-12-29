@@ -10,6 +10,7 @@ var menus: Menus
 var state := "title"
 var _autosave := 0.0
 var _busy := false
+var _effects_warmed := false
 var _title_t := 0.0
 
 
@@ -62,6 +63,9 @@ func _load_city(city: String) -> void:
 	world.add_to_group("city")
 	add_child(world)
 	await world.setup(city)
+	if not _effects_warmed and DisplayServer.get_name() != "headless":
+		await _warm_effects()
+		_effects_warmed = true
 	player = Player.new()
 	player.world = world
 	world.player = player
@@ -75,6 +79,26 @@ func _load_city(city: String) -> void:
 		if Game.city_state(city).restored[i]:
 			world.add_pad(i)
 	_busy = false
+
+
+# Submit actual first-use draw variants once before handing over to the player.
+# Temporary nodes keep the effect pools, damage events and salvage state untouched.
+func _warm_effects() -> void:
+	var cover := ColorRect.new()
+	cover.color = Color.BLACK
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.get_parent().add_child(cover)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 200, 0)
+	cam.far = 10.0
+	world.add_child(cam)
+	cam.make_current()
+	world.fx.warm_effects(cam)
+	world.shards.warm_effects(cam)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	cam.free()
+	cover.free()
 
 
 func _pad(city: String, z: int) -> void:

@@ -92,8 +92,10 @@ class Bot extends Node3D:
 	var _vel := 0.0
 	var _pop := 1.0
 	var _ram_z := 0.0
+	var _scrap_ids := PackedInt32Array()
 
 	func _ready() -> void:
+		_scrap_ids.resize(8)
 		rebuild(tier, false)
 		_goal = position
 
@@ -273,7 +275,8 @@ class Bot extends Node3D:
 					_drive(home() + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 4, sp * .5, dt)
 				return
 		if _drive(world.scrap.p[item], sp, dt) < 1.5:
-			for i in world.scrap.near(position, 2.0, 8):
+			for slot in world.scrap.near_into(_scrap_ids, position, 2.0, 8):
+				var i := _scrap_ids[slot]
 				if amount < Game.stat.bot_bin:
 					world.scrap.pull_to(i, self)
 			item = -1

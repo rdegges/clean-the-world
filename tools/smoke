@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
 mkdir -p build
-"${RUN[@]}" godot --headless --path game -- --smoke 2>&1 | tee build/smoke.log | grep -E "^(ok|FAIL|SMOKE)|SCRIPT ERROR|^ERROR|^   at:" | head -60 || true
+"${RUN[@]}" godot --headless --path game -- --smoke 2>&1 | tee build/smoke.log | grep -E "^(ok|FAIL|SMOKE)|SCRIPT ERROR|^ERROR|^   at:" || true
 grep -q "^SMOKE PASSED" build/smoke.log && ! grep -q "SCRIPT ERROR" build/smoke.log

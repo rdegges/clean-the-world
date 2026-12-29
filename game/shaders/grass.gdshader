@@ -23,7 +23,7 @@ void vertex() {
 	float tone = INSTANCE_CUSTOM.x, patchy = INSTANCE_CUSTOM.z;
 	vec3 root = vec3(UV2.x, 0., UV2.y);
 	vec2 rw = org.xz + (m * root).xz;
-	float heal = textureLod(heal_map, (rw - world_rect.xy) / world_rect.zw, 0.).r;
+	float heal = heal_constant >= 0. ? heal_constant : textureLod(heal_map, (rw - world_rect.xy) / world_rect.zw, 0.).r;
 	float cam = distance(org, CAMERA_POSITION_WORLD);
 
 	// Blades push through one by one, then keep getting taller.
@@ -59,13 +59,13 @@ void vertex() {
 	// Same mix as the turf in ground.gdshader, from the average of the same texture.
 	vec3 base = textureLod(surf_albedo, vec3(rw / 9., 13.), 5.).rgb;
 	float green = smoothstep(.45, .9, heal);
-	base *= mix(vec3(1.7, 1.35, .75), vec3(1.02, 1.30, .72), green);
+	base *= mix(vec3(1.7, 1.35, .75), vec3(.89, 1.28, .83), green);
 	float dry = (1. - smoothstep(.42, .85, heal + (rnd - .5) * .2 + (patchy - .5) * .2)) + step(.965, rnd) * (1. - turf) * .5;
 	vec3 tip = base * mix(vec3(1.55, 1.42, 1.30), vec3(2.05, 1.65, 1.35), tone * .6 + rnd * .4);
 	tip = mix(tip, vec3(.27, .205, .10) * (.75 + .5 * rnd), min(dry, 1.) * .85);
 	v_root = mix(base, vec3(.12, .092, .048), dry * .35) * mix(.92, 1., min(cam * .06, 1.));
-	v_tip = tip * (.92 + .16 * tone);
-	v_t = vec4(mix(vec2(259., 2045.) / 2048., vec2(509., 1795.) / 2048., UV), t, turf * mix(.42, .20, min(cam / 45., 1.)));
+	v_tip = tip * (.81 + .35 * tone) * mix(vec3(.78, .96, 1.12), vec3(1.23, 1.06, .86), patchy);
+	v_t = vec4(mix(vec2(259., 2045.) / 2048., vec2(509., 1795.) / 2048., UV), t, turf * mix(.49, .32, min(cam / 45., 1.)));
 }
 
 void fragment() {

@@ -768,6 +768,32 @@ def hopper_n(m, t):
     m.pop()
 
 
+def elbow_rams(m, t):
+    """A sliding piston between two pivot pins. Both meshes point down in bind pose."""
+    sh = SHOULDER[t] if t else 1.50
+    o, u, f = ARMS[t][:3] if t else (.04, .50, .44)
+    size = f / .44
+    reach = [.18, .24, .32, .34, .43][t]
+    for s, suffix in ((-1, "L"), (1, "R")):
+        x = s * (.66 + o + reach)
+        for upper in (True, False):
+            z = sh - u + (.43 if upper else -.42) * f
+            parent = ("UpperArm" if upper else "Forearm") + suffix
+            m.part(parent)
+            m.cyl(.048 * size, reach + .04, (x - s * reach / 2, 0, z), axis="x", color=GUN, seg=10)
+            m.cyl(.029 * size, .025, (x + s * .04, 0, z), axis="x", color=YELLOW, seg=6)
+            m.part(("Barrel" if upper else "Rod") + suffix, (x, 0, z), parent)
+            with m.push((x, 0, z), scale=size):
+                m.ball(.052, sub=2, color=DARK)
+                if upper:
+                    m.cyl(.042, .194, (0, 0, -.10), color=OCHRE, mat="paint", seg=14, bevel=.006)
+                    for h in (.043, .157, .19):
+                        m.cyl(.048, .016, (0, 0, -h), color=GUN, seg=12)
+                    m.cyl(.044, .009, (0, 0, -.17), mat="plastic", color=HOT, emit=.26, seg=12)
+                else:
+                    m.cyl(.024, .205, (0, 0, -.105), color=(.88, .92, .98), gloss=.74, seg=12)
+
+
 def module(kind, t):
     def make():
         m = Model(f"hod_{kind}_{t}")
@@ -775,6 +801,8 @@ def module(kind, t):
             {"body": body_0, "arms": arms_0, "hopper": hopper_0}[kind](m)
         else:
             {"body": body_n, "arms": arms_n, "hopper": hopper_n}[kind](m, t)
+        if kind == "arms":
+            elbow_rams(m, t)
         m.export_opts = dict(ground=False, ao_dist=.35, rays=28, ao_floor=.36 if t else 0)
         return m
     return make

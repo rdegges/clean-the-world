@@ -99,6 +99,9 @@ void fragment() {
 	}
 	ALBEDO = col * mix(.45, 1., ao) * (1. - wetness * .2);
 	BACKLIGHT = col * vec3(1.05, 1.1, .7) * d.a * .85 * mix(.4, 1., ao);
+	float blossom = smoothstep(.055, .30, col.r - col.g) * smoothstep(.04, .2, col.b) * v_heal;
+	ALBEDO *= mix(vec3(1.), vec3(1.18, .82, .95), blossom);
+	BACKLIGHT += col * vec3(1.25, .56, .48) * blossom * ao;
 	ROUGHNESS = mix(.62, .32, wetness);
 	SPECULAR = .28 * ao;
 	AO = ao;

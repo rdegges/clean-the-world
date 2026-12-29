@@ -46,6 +46,9 @@ var _env: Environment
 var _sky: ShaderMaterial
 var _sun: DirectionalLight3D
 var _lamps: Array = []
+var _petals: GPUParticles3D
+var _local_life := 0.0
+var _air_mix := -1.0
 var _rain: GPUParticles3D
 var _ash: GPUParticles3D
 var _motes: GPUParticles3D
@@ -130,10 +133,14 @@ func setup(city: String) -> void:
 		add_child(fauna)
 		fauna.call("set_seen", st.species)
 		fauna.call("setup", self, key, spots)
+		fauna.connect("splashed", func(pos: Vector3, length: float):
+			if player and player.position.distance_squared_to(pos) < 3600:
+				fx.ripple(pos, length))
 		fauna.connect("species_arrived", func(n: String):
 			if not n in st.species:
 				st.species.append(n)
 				species_arrived.emit(n))
+	Game.zone_restored.connect(_celebrate)
 	_apply_air(true)
 	# World edge: invisible walls.
 	var b := def.bounds
@@ -314,7 +321,7 @@ func place(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, collide := "b
 				cs.shape = mi.mesh.create_trimesh_shape()
 				cs.shape.backface_collision = true
 			else:
-				var bb: AABB = mi.mesh.get_aabb()
+				var bb: AABB = def.collision_boxes.get(model, mi.mesh.get_aabb())
 				var bx := BoxShape3D.new()
 				bx.size = bb.size
 				cs.shape = bx
@@ -417,7 +424,41 @@ func ruin_prop(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius :=
 	_wreckage[path].append({"x": Transform3D(b.scaled(Vector3.ONE * scale_), p), "body": body, "gone": 0.0, "id": path.get_file().get_basename(), "path": path, "n": _wreckage[path].size(), "item": -1, "broken": false})
 
 var _wreckage := {}
-var _wreck_mm := {}
+# Keep authoring order in _wreckage for save IDs. Only draw slots move.
+const PROP_CELL := 48.0
+
+
+func _prop_batches(mesh: Mesh, entries: Array, wrecks: bool) -> void:
+	var cells := {}
+	for entry in entries:
+		var x: Transform3D = entry.x if wrecks else entry
+		var cell := Vector2i(floori(x.origin.x / PROP_CELL), floori(x.origin.z / PROP_CELL))
+		cells.get_or_add(cell, []).append(entry)
+	for cell in cells:
+		var group: Array = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = group.size()
+		mm.visible_instance_count = group.size()
+		for i in group.size():
+			var entry = group[i]
+			if wrecks:
+				entry.batch = mm
+				entry.slot = i
+				mm.set_instance_transform(i, entry.x)
+			else:
+				mm.set_instance_transform(i, entry)
+		if wrecks:
+			# Store indices into the path list, avoiding a reference cycle.
+			var ids: Array[int] = []
+			for w in group:
+				ids.append(w.n)
+			mm.set_meta("ids", ids)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Mats.surf("arch", {"ivy": .84})
+		add_child(mi)
 
 
 func _flush_wreckage() -> void:
@@ -425,30 +466,41 @@ func _flush_wreckage() -> void:
 		if not ResourceLoader.exists(path):
 			push_warning("Missing ruin model " + path)
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Mats.mesh(path)
-		mm.instance_count = _wreckage[path].size()
-		for i in _wreckage[path].size():
-			mm.set_instance_transform(i, _wreckage[path][i].x)
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = Mats.surf("arch", {"ivy": .84})
-		add_child(mi)
-		_wreck_mm[path] = mm
+		_prop_batches(Mats.mesh(path), _wreckage[path], true)
+
+
+func _wreck_visible(w: Dictionary, show_piece: bool) -> void:
+	if (w.slot >= 0) == show_piece:
+		return
+	var mm: MultiMesh = w.batch
+	var ids: Array[int] = mm.get_meta("ids")
+	var n := mm.visible_instance_count
+	if show_piece:
+		w.slot = n
+		ids[n] = w.n
+		mm.visible_instance_count = n + 1
+	else:
+		n -= 1
+		if w.slot != n:
+			ids[w.slot] = ids[n]
+			_wreckage[w.path][ids[n]].slot = w.slot
+			mm.set_instance_transform(w.slot, mm.get_instance_transform(n))
+		w.slot = -1
+		mm.visible_instance_count = n
 
 
 ## Shakes a piece of wreckage that was hit.
 func wreck_shake(w: Dictionary, by: Vector3) -> void:
-	if not w.broken and w.gone < .01:
+	if w.has("batch") and not w.broken and w.gone < .01:
 		var x: Transform3D = w.x
 		x.origin += by
-		_wreck_mm[w.path].set_instance_transform(w.n, x)
+		w.batch.set_instance_transform(w.slot, x)
 
 
 func wreck_break(w: Dictionary) -> void:
 	w.broken = true
-	_wreck_mm[w.path].set_instance_transform(w.n, Transform3D(Basis.from_scale(Vector3.ONE * .001), w.x.origin - Vector3(0, 5, 0)))
+	if w.has("batch"):
+		_wreck_visible(w, false)
 	if w.body:
 		w.body.queue_free()
 		w.body = null
@@ -473,14 +525,14 @@ func _mend(dt: float, snap := false) -> void:
 		r.n.scale = Vector3.ONE * r.size * maxf(.01, r.v + sin(r.v * PI) * .12)      # a little past its size, then settles
 		if r.body:
 			r.body.process_mode = Node.PROCESS_MODE_INHERIT if r.v > .5 else Node.PROCESS_MODE_DISABLED
-	for path in _wreck_mm:
+	for path in _wreckage:
 		var l: Array = _wreckage[path]
 		for i in l.size():
 			var w: Dictionary = l[i]
-			if w.broken:
+			if w.broken or not w.has("batch"):
 				continue
 			var goal := smoothstep(.30, .62, heal_at(w.x.origin.x, w.x.origin.z))
-			if absf(goal - w.gone) < .004:
+			if goal == w.gone or (goal < 1.0 and absf(goal - w.gone) < .004):
 				continue
 			w.gone = goal if snap else move_toward(w.gone, goal, dt * .3)
 			if w.gone > .3 and w.item >= 0 and trash:
@@ -489,7 +541,9 @@ func _mend(dt: float, snap := false) -> void:
 			var x: Transform3D = w.x
 			x.origin.y -= w.gone * 3.5
 			x.basis = x.basis.scaled(Vector3.ONE * maxf(.001, 1.0 - w.gone * w.gone))
-			_wreck_mm[path].set_instance_transform(i, x)
+			_wreck_visible(w, w.gone < 1.0)
+			if w.slot >= 0:
+				w.batch.set_instance_transform(w.slot, x)
 			if w.body:
 				w.body.process_mode = Node.PROCESS_MODE_DISABLED if w.gone > .4 else Node.PROCESS_MODE_INHERIT
 
@@ -534,16 +588,8 @@ func many(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0, radius := 0.0,
 
 func _flush_many() -> void:
 	for m in _many:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Mats.mesh(city_model(m))
-		mm.instance_count = _many[m].size()
-		for i in _many[m].size():
-			mm.set_instance_transform(i, _many[m][i])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = Mats.surf("arch", {"ivy": .84})
-		add_child(mi)
+		_prop_batches(Mats.mesh(city_model(m)), _many[m], false)
+	_many.clear()
 
 
 ## Invisible box collider.
@@ -598,6 +644,7 @@ func _flush_strips() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
+		st.index()
 		mm.mesh = st.commit()
 		mm.instance_count = s[3].size()
 		for i in s[3].size():
@@ -625,13 +672,13 @@ func lamp(pos: Vector3, color := Color(1, .75, .45), energy := 4.0, range_ := 12
 	_lamps.append([l, energy])
 
 
-func tree(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0) -> void:
+func tree(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0, trunk_radius := -1.0) -> void:
 	var y := yaw if yaw >= 0 else fmod(absf(x * 37.1 + z * 91.7), 360.0)
 	flora.call("add_tree", kind, Vector3(x, height_at(x, z), z), deg_to_rad(y), scale_)
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	cs.shape = CylinderShape3D.new()
-	cs.shape.radius = .35 * scale_
+	cs.shape.radius = trunk_radius if trunk_radius > 0 else .35 * scale_
 	cs.shape.height = 4
 	cs.position.y = 2
 	body.add_child(cs)
@@ -682,12 +729,20 @@ func heap_mesh(radius: float, h: float, sd: float, seg := 28, rings := 10, land 
 		for s in seg:
 			var a := r * seg + s
 			var b := r * seg + (s + 1) % seg
-			for i in [a, b, a + seg, b, b + seg, a + seg]:
-				st.add_index(i)
+			# Ring zero collapses to a single point. Its first triangle
+			# has no area, even after sampling the pile height texture.
+			if r > 0:
+				st.add_index(a)
+				st.add_index(b)
+				st.add_index(a + seg)
+			st.add_index(b)
+			st.add_index(b + seg)
+			st.add_index(a + seg)
 	st.generate_normals()
 	return st.commit()
 
 
+var _ground_material: ShaderMaterial
 var _heap_mats := {}
 func _heap_mat(far: bool) -> ShaderMaterial:
 	if not _heap_mats.has(far):
@@ -743,11 +798,14 @@ func _build_terrain() -> void:
 		for i in 512:
 			ctl.set_pixel(i, j, def.ground(-HALF + (i + .5) * .5, -HALF + (j + .5) * .5))
 	var m := ShaderMaterial.new()
+	_ground_material = m
 	m.shader = load("res://shaders/ground.gdshader")
 	m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
 	m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
+	m.set_shader_parameter("microdetail", load("res://assets/textures/microdetail.png"))
 	m.set_shader_parameter("control", ImageTexture.create_from_image(ctl))
 	m.set_shader_parameter("shore", water_level)
+	m.set_shader_parameter("cherry_walk", key == "portland")
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = m
@@ -763,6 +821,7 @@ func _build_terrain() -> void:
 		var wm := ShaderMaterial.new()
 		wm.shader = load("res://shaders/water.gdshader")
 		wm.set_shader_parameter("clean_color", def.water_color)
+		wm.set_shader_parameter("portland", key == "portland")
 		w.material_override = wm
 		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w)
@@ -789,7 +848,7 @@ func _build_sky() -> void:
 	_env.fog_enabled = true
 	_env.fog_sky_affect = .35
 	_env.fog_aerial_perspective = .35
-	_env.fog_sun_scatter = .25
+	_env.fog_sun_scatter = .12
 	_env.adjustment_enabled = true
 	var we := WorldEnvironment.new()
 	we.environment = _env
@@ -808,24 +867,47 @@ func _build_sky() -> void:
 	apply_quality()
 	_ash = _weather("ash")
 	_motes = _weather("motes")
+	if key == "portland":
+		_petals = _weather("ash")
+		_petals.emitting = false
+		_petals.amount = 680
+		_petals.lifetime = 5.5
+		_petals.process_material.emission_box_extents = Vector3(3, 1.3, 19)
+		_petals.process_material.direction = Vector3(-1, -.35, .25)
+		_petals.process_material.gravity = Vector3(-.28, -.34, .14)
+		_petals.process_material.angular_velocity_max = 170
+		var petal := _petals.draw_pass_1 as QuadMesh
+		petal.size = Vector2(.095, .058)
+		petal.material.albedo_color = Color(1, .66, .74, .95)
+		petal.material.albedo_texture = Fx.dot_texture()
 	if def.air.rain[0] > 0 or def.air.rain[1] > 0:
 		_rain = _weather("rain")
 
 
 func apply_quality() -> void:
+	_air_mix = -1.0
 	var q: int = Game.settings.quality
 	_env.ssao_enabled = q >= 2   # needs a second pass over all geometry; vertex colours already hold baked AO
 	_env.ssao_radius = 1.1
-	_env.ssao_intensity = 2.4
-	_env.ssil_enabled = q >= 3
+	_env.ssao_intensity = 1.65
+	_env.ssil_enabled = q >= 2
+	_env.ssil_radius = 2.6
+	_env.ssil_intensity = 1.35
+	_env.ssil_normal_rejection = .78
+	_env.ssr_enabled = q >= 3
+	_env.ssr_max_steps = 80
+	if trash:
+		trash.apply_quality(q)
+	if flora:
+		flora.call("apply_quality", q)
 	_env.volumetric_fog_enabled = q >= 1
 	_env.volumetric_fog_length = 70
 	_env.volumetric_fog_gi_inject = .6
 	_env.volumetric_fog_ambient_inject = .25
-	_sun.directional_shadow_max_distance = [40, 58, 95, 150][q]
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q <= 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_max_distance = [32, 48, 76, 135][q]
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if is_inside_tree():
-		get_viewport().mesh_lod_threshold = [4.0, 2.5, 1.0, 1.0][q]
+		get_viewport().mesh_lod_threshold = [7.0, 5.0, 3.0, 1.5][q]
 
 
 func _weather(kind: String) -> GPUParticles3D:
@@ -890,8 +972,43 @@ func _weather(kind: String) -> GPUParticles3D:
 	return p
 
 
+## A pool of sunlight travels across the district as it wakes up.
+func _celebrate(city: String, zone: int) -> void:
+	if city != key:
+		return
+	var at: Vector2 = def.zones[zone].pos
+	var light := OmniLight3D.new()
+	light.position = Vector3(at.x, 8, at.y + 16)
+	light.omni_range = 24
+	light.light_color = Color("ffdda4")
+	light.light_energy = 0
+	add_child(light)
+	var tween := light.create_tween()
+	tween.tween_property(light, "position:z", at.y - 16, 6.0)
+	tween.parallel().tween_property(light, "light_energy", 14.0, 1.2)
+	tween.parallel().tween_property(light, "light_energy", 0.0, 2.0).set_delay(4.0).from(14.0)
+	tween.tween_callback(light.queue_free)
+
+
 func _apply_air(snap := false) -> void:
 	var h := smoothstep(0.0, 1.0, heal)
+	if player:
+		var here := heal_at(player.position.x, player.position.z)
+		_local_life = here if snap else lerpf(_local_life, here, .12)
+		# Let a recovered block breathe while distant districts remain hazy.
+		h = maxf(h, .40 * smoothstep(.2, .95, _local_life))
+	# Rain depends on local recovery even when the sky is unchanged.
+	RenderingServer.global_shader_parameter_set("heal_all", heal)
+	if _rain:
+		var rain: Array = def.air.rain
+		_rain.amount_ratio = clampf(lerpf(rain[0], rain[1], h), 0, 1) * (1.0 - smoothstep(.3, .94, _local_life))
+		if _ground_material:
+			_ground_material.set_shader_parameter("rainfall", _rain.amount_ratio)
+		fx.raining = _rain.amount_ratio > .25
+		_rain.emitting = _rain.amount_ratio > .02
+	if not snap and h == _air_mix:
+		return
+	_air_mix = h
 	var a := def.air
 	var L := func(k: String): return lerp(a[k][0], a[k][1], h)
 	_sky.set_shader_parameter("top_color", L.call("sky_top"))
@@ -915,10 +1032,6 @@ func _apply_air(snap := false) -> void:
 	_ash.amount_ratio = clampf(L.call("ash"), 0, 1)
 	_ash.emitting = _ash.amount_ratio > .02
 	_motes.amount_ratio = smoothstep(.35, .9, h)
-	if _rain:
-		_rain.amount_ratio = clampf(L.call("rain"), 0, 1)
-		_rain.emitting = _rain.amount_ratio > .02
-	RenderingServer.global_shader_parameter_set("heal_all", heal)
 	RenderingServer.global_shader_parameter_set("wetness", L.call("wet"))
 
 
@@ -961,22 +1074,36 @@ func add_mass(x: float, z: float, m: float, initial: bool) -> void:
 				_mass[j * CELLS + i] += w * m if initial else -w * m
 
 
-func target_heal(i: int) -> float:
-	var zi := _zone_of[i]
-	var zp := trash.zone_progress(zi) if trash else 0.0
-	if zi < Game.city_state(key).restored.size() and Game.city_state(key).restored[zi]:
-		zp = 1.0
-	var overall := trash.progress() if trash else 0.0
-	var zone_t := lerpf(overall, zp, _zone_w[i])
+# A sweep runs synchronously. Progress is constant across every cell in
+# the batch, including the full-map pass when loading a save.
+var _zone_progress := PackedFloat64Array()
+var _overall_progress := 0.0
+
+
+func _sample_progress() -> void:
+	var restored: Array = Game.city_state(key).restored
+	_overall_progress = trash.progress()
+	_zone_progress.resize(def.zones.size())
+	for z in _zone_progress.size():
+		_zone_progress[z] = 1.0 if z < restored.size() and restored[z] else trash.zone_progress(z)
+
+
+func _target_heal(i: int) -> float:
+	var zp := _zone_progress[_zone_of[i]]
 	if _mass0[i] > .3:
 		var loc := 1.0 - clampf(_mass[i] / _mass0[i], 0, 1)
 		return clampf(maxf(zp * zp, loc * loc * (.32 * Game.stat.heal_spread + .68 * zp)), 0, 1)
-	return clampf(pow(zone_t, 1.4), 0, 1)
+	return clampf(pow(lerpf(_overall_progress, zp, _zone_w[i]), 1.4), 0, 1)
 
 
 func _warm_heal() -> void:
+	_sample_progress()
+	# Discard a partial sweep from the previous state when snapping restoration.
+	_cursor = 0
+	_sum = 0.0
+	_sum_n = 0
 	for i in CELLS * CELLS:
-		_heal[i] = target_heal(i)
+		_heal[i] = _target_heal(i)
 		_bytes[i] = int(_heal[i] * 255)
 	var s := 0.0
 	var n := 0
@@ -990,8 +1117,16 @@ func _warm_heal() -> void:
 
 
 func _push_heal() -> void:
+	# Constant endpoints survive linear filtering exactly. Keep the real map
+	# synchronized for other consumers and switch back on the first mixed frame.
+	var constant_value := -1.0
+	if (_bytes[0] == 0 or _bytes[0] == 255) and _bytes.count(_bytes[0]) == _bytes.size():
+		constant_value = _bytes[0] / 255.0
+	RenderingServer.global_shader_parameter_set("heal_constant", constant_value)
 	_img.set_data(CELLS, CELLS, false, Image.FORMAT_R8, _bytes)
 	_tex.update(_img)
+	_dirty = false
+	flora.update_growth_visibility(_bytes)
 
 
 func boost_heal(x: float, z: float, radius: float, amount: float) -> void:
@@ -1008,20 +1143,23 @@ func _process(dt: float) -> void:
 	if trash == null or not trash.ready_:
 		return
 	_press(dt)
+	_sample_progress()
 	var n := 512
 	var k: float = dt * (CELLS * CELLS / float(n)) * .045 * Game.stat.heal_speed
 	for q in n:
 		var i := _cursor
 		_cursor += 1
 		var h := _heal[i]
-		var t := target_heal(i)
+		var t := _target_heal(i)
 		if _mass0[i] <= .3 or _mass[i] / _mass0[i] < .5:
 			t = minf(1.0, t + _boost[i])
 		if absf(t - h) > .002:
 			h = move_toward(h, t, k * (.35 + absf(t - h)))
 			_heal[i] = h
-			_bytes[i] = int(h * 255)
-			_dirty = true
+			var sample_value := int(h * 255)
+			if _bytes[i] != sample_value:
+				_bytes[i] = sample_value
+				_dirty = true
 		if _land[i]:
 			_sum += h
 			_sum_n += 1
@@ -1037,7 +1175,6 @@ func _process(dt: float) -> void:
 		_t = 0
 		if _dirty:
 			_push_heal()
-			_dirty = false
 		_apply_air()
 		for l in _lamps:
 			var on := smoothstep(.45, .8, heal_at(l[0].position.x, l[0].position.z))
@@ -1048,5 +1185,10 @@ func _process(dt: float) -> void:
 		RenderingServer.global_shader_parameter_set("player_pos", p)
 		_ash.global_position = p + Vector3(0, 4, 0)
 		_motes.global_position = p + Vector3(0, 2, 0)
+		if _petals:
+			var z := clampf(p.z, -48, 65)
+			_petals.position = Vector3(32, 5, z)
+			_petals.amount_ratio = smoothstep(.4, .9, heal_at(32, z))
+			_petals.emitting = _petals.amount_ratio > .01 and absf(p.x - 32) < 35
 		if _rain:
 			_rain.global_position = p + Vector3(0, 11, 0)
