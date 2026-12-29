@@ -1259,10 +1259,16 @@ func _coop() -> void:
 	field.item_broken.emit(field.alive.find(1), 1, b)
 	_check("co-op: each player has their own streak", b.streak.count == 1 and a.streak.count == 0)
 	# Player 2 collects and unloads on their own; the watts are shared.
-	b.spawn_at(main.world.reclaimer.to_global(Unloader.PLATE), 0)
+	var plate: Vector3 = main.world.reclaimer.to_global(Unloader.PLATE)
+	b.spawn_at(plate + Vector3.RIGHT * 3, 0)
 	b.hopper[2] = 5
 	b.carried = 5
+	await _until(func(): return b.unloader._glow == 1.0, 2)
+	_check("co-op: only the loaded player sees the plate lit", b.unloader._guide.visible and not a.unloader._guide.visible and b.unloader._guide.layers == CamRig.hands_layer(b.seat.index))
+	b.spawn_at(plate, 0)
 	var watts := Game.watts
+	await _until(func(): return not b.unloader._guide.visible, 2)
+	_check("co-op: the plate fades while there is still scrap to unload", not b.unloader._guide.visible and b.carried > 0)
 	await _until(func(): return b.carried <= 0 and Game.watts > watts + 1, 20)
 	_check("co-op: player 2 unloads for both (%.1f left, player 1 has %.1f)" % [b.carried, a.carried], b.carried <= 0 and Game.watts > watts and a.carried == 0)
 	var far: Dictionary = main.world.def.zones[0]
