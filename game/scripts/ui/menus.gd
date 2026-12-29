@@ -102,7 +102,9 @@ func _buttons() -> Array:
 
 
 func _prompts() -> void:
-	if _root and stack[-1] == "coop":
+	if _root and stack[-1] == "photo":
+		_foot.text = ""      # it has its own
+	elif _root and stack[-1] == "coop":
 		_foot.text = "[%s] Back" % ("B" if Controls.pad else "Esc")
 	elif _root:
 		var back_ := "" if stack[-1] == "title" else "      [%s] Back" % ("B" if Controls.pad else "Esc")
@@ -123,13 +125,14 @@ func _show() -> void:
 		"confirm_new": _confirm_new()
 		"controls": _controls()
 		"coop": _coop()
+		"photo": _root.add_child(PhotoMode.new(world))
 	_foot = UiKit.label("", 22, UiKit.DIM, "Medium")
 	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(_foot)
 	_prompts()
 	var all := _buttons()
-	if not stack[-1] in ["settings", "coop"]:   # one starts on its first slider, in the other A means join
+	if not stack[-1] in ["settings", "coop", "photo"]:   # the first starts on its first slider, in the others A means something else
 		all[clampi(_last_focus.get(stack[-1], 0), 0, all.size() - 1)].grab_focus.call_deferred()
 
 
@@ -289,6 +292,8 @@ func _pause() -> void:
 		v.add_child(UiKit.label("A controller is gone. Press [A] on another one.", 24, UiKit.WARN.lightened(.2), "Medium"))
 	_btn(v, "Resume", back)
 	_btn(v, "Map", func(): open("map", true))
+	if Controls.seats.is_empty():
+		_btn(v, "Photo mode", func(): open("photo", true))
 	_btn(v, "Settings", func(): open("settings", true))
 	_btn(v, "Controls", func(): open("controls", true))
 	_btn(v, "Save and quit to title", func(): to_title.emit())

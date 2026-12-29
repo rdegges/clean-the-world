@@ -174,6 +174,111 @@ func _hits_ok(p: Player) -> void:
 	_check("a fall is nobody's blow", told.any(func(e): return e[0] == fall) and told.all(func(e): return e[2] == null))
 
 
+## Pause menu, photo mode, a photo, and back to play with nothing changed.
+func _photo_mode() -> void:
+	var menus: Menus = main.menus
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var eye: Camera3D = p.cam.cam
+	await _press(JOY_BUTTON_START)
+	var was := [p.position, eye.global_transform, p.battery, get_viewport().scaling_3d_scale]
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check("photo mode opens from the pause menu, without the HUD", menus.stack == ["pause", "photo"] and get_tree().paused and not main.hud.visible)
+	if menus.stack != ["pause", "photo"]:
+		return
+	var photo: PhotoMode = menus._root.find_children("*", "PhotoMode", true, false)[0]
+	_check("photo mode starts with the player's view", get_viewport().get_camera_3d() == photo.cam and photo.cam.global_position.distance_to(eye.global_position) < .1)
+	if w.trash._render_cells.is_empty():
+		w.trash._build_visibility()
+	photo.yaw += PI
+	await _frames(3)
+	var planes: Array[Plane] = photo.cam.get_frustum()
+	var seen_ok := true
+	for j in w.trash._render_cells.size():
+		if w.trash._culled[j] and range(2, 6).all(func(k): return planes[k].distance_to(w.trash._centres[j]) <= 0):
+			seen_ok = false
+	_check("photo mode draws the trash behind the player", seen_ok and _draw_slots_ok(w.trash))
+	var from := [photo.cam.position, photo.fov]
+	_stick(JOY_AXIS_LEFT_Y, -1, 1)
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 1, 1)
+	for a in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_RIGHT]:
+		_hold_button(a, true)
+	await get_tree().create_timer(.5).timeout
+	_check("controller: the photo camera flies, zooms and rolls", photo.cam.position.y > from[0].y + .3 and photo.cam.position.distance_to(from[0]) > .8 and photo.fov < from[1] - 5 and photo.roll < -.1)
+	for a in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_RIGHT]:
+		_hold_button(a, false)
+	_stick(JOY_AXIS_LEFT_Y, 0, 1)
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 0, 1)
+	var near_ok := true
+	for d in [Vector3(1, .2, 0), Vector3(0, -1, 0), Vector3(-1, 0, .3), Vector3.UP]:
+		for i in 80:
+			photo._go(d)
+			var c := photo.cam.position
+			near_ok = near_ok and c.distance_to(p.chest()) < PhotoMode.RANGE + 5 and c.y > w.trash.floor_height(c.x, c.z) + .2 and c.y > w.water_level
+	_check("the photo camera stays near the robot and above ground and water", near_ok)
+	# Along the edge of its range the camera must not end up in a house.
+	var at := PhysicsPointQueryParameters3D.new()
+	at.collision_mask = 1
+	var inside := 0
+	for i in 48:
+		photo.cam.position = from[0]
+		var out := Vector3(sin(i * TAU / 24), .06 * (i / 24), cos(i * TAU / 24))
+		for d in [out, out.rotated(Vector3.UP, PI / 4), out.rotated(Vector3.UP, -PI / 4)]:
+			for k in 80:
+				photo._go(d * .5)
+			at.position = photo.cam.position
+			inside += w.get_world_3d().direct_space_state.intersect_point(at, 1).size()
+	_check("the photo camera stays out of walls (%d inside)" % inside, inside == 0)
+	await _press(JOY_BUTTON_Y)
+	_check("controller: Y puts the photo camera back", photo.cam.position.distance_to(from[0]) < .1 and photo.roll == 0 and photo.fov == from[1])
+	PhotoMode.folder = "user://smoke_photos"
+	var im := Image.create(8, 8, false, Image.FORMAT_RGB8)
+	var made := [PhotoMode.keep(im, "portland"), PhotoMode.keep(im, "portland")]
+	_check("photos are saved under names of their own (%s)" % made[0].get_file(), made[0] != made[1] and made.all(func(f): return f.is_absolute_path() and Image.load_from_file(f) != null))
+	for f in made:
+		DirAccess.remove_absolute(f)
+	_check("a photo that fails is not called saved", PhotoMode.keep(null, "portland") == "")
+	photo.take()
+	await _press(JOY_BUTTON_Y)
+	await _press(JOY_BUTTON_B)
+	_check("controller: no button disturbs a photo that is being taken", menus.stack == ["pause", "photo"])
+	await _until(func(): return not photo.busy(), 10)
+	_check("a photo ends with a message", photo._told > 0 and photo._note.text == ("Saved to " + photo.saved if photo.saved else "The photo could not be saved") and photo.visible)
+	if photo.saved:
+		DirAccess.remove_absolute(photo.saved)
+	DirAccess.remove_absolute(PhotoMode.folder)
+	PhotoMode.folder = ""
+	await _press(JOY_BUTTON_B)
+	_check("controller: B leaves photo mode for the pause menu", menus.stack == ["pause"] and main.hud.visible and get_viewport().get_camera_3d() == eye and get_viewport().scaling_3d_scale == was[3])
+	_check("photo mode changes nothing in play", p.position == was[0] and eye.global_transform == was[1] and p.battery == was[2])
+	await _press(JOY_BUTTON_B)
+	_check("back in play after photo mode", not menus.is_open() and not get_tree().paused)
+	# From first person: the camera steps out, and the robot wears what it carries.
+	var third := Game.third_person
+	var had := p.carried
+	Game.third_person = false
+	p.hopper[2] += 5
+	p.carried += 5
+	await _until(func(): return p.rig.fp and p.rig._load > .1, 5)
+	await _press(JOY_BUTTON_START)
+	menus.open("photo", true)
+	await _frames(3)
+	photo = menus._root.find_children("*", "PhotoMode", true, false)[0]
+	var pieces := 0
+	for mm in p.rig._pile._mm:
+		pieces += mm.visible_instance_count
+	_check("photo mode from first person shows the robot and its load (%d pieces)" % pieces, not p.rig.fp and p.rig._pile.visible and p.rig.parts.Load.visible and pieces > 0 and photo.cam.position.distance_to(p.chest()) > 1.5)
+	await _press(JOY_BUTTON_B)
+	_check("and goes back to first person", p.rig.fp and not p.rig._pile.visible)
+	await _press(JOY_BUTTON_B)
+	Game.third_person = third
+	p.hopper[2] -= 5
+	p.carried = had
+	await _until(func(): return not p.rig.fp, 5)
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -292,6 +397,14 @@ func _press(button: JoyButton, device := 1) -> void:
 		e.pressed = on
 		Input.parse_input_event(e)
 		await _frames(3)
+
+
+func _hold_button(button: JoyButton, on: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = 1
+	e.button_index = button
+	e.pressed = on
+	Input.parse_input_event(e)
 
 
 func _stick(axis: JoyAxis, value: float, device: int) -> void:
@@ -1050,6 +1163,7 @@ func _run() -> void:
 	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
 	await _press(JOY_BUTTON_START)
 	await _city_map()
+	await _photo_mode()
 	var third := Game.third_person
 	await _tap("view")
 	_check("view switches", Game.third_person != third)

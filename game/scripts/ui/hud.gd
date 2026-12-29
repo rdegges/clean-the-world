@@ -37,6 +37,7 @@ var bare := false              ## hide everything for cinematic captures
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_group("hud")
 	_watts = Game.watts
 	Game.watts_changed.connect(func(_v, d):
 		if d > 0: _pulse = 1.0)

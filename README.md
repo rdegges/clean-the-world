@@ -62,6 +62,10 @@ The map shows the city you are in: its districts, how much trash is left and whe
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 
+### Photo mode
+
+Pause and select **Photo mode**. The city stands still, and you fly a camera around the robot. You can zoom and roll it. The buttons are on the screen, and you can hide them. Photos are saved without them as PNG files in the folder `Clean the World` in your Pictures folder. The game shows the full path. Photo mode is for one player only.
+
 ### Split screen co-op
 
 ![Two robots side by side, each with half of the screen](docs/img/coop.jpg)

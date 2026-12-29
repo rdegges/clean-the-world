@@ -108,6 +108,12 @@ ground from what the city already has: the control texture of the terrain, `heal
 (`CityMap.measure()`, only items that count towards a district). Houses, pads, bundles and players are drawn on top. A new city needs
 nothing extra, except its bridges in `CityDef.bridges`. Do not mark hidden things on this map before the player finds them.
 
+## Photo mode
+
+`ui/photo_mode.gd` is a screen of the pause menu with its own camera, so `CamRig` and the player's view stay as they are. The city is
+paused, so the screen itself asks `TrashField` to draw what this camera sees. It hides everything in the group `hud`; a new overlay
+must join that group. Its buttons are the `photo_` actions in `Controls.MAP`.
+
 ## Music
 
 One mood plays at a time. `core/sfx.gd` picks it from the city's healing, waits for the next phrase (`music/cues.json`),

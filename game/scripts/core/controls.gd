@@ -31,6 +31,14 @@ const MAP := {
 	"map": [[KEY_M], [JOY_BUTTON_DPAD_DOWN], "City map"],
 	"upgrades": [[KEY_TAB], [JOY_BUTTON_BACK], "Upgrades"],
 	"pause": [[KEY_ESCAPE], [JOY_BUTTON_START], "Pause"],
+	# Photo mode. The city is paused there, so these can share buttons with the ones above.
+	"photo_take": [["M1", KEY_ENTER], [JOY_BUTTON_A], "Take photo"],
+	"photo_reset": [[KEY_R], [JOY_BUTTON_Y], "Reset view"],
+	"photo_help": [[KEY_H], [JOY_BUTTON_X], "Hide help"],
+	"photo_up": [[KEY_SPACE], ["RT"], "Camera up"],
+	"photo_down": [[KEY_CTRL], ["LT"], "Camera down"],
+	"photo_roll_left": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], "Roll left"],
+	"photo_roll_right": [[KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], "Roll right"],
 }
 const UI := ["ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel"]   ## a seat has copies of these too
 const PAD_NAMES := {

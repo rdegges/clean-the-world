@@ -225,6 +225,16 @@ func set_first_person(on: bool) -> void:
 	_shadows()
 
 
+## Photo mode, from first person: the body as others see it. The game is paused, so _process() cannot do this.
+func show_body(on: bool) -> void:
+	set_first_person(not on)
+	parts.Load.visible = on and _load > .02
+	_pile.visible = on
+	if on:
+		_pile.update(1.0, _load, player.hopper, Vector2.ZERO, 0.0)
+	_fill.light_energy = 1.3 * _dark if on else 0.0
+
+
 func _shadows() -> void:
 	var coop := player.seat.index >= 0      # then the other player still sees the body: only our own camera leaves it out
 	for n in _model.find_children("*", "MeshInstance3D", true, false):
