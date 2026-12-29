@@ -129,7 +129,7 @@ func add(at: Vector3, m: int, u: float) -> Bundle:
 
 
 ## Hand scrap to who, piece by piece. room: how much who can still take.
-func give(b: Bundle, who: Object, room: float) -> void:
+func give(b: Bundle, who: Object, room: float, cannon := false) -> void:
 	var s := world.scrap
 	if room <= .01 or b.total <= .01 or s.is_full():
 		return
@@ -145,7 +145,7 @@ func give(b: Bundle, who: Object, room: float) -> void:
 	var i := s.spawn(b.collect_point() + Vector3(randf_range(-.2, .2), .2, randf_range(-.2, .2)) * b.size_, Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1)), m, u)
 	if i < 0:
 		return
-	s.pull_to(i, who)
+	s.pull_to(i, who, cannon)
 	b.units[m] -= u
 	b.total -= u
 	if b.total <= .01:

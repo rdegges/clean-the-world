@@ -107,7 +107,6 @@ func land() -> void:
 	var fist := Vector3(p.position.x, p.ground_y + .35, p.position.z) + Vector3(-sin(p.cam.yaw), 0, -cos(p.cam.yaw)) * FIST * p.rig.size
 	var r := maxf(Data.DIVE_RADIUS, Game.stat.splash)
 	p._punch_cd = CROUCH
-	p.world.fx.ring(fist, r, .3, Color(1, .72, .42, .6))
 	p.world.fx._fire("dust", fist, 1.0 + hard * .6)
 	Sfx.play("slam", -9 + hard * 5, 1.25 - hard * .15)
 	p.cam.kick(.08 + .10 * hard)
@@ -115,7 +114,10 @@ func land() -> void:
 	p.seat.rumble(.4, .7 + .3 * hard, .14)
 	var n := tf.near_into(_ids, fist, r)
 	if n == 0:
+		p.world.fx.ring(fist, r, .3, Color(1, .72, .42, .6))
 		return
+	# Show the actual reach of the blow. A harder landing leaves a brighter ring for longer.
+	p.world.fx.ring(fist - Vector3.UP * .35, r, .6 + .3 * hard, Color(1, .65, .24, .75 + .25 * hard))
 	# What the fist lands on takes the whole blow, the rest a share, as with a punch.
 	var main := _ids[0]
 	for slot in n:
@@ -133,7 +135,8 @@ func land() -> void:
 			heaviest = maxi(heaviest, Data.trash[tf.type[j]].tier)
 	p.impact.strike(heaviest, Vector3.DOWN)
 	p.world.fx.hit(spot, Data.trash[tf.type[main]].sound, 1.4)
-	p.world.fx.number(spot, shown, Color(.95, .9, .82), hard > .6)
+	var count := "1 hit" if n == 1 else "%d hits" % n
+	p.world.fx.number(spot + Vector3.UP * .65, shown + "\n" + count, Color(1, .85, .55), hard > .6, 1.1)
 
 
 ## How far the body is into each part of the move, 0 to 1: fist back, fist out, down on one knee.

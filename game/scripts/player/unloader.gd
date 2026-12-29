@@ -27,6 +27,35 @@ var _full := 0.0
 var rhythm := PressRhythm.new()
 var _air := 0.0                      ## seconds until the last armful has landed and its beat is over
 var _tipped := PackedFloat32Array([0, 0, 0, 0, 0])
+var _guide := MeshInstance3D.new()
+var _glow := 0.0
+
+
+func _ready() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(3.4, 2.6)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/plate.gdshader")
+	plane.material = mat
+	_guide.mesh = plane
+	_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.layers = CamRig.hands_layer(player.seat.index)
+	_guide.visible = false
+	_guide.top_level = true
+	add_child(_guide)
+	_guide.global_transform = player.world.reclaimer.global_transform.translated_local(PLATE + Vector3.UP * .16)
+
+
+func _guide_plate(dt: float, at: Vector3) -> void:
+	var target := 0.0
+	if player.carried > 0 and not player.dead and at == Vector3.INF:
+		var distance := player.position.distance_to(_guide.global_position)
+		target = 1.0 - smoothstep(Data.CHARGE_R, Data.CHARGE_R * 2.0, distance)
+	if _glow == target:
+		return
+	_glow = move_toward(_glow, target, dt * 4.0)
+	_guide.visible = _glow > 0
+	_guide.set_instance_shader_parameter("glow", _glow)
 
 
 func busy() -> bool:
@@ -63,6 +92,7 @@ func fights() -> bool:
 
 func _process(dt: float) -> void:
 	var at := spot()
+	_guide_plate(dt, at)
 	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	_listen(dt, at)

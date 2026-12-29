@@ -281,7 +281,7 @@ func _process(dt: float) -> void:
 	if not awake():
 		_clear_jump()
 		slam_charge = -1
-		pulling = false
+		_set_pulling(false)
 		return
 	var beat := unloader.owns_punch()
 	if dive.flying() or seat.just("punch") and not beat and dive.start():
@@ -405,9 +405,14 @@ func collect(m: int, u: float) -> bool:
 	return true
 
 
-func _collect(_dt: float) -> void:
-	pulling = false
+func _set_pulling(active: bool) -> void:
+	pulling = active
+	Sfx.loop("magnet_loop", world.players.any(func(q): return q.pulling), -10)
+
+
+func _collect(dt: float) -> void:
 	if carried >= capacity():
+		_set_pulling(false)
 		if _full_warn <= 0 and (world.scrap.near_into(_scrap_ids, position, Game.stat.magnet, 1) > 0 or world.bundles.closest(position, Game.stat.magnet) != null):
 			_full_warn = 14
 			told.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
@@ -416,24 +421,28 @@ func _collect(_dt: float) -> void:
 	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
 		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
-	if Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding():
-		pulling = true
-		battery -= _dt * 1.6 * Game.stat.drain
+	var cannon: bool = Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding()
+	var distant := false
+	if cannon:
 		var d := cam.aim_dir()
 		for slot in world.scrap.near_into(_scrap_ids, position, Game.stat.pull_range, 80):
 			var i := _scrap_ids[slot]
 			var to := (world.scrap.p[i] - position)
 			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
-				world.scrap.pull_to(i, self)
+				world.scrap.pull_to(i, self, true)
 		for b in world.bundles.all:
 			var to := b.position - position
 			if stash == null and to.length() < Game.stat.pull_range and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				stash = b
-	_take_t -= _dt
+				distant = true
+				break
+	_take_t -= dt
 	if stash and _take_t <= 0:
 		_take_t = .07
-		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self))
-	Sfx.loop("magnet_loop", world.players.any(func(q): return q.pulling), -10)
+		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self), distant)
+	_set_pulling(cannon and world.scrap.coming(self, true) > 0)
+	if pulling:
+		battery -= dt * 1.6 * Game.stat.drain
 
 
 # ---- attacks -------------------------------------------------------------------------
@@ -494,6 +503,14 @@ func _land_punch() -> void:
 	seat.rumble(.25, .35 if not broke else .7, .09)
 
 
+func slam_center() -> Vector3:
+	return position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+
+
+func slam_radius(charge: float) -> float:
+	return Game.stat.slam_radius * (.55 + .45 * charge)
+
+
 func _do_slam(dt: float) -> void:
 	if carry.holding():
 		return
@@ -516,8 +533,8 @@ func _do_slam(dt: float) -> void:
 	await get_tree().create_timer(.12, false).timeout
 	if not is_inside_tree():
 		return
-	var r: float = Game.stat.slam_radius * (.55 + .45 * c)
-	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+	var r := slam_radius(c)
+	var at := slam_center()
 	var d: float = _damage_now() * Game.stat.slam_power * c * c
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)

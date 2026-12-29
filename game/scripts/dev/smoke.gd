@@ -160,6 +160,34 @@ func _off_mesh(type: int, x: Transform3D, p: Vector3) -> float:
 	return best
 
 
+## Look through a can towards a van, then back through the van towards the can.
+func _litter_aim() -> void:
+	var t := TrashField.new()
+	t.weak = WeakSpots.new()
+	for id in ["tin_can", "van_wreck"]:
+		var k: int = Data.trash_index[id]
+		t.type.append(k)
+		t.rot.append(Quaternion.IDENTITY)
+		t.scl.append(1)
+		t.hp.append(1)
+		t.hp0.append(1)
+		t.rad.append(t._radius(k))
+		t.hgt.append(Data.trash[k].dims[1])
+		t.off.append(Vector3.ZERO)
+		t.hid.append(0)
+		t.slab.append(0)
+	t.pos = PackedVector3Array([Vector3(0, .8, -2), Vector3(0, 0, -4)])
+	t.rot[1] = Quaternion(Vector3.UP, PI / 2)
+	t._grid_add(0)
+	t._grid_add(1)
+	var eye := Vector3(.04, t.center(0).y, 0)
+	_check("a precise punch picks the exposed can in front of a van", t.pick(eye, Vector3.FORWARD, eye, 2.5) == 0)
+	eye.z = -6
+	_check("a precise punch cannot go through the van", t.pick(eye, Vector3.BACK, eye, 4.5) == 1)
+	t.weak.free()
+	t.free()
+
+
 ## A hit lights only the contact point, and the break event says who did it.
 func _hits_ok(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -406,6 +434,17 @@ func _photo_mode() -> void:
 	_check("the photo camera stays out of walls (%d inside)" % inside, inside == 0)
 	await _press(JOY_BUTTON_Y)
 	_check("controller: Y puts the photo camera back", photo.cam.position.distance_to(from[0]) < .1 and photo.roll == 0 and photo.fov == from[1])
+	photo.roll = .2
+	photo.fov = 49
+	await _frames(2)
+	var custom := photo.cam.transform
+	await _press(JOY_BUTTON_RIGHT_STICK)
+	_check("R3 frames the robot in city view", photo.cam.position.distance_to(custom.origin) > .5 and photo.cam.is_position_in_frustum(p.chest()) and photo.roll == 0)
+	await _key(KEY_V)
+	_check("V restores the previous photo composition", photo.cam.transform.is_equal_approx(custom) and is_equal_approx(photo.fov, 49))
+	await _key(KEY_V)
+	await _press(JOY_BUTTON_Y)
+	_check("reset leaves city view", photo._previous.is_empty() and photo.cam.position.distance_to(from[0]) < .1 and photo.fov == from[1])
 	PhotoMode.folder = "user://smoke_photos"
 	var im := Image.create(8, 8, false, Image.FORMAT_RGB8)
 	var made := [PhotoMode.keep(im, "portland"), PhotoMode.keep(im, "portland")]
@@ -807,9 +846,18 @@ func _weight_ok(p: Player) -> void:
 	if near.is_empty():
 		p.spawn_at(t.pos[target], 0)
 	im._since_stop = INF
-	p.slam_charge = 1.0
-	p._do_slam(.016)
+	Input.action_press("slam")
+	await _frames(3)
+	# process_frame runs after physics but before the rig places the decal. Compare both at frame end.
+	await get_tree().create_timer(0).timeout
+	var footprint := p.rig._footprint
+	var start := footprint.size.x
+	_check("slam: footprint follows the fists", footprint.visible and footprint.global_position.is_equal_approx(p.slam_center()))
+	await _until(func(): return p.slam_charge >= 1, 2)
+	_check("slam: footprint grows to the equipped diameter", footprint.size.x > start and is_equal_approx(footprint.size.x, 2.0 * Game.stat.slam_radius))
+	Input.action_release("slam")
 	await _until(func(): return Engine.time_scale < .1, 1)
+	_check("slam: release clears the footprint", not footprint.visible)
 	_check("weight: a slam that hits stops time", Engine.time_scale < .1)
 	await _until(func(): return Engine.time_scale == 1.0, 2)
 	Game.stat.slam = slam
@@ -819,6 +867,24 @@ func _weight_ok(p: Player) -> void:
 	p.spawn_at(was, look.x)
 	p.cam.pitch = look.y
 	await _frames(3)
+
+
+# A long wreck can reach the lens even when its centre is outside the old point query.
+func _wreck_view(t: TrashField) -> bool:
+	for i in t.count:
+		if not t.alive[i] or t.hid[i] or Data.trash[t.type[i]].id != "crushed_container":
+			continue
+		var box := t.slot_mm[i].mesh.get_aabb()
+		for corner in 8:
+			var lens := t.pose(i) * box.get_endpoint(corner)
+			if i in t.near(lens, 1.15):
+				continue
+			t.veil(lens, lens, .15)
+			var hidden := t._veiled.has(i) and t.slot_i[i] < 0
+			var clear := lens + Vector3.UP * 15
+			t.veil(clear, clear, .15)
+			return hidden and not t._veiled.has(i) and _draw_slots_ok(t)
+	return false
 
 
 # The visible prefix must be a bijection after removal, exposure and reload.
@@ -1261,10 +1327,16 @@ func _coop() -> void:
 	field.item_broken.emit(field.alive.find(1), 1, b)
 	_check("co-op: each player has their own streak", b.streak.count == 1 and a.streak.count == 0)
 	# Player 2 collects and unloads on their own; the watts are shared.
-	b.spawn_at(main.world.reclaimer.to_global(Unloader.PLATE), 0)
+	var plate: Vector3 = main.world.reclaimer.to_global(Unloader.PLATE)
+	b.spawn_at(plate + Vector3.RIGHT * 3, 0)
 	b.hopper[2] = 5
 	b.carried = 5
+	await _until(func(): return b.unloader._glow == 1.0, 2)
+	_check("co-op: only the loaded player sees the plate lit", b.unloader._guide.visible and not a.unloader._guide.visible and b.unloader._guide.layers == CamRig.hands_layer(b.seat.index))
+	b.spawn_at(plate, 0)
 	var watts := Game.watts
+	await _until(func(): return not b.unloader._guide.visible, 2)
+	_check("co-op: the plate fades while there is still scrap to unload", not b.unloader._guide.visible and b.carried > 0)
 	await _until(func(): return b.carried <= 0 and Game.watts > watts + 1, 20)
 	_check("co-op: player 2 unloads for both (%.1f left, player 1 has %.1f)" % [b.carried, a.carried], b.carried <= 0 and Game.watts > watts and a.carried == 0)
 	var far: Dictionary = main.world.def.zones[0]
@@ -2003,6 +2075,40 @@ func _streaks(p: Player) -> void:
 
 
 ## The trail of light that shows the way to a charging ring, and that a robot can really walk it.
+func _full_hopper_route() -> void:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var trail := p.way_home
+	var relay: float = Game.stat.relay
+	Game.stat.relay = 0
+	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)      # the parkway, behind a pile
+	p.hopper.fill(0)
+	var plate := w.reclaimer.to_global(Unloader.PLATE)
+	p.carried = p.capacity()
+	p.hopper[0] = p.carried
+	p.battery = Game.stat.battery * .35
+	await _frames(2)
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("a full hopper leads to the plate above low power", trail.places() == [plate] and not trail.way.is_empty() and trail.way[-1].distance_to(Vector2(plate.x, plate.z)) < Unloader.PLATE_R)
+	p.battery = Game.stat.battery * .29
+	await _frames(3)
+	_check("low power takes priority over unloading", trail.on and trail.places() == [w.charge.middle])
+	p.spawn_at(plate + Vector3(3.5, 0, 0), 0)
+	await _frames(4)
+	_check("inside the charging ring the full hopper still needs the plate", p.near_base and trail.on and trail.places() == [plate])
+	p.spawn_at(plate, 0)
+	await _frames(3)
+	_check("the unloading trail ends on the plate", not trail.on and trail.way.is_empty())
+	Game.stat.relay = 1
+	var pad: Vector3 = w.pads[0]
+	p.spawn_at(pad + Vector3(6, 0, 0), 0)
+	p.battery = Game.stat.battery
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("a full hopper can use a nearby Relay Pad", trail.on and not trail.way.is_empty() and trail.way[-1].distance_to(Vector2(pad.x, pad.z)) < 2)
+	p.take_from_hopper(p.carried)
+	Game.stat.relay = relay
+
+
 func _way_home() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -2057,7 +2163,7 @@ func _way_home() -> void:
 	p.spawn_at(pad + Vector3(-7, 0, 0), 0)
 	p.battery = Game.stat.battery * .29
 	await _until(func(): return trail.way != old, 5)
-	_check("leaving the trail finds a new one", trail.way != old and trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2)
+	_check("leaving the trail finds a new one", not trail.way.is_empty() and trail.way != old and trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2)
 	Game.stat.relay = relay
 	# Wreckage closes the way only while it is there.
 	p.battery = Game.stat.battery
@@ -2649,6 +2755,7 @@ func _run() -> void:
 	cam.global_transform = original_view
 	field._update_visibility(cam.get_frustum())
 	_check("camera round trip preserves draw membership", hidden == field._outside and _draw_slots_ok(field))
+	_check("a distant container corner clears the lens and returns", _wreck_view(field))
 	_check("indexed shards keep triangle ownership and bounds", _indexed_shards_ok(w.shards))
 	# Removing a non-tail piece must preserve the transform of its replacement,
 	# including a resting piece that won't redraw on the next physics tick.
@@ -2676,6 +2783,7 @@ func _run() -> void:
 			draw.get_instance_transform(vacant).is_equal_approx(original))
 	scrap.remove(b_id)
 	_check("loose scrap returns both slots", draw.visible_instance_count == previous - 2)
+	_magnet_ok(p)
 	var best := -1
 	for i in w.trash.count:
 		if w.trash.alive[i] and Data.trash[w.trash.type[i]].tier == 1 and (best < 0 or p.position.distance_to(w.trash.pos[i]) < p.position.distance_to(w.trash.pos[best])):
@@ -2684,6 +2792,7 @@ func _run() -> void:
 	w.trash.damage(best, 1e6, at + Vector3(1, 1, 0))
 	await _frames(10)
 	_check("trash breaks", w.trash.alive_total < full)
+	_litter_aim()
 	await _hits_ok(p)
 	_streaks(p)
 	await _weak_ok(p)
@@ -2940,7 +3049,12 @@ func _run() -> void:
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
+	await _full_hopper_route()
+	# Loose scrap along the walk must not start an unloading trail in the charging tests.
+	var capacity: float = Game.stat.carry
+	Game.stat.carry = 1000000
 	await _way_home()
+	Game.stat.carry = capacity
 	await _throwing(main.player)
 	await _dive()
 
@@ -3145,6 +3259,43 @@ func _second_shift(full: int) -> void:
 	Game.enter("portland", 3)
 	_check("shift: the third starts empty, and nothing is forgotten", Game.total_restored() == 10 and Game.zones_restored("portland") == 0 and is_equal_approx(Game.city_hp(), Data.SHIFT_HP[0] * Data.SHIFT_HP[1]))
 	Game.enter("portland")
+
+
+func _magnet_ok(p: Player) -> void:
+	var scrap := p.world.scrap
+	var initial := p.battery
+	var charge := initial
+	var unlock: float = Game.stat.pull
+	Game.stat.pull = 1.0
+	Input.action_press(p.seat.act("magnet"))
+	p._collect(.1)
+	_check("empty cannon is idle", not p.pulling and p.battery == charge)
+	var near := scrap.spawn(p.position + Vector3.UP, Vector3.ZERO, 0, 1)
+	p._collect(.1)
+	_check("automatic pickup stays free", scrap.target[near] == p and not p.pulling and p.battery == charge)
+	scrap.remove(near)
+	var d := p.cam.aim_dir()
+	var front := p.position + Vector3(d.x, 0, d.z).normalized() * 5
+	var far := scrap.spawn(front, Vector3.ZERO, 0, 1)
+	p._collect(.1)
+	_check("cannon pulls loose scrap", p.pulling and p.battery < charge and scrap.target[far] == p)
+	scrap.remove(far)
+	charge = p.battery
+	p._collect(.1)
+	_check("cannon stops while held", not p.pulling and p.battery == charge)
+	var bundle := p.world.bundles._make(front)
+	bundle.position = front
+	bundle.collect(0, 1)
+	p._collect(.1)
+	_check("cannon pulls a distant bundle", p.pulling and p.battery < charge and bundle.total == 0)
+	Input.action_release(p.seat.act("magnet"))
+	p._collect(.1)
+	_check("release ends cannon feedback", not p.pulling)
+	for i in ScrapSim.MAX:
+		if scrap.state[i] == 3 and scrap._cannon[i] and is_same(scrap.target[i], p):
+			scrap.remove(i)
+	Game.stat.pull = unlock
+	p.battery = initial
 
 
 ## The line under the Watts must come with news, or at the Reclaimer, and else stay away.

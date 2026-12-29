@@ -190,11 +190,6 @@ func _process(dt: float) -> void:
 	var fl := maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .3
 	tp.y = clampf(fl, tp.y, tp.y + .8 * size)
 	cam.global_position = eye.lerp(tp, b)
-	var ahead := PackedVector3Array([cam.global_position])
-	if b > .5:
-		for k in 3:
-			ahead.append(cam.global_position.lerp(from, .22 * (k + 1)))
-	player.world.trash.veil(ahead, .15 if b > .5 else .05, player.seat.index)
 	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
 	_fov_kick = lerpf(_fov_kick, 0, 1.0 - exp(-10.0 * dt))
 	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
@@ -202,5 +197,9 @@ func _process(dt: float) -> void:
 	cam.global_position += rot * (j * .16) + player.impact.throw_now(lerpf(.12, _shown * .2, b))
 	if b > .5:
 		cam.global_position.y = maxf(cam.global_position.y, minf(tp.y, fl - .1))      # a slam must not push the lens into the ground
+	# Test the actual lens after impact and floor correction.
+	var lens := cam.global_position
+	var end := lens.lerp(from, .66) if b > .5 else lens
+	player.world.trash.veil(lens, end, .15 if b > .5 else .05, player.seat.index)
 	var f: float = Game.settings.fov
 	cam.fov = lerpf(cam.fov, f + (6.0 if player.sprinting and player.speed_now > 3 else 0.0) - _fov_kick, 1.0 - exp(-8.0 * dt))
