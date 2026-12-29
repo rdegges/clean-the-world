@@ -24,7 +24,7 @@ var skills := {}
 var stat := {}
 var city := "portland"
 var unlocked := ["portland"]
-var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "counted": its dead trash is in `kinds`}
+var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "met": {species: district}, "counted": its dead trash is in `kinds`}
 var shift := 1            ## of the loaded city. 1 is the first, which stays restored for good; see "shifts" below
 var shifts := {}          ## key -> the state of the latest later shift, as in `cities`, with its number as "shift"
 var play_time := 0.0
@@ -167,10 +167,10 @@ func city_state(key := city) -> Dictionary:
 	return shifts[key] if shift > 1 and key == city else record(key)
 
 
-## What the first shift left, which no later one can take away. Memories, time capsules and species are kept only here.
+## What the first shift left, which no later one can take away. Memories, time capsules, species and first meetings are kept only here.
 func record(key := city) -> Dictionary:
 	if not cities.has(key):
-		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": [], "counted": true}
+		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": [], "met": {}, "counted": true}
 	return cities[key]
 
 
@@ -337,6 +337,7 @@ func load_game() -> bool:
 			var c: Dictionary = d.cities[k]
 			c.memories = c.memories.map(func(x): return int(x))
 			c.capsules = c.get("capsules", []).map(func(x): return int(x))
+			c.met = c.get("met", {})
 			if not d.has("kinds"):      # from before the journal, or saved again by such a version
 				c.erase("counted")
 			cities[k] = c

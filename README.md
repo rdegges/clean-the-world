@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.30).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.31).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -67,6 +67,8 @@ The map shows the city you are in: its districts, how much trash is left and whe
 When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
+
+Animals run from a moving robot. Stand still in a healed place, and one may come to you. Press Interact to greet it. The journal notes where you first met each kind.
 
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
 

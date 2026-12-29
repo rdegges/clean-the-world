@@ -101,11 +101,16 @@ func _wildlife(v: Control) -> void:
 	for n: String in back:
 		if not n in all:      # an older version had it
 			all.append(n)
-	_heading(v, "%d of %d species returned" % [back.size(), all.size()], true)
+	var met: Dictionary = Game.record(world.key).met
+	_heading(v, "%d of %d species returned     %d of %d met" % [back.size(), all.size(), all.filter(func(n): return met.has(n)).size(), all.filter(world.fauna.can_meet).size()], true)
 	var g := _grid(v, 3)
 	for n in all:
 		if n in back:
-			_cell(g, n)
+			_cell(g, n, _where(int(met[n])) if met.has(n) else "")
+
+
+func _where(z: int) -> String:
+	return "met near " + world.def.zones[z].name if z >= 0 else "met"
 
 
 # ---- trash broken in all cities ---------------------------------------------------------------
@@ -145,7 +150,7 @@ func _grid(v: Control, columns: int) -> GridContainer:
 	return g
 
 
-func _cell(g: GridContainer, text: String, number := "") -> void:
+func _cell(g: GridContainer, text: String, note := "") -> void:
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = SIZE_EXPAND_FILL
 	g.add_child(row)
@@ -154,5 +159,5 @@ func _cell(g: GridContainer, text: String, number := "") -> void:
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(l)
-	if number != "":
-		row.add_child(UiKit.label(number, 24, UiKit.AMBER))
+	if note != "":
+		row.add_child(UiKit.label(note, 24, UiKit.AMBER))

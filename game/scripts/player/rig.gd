@@ -7,6 +7,7 @@ signal rebuilt
 
 const POP_TIME := .8
 const LAMP := 10.5        ## headlamp energy in full ruin
+const KNEEL := [Vector3(1.5, -1.5, 0), Vector3(-.12, -1.42, -.5)]      ## the leg in front and the one on its knee: thigh, shin, foot
 const HEAD_SIZE := [1.0, 1.05, 1.12, 1.20, 1.30]
 
 var player: Player
@@ -38,6 +39,9 @@ var _was := Vector3.ZERO     ## velocity last frame, for the jostling load
 var _slump := 0.0
 var asleep := false         ## powered down, before the opening wakes it
 var _breath := 0.0
+var _knee := 0.0             ## both follow Greeting, also when it ends early
+var _hand := 0.0
+var _high := 0.0
 var _pose := {}
 var _mat: ShaderMaterial
 var _model: Node3D
@@ -271,11 +275,14 @@ func _process(dt: float) -> void:
 	var spd := hv.length()
 	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.dive.state != Dive.NONE or p.pulling or p.carry.facing() or player.seat.pressed("punch") and not p.locked()
 	var un := p.unloader
+	var greet := p.greeting
 	var want := body_yaw
 	if un.busy() and not fp:      # face the press
 		var at := un.spot()
 		if at != Vector3.INF:
 			want = atan2(position.x - at.x, position.z - at.z)
+	elif greet.at >= 0 and not fp:
+		want = atan2(position.x - greet.guest.pos.x, position.z - greet.guest.pos.z)
 	elif fp or busy:
 		want = p.cam.yaw
 	elif spd > .4:
@@ -313,14 +320,16 @@ func _process(dt: float) -> void:
 	var sink := (_compression + _load * .026) * weight
 	var dv := p.dive.pose()
 	var bend := sqrt(sink) * .92 + dv.z * .75
+	_knee = move_toward(_knee, greet.kneel(), dt * 3.0)
 	# Legs
 	for q in [["L", 1.0], ["R", -1.0]]:
 		var ph: float = phase + (0.0 if q[1] > 0 else PI)
 		var sw := sin(ph) * amp
 		var lift := maxf(0, cos(ph)) * minf(gait, 1.2)
-		_rot("Thigh" + q[0], Vector3(sw + bend + lift * .35 + air * .5 + _slump * .55, 0, side * .03 * s), k)
-		_rot("Shin" + q[0], Vector3(-lift - 2.0 * bend - .10 - air * .8 - _slump * 1.05, 0, 0), k)
-		_rot("Foot" + q[0], Vector3(-sw * .82 + bend + lift * .35 + .13 * sin(ph * 2.) * gait * weight + air * .25 + _slump * .5, 0, 0), k)
+		var down: Vector3 = KNEEL[int(q[0] == greet.side)]
+		_rot("Thigh" + q[0], Vector3(lerpf(sw + bend + lift * .35 + air * .5 + _slump * .55, down.x, _knee), 0, side * .03 * s), k)
+		_rot("Shin" + q[0], Vector3(lerpf(-lift - 2.0 * bend - .10 - air * .8 - _slump * 1.05, down.y, _knee), 0, 0), k)
+		_rot("Foot" + q[0], Vector3(lerpf(-sw * .82 + bend + lift * .35 + .13 * sin(ph * 2.) * gait * weight + air * .25 + _slump * .5, down.z, _knee), 0, 0), k)
 	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -s * s * .065 * gait * weight - sink - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
 	# Torso: leans into motion, sways with weight, twists into punches
 	_lean = lerpf(_lean, fwd * .022 * (1.5 if p.sprinting else 1.0), ks)
@@ -401,6 +410,17 @@ func _process(dt: float) -> void:
 			twist = -.42 * un.side * ph.x
 			action_lean = ph.x * -.15 + ph.z * .38
 			hip = .05 * ph.x + .11 * ph.z
+	if _knee > 0:      # one hand rests on the knee, the other reaches out
+		_hand = move_toward(_hand, greet.hand(), dt * 3.0)
+		_high = move_toward(_high, greet.high(), dt * 3.0)
+		var a := greet.side
+		var b := "R" if a == "L" else "L"
+		pu[b] = pu[b].lerp(Vector3(.15, 0, 0), _knee)
+		fo[b] = fo[b].lerp(Vector3(.75, 0, 0), _knee)
+		pu[a] = pu[a].lerp(Vector3(lerpf(1.0, 1.3, _high) + sin(_breath * 3.0) * .04, 0, .1 if a == "L" else -.1), _hand)
+		fo[a] = fo[a].lerp(Vector3(.30, 0, 0), _hand)
+		action_lean += .16 * _knee
+		hip += .36 * _knee
 	parts.Hips.position.y -= hip * leg
 	if p.pulling:
 		pu.R = Vector3(1.45, 0, 0)

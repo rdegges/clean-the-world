@@ -107,7 +107,7 @@ interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Trav
 ```
 
 * The source is asked every frame, so it must be cheap. It returns `{}` while it has nothing to offer. There is nothing to unregister.
-* The highest `priority` wins, then the nearest `at`. In use: travel 20, picking up and throwing 1. Use something between for things that the player only walks past.
+* The highest `priority` wins, then the nearest `at`. In use: travel 20, greeting an animal 10, picking up and throwing 1. Use something between for things that the player only walks past.
 * The HUD shows the winner as `[E]  text`. An empty text still works but shows nothing. `interact.best` is the winner, or `{}`.
 * Nothing is offered while `Player.locked()` is true.
 
@@ -141,6 +141,15 @@ When the battery is low, `player/way_home.gd` lays decals of light along the way
 finds that way in a thread, on the 1 m height field of `TrashField`: once, and again only when the player leaves it. Its rules copy what
 `TrashField.collide()` lets a robot do (`CLIFF`, big items), so change both together. If trash closes every way, it leads through the
 fewest obstacles.
+
+## Meeting animals
+
+`world/fauna.gd` steers every animal. Each has a distance (`flee`) at which it runs from a robot. `player/greeting.gd` measures how calm its robot is:
+after 2 s of standing still nothing runs from it, and one animal at a time comes to it (`Fauna.come()`), a species never met before first.
+None comes to a robot in a charging ring. While an animal has a `host` it does nothing on its own, except run from the other robot.
+Interact makes HOD-7 kneel and hold out its hand; any move ends that.
+Walkers, birds that land and ducks (they fly ashore) can be met; what only swims or soars and the animals of the ruin cannot.
+The first meeting is kept as `met` in `Game.record()` (species: district) and is written on the Wildlife page. It pays nothing.
 
 ## Split screen
 
