@@ -83,6 +83,13 @@ Never read a play action from `Input` directly.
 World code that asks "how close is the player" must use `CityWorld.nearest()` or loop over `CityWorld.players`; `CityWorld.player` is only the first.
 In first person each camera leaves out its own body by render layer, so the other player still sees it.
 
+## City map
+
+The map button opens `ui/city_map.gd`, which `Menus` makes fresh each time while the game is paused. `shaders/city_map.gdshader` paints the
+ground from what the city already has: the control texture of the terrain, `heal_map`, the districts and a grid of the trash that is left
+(`CityMap.measure()`, only items that count towards a district). Houses, pads, bundles and players are drawn on top. A new city needs
+nothing extra, except its bridges in `CityDef.bridges`. Do not mark hidden things on this map before the player finds them.
+
 ## Music
 
 One mood plays at a time. `core/sfx.gd` picks it from the city's healing, waits for the next phrase (`music/cues.json`),

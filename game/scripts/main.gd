@@ -83,6 +83,7 @@ func _load_city(city: String) -> void:
 	world.progress.connect(loading.advance)
 	add_child(world)
 	await world.setup(city)
+	menus.world = world
 	if not _effects_warmed and DisplayServer.get_name() != "headless":
 		await _warm_effects()
 		_effects_warmed = true

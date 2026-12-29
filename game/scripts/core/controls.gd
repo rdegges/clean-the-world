@@ -28,7 +28,7 @@ const MAP := {
 	"zoom_in": [["WU"], [JOY_BUTTON_DPAD_RIGHT], "Zoom in"],
 	"zoom_out": [["WD"], [JOY_BUTTON_DPAD_LEFT], "Zoom out"],
 	"recall": [[KEY_B], [JOY_BUTTON_DPAD_UP], "Return to Reclaimer"],
-	"map": [[KEY_M], [JOY_BUTTON_DPAD_DOWN], "World map"],
+	"map": [[KEY_M], [JOY_BUTTON_DPAD_DOWN], "City map"],
 	"upgrades": [[KEY_TAB], [JOY_BUTTON_BACK], "Upgrades"],
 	"pause": [[KEY_ESCAPE], [JOY_BUTTON_START], "Pause"],
 }

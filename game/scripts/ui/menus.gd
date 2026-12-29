@@ -1,6 +1,6 @@
 class_name Menus
 extends Control
-## Title, pause, settings and world map. Plain Controls with focus, so pads and keyboards just work.
+## Title, pause, settings, city map and world map. Plain Controls with focus, so pads and keyboards just work.
 
 signal play_new
 signal play_continue
@@ -10,6 +10,7 @@ signal resume
 signal to_title
 
 var stack: Array[String] = []
+var world: CityWorld          ## the city that is loaded, for its map
 var _root: Control
 var _last_focus := {}   # screen: index of the button that led to a deeper screen
 var _foot: Label
@@ -76,6 +77,9 @@ func _input(e: InputEvent) -> void:
 		if stack[-1] == "settings":
 			Game.save_settings()
 		back()
+	elif is_open() and stack[-1] == "map" and e is InputEventKey and e.is_action_pressed("map"):   # on a pad this is D-pad down, which moves the focus
+		get_viewport().set_input_as_handled()
+		back()
 
 
 ## Godot repeats a held direction for sliders and lists, but not for moving between controls.
@@ -115,6 +119,7 @@ func _show() -> void:
 		"pause": _pause()
 		"settings": _settings()
 		"map": _map()
+		"world": _world()
 		"confirm_new": _confirm_new()
 		"controls": _controls()
 		"coop": _coop()
@@ -283,7 +288,7 @@ func _pause() -> void:
 	if Controls.seat_lost():
 		v.add_child(UiKit.label("A controller is gone. Press [A] on another one.", 24, UiKit.WARN.lightened(.2), "Medium"))
 	_btn(v, "Resume", back)
-	_btn(v, "World map", func(): open("map", true))
+	_btn(v, "Map", func(): open("map", true))
 	_btn(v, "Settings", func(): open("settings", true))
 	_btn(v, "Controls", func(): open("controls", true))
 	_btn(v, "Save and quit to title", func(): to_title.emit())
@@ -386,7 +391,30 @@ func apply_video() -> void:
 		v.match_root()
 
 
+## The city you are in. The list of all cities is one button further.
 func _map() -> void:
+	_shade(.78)
+	var mid := CenterContainer.new()
+	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(mid)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 36)
+	mid.add_child(row)
+	row.add_child(CityMap.new(world, 920))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(v)
+	var l := UiKit.label(Data.CITIES[world.key].title, 44)
+	l.add_theme_font_override("font", UiKit.spaced("Bold", 8))
+	v.add_child(l)
+	v.add_child(UiKit.label("%d%% alive     %d / %d districts" % [int(world.heal * 100), Game.zones_restored(world.key), world.def.zones.size()], 26, UiKit.LIFE))
+	v.add_child(CityMap.legend(world))
+	_btn(v, "World map", func(): open("world", true))
+	_btn(v, "Back", back)
+
+
+func _world() -> void:
 	var v := _panel("WORLD MAP", 860)
 	for c in Data.CITY_ORDER:
 		var d: Dictionary = Data.CITIES[c]

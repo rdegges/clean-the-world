@@ -1,0 +1,228 @@
+class_name CityMap
+extends Control
+## The current city from above, north up: districts with their progress, trash, water, the Reclaimer and the players.
+## Made fresh each time the map opens; the game is paused meanwhile. The ground itself is shaders/city_map.gdshader.
+## It shows only the trash that counts towards a district, so nothing hidden in the city is given away.
+
+const MARGIN := 9.0                  ## of ground around the playable area, m
+const RIVER := 26.0                  ## the same on a side with water
+const PILE := 110.0                  ## trash in one 2 m cell that counts as a mountain, in Data.TIER_UNITS
+const RUST: Array[Color] = [Color(.36, .12, .07), Color(.58, .21, .10), Color(.80, .30, .12), Color(1, .62, .34)]   ## as in the shader
+const PLAYER_COLOR := [UiKit.AMBER, Color(.42, .70, 1.)]
+
+var world: CityWorld
+var view := Rect2()                  ## the part of the world on the map, m
+var left := PackedFloat32Array()     ## trash per heal cell
+var _font := UiKit.font("Bold")
+var _t := 0.0
+
+
+func _init(w: CityWorld, height: float) -> void:
+	world = w
+	var b := w.def.bounds
+	view = b.grow(MARGIN)
+	var mid := b.get_center()
+	for s in [[SIDE_LEFT, Vector2(b.position.x, mid.y)], [SIDE_RIGHT, Vector2(b.end.x, mid.y)], [SIDE_TOP, Vector2(mid.x, b.position.y)], [SIDE_BOTTOM, Vector2(mid.x, b.end.y)]]:
+		if w.is_water(s[1].x, s[1].y):
+			view = view.grow_side(s[0], RIVER - MARGIN)
+	custom_minimum_size = Vector2(height * view.size.x / view.size.y, height)
+	clip_contents = true
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	left = measure(world)
+	var ground := ColorRect.new()
+	ground.show_behind_parent = true
+	ground.mouse_filter = MOUSE_FILTER_IGNORE
+	ground.set_anchors_preset(PRESET_FULL_RECT)
+	ground.material = _paint()
+	add_child(ground)
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	queue_redraw()
+
+
+## Units of trash in each cell of the healing grid, where the items lie now. Street wreckage does not count.
+static func measure(w: CityWorld) -> PackedFloat32Array:
+	var t := w.trash
+	var out := PackedFloat32Array()
+	out.resize(CityWorld.CELLS * CityWorld.CELLS)
+	for i in t.count:
+		if t.alive[i] and not t.wreck.has(i):
+			var c := w._cell(t.pos[i].x, t.pos[i].z)
+			if c >= 0:
+				out[c] += Data.TIER_UNITS[Data.trash[t.type[i]].tier - 1]
+	return out
+
+
+func _paint() -> ShaderMaterial:
+	var n := CityWorld.CELLS
+	var land := Image.create(n, n, false, Image.FORMAT_RH)
+	var junk := Image.create(n, n, false, Image.FORMAT_RH)
+	for i in n * n:
+		junk.set_pixel(i % n, i / n, Color(left[i] / PILE, 0, 0))
+		var x := (i % n + .5) * CityWorld.CELL - CityWorld.HALF
+		var z := (i / n + .5) * CityWorld.CELL - CityWorld.HALF
+		land.set_pixel(i % n, i / n, Color(world.height_at(x, z) - world.water_level, 0, 0))
+	var zones := PackedVector4Array()
+	var done: Array = Game.city_state(world.key).restored
+	for i in world.def.zones.size():
+		var z: Dictionary = world.def.zones[i]
+		zones.append(Vector4(z.pos.x, z.pos.y, z.radius, 1.0 if done[i] else 0.0))
+	var b := world.def.bounds
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/city_map.gdshader")
+	m.set_shader_parameter("control", world._ground_material.get_shader_parameter("control"))
+	m.set_shader_parameter("terrain", ImageTexture.create_from_image(land))
+	m.set_shader_parameter("trash", ImageTexture.create_from_image(junk))
+	m.set_shader_parameter("view", Vector4(view.position.x, view.position.y, view.size.x, view.size.y))
+	m.set_shader_parameter("bounds", Vector4(b.position.x, b.position.y, b.size.x, b.size.y))
+	m.set_shader_parameter("alive", world.heal)
+	m.set_shader_parameter("zones", zones)
+	m.set_shader_parameter("zone_count", zones.size())
+	m.set_shader_parameter("here", world.zone_at(world.player.position.x, world.player.position.z) if world.players.size() < 2 else -1)
+	m.set_shader_parameter("water", world.def.water_color)
+	return m
+
+
+## From world metres to a point on the map.
+func at(x: float, z: float) -> Vector2:
+	return (Vector2(x, z) - view.position) / view.size * size
+
+
+func _draw() -> void:
+	var m := size.y / view.size.y      # pixels per metre
+	for r in world._rebuilds:
+		if not r.far:
+			_house(r)
+	for b in world.def.bridges:
+		_bridge(Rect2(at(b.position.x, b.position.y), b.size * m))
+	for b in world.bundles.all:
+		mark(self, "bundle", at(b.position.x, b.position.z), clampf(4.5 + b.size_ * 2.0, 5, 8))
+	if Game.stat.relay > 0:
+		for p in world.pads:
+			mark(self, "pad", at(p.x, p.z), 15)
+	var base := world.reclaimer.position
+	draw_arc(at(world.charge.middle.x, world.charge.middle.z), Data.CHARGE_R * m, 0, TAU, 40, Color(UiKit.AMBER, .7), 2, true)
+	mark(self, "home", at(base.x, base.z), 17)
+	for i in world.def.zones.size():
+		_name_zone(i)
+	for i in world.players.size():
+		var p := world.players[i]
+		var c := at(p.position.x, p.position.z)
+		var beat := fmod(_t * .7 + i * .5, 1.0)
+		draw_arc(c, 14 + beat * 20, 0, TAU, 40, Color(PLAYER_COLOR[i], (1 - beat) * .8), 2.5, true)
+		mark(self, "player_%d" % i, c, 15, p.cam.yaw)
+	draw_rect(Rect2(Vector2.ZERO, size), UiKit.LINE, false, 2)
+	var n := Vector2(size.x - 30, 44)
+	draw_colored_polygon(PackedVector2Array([n + Vector2(0, -26), n + Vector2(8, -8), n + Vector2(-8, -8)]), UiKit.TEXT)
+	_text(n + Vector2(0, 16), "N", 24, UiKit.TEXT)
+
+
+func _house(r: Dictionary) -> void:
+	var whole: Node3D = r.whole
+	var bb: AABB = r.box
+	var pts := PackedVector2Array()
+	for c in [bb.position, bb.position + Vector3(bb.size.x, 0, 0), bb.position + Vector3(bb.size.x, 0, bb.size.z), bb.position + Vector3(0, 0, bb.size.z)]:
+		var q: Vector3 = whole.transform * c
+		pts.append(at(q.x, q.z))
+	draw_colored_polygon(pts, Color(.085, .085, .09).lerp(Color(.50, .37, .30), r.built))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(.30, .29, .28).lerp(Color(.74, .60, .48), r.built), 1.5, true)
+
+
+func _bridge(r: Rect2) -> void:
+	draw_rect(r, Color(.17, .18, .19))
+	var n := int(r.size.x / r.size.y)
+	for i in n:      # trusses
+		var a := r.position + Vector2(r.size.x * i / n, 0)
+		draw_line(a, a + Vector2(r.size.x / n, r.size.y), Color(.42, .43, .43), 1.5, true)
+		draw_line(a + Vector2(0, r.size.y), a + Vector2(r.size.x / n, 0), Color(.42, .43, .43), 1.5, true)
+	draw_rect(r, Color(.55, .55, .54), false, 2)
+
+
+func _name_zone(i: int) -> void:
+	var z: Dictionary = world.def.zones[i]
+	var c := at(z.pos.x, z.pos.y)
+	var done: bool = Game.city_state(world.key).restored[i]
+	if done and Game.stat.relay > 0:      # its relay pad is in the middle
+		c.y += 44
+	_text(c, z.name, 25, UiKit.LIFE.lightened(.25) if done else UiKit.TEXT)
+	if done:
+		_text(c + Vector2(0, 27), "Restored", 23, UiKit.LIFE)
+		return
+	var p := world.trash.zone_progress(i)
+	_text(c + Vector2(0, 27), "%d%% cleared" % int(p * 100), 23, UiKit.TEXT)
+	_progress(self, Rect2(c + Vector2(-60, 36), Vector2(120, 6)), p)
+
+
+## The tick marks where a district is restored.
+static func _progress(on: CanvasItem, r: Rect2, p: float) -> void:
+	on.draw_rect(r.grow(2), Color(0, 0, 0, .7))
+	on.draw_rect(Rect2(r.position, Vector2(r.size.x * p, r.size.y)), UiKit.LIFE)
+	on.draw_rect(Rect2(r.position + Vector2(r.size.x * Data.ZONE_RESTORE - 1, -4), Vector2(2, 14)), UiKit.TEXT)
+
+
+func _text(c: Vector2, s: String, px: int, col: Color) -> void:
+	px = int(px * clampf(Game.settings.text_scale, .8, 1.3))
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var q := Vector2(clampf(c.x - w / 2, 8, maxf(8, size.x - w - 8)), c.y)
+	draw_string_outline(_font, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 9, Color(.02, .02, .02, .9))
+	draw_string(_font, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+
+## What the symbols mean. Only those that are on the map now.
+static func legend(w: CityWorld) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	var rows := []
+	for i in w.players.size():
+		rows.append(["player_%d" % i, "You" if w.players.size() < 2 else "Player %d" % (i + 1), 11])
+	rows.append(["home", "Reclaimer", 12])
+	if Game.stat.relay > 0 and not w.pads.is_empty():
+		rows.append(["pad", "Relay Pad", 12])
+	if not w.bundles.all.is_empty():
+		rows.append(["bundle", "Scrap left behind", 7])
+	if Game.zones_restored(w.key) < w.def.zones.size():
+		rows.append(["trash", "Trash: brighter is deeper", 0])
+		rows.append(["goal", "Restored at %d%%" % int(Data.ZONE_RESTORE * 100), 0])
+	for r in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(56, 38)
+		if r[0] == "trash":
+			icon.draw.connect(func():
+				for k in RUST.size():
+					icon.draw_rect(Rect2(k * 14, 10, 14, 18), RUST[k]))
+		elif r[0] == "goal":
+			icon.draw.connect(func(): _progress(icon, Rect2(0, 16, 56, 6), .5))
+		else:
+			icon.draw.connect(func(): mark(icon, r[0], Vector2(28, 19), r[2]))
+		row.add_child(icon)
+		row.add_child(UiKit.label(r[1], 24, UiKit.TEXT, "Medium"))
+		v.add_child(row)
+	return v
+
+
+## One symbol, for the map and its legend.
+static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0) -> void:
+	var ink := Color(.03, .03, .03, .92)
+	match kind:
+		"bundle":
+			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
+				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
+		"home", "pad":
+			var col: Color = UiKit.AMBER if kind == "home" else UiKit.CORE
+			on.draw_circle(c, r + 3, ink)
+			on.draw_arc(c, r + 3, 0, TAU, 40, col, 2, true)
+			on.draw_texture_rect(UiKit.icon(kind, col), Rect2(c - Vector2.ONE * r * .8, Vector2.ONE * r * 1.6), false)
+		_:      # a player: an arrow that points where the camera looks
+			for k in [[r + 5, ink], [r, PLAYER_COLOR[int(kind.right(1))]]]:
+				var pts := PackedVector2Array()
+				for q in [Vector2(0, -1.15), Vector2(.8, .85), Vector2(0, .45), Vector2(-.8, .85)]:
+					pts.append(c + (q * k[0]).rotated(-yaw))
+				on.draw_colored_polygon(pts, k[1])

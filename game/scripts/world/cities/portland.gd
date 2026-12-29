@@ -19,6 +19,7 @@ func _init() -> void:
 		"old_town_2": AABB(Vector3(-9.85, 0, -9.363023), Vector3(19.7, 28.5, 17.038023)),
 		"old_town_3": AABB(Vector3(-6.35, 0, -7.60), Vector3(12.7, 24.6, 14.275)),
 	}
+	bridges = [Rect2(33, -90.5, 176, 13)]
 	peaks = [
 		# the park, framing the first view towards the bridge
 		[9, -12, 13, 13], [38, -10, 8.5, 9], [23, -46, 13, 14],

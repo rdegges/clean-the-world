@@ -396,7 +396,7 @@ func place_ruined(model: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> Nod
 	var bb: AABB = Mats.mesh(city_model(model)).get_aabb()
 	# Look up the healing in front of the facade: the cells below the house itself never held trash.
 	var at := whole.position + whole.basis * Vector3(bb.get_center().x, 0, bb.position.z - 5.0)
-	_rebuilds.append({"at": at, "whole": whole, "ruin": ruin, "tall": bb.size.y * scale_, "built": -1.0, "far": false})
+	_rebuilds.append({"at": at, "whole": whole, "ruin": ruin, "box": bb, "tall": bb.size.y * scale_, "built": -1.0, "far": false})
 	_set_built(_rebuilds[-1], 0.0)
 	return whole
 
