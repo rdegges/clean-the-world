@@ -208,11 +208,13 @@ func _name_zone(i: int) -> void:
 	var done: bool = Game.city_state(world.key).restored[i]
 	if done and Game.stat.relay > 0:      # its relay pad is in the middle
 		c.y += 44
-	# Keep the marker at the actual find and move the label below it.
-	for capsule in _capsules:
-		var offset := at(capsule.position.x, capsule.position.z) - c
-		if absf(offset.x) < 110 and offset.y > -44 and offset.y < 60:
-			c.y += offset.y + 48
+	# Move the label, never the find. Leave room for both lines at large text sizes.
+	for dy in [0, 76, -80]:
+		var label := Rect2(c + Vector2(-110, dy - 46), Vector2(220, 110))
+		if label.position.y < 0 or label.end.y > size.y:
+			continue
+		if not _capsules.any(func(cap): return label.has_point(at(cap.position.x, cap.position.z))):
+			c.y += dy
 			break
 	_text(c, z.name, 25, UiKit.LIFE.lightened(.25) if done else UiKit.TEXT)
 	if done:
