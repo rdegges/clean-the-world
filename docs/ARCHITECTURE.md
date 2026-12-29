@@ -92,6 +92,12 @@ To see all fittings at once: `tools/direct build/fits portland fits:20,1` (yaw, 
 first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Reclaimer or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
 
+## Dive punch
+
+A fresh press of punch in the air, after a jump or a fall over 1 m, belongs to `player/dive.gd`. No other attack starts while
+`Dive.flying()` is true, and jump and dash wait until HOD-7 is up again. One dive does at most half the damage of a full Ground Slam
+without its upgrades, on a smaller area (`Data.DIVE_*`), and dives in a row stay below slams in a row. Keep it so.
+
 ## Interact button
 
 `player/interact.gd` decides what the interact button (E / X) does. A feature adds a source once, for example in `Player._ready()`:

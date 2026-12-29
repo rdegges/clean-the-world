@@ -137,6 +137,14 @@ func _process(dt: float) -> void:
 			q = q.lerp(Vector3(.40, lerpf(-.35, .52, c), d0 * 1.1), minf(1.0, c * 4.0))
 			aim = aim.lerp(Vector3(-.1, .95, -.35), c)
 			fast = 24.0
+		var dv := p.dive.pose()
+		if p.dive.state != Dive.NONE:
+			if s == p.dive.side:
+				q = q.lerp(Vector3(home.x + .14, home.y + .30, d0 * .74), dv.x).lerp(Vector3(.12, -.42, d0 * PUNCH[_tier]), dv.y)
+				aim = aim.lerp(Vector3(-.1, -.45, -.9), dv.y)
+			else:
+				q.y -= .25 * dv.y
+			fast = 40.0
 		var un := p.unloader
 		if un.busy():
 			var ph := un.phase3()
