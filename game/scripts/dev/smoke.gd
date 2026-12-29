@@ -406,6 +406,17 @@ func _photo_mode() -> void:
 	_check("the photo camera stays out of walls (%d inside)" % inside, inside == 0)
 	await _press(JOY_BUTTON_Y)
 	_check("controller: Y puts the photo camera back", photo.cam.position.distance_to(from[0]) < .1 and photo.roll == 0 and photo.fov == from[1])
+	photo.roll = .2
+	photo.fov = 49
+	await _frames(2)
+	var custom := photo.cam.transform
+	await _press(JOY_BUTTON_RIGHT_STICK)
+	_check("R3 frames the robot in city view", photo.cam.position.distance_to(custom.origin) > .5 and photo.cam.is_position_in_frustum(p.chest()) and photo.roll == 0)
+	await _key(KEY_V)
+	_check("V restores the previous photo composition", photo.cam.transform.is_equal_approx(custom) and is_equal_approx(photo.fov, 49))
+	await _key(KEY_V)
+	await _press(JOY_BUTTON_Y)
+	_check("reset leaves city view", photo._previous.is_empty() and photo.cam.position.distance_to(from[0]) < .1 and photo.fov == from[1])
 	PhotoMode.folder = "user://smoke_photos"
 	var im := Image.create(8, 8, false, Image.FORMAT_RGB8)
 	var made := [PhotoMode.keep(im, "portland"), PhotoMode.keep(im, "portland")]
