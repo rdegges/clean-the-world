@@ -7,7 +7,6 @@ const PAGES := ["Memories", "Wildlife", "Trash"]
 const TALL := 730.0                  ## of the part that scrolls
 const WIDE := 1400.0
 const SCROLL := 900.0                ## speed, units per second
-const HIDDEN := Color(.46, .44, .40)
 
 var world: CityWorld
 var page := 0
@@ -72,6 +71,26 @@ func _heading(to: Control, text: String, first := false) -> void:
 
 
 # ---- the memory of each district and the lines of its time capsules ---------------------------
+func _district(v: Control, z: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	v.add_child(row)
+	_line(row, world.def.zones[z].name, UiKit.TEXT, 26, "SemiBold")
+	if Game.city_state(world.key).restored[z]:
+		row.add_child(UiKit.label("Restored", 24, UiKit.LIFE))
+		return
+	var p := world.trash.zone_progress(z)
+	var bar := Control.new()
+	bar.custom_minimum_size.x = 220
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.draw.connect(func(): CityMap._progress(bar, Rect2(0, bar.size.y / 2 - 4, bar.size.x, 8), p))
+	row.add_child(bar)
+	var status := UiKit.label("%d%% cleared" % int(p * 100), 24)
+	status.custom_minimum_size.x = 160
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(status)
+
+
 func _memories(v: Control) -> void:
 	var st := Game.record(world.key)
 	var zones := world.def.zones
@@ -80,18 +99,25 @@ func _memories(v: Control) -> void:
 	for zn in zones:
 		all += zn.get("capsules", []).size()
 	_heading(v, "%d of %d memories     %d of %d time capsules" % [st.memories.size(), zones.size(), lines.size(), all], true)
+	if lines.size() < all:
+		_line(v, "Use the survey pulse near piles. Dig where they glow, then walk up to uncovered capsules.", UiKit.CORE)
+	_line(v, "Clear %d%% of a district to restore it and uncover its memory." % int(Data.ZONE_RESTORE * 100))
 	for z in zones.size():
-		_heading(v, zones[z].name)
+		_district(v, z)
 		if z in st.memories:
 			_line(v, zones[z].memory, UiKit.LIFE)
-		else:
-			_line(v, "Restore this district to find its memory.", HIDDEN)
-		var here := lines.filter(func(c): return c.zone == z)
-		for c in here:
-			_line(v, c.line, UiKit.AMBER)
-		var left: int = zones[z].get("capsules", []).size() - here.size()
-		if left > 0:
-			_line(v, "%d time capsule%s still to find." % [left, "" if left == 1 else "s"], HIDDEN)
+		for c in lines:
+			if c.zone == z:
+				_line(v, c.line, UiKit.AMBER)
+		var remaining := world.capsules.all.filter(func(c): return c.id / Capsules.PER_ZONE == z)
+		if not remaining.is_empty():
+			var buried := remaining.filter(func(c): return c.buried).size()
+			var clues := PackedStringArray()
+			if buried > 0:
+				clues.append("%d buried" % buried)
+			if buried < remaining.size():
+				clues.append("%d uncovered" % (remaining.size() - buried))
+			_line(v, "Time capsules     " + "     ".join(clues), UiKit.CORE)
 
 
 # ---- animals that came back -------------------------------------------------------------------

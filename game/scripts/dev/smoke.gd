@@ -78,6 +78,8 @@ func _journal() -> void:
 		for k in Capsules.PER_ZONE:
 			fine = fine and (zn.capsules[k] in said) == (z * Capsules.PER_ZONE + k in st.capsules)
 	_check("journal: shows the memories and capsules that were found, and hides the others", fine and st.memories.size() == 1 and st.capsules.size() > 0)
+	_check("journal: shows restoration and capsule clues", "Restored" in said and "Clear 90% of a district to restore it and uncover its memory." in said and
+		said.any(func(s): return s.ends_with(" uncovered")) and said.any(func(s): return s.ends_with(" buried")))
 	j._scroll.get_child(0).custom_minimum_size.y = 2000      # as if the page were long
 	Input.action_press("ui_down")
 	await _frames(12)
@@ -3216,6 +3218,7 @@ func _second_shift(full: int) -> void:
 	for l in menus._root.find_children("*", "Label", true, false):
 		said.append(l.text)
 	_check("shift: the journal keeps the memories", said.has("5 of 5 memories     %d of 15 time capsules" % opened.size()) and said.has(main.world.def.zones[3].memory))
+	_check("shift: the journal shows current cleanup alongside old memories", "0% cleared" in said and not "Restored" in said)
 	menus.close_all()
 	main._resume()
 	# A district, then save and continue.
