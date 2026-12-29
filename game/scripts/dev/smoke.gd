@@ -108,6 +108,9 @@ func _city_map() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("controller: D-pad down opens the city map", menus.stack == ["map"] and get_tree().paused)
 	var map: CityMap = menus._root.find_children("*", "CityMap", true, false)[0]
+	_check("map: small gains are visible", CityMap.percent(0) == "0%" and CityMap.percent(.0002) == "<0.1%" and CityMap.percent(.006) == "0.6%")
+	_check("map: bloom targets advance to restoration", CityMap.percent(.2499) == "24%" and CityMap.next_goal(.2499) == "Next bloom at 25%" and
+			CityMap.next_goal(.25) == "Next bloom at 50%" and CityMap.next_goal(.5) == "Next bloom at 75%" and CityMap.next_goal(.75) == "Restored at 90%")
 	var sum := 0.0
 	for u in map.left:
 		sum += u
