@@ -94,9 +94,12 @@ func _on_zone(key: String, z: int) -> void:
 	var full: bool = Game.zones_restored(key) == world.def.zones.size()
 	if player == null or player.seat.index < 1:
 		Sfx.play("city_restored" if full else "district_restored", -2)
-	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE", zn.memory, UiKit.LIFE)
-	if full:
+	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE", zn.memory if Game.shift == 1 else "", UiKit.LIFE)      # a memory is found only once
+	if full and Game.shift > 1:
+		card(Game.city_title(), "SHIFT DONE     +2 CORES", "The same bench, the same river. You sit down for a minute before you look at the world map.", UiKit.LIFE)
+	elif full:
 		card(Data.CITIES[key].title + " LIVES", "CITY RESTORED     +2 CORES", "Something is singing in the trees. You stop to listen. It takes you a while to notice you have stopped.", UiKit.LIFE)
+		card("SHIFT 2 IS OPEN", "The world map has it. This city stays as it is.", "", UiKit.CORE)
 	_flash = 1
 
 
@@ -243,7 +246,7 @@ func _draw() -> void:
 		ly = M + 154
 	_ready_line.draw(self, M, ly)
 	# --- top right: city and district
-	_text(Vector2(W - M, M + 18), Data.CITIES[world.key].title, 24, UiKit.TEXT, 2, _fs)
+	_text(Vector2(W - M, M + 18), Game.city_title(), 24, UiKit.TEXT, 2, _fs)
 	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)
 	_text(Vector2(W - M, M + 62), "%d%% alive" % int(world.heal * 100), 24, UiKit.DIM, 2, _fm)
 	# Survey expands the district ledger. Keep the active row in view otherwise.

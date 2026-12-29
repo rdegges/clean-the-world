@@ -2142,6 +2142,7 @@ func _run() -> void:
 		not p.locked() and not p.cam.override and p.cam.cam.current and p.battery > 5 and main.hud.visible and main.hud.player == p)
 
 	await _coop()
+	await _second_shift(full)
 
 	# A new game over an old one starts clean.
 	await main.to_title()
@@ -2161,6 +2162,118 @@ func _run() -> void:
 	DirAccess.remove_absolute(Game.save_path)
 	print("SMOKE %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))
 	get_tree().quit(1 if _failed else 0)
+
+
+## A restored city offers a later shift beside itself. That one is a fresh, tougher city, and takes nothing from the first.
+func _second_shift(full: int) -> void:
+	var menus: Menus = main.menus
+	var rows := func() -> Array: return menus._buttons().map(func(b): return b.text)
+	var click := func(start: String): for b in menus._buttons(): if b.text.begins_with(start): b.pressed.emit(); return
+	var playing := func(): return main.state == "play" and not main._busy
+	await main.to_title()
+	menus.play_continue.emit()
+	await _until(playing)
+	main._open_screen("map")
+	menus.open("world", true)
+	_check("shift: not offered before the city is restored", Game.shift_open("portland") == 0 and rows.call() == ["Back"])
+	menus.close_all()
+	main._resume()
+	main.world.trash.hold_zones = true
+	for z in 5:
+		Game.restore_zone("portland", z)
+	main.world.heal = .9
+	Game.city_state().heal = .9
+	Game.city_state().species = ["Mallards", "Bees"]
+	var first := Game.record()
+	var opened: Array = first.capsules.duplicate()
+	var cores := Game.cores
+	var skills := Game.skills.duplicate()
+	Game.stat.photo = 1.0
+	Game.stat.zone_power = .06
+	var income := Game.passive_income()
+	var worth := Game.power_cell(3)
+	var sample := [main.world.trash.hp0[0] / Data.TIER_HP[Data.trash[main.world.trash.type[0]].tier - 1], main.world.trash.home.slice(0, 400)]
+	main._open_screen("map")
+	menus.open("world", true)
+	_check("shift: the world map offers the second one next to the restored city", rows.call().size() == 2 and rows.call()[0].begins_with("PORTLAND, SHIFT 2     Buried")
+		and menus._root.find_children("*", "Button", true, false).any(func(b): return b.disabled and b.text.begins_with("PORTLAND, RESTORED") and b.text.ends_with("You are here")))
+	click.call("PORTLAND, SHIFT 2")
+	_check("shift: asks first, with the safe answer in front", menus.stack[-1] == "confirm_shift" and rows.call() == ["Not now", "Start shift 2"] and Game.shifts.is_empty())
+	click.call("Not now")
+	_check("shift: No leads back", menus.stack[-1] == "world" and Game.shift == 1)
+	click.call("PORTLAND, SHIFT 2")
+	main.world.queue[2] = 100.0
+	main.world.queued = 100.0
+	main.player.hopper[1] = 9.0
+	main.player.carried = 9.0
+	var due := Game.watts + 100 * Game.unit_value("metals", main.world.heal)
+	click.call("Start shift 2")
+	_check("shift: pays what the press still holds", Game.watts >= due - .1)
+	await _until(func(): return playing.call() and Game.shift == 2)
+	_check("shift: the load waits in the restored city, which heals to the end", first.bundles.reduce(func(a, b): return a + b[3], 0.0) >= 8.9 and first.heal == 1.0)
+	var kept: Dictionary = first.duplicate(true)
+	var tf: TrashField = main.world.trash
+	_check("shift: the city is buried again (%d of %d)" % [tf.alive_total, full], tf.alive_total == tf.count and absf(float(tf.count) / full - 1) < .1 and main.world.heal < .1 and Game.zones_restored("portland") == 0)
+	_check("shift: in other piles", tf.home.slice(0, 400) != sample[1])
+	_check("shift: tougher and richer", is_equal_approx(tf.hp0[0] / Data.TIER_HP[Data.trash[tf.type[0]].tier - 1], sample[0] * Data.SHIFT_HP[0]) and is_equal_approx(Game.power_cell(3), worth * Data.SHIFT_VALUE[0]))
+	_check("shift: no opening, and its number on the screen", main.player.flight == null and main.hud._card.get("title", main.hud._cards[0].title if main.hud._cards.size() else "") == "PORTLAND, SHIFT 2")
+	_check("shift: keeps cores, upgrades and the first city", Game.cores == cores and Game.skills == skills and first.restored == [true, true, true, true, true])
+	Game.stat.photo = 1.0
+	Game.stat.zone_power = .06
+	Game.stat.species = 0.0
+	_check("shift: the restored city still pays and still counts", Game.passive_income() >= income * .99 and Game.total_restored() == 5 and is_equal_approx(Game.damage_mult(0), 1.3) and Game.total_memories() == 5 and Game.total_species() == 2)
+	_check("shift: hides only the time capsules that nobody opened", main.world.capsules.all.size() == 15 - opened.size() and main.world.capsules.all.all(func(c): return not c.id in opened and c.buried))
+	_check("shift: milestones start again", Game.city_state().milestones == [[], [], [], [], []] and first.milestones != Game.city_state().milestones)
+	var said := []
+	menus.world = main.world
+	main._open_screen("pause")
+	menus.open("journal", true)
+	for l in menus._root.find_children("*", "Label", true, false):
+		said.append(l.text)
+	_check("shift: the journal keeps the memories", said.has("5 of 5 memories     %d of 15 time capsules" % opened.size()) and said.has(main.world.def.zones[3].memory))
+	menus.close_all()
+	main._resume()
+	# A district, then save and continue.
+	tf.hold_zones = true
+	Game.restore_zone("portland", 0)
+	_check("shift: a district pays a core and is no new memory", Game.cores == cores + 1 and Game.total_memories() == 5 and Game.total_restored() == 6 and first.restored.count(true) == 5)
+	for i in 300:
+		if tf.alive[i]:
+			tf._remove(i)
+	main.store()
+	_check("shift: nothing in it changes the first city", Game.record() == kept)
+	var left := _left()
+	await main.to_title()
+	Game.new_game()
+	_check("shift: a new game forgets it", Game.shift == 1 and Game.shifts.is_empty())
+	Game.load_game()
+	main._drop_world()
+	menus.play_continue.emit()
+	await _until(playing)
+	_check("shift: continue goes on with it (%d left, was %d)" % [_left(), left], Game.shift == 2 and _left() == left and Game.zones_restored("portland") == 1 and is_equal_approx(main.world.trash.hp0[0] / Data.TIER_HP[Data.trash[main.world.trash.type[0]].tier - 1], sample[0] * Data.SHIFT_HP[0]))
+	# Back to the restored city, which is as it was.
+	main._open_screen("map")
+	menus.open("world", true)
+	_check("shift: the map shows its progress and the way back", rows.call().size() == 2 and rows.call()[0].begins_with("PORTLAND, RESTORED") and Game.shift_begun("portland"))
+	click.call("PORTLAND, RESTORED")
+	await _until(func(): return playing.call() and Game.shift == 1)
+	_check("shift: the restored city is untouched", Game.zones_restored("portland") == 5 and Game.record().capsules == opened and Game.shifts.portland.restored.count(true) == 1)
+	# The next shift needs the end of this one.
+	_check("shift: the one that was begun stays on offer", Game.shift_open("portland") == 2)
+	Game.shifts.portland.restored = [true, true, true, true, true]
+	_check("shift: then comes the third", Game.shift_open("portland") == 3 and not Game.shift_begun("portland") and Game.total_restored() == 10)
+	main._open_screen("map")
+	menus.open("world", true)
+	_check("shift: the finished one stays on the map until then", rows.call().size() == 3 and rows.call()[0].begins_with("PORTLAND, SHIFT 2") and rows.call()[0].ends_with("5 / 5 districts") and rows.call()[1].begins_with("PORTLAND, SHIFT 3     Buried"))
+	click.call("PORTLAND, SHIFT 3")
+	_check("shift: says that the finished one goes", menus._root.find_children("*", "Label", true, false).any(func(l): return "Shift 2 is cleared away" in l.text))
+	menus.back()
+	click.call("PORTLAND, SHIFT 2")
+	await _until(func(): return playing.call() and Game.shift == 2)
+	_check("shift: and can be visited", Game.shift == 2 and Game.zones_restored("portland") == 5 and Game.shifts.portland.shift == 2)
+	Game.enter("portland", 3)
+	_check("shift: the third starts empty, and nothing is forgotten", Game.total_restored() == 10 and Game.zones_restored("portland") == 0 and is_equal_approx(Game.city_hp(), Data.SHIFT_HP[0] * Data.SHIFT_HP[1]))
+	Game.enter("portland")
 
 
 ## The line under the Watts must come with news, or at the Reclaimer, and else stay away.

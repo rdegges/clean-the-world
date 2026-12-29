@@ -2,7 +2,8 @@ class_name Capsules
 extends Node3D
 ## Time capsules: little canisters that people left inside the big piles, three per district. Dig one free and walk up to it, and it
 ## opens: a line from someone who lived here, and some Watts. They are not trash items, so they change nothing in saved layouts.
-## The lines are "capsules" in CityDef.zones. Saved is which ones were opened: city_state().capsules, as zone * PER_ZONE + number.
+## The lines are "capsules" in CityDef.zones. Saved is which ones were opened: Game.record().capsules, as zone * PER_ZONE + number.
+## A later shift hides again only those that nobody has opened yet.
 
 signal opened(line: String, watts: float)
 
@@ -36,7 +37,7 @@ class TimeCapsule extends Node3D:
 static func found(city: String) -> Array[Dictionary]:
 	var zones := CityWorld.load_def(city).zones
 	var out: Array[Dictionary] = []
-	for id: int in Game.city_state(city).get("capsules", []):
+	for id: int in Game.record(city).get("capsules", []):
 		var z := id / PER_ZONE
 		out.append({"id": id, "zone": z, "line": zones[z].capsules[id % PER_ZONE]})
 	return out
@@ -54,7 +55,7 @@ func place() -> void:
 	for i in tf.count:
 		if tf.slab[i]:
 			hosts[tf.zone[i]].append(i)
-	var st := Game.city_state(world.key)
+	var st := Game.record(world.key)
 	var taken: Array[Vector2] = []
 	for z in world.def.zones.size():
 		for k in world.def.zones[z].get("capsules", []).size():
@@ -239,7 +240,7 @@ func _unlock(c: TimeCapsule) -> void:
 
 ## Counts as found only now, together with its line, so that leaving in between loses neither.
 func _read(c: TimeCapsule) -> void:
-	Game.city_state(world.key).capsules.append(c.id)
+	Game.record(world.key).capsules.append(c.id)
 	var w := Game.power_cell(5)
 	Game.add_watts(w)
 	opened.emit(world.def.zones[c.id / PER_ZONE].capsules[c.id % PER_ZONE], w)

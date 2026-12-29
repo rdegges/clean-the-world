@@ -111,7 +111,7 @@ func _key(x: float, z: float) -> int:
 func generate() -> void:
 	var def := world.def
 	var rng := RandomNumberGenerator.new()
-	rng.seed = def.seed_ * 1009 + 17
+	rng.seed = def.seed_ * 1009 + 17 + (Game.shift - 1) * 7919      # every shift buries the city in its own way
 	var types := Data.trash_for(world.key)
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -629,7 +629,7 @@ func _append(t: int, p: Vector3, q: Quaternion, s: float, zi: int, rng: RandomNu
 	off.append(Vector3.ZERO)
 	home.append(Vector2(p.x, p.z))
 	type.append(t)
-	var h: float = Data.TIER_HP[d.tier - 1] * Data.CITIES[world.key].hp
+	var h: float = Data.TIER_HP[d.tier - 1] * Game.city_hp()
 	hp.append(h)
 	hp0.append(h)
 	rad.append(.3)

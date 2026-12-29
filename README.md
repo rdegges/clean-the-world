@@ -60,6 +60,8 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 
+When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
+
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
 
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)

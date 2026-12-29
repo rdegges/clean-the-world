@@ -28,6 +28,7 @@ const TIPS := [
 var share := 0.0                         ## of the work done, 0 to 1
 var tip := -1
 var _city := {}
+var _title := ""
 var _settle := -1                        ## frames left before it fades, -1 = still loading
 var _shown := 1.0                        ## fades to 0 at the end
 var _rng := RandomNumberGenerator.new()  ## its own, so that a seeded run stays the same
@@ -43,8 +44,9 @@ func _ready() -> void:
 	hide()
 
 
-func open(city: String) -> void:
+func open(city: String, shift := 1) -> void:
 	_city = Data.CITIES[city]
+	_title = Game.city_title(city, shift)
 	share = 0.0
 	_settle = -1
 	var last := tip
@@ -89,7 +91,7 @@ func _draw() -> void:
 		return
 	var big: float = Game.settings.text_scale
 	var y := size.y - 250
-	draw_string(_name_font, Vector2(LEFT - 4, y), _city.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 104, Color(UiKit.TEXT, a))
+	draw_string(_name_font, Vector2(LEFT - 4, y), _title, HORIZONTAL_ALIGNMENT_LEFT, -1, 104, Color(UiKit.TEXT, a))
 	draw_string(_place_font, Vector2(LEFT, y + 48), String(_city.place).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * big), Color(UiKit.AMBER, a))
 	var bar := Rect2(LEFT, y + 84, size.x - LEFT * 2, 5)
 	draw_rect(bar, Color(.16, .155, .145, a))

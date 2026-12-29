@@ -28,6 +28,18 @@ times, so adjust them when you add a slow step. The city stands still until `tra
 The title screen shows the saved city, so Continue, and co-op on a saved game, take that world over and only
 add new robots.
 
+## Shifts
+
+A restored city can be cleaned again. `Game.shift` is the shift of the loaded city: 1 is the first one, with its state in `Game.cities`. A later
+shift never changes the trash, districts or milestones there. `Game.shifts` holds one later shift per city, and the next shift replaces a finished one. `CityWorld` does not know about
+this: it is built the same way, and `Game.enter()` decides before that which state it gets.
+
+* `Game.city_state()` is the city as it is now: dead trash, districts, bundles, milestones and the animals that are back. Each shift has its own.
+* `Game.record()` is what the player keeps: memories, time capsules and species. The journal and the upgrades that count them read only this.
+  A later shift finds no memory twice, and hides only the time capsules that nobody opened yet.
+* Living land and the bots left behind earn for the restored city during a later shift. What heals in that shift adds no income. Bloomstorm counts the districts of all shifts.
+* Use `Game.city_hp()`, `city_value()` and `city_title()`, not `Data.CITIES`, for anything about the loaded city.
+
 ## Healing
 
 `heal_map` is a global shader texture that covers the 256 m world square (`world_rect`). 0 is ruin and 1 is healed.

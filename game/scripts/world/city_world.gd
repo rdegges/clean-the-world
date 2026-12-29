@@ -169,6 +169,8 @@ func setup(city: String) -> void:
 		fauna.connect("species_arrived", func(n: String):
 			if not n in st.species:
 				st.species.append(n)
+				if not n in Game.record(key).species:
+					Game.record(key).species.append(n)
 				species_arrived.emit(n))
 	Game.zone_restored.connect(_celebrate)
 	await pace(.96)
@@ -234,6 +236,25 @@ func _press(dt: float) -> void:
 		_batch.fill(0)
 		_paid = 0
 		_paid_t = 0
+
+
+## Before the robots travel on: what the press still holds is paid now, and what they carry waits here in a bundle.
+func pack_up() -> void:
+	for p in players:
+		p.unloader._stop()      # an armful in its hands goes back into the hopper
+	for m in 5:
+		_paid += queue[m] * Game.unit_value(Data.MATERIALS[m], heal)
+		for p in players:
+			if p.hopper[m] > 0:
+				bundles.add(p.position, m, p.hopper[m])
+				p.hopper[m] = 0
+	for p in players:
+		p.carried = 0
+	queue.fill(0)
+	queued = 0
+	if _paid > 0:
+		Game.add_watts(_paid)
+	_paid = 0
 
 
 ## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the press.

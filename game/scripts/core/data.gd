@@ -49,6 +49,10 @@ const CITIES := {
 	"washington_dc": {"title": "WASHINGTON D.C.", "place": "The National Mall", "country": "District of Columbia, USA", "geo": Vector2(-77.0, 38.9), "hp": 120.0, "value": 40.0},
 	"hong_kong": {"title": "HONG KONG", "place": "Tsim Sha Tsui & Victoria Harbour", "country": "China", "geo": Vector2(114.2, 22.3), "hp": 380.0, "value": 100.0},
 }
+## A finished city can be cleaned again: [toughness or worth of the second shift, growth with every shift after it]. Whoever finishes a
+## city has most upgrades, so the second shift takes a big step: below about 10 packed scrap would still break at one punch.
+const SHIFT_HP := [12.0, 3.0]
+const SHIFT_VALUE := [6.0, 2.5]
 const CITY_ORDER := ["portland", "los_angeles", "san_francisco", "miami", "washington_dc", "hong_kong"]
 
 ## Base stats before upgrades.
