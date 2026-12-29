@@ -13,6 +13,7 @@ const PLAYER_COLOR := [UiKit.AMBER, Color(.42, .70, 1.)]
 var world: CityWorld
 var view := Rect2()                  ## the part of the world on the map, m
 var left := PackedFloat32Array()     ## trash per heal cell
+var _capsules: Array[Capsules.TimeCapsule]
 var _font := UiKit.font("Bold")
 var _t := 0.0
 
@@ -35,6 +36,7 @@ func _init(w: CityWorld, height: float) -> void:
 
 func _ready() -> void:
 	left = measure(world)
+	_capsules = _uncovered(world)
 	var ground := ColorRect.new()
 	ground.show_behind_parent = true
 	ground.mouse_filter = MOUSE_FILTER_IGNORE
@@ -164,6 +166,8 @@ func _draw() -> void:
 	mark(self, "home", at(base.x, base.z), 17)
 	for i in world.def.zones.size():
 		_name_zone(i)
+	for capsule in _capsules:
+		mark(self, "capsule", at(capsule.position.x, capsule.position.z), 13)
 	for i in world.players.size():
 		var p := world.players[i]
 		var c := at(p.position.x, p.position.z)
@@ -204,6 +208,14 @@ func _name_zone(i: int) -> void:
 	var done: bool = Game.city_state(world.key).restored[i]
 	if done and Game.stat.relay > 0:      # its relay pad is in the middle
 		c.y += 44
+	# Move the label, never the find. Leave room for both lines at large text sizes.
+	for dy in [0, 76, -80]:
+		var label := Rect2(c + Vector2(-110, dy - 46), Vector2(220, 110))
+		if label.position.y < 0 or label.end.y > size.y:
+			continue
+		if not _capsules.any(func(cap): return label.has_point(at(cap.position.x, cap.position.z))):
+			c.y += dy
+			break
 	_text(c, z.name, 25, UiKit.LIFE.lightened(.25) if done else UiKit.TEXT)
 	if done:
 		_text(c + Vector2(0, 27), "Restored", 23, UiKit.LIFE)
@@ -228,6 +240,11 @@ func _text(c: Vector2, s: String, px: int, col: Color) -> void:
 	draw_string(_font, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
 
+## Opened capsules have already left the list. A survey hint alone must not reveal a buried one.
+static func _uncovered(w: CityWorld) -> Array[Capsules.TimeCapsule]:
+	return w.capsules.all.filter(func(c): return not c.buried)
+
+
 ## What the symbols mean. Only those that are on the map now.
 static func legend(w: CityWorld) -> Control:
 	var v := VBoxContainer.new()
@@ -240,6 +257,8 @@ static func legend(w: CityWorld) -> Control:
 		rows.append(["pad", "Relay Pad", 12])
 	if not w.bundles.all.is_empty():
 		rows.append(["bundle", "Scrap left behind", 7])
+	if not _uncovered(w).is_empty():
+		rows.append(["capsule", "Time capsule", 12])
 	if Game.zones_restored(w.key) < w.def.zones.size():
 		rows.append(["trash", "Trash: brighter is deeper", 0])
 		rows.append(["goal", "Restored at %d%%" % int(Data.ZONE_RESTORE * 100), 0])
@@ -266,6 +285,10 @@ static func legend(w: CityWorld) -> Control:
 static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0) -> void:
 	var ink := Color(.03, .03, .03, .92)
 	match kind:
+		"capsule":
+			on.draw_circle(c, r + 3, ink, true, -1, true)
+			on.draw_circle(c, r, Capsules.GLOW, true, -1, true)
+			on.draw_polyline(PackedVector2Array([c + Vector2(0, -.65 * r), c, c + Vector2(.5 * r, .3 * r)]), ink, 3, true)
 		"bundle":
 			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
