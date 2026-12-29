@@ -8,6 +8,7 @@ signal rebooted
 signal denied(reason: String)
 signal told(text: String, kind: String)      ## a message for this player only
 
+const SCAN_COOLDOWN := 4.0
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
 const PAD_R := 3.0             ## of the charging ring around a Relay Pad
@@ -276,7 +277,7 @@ func _process(dt: float) -> void:
 	if seat.just("wave"):
 		_do_wave()
 	if seat.just("scan") and scan_cd <= 0:
-		scan_cd = 4
+		scan_cd = SCAN_COOLDOWN
 		var found := world.trash.survey(position, Game.stat.scan)
 		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
 		Sfx.play("scan", -6)

@@ -1260,6 +1260,7 @@ func _coop() -> void:
 	b.battery = Game.stat.battery * .29
 	await _until(func(): return not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
+	_check("co-op: only player 1 sees the partner warning", main.hud._partner_warning() == "P2 LOW BATTERY" and main.hud_2._partner_warning().is_empty())
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
@@ -1268,7 +1269,9 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_B, 1)
 	await _until(func(): return not b.dead, 8)
 	_check("co-op: and gets back up", not b.dead)
+	_check("co-op: reboot clears the partner warning", main.hud._partner_warning().is_empty())
 	# Player 2 keeps playing with their thumbs while player 1 shops.
+	Game.add_watts(50)
 	Game.skills.d_pow = 1
 	Game.recompute()
 	_stick(JOY_AXIS_LEFT_X, 1, 2)
@@ -1279,12 +1282,17 @@ func _coop() -> void:
 	Input.parse_input_event(hold)
 	await _press(JOY_BUTTON_BACK, 1)
 	var cursor: String = main.tree.cur
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 2)
 	await get_tree().create_timer(1.6).timeout
 	_check("co-op: held buttons of player 2 do not touch the upgrades of player 1", main.tree.visible and main.tree.cur == cursor and Game.rank("d_pow") == 1)
 	hold = hold.duplicate()
 	hold.pressed = false
 	Input.parse_input_event(hold)
 	_stick(JOY_AXIS_LEFT_X, 0, 2)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, 1)
+	_check("co-op: only the shopper cycles ready upgrades", main.tree.cur == Game.ready_upgrades()[1])
+	await _press(JOY_BUTTON_LEFT_SHOULDER, 1)
+	_check("co-op: the left shoulder cycles back", main.tree.cur == cursor)
 	await _press(JOY_BUTTON_DPAD_RIGHT, 1)
 	_check("co-op: player 1 moves in the upgrades", main.tree.cur != cursor)
 	await _press(JOY_BUTTON_B, 1)
@@ -2486,6 +2494,7 @@ func _run() -> void:
 	for c in caps.all:
 		places[c.id] = c.position
 	_check("every time capsule is buried", places.size() == main.world.def.zones.size() * Capsules.PER_ZONE and caps.all.all(func(c): return c.buried and not c.visible))
+	_check("the map keeps buried capsules secret", CityMap._uncovered(main.world).is_empty())
 	_survey_ok(main.world, caps.all[0])
 	var cut_off := _capsules_reachable()
 	_check("every time capsule can be reached on foot %s" % [cut_off], cut_off.is_empty())
@@ -2712,6 +2721,15 @@ func _run() -> void:
 	await _tap("upgrades")
 	_check("upgrade screen opens and pauses", main.tree.visible and get_tree().paused)
 	_check("the web opens on the cheapest upgrade that is ready", main.tree.cur == cheap[0] and cheap.all(func(id): return Game.cost(id) >= Game.cost(cheap[0])))
+	await _tap("ui_tab_left")
+	_check("cycle back wraps to the last ready upgrade", main.tree.cur == cheap.back() and main.tree._goal == main.tree.pos[cheap.back()])
+	await _tap("ui_tab_right")
+	_check("cycle forward wraps to the cheapest ready upgrade", main.tree.cur == cheap.front())
+	var saved_watts := Game.watts
+	Game.watts = 0
+	await _tap("ui_tab_right")
+	_check("cycling with nothing ready keeps focus", main.tree.cur == cheap.front())
+	Game.watts = saved_watts
 	var show: UpgradeShow = main.tree.show_
 	Game.add_watts(1e6)
 	main.tree.cur = "c_batt"
@@ -2817,12 +2835,14 @@ func _run() -> void:
 	await _until(func(): return not cap.buried, 8)
 	await _frames(80)
 	_check("a time capsule comes free and waits", not cap.buried and cap.visible and Capsules.found(w.key).is_empty())
+	_check("the map shows a free time capsule", cap in CityMap._uncovered(w))
 	var rich := Game.watts
 	p.battery = Game.stat.battery
 	p.spawn_at(cap.position + Vector3(0, 0, 1.5), 0)
 	await _until(func(): return not Game.city_state().capsules.is_empty(), 5)
 	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
 	_check("a time capsule is no memory", Game.total_memories() == 0)
+	_check("the map drops an opened time capsule", not cap in CityMap._uncovered(w))
 	await _milestones()
 
 

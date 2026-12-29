@@ -166,7 +166,9 @@ func _process(dt: float) -> void:
 	var n := Input.get_vector(seat.act("ui_left"), seat.act("ui_right"), seat.act("ui_up"), seat.act("ui_down"))
 	_nav -= dt
 	_still = _still and n.length() > .5
-	if n.length() > .5 and not _still:
+	if seat.just("ui_tab_left") or seat.just("ui_tab_right"):
+		_cycle_ready(1 if seat.just("ui_tab_right") else -1)
+	elif n.length() > .5 and not _still:
 		if _nav <= 0:
 			_nav = .24
 			_move(n.normalized())
@@ -200,6 +202,25 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 
+func _cycle_ready(step: int) -> void:
+	var ready := Game.ready_upgrades()
+	if ready.is_empty():
+		Sfx.play("denied", -10)
+		return
+	var i := ready.find(cur)
+	if i < 0:
+		i = -1 if step > 0 else 0
+	_held = false    # Don't carry a held purchase over to another upgrade.
+	_focus_node(ready[wrapi(i + step, 0, ready.size())])
+
+
+func _focus_node(id: String) -> void:
+	cur = id
+	_goal = pos[cur]
+	show_.dismiss()
+	Sfx.play("ui_move", -14)
+
+
 func _move(d: Vector2) -> void:
 	var best := ""
 	var bs := INF
@@ -215,10 +236,7 @@ func _move(d: Vector2) -> void:
 			bs = s
 			best = id
 	if best != "":
-		cur = best
-		_goal = pos[cur]
-		show_.dismiss()
-		Sfx.play("ui_move", -14)
+		_focus_node(best)
 
 
 func _txt(p: Vector2, s: String, sz: int, col: Color, al := 0, f: Font = null, w := -1.0) -> float:
@@ -268,7 +286,8 @@ func _draw() -> void:
 	draw_colored_polygon(_hex(cc, 46 * zoom, PI / 6), Color(.12, .11, .09))
 	draw_polyline(_hex(cc, 46 * zoom, PI / 6) + PackedVector2Array([_hex(cc, 46 * zoom, PI / 6)[0]]), UiKit.AMBER, 2, true)
 	_txt(cc + Vector2(0, 8 * zoom), "HOD-7", int(24 * zoom), UiKit.TEXT, 1, _fb)
-	for id in Game.ready_upgrades():      # under all nodes, so that no neighbour is tinted
+	var ready := Game.ready_upgrades()
+	for id in ready:      # under all nodes, so that no neighbour is tinted
 		var g := R * zoom * (2.35 + .2 * sin(_t * 3.0))
 		draw_texture_rect(_halo, Rect2(_to_screen(pos[id]) - Vector2(g, g), Vector2(g, g) * 2), false, Color(GLOW, .85))
 	for id in pos:
@@ -281,6 +300,9 @@ func _draw() -> void:
 	var w := _txt(Vector2(350, 62), Game.fmt(Game.watts) + " W", 38, UiKit.AMBER, 0, _fb)
 	draw_texture_rect(UiKit.icon("core", UiKit.CORE), Rect2(390 + w, 32, 34, 34), false)
 	_txt(Vector2(434 + w, 60), str(Game.cores), 34, UiKit.CORE, 0, _fb)
+	var keys := "[LB] [RB]" if seat.pad() else "[Q] [E]"
+	var hint := "%s  Cycle ready upgrades (%d)" % [keys, ready.size()] if ready else "No upgrades ready"
+	_txt(Vector2(size.x - 568, 58), hint, 26, UiKit.AMBER if ready else UiKit.DIM, 2, _fm)
 	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if _confirm > 0:
