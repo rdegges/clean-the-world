@@ -1,5 +1,6 @@
 [
- {"id": "composter", "name": "Composter", "accepts": ["organics"], "capacity": 120, "batch": 20, "seconds": 20, "product": "compost"},
+ {"id": "composter", "name": "Composter", "accepts": ["organics"], "capacity": 120, "batch": 20, "seconds": 20, "product": "compost",
+  "cost": 400, "storage": 12, "biogas": 0.25},
  {"id": "foundry", "name": "Foundry", "accepts": ["steel", "nonferrous"], "capacity": 120, "batch": 20, "seconds": 30, "product": "ingot"},
  {"id": "shredder", "name": "Shredder", "accepts": ["polymers"], "capacity": 120, "batch": 20, "seconds": 15, "product": "flakes"},
  {"id": "glass_furnace", "name": "Glass Furnace", "accepts": ["glass"], "capacity": 120, "batch": 20, "seconds": 30, "product": "glass_block"},

@@ -5,9 +5,10 @@ extends RefCounted
 ##
 ## The belt sorts the five materials into the streams of Data.STREAMS. The station of a stream catches a part of it, and the
 ## lane setting says how much of that goes to the machine. A machine works once it has an entry in Game.compound.machines.
-## Nothing can be built yet, so all scrap is residue and goes to the Reclaimer, at the same worth as without a sorter.
+## It presses its scrap into blocks. What scrap is worth is locked when it enters the machine, so waiting never pays.
 
 signal fed(stream: String, u: float, taken: float)      ## scrap came in, and `taken` of it goes to a machine
+signal finished(id: String, gas: float)                ## a machine made a block, and its biogas paid this many Watts
 
 enum {MISSING, OPEN, FULL, SHUT}     ## what the gate of a lane shows. SHUT: the lane is set to burn
 
@@ -36,7 +37,7 @@ static func sort(m: int, u: float) -> Dictionary:
 
 
 ## Each lane takes its share, as far as its machine has room. All the rest rides on to the Reclaimer.
-func route(m: int, u: float) -> void:
+func route(m: int, u: float, heal: float) -> void:
 	if u <= 0:
 		return
 	var burns := u
@@ -47,6 +48,7 @@ func route(m: int, u: float) -> void:
 		if n > 0:
 			var buffer: Dictionary = Game.compound.machines[id].buffer
 			buffer[s] = buffer.get(s, 0.0) + n
+			Game.compound.machines[id].value += n * Game.unit_value(Data.MATERIALS[m], heal)
 			burns -= n
 		fed.emit(s, parts[s], n)
 	burns = maxf(0, burns)
@@ -77,7 +79,15 @@ func held(id: String) -> float:
 
 
 func room(id: String) -> float:
-	return maxf(0, Data.machines[id].capacity - held(id)) if Game.compound.machines.has(id) else 0.0
+	if not Game.compound.machines.has(id) or stocked(id):
+		return 0.0
+	var free: float = Data.machines[id].capacity - held(id)
+	return free if free > .001 else 0.0      # a rounding error must not hold the gate open
+
+
+## Is there no place left for another block?
+func stocked(id: String) -> bool:
+	return Data.machines[id].has("storage") and Game.compound.machines[id].blocks.size() >= Data.machines[id].storage
 
 
 ## Is the machine of a lane there, and has it room? Whatever the lane is set to.
@@ -106,6 +116,44 @@ func routed(heal: float, all := false) -> float:
 			if Data.STREAMS[s].material == mat and (all or gate(s) == OPEN):
 				part += watts * Data.STREAMS[s].part * share(s)
 	return part / sum
+
+
+# ---- the machines ---------------------------------------------------------------
+## Runs the machines for dt seconds. A batch starts once enough scrap waits and there is a place for its block.
+func work(dt: float) -> void:
+	for id in Game.compound.machines:
+		var spec: Dictionary = Data.machines[id]
+		var it: Dictionary = Game.compound.machines[id]
+		if not spec.has("storage"):      # nobody can build it yet
+			continue
+		if it.load <= 0:
+			var waits := held(id)
+			if waits < spec.batch - .001 or stocked(id):
+				continue
+			var part := minf(1.0, spec.batch / waits)
+			it.batch = 0.0
+			it.load = waits * part
+			it.load_value = it.value * part
+			it.value -= it.load_value
+			for stream in it.buffer:
+				it.buffer[stream] *= 1.0 - part
+		it.batch += dt
+		if it.batch < spec.seconds:
+			continue
+		# Biogas pays a part of the locked Watts now, and the block keeps the rest: never more than burning.
+		var gas: float = it.load_value * spec.biogas
+		it.blocks.append({"units": it.load, "watts": it.load_value - gas})
+		it.load = 0.0
+		it.load_value = 0.0
+		it.batch = 0.0
+		if gas > 0:
+			Game.add_watts(gas)
+		finished.emit(id, gas)
+
+
+## Watts that the stored blocks of a machine keep.
+func stock(id: String) -> float:
+	return Game.compound.machines[id].blocks.reduce(func(a, b): return a + b.watts, 0.0)
 
 
 # ---- the Reclaimer --------------------------------------------------------------

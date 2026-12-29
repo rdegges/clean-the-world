@@ -200,7 +200,7 @@ var _income_t := 0.0
 
 ## Everything that players, bots and Relay Pads deliver.
 func press_add(m: int, u: float) -> void:
-	compound.route(m, u)
+	compound.route(m, u, heal)
 
 
 func press_add_all(a: PackedFloat32Array) -> void:
@@ -217,6 +217,7 @@ func _press(dt: float) -> void:
 			Game.add_watts(w)
 	Sfx.loop("press_loop", compound.queued > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
 	reclaimer.busy = compound.queued > .01
+	compound.work(dt)
 	var n := compound.press(dt, heal)
 	if n > 0 and Game.stat.charge_on_deposit > 0:
 		for p in players:
