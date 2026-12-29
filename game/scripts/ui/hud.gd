@@ -346,6 +346,14 @@ func _draw() -> void:
 		if d.tier >= 2 or hp < 1:
 			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)
 			_bar(Rect2(c.x - 60, c.y + 68, 120, 4), hp, UiKit.AMBER)
+	if player.pulling:
+		var marker := c - Vector2(0, 50)
+		draw_circle(marker, 21, UiKit.BG, true, -1, true)
+		draw_texture_rect(UiKit.icon("magnet", UiKit.CORE), Rect2(marker - Vector2.ONE * 15, Vector2.ONE * 30), false)
+		for side in [-1, 1]:
+			var tip := marker + Vector2(25 * side, 0)
+			for dy in [-7, 7]:
+				draw_line(tip, tip + Vector2(8 * side, dy), UiKit.CORE, 3, true)
 	var stash := world.bundles.closest(player.position, 7.0)
 	if stash:
 		var at := stash.position + Vector3(0, .75 * stash.size_ + .35, 0)
