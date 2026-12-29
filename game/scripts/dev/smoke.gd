@@ -1231,7 +1231,7 @@ func _coop() -> void:
 	b.carried = 5
 	var watts := Game.watts
 	await _until(func(): return b.carried <= 0 and Game.watts > watts + 1, 20)
-	_check("co-op: player 2 unloads for both", b.carried <= 0 and Game.watts > watts and a.carried == 0)
+	_check("co-op: player 2 unloads for both (%.1f left, player 1 has %.1f)" % [b.carried, a.carried], b.carried <= 0 and Game.watts > watts and a.carried == 0)
 	var far: Dictionary = main.world.def.zones[0]
 	for z in main.world.def.zones:
 		if main.world.reclaimer.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.reclaimer.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
@@ -1908,6 +1908,180 @@ func _way_home() -> void:
 		await get_tree().process_frame
 	_check("standing still %.1f m deep in closed ground does not search again" % deep, deep > WayHome.STRAY and not trail.way.is_empty() and searches == 0)
 	p.set_physics_process(true)
+
+
+## Punch in the air: when it dives, what it hits, and what it must not do.
+func _dive() -> void:
+	var p: Player = main.player
+	var t: TrashField = main.world.trash
+	if p.flight:
+		p.flight.skip()
+		await _until(func(): return p.flight == null, 3)
+	# Open ground away from the Reclaimer: beside it a robot with scrap in the hopper unloads, and then punch belongs to the press.
+	var stand: Vector3 = main.world.def.spawn
+	for i in t.count:
+		if t.alive[i] and t.pos[i].distance_to(stand) < 6:
+			t._remove(i)
+	p.spawn_at(stand, 0)
+	await _frames(20)
+	stand = p.position
+	var item := -1
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.slab[i] and not t.wreck.has(i) and not t.moving[i] and Data.trash[t.type[i]].tier == 4:
+			item = i
+			break
+	t.bodies.free_body(item)      # or the first blow sends it rolling
+	t.place(item, Transform3D(Basis(t.rot[item]), p.position + Vector3(0, .8, -t.rad[item] - 1.0)))
+	t.hp0[item] *= 100.0
+	t.hp[item] = t.hp0[item]
+	Game.stat.battery = 1000.0      # none of this is about running dry
+	p.battery = 1000.0
+	var dived := [0]
+	var ticks := [0, 0]      # physics steps: all of them, and those spent on the fist. Game time, whatever the frame rate
+	var see := func():
+		dived[0] += int(p.dive.flying())
+		ticks[0] += 1
+		ticks[1] += int(p.dive.state == Dive.REST)
+	get_tree().physics_frame.connect(see)
+	var jump := func():
+		p.spawn_at(stand, 0)
+		await get_tree().create_timer(.5).timeout
+		dived[0] = 0
+		p.combo = 0
+		t.hp[item] = t.hp0[item]
+	var hold := func(on: bool):
+		if on:
+			Input.action_press("punch")
+		else:
+			Input.action_release("punch")
+	await jump.call()
+	hold.call(true)
+	await _frames(5)
+	await _tap("jump")
+	await _until(func(): return not p._air, 3)
+	hold.call(false)
+	_check("dive: punch held through a jump keeps punching", dived[0] == 0)
+	await jump.call()
+	_check("dive: the test robot is not at the press", not p.unloader.owns_punch() and p.unloader.spot() == Vector3.INF)
+	await _tap("jump")
+	await _tap("punch")
+	ticks[1] = 0
+	await _until(func(): return p.dive.state == Dive.REST, 3)
+	var low := t.hp0[item] - t.hp[item]
+	var blow: float = p._damage_now() * t.item_mult(item)      # of a punch, a little high because the dive built up combo
+	_check("dive: a fresh press in a jump hits what it lands on, harder than a punch (x%.2f)" % (low / blow), dived[0] > 3 and low > blow * 1.2)
+	Game.stat.dash = 1
+	p.dash_cd = 0
+	var slipped := false
+	while p.dive.state == Dive.REST:      # hammer both buttons until HOD-7 is up
+		for a in ["jump", "dash"]:
+			Input.action_press(a)
+		await get_tree().process_frame
+		for a in ["jump", "dash"]:
+			Input.action_release(a)
+		slipped = slipped or p.dive.state == Dive.REST and (p._air or p.dash_cd > 0)
+		await get_tree().process_frame
+	_check("dive: no jump or dash out of the landing (%d steps)" % ticks[1], not slipped and ticks[1] >= int(Dive.CROUCH * 60) - 1)
+	await _until(func(): return not p._air and p.dash_cd == 0, 4)
+	await _until(func(): return p.dive.state == Dive.NONE, 2)
+	await _tap("jump")
+	_check("dive: and then HOD-7 can jump again", p._air)
+	# Dives in a row, played as fast as the game allows, against slams in a row: .8 s to charge and .55 s before the next one.
+	var slams: float = Data.BASE.slam_power / (.8 + .55)
+	for way in ["alone", "with a punch cut short", "with a whole punch"]:
+		await jump.call()
+		ticks[0] = 0
+		while ticks[0] < 300:
+			var a := ""
+			if p.dive.state == Dive.NONE and not p._air:
+				a = "jump" if way == "alone" or p._punch_hit >= 0 else "punch"
+			elif p.dive.state == Dive.NONE and (way != "with a whole punch" or p._punch_hit < 0):
+				a = "punch"
+			if a != "":
+				Input.action_press(a)
+			await get_tree().process_frame
+			if a != "":
+				Input.action_release(a)
+				await get_tree().process_frame
+		var rate: float = (t.hp0[item] - t.hp[item]) / (ticks[0] / 60.0) / (p._damage_now() * t.item_mult(item))
+		_check("dive: dives in a row %s stay below slams in a row (%.1f, slam %.1f)" % [way, rate, slams], rate > 1.5 and rate < slams)
+	p.spawn_at(stand, 0)
+	p._air = true
+	p.dive.jumped = true
+	var had := p.battery
+	var paid: bool = p.dive.start() and is_equal_approx(had - p.battery, Data.DIVE_COST * Game.stat.drain)
+	p.dive.stop()
+	p.battery = .5
+	p.dive.jumped = true
+	_check("dive: costs battery, and needs it", paid and not p.dive.start())
+	p.battery = 1000.0
+	# Stepping off something low is not a fall, and a held punch never dives.
+	for q in [[.9, false], [4.0, true], [4.0, false]]:
+		await jump.call()
+		if q[1]:
+			hold.call(true)
+			await _frames(5)
+		p.position.y += q[0]
+		p._air = true
+		p.dive.top = p.position.y
+		await _until(func(): return p.dive.top - p.position.y > minf(q[0] * .5, 1.1), 3)
+		if not q[1]:
+			await _tap("punch")
+		await _until(func(): return not p._air, 6)
+		hold.call(false)
+		var dealt := t.hp0[item] - t.hp[item]
+		if q[0] < 1:
+			_check("dive: not after a small step down", dived[0] == 0)
+		elif q[1]:
+			_check("dive: not when punch is held over an edge", dived[0] == 0)
+		else:
+			_check("dive: a higher fall hits harder (%.1f, was %.1f)" % [dealt, low], dived[0] > 0 and dealt > low * 1.1)
+	var wide: float = maxf(Data.DIVE_RADIUS, Data.BASE.splash + Data.SKILLS.d_splash[3] * Data.SKILLS.d_splash[8].splash[1])
+	_check("dive: at most half of a full Ground Slam, on a smaller area than any slam", Dive.strength(50.0) <= Data.BASE.slam_power * .5 and wide < Data.BASE.slam_radius * (.55 + .45 * .22))
+	# With something in the hands punch throws it, also in the air.
+	await jump.call()
+	for i in t.count:
+		if i != item and p.carry.can_lift(i) and not t.hid[i] and not Data.trash[t.type[i]].has("volatile"):
+			p.carry.lift(i)
+			break
+	_check("dive: the test robot holds something", p.carry.holding())
+	await _until(func(): return p.carry.lifted() >= 1, 2)
+	await _tap("jump")
+	await _tap("punch")
+	await _until(func(): return not p._air, 3)
+	_check("dive: not with something in the hands: punch throws it", dived[0] == 0 and not p.carry.holding())
+	await _until(func(): return p._punch_cd <= 0, 2)
+	await jump.call()
+	await _tap("jump")
+	Input.action_press("punch")
+	await _until(func(): return p.dive.flying(), 2)
+	hold.call(false)
+	p.spawn_at(stand, 0)
+	_check("dive: a trip elsewhere ends it", not p.dive.flying())
+	ticks[0] = 0
+	await _until(func(): return ticks[0] > 40, 5)
+	_check("dive: and nothing is hit", t.hp[item] == t.hp0[item])
+	await jump.call()
+	t.hp[item] = .1
+	p.impact._since_stop = INF
+	await _tap("jump")
+	await _tap("punch")
+	await _until(func(): return not t.alive[item], 3)
+	_check("dive: breaking something heavy has weight", not t.alive[item] and p.impact._since_stop < 1.0)
+	get_tree().physics_frame.disconnect(see)
+	# Take its scrap away again: the players of the co-op round start here and would pick it up.
+	var scrap: ScrapSim = main.world.scrap
+	var clean := func() -> bool:      # every frame, before it can gather into a bundle
+		for i in scrap.MAX:
+			if scrap.state[i] in [1, 2] and scrap.p[i].distance_to(stand) < 15:
+				scrap.remove(i)
+		return main.world.shards._live.is_empty() and scrap.coming(p) == 0
+	await _until(clean, 8)
+	await _frames(5)
+	clean.call()
+	p.hopper.fill(0)
+	p.carried = 0
+	Game.recompute()
 	p.battery = Game.stat.battery
 
 
@@ -2366,6 +2540,7 @@ func _run() -> void:
 	var hidden_left: int = places.size() - opened.size()
 	await _way_home()
 	await _throwing(main.player)
+	await _dive()
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()

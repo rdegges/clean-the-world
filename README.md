@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.29).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.30).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -55,6 +55,8 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 | Menus: move, select, back | D-pad or left stick, A, B | Arrow keys, Enter, Esc |
 
 Interact picks up a piece of trash in front of you, up to the size of a television or a drum. Interact or punch throws it where the reticle points. It hurts what it hits, and fuel, gas, oil and toxic drums blow up where they land.
+
+Press punch in the air to dive onto trash fist first. The higher the fall, the harder it hits.
 
 Some actions need an upgrade first.
 

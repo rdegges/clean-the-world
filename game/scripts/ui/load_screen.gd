@@ -24,6 +24,7 @@ const TIPS := [
 	"Wrecked signs, barriers and rubble in the streets pay too.",
 	"Healed land earns Watts every second.",
 	"Pick up a crate or a drum and throw it. Fuel, gas and toxic drums blow up where they land.",
+	"Jump, then press punch: HOD-7 dives fist first. The higher the fall, the harder the blow.",
 	"Zoom the camera all the way in to see through the robot's eyes.",
 ]
 

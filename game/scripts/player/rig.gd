@@ -269,7 +269,7 @@ func _process(dt: float) -> void:
 	position = p.shown_pos()
 	var hv := Vector2(p.velocity.x, p.velocity.z)
 	var spd := hv.length()
-	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or p.carry.facing() or player.seat.pressed("punch") and not p.locked()
+	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.dive.state != Dive.NONE or p.pulling or p.carry.facing() or player.seat.pressed("punch") and not p.locked()
 	var un := p.unloader
 	var want := body_yaw
 	if un.busy() and not fp:      # face the press
@@ -311,7 +311,8 @@ func _process(dt: float) -> void:
 	_surge = lerpf(_surge, clampf(-accel.z * .006, -.14, .14), ks)
 	var weight := (1.0 - air) * (1.0 - _slump)
 	var sink := (_compression + _load * .026) * weight
-	var bend := sqrt(sink) * .92
+	var dv := p.dive.pose()
+	var bend := sqrt(sink) * .92 + dv.z * .75
 	# Legs
 	for q in [["L", 1.0], ["R", -1.0]]:
 		var ph: float = phase + (0.0 if q[1] > 0 else PI)
@@ -359,7 +360,7 @@ func _process(dt: float) -> void:
 			fo[q[0]] = fo[q[0]].lerp(Vector3(.1, 0, 0), d)
 		action_lean = d * .34
 		k = 1.0 - exp(-32.0 * dt)
-	var hip := 0.0
+	var hip := dv.z * .22
 	if p.carry.holding():
 		var c := p.carry.lifted()
 		for q in [["L", 1.0], ["R", -1.0]]:
@@ -368,6 +369,16 @@ func _process(dt: float) -> void:
 		action_lean = .42 * (1.0 - c) - .05
 		hip += .16 * (1.0 - c)
 		k = 1.0 - exp(-26.0 * dt)
+	if p.dive.state != Dive.NONE:
+		var S := "R" if p.dive.side > 0 else "L"
+		var O := "L" if p.dive.side > 0 else "R"
+		pu[S] = pu[S].lerp(Vector3(-1.05, 0, p.dive.side * .25), dv.x).lerp(Vector3(1.5 - dv.z * .4, 0, -p.dive.side * .16), dv.y)
+		fo[S] = fo[S].lerp(Vector3(2.1, 0, 0), dv.x).lerp(Vector3(.05, 0, 0), dv.y)
+		pu[O] = pu[O].lerp(Vector3(1.2, 0, 0), dv.x).lerp(Vector3(-.9, 0, p.dive.side * .5), dv.y)
+		fo[O] = fo[O].lerp(Vector3(.5, 0, 0), dv.y)
+		twist = p.dive.side * (dv.y * .45 - dv.x * .55)
+		action_lean = dv.y * .62 - dv.x * .16
+		k = 1.0 - exp(-34.0 * dt)
 	var ph := Vector3.ZERO
 	if un.busy():
 		ph = un.phase3()

@@ -246,6 +246,8 @@ func _step(k: String, v: String) -> void:
 				e.pressed = on
 				Input.parse_input_event(e)
 				await _wait(.1)
+		"key":      # action,0/1: keep a button down while the next steps run, for a tap in the middle of a walk
+			_press(v.get_slice(",", 0), v.get_slice(",", 1) == "1")
 		"almost":   # zone,x,z[,yaw]: clear a district down to its last piece, stand in front of a crate near x,z. Then punch: it restores
 			var n := v.split_floats(",")
 			_almost(int(n[0]), Vector2(n[1], n[2]), deg_to_rad(n[3]) if n.size() > 3 else 0.0)

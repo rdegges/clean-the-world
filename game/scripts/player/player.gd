@@ -60,6 +60,7 @@ var streak: BreakStreak
 var way_home: WayHome
 var impact := Impact.new()
 var carry := Carry.new()
+var dive := Dive.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -89,6 +90,7 @@ func _ready() -> void:
 	unloader.player = self
 	add_child(unloader)
 	interact.player = self
+	dive.player = self
 	travel = PadTravel.new()
 	travel.player = self
 	add_child(travel)
@@ -130,6 +132,7 @@ func spawn_at(p: Vector3, yaw: float) -> void:
 	cam.yaw = yaw
 	cam.pitch = -.12
 	velocity = Vector3.ZERO
+	dive.stop()
 
 
 ## Thrown back, for example by a blast.
@@ -189,6 +192,7 @@ func _physics_process(dt: float) -> void:
 	var lunge := aim_help.step(dt)
 	if lunge:
 		hv = lunge
+	hv = dive.steer(hv, dt)
 	velocity = hv
 	move_and_slide()
 	hv = Vector3(velocity.x, 0, velocity.z)
@@ -213,12 +217,15 @@ func _physics_process(dt: float) -> void:
 		position.y = lerpf(position.y, ground_y, minf(1, dt * 18)) if ground_y - position.y < .7 else ground_y
 		_vy = 0
 		_air = false
+		if dive.flying():
+			dive.land()
 	elif position.y > ground_y + .12:
 		if _vy <= 0 and not _air and position.y - ground_y < .6:
 			position.y = lerpf(position.y, ground_y, minf(1, dt * 14))   # stick to slopes going down
 			_vy = 0
 		else:
 			_air = true
+	dive.track()
 	var climb := (ground_y - prev_pos.y) / maxf(dt, .001) / maxf(speed_now, .5)
 	_slope = lerpf(_slope, clampf(1.0 - maxf(0, climb) * .55, .45, 1.0), dt * 6)
 	_power(dt, amt)
@@ -243,15 +250,21 @@ func _process(dt: float) -> void:
 		slam_charge = -1
 		pulling = false
 		return
-	if seat.pressed("punch") and not unloader.owns_punch() and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
+	var beat := unloader.owns_punch()
+	if dive.flying() or seat.just("punch") and not beat and dive.start():
+		_collect(dt)
+		return
+	if seat.pressed("punch") and not beat and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
 		_start_punch()
 	_do_slam(dt)
-	if seat.just("jump") and not _air and battery > 1:
+	var up := dive.state != Dive.REST      # not while HOD-7 is still down on its fist
+	if seat.just("jump") and up and not _air and battery > 1:
 		_vy = 6.6 * sqrt(Game.stat.jump)
 		_air = true
+		dive.jumped = true
 		battery -= .6
 		Sfx.play("jump_servo", -6)
-	if seat.just("dash"):
+	if seat.just("dash") and up:
 		_do_dash()
 	if seat.just("wave"):
 		_do_wave()
@@ -568,6 +581,7 @@ func _shutdown() -> void:
 	dead = true
 	battery = 0
 	velocity = Vector3.ZERO
+	dive.stop()
 	Sfx.play("shutdown", 0)
 	seat.rumble(.5, .2, .8)
 	shutdown_started.emit()

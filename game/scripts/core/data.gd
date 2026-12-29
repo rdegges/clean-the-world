@@ -38,6 +38,12 @@ const CHARGE_R := 5.0           ## of the charging ring around the Reclaimer
 const DRAIN_IDLE := .45         ## battery per second. The first cell lasts about half a minute outside the ring.
 const DRAIN_WALK := .40
 const DRAIN_SPRINT := 1.30
+const DIVE_COST := 1.0          ## battery for a punch from the air. A punch costs .3, a full Ground Slam 3
+const DIVE_FALL := 1.0          ## without a jump it takes a fall of this many metres
+const DIVE_POWER := 1.2         ## times the damage of a punch, plus DIVE_PER_M for each metre of fall
+const DIVE_PER_M := .4
+const DIVE_MAX := 2.5           ## half of a full Ground Slam without its own upgrades
+const DIVE_RADIUS := 1.5
 const SHUTDOWN_KEEP := 0.5
 const RESPEC_REFUND := 0.85
 
