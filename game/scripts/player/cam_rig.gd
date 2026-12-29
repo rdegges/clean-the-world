@@ -142,8 +142,9 @@ func _process(dt: float) -> void:
 		var l := player.seat.look()
 		# Response curve: fine aim near the centre, fast turns at the edge.
 		var mag := l.length()
-		_look = _look.lerp(l * mag * mag if mag > 0 else Vector2.ZERO, 1.0 - exp(-18.0 * dt))
-		var turn: float = Game.settings.pad_sens * player.aim_help.slow(mag) * dt
+		var real := player.impact.real      # slow motion must not make the stick feel heavy: the mouse does not slow down either
+		_look = _look.lerp(l * mag * mag if mag > 0 else Vector2.ZERO, 1.0 - exp(-18.0 * real))
+		var turn: float = Game.settings.pad_sens * player.aim_help.slow(mag) * real
 		yaw -= _look.x * 3.6 * turn
 		pitch -= _look.y * 2.4 * turn * (-1.0 if Game.settings.invert_y else 1.0)
 	pitch = clampf(pitch, -1.35, 1.2)
@@ -197,7 +198,9 @@ func _process(dt: float) -> void:
 	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
 	_fov_kick = lerpf(_fov_kick, 0, 1.0 - exp(-10.0 * dt))
 	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
-	cam.global_basis = rot * Basis.from_euler(j * Vector3(.10, .07, .09))
-	cam.global_position += rot * (j * .16)
+	cam.global_basis = rot * Basis.from_euler(j * Vector3(.10, .07, .09) + Vector3(0, 0, player.impact.roll_now()))
+	cam.global_position += rot * (j * .16) + player.impact.throw_now(lerpf(.12, _shown * .2, b))
+	if b > .5:
+		cam.global_position.y = maxf(cam.global_position.y, minf(tp.y, fl - .1))      # a slam must not push the lens into the ground
 	var f: float = Game.settings.fov
 	cam.fov = lerpf(cam.fov, f + (6.0 if player.sprinting and player.speed_now > 3 else 0.0) - _fov_kick, 1.0 - exp(-8.0 * dt))
