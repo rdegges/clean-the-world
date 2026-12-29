@@ -26,6 +26,9 @@ var _told := false                   ## this load had a beat
 var _word := ""
 var _word_t := 9.0
 var _good := false
+var extra_watts := 0.0
+var _recap := 0.0
+var _recap_t := 0.0
 
 
 ## held: the throw is still to come, so aim() will correct the time.
@@ -33,6 +36,7 @@ func expect(seconds: float, held := false) -> void:
 	beats.append(seconds)
 	_held = held
 	if not _told:
+		_recap_t = 0.0
 		_told = true
 		_loads += 1
 
@@ -52,12 +56,17 @@ func drop() -> void:
 
 ## The load is done, or was broken off.
 func clear() -> void:
+	if extra_watts > 0:
+		_recap = extra_watts
+		_recap_t = 2.0
+		extra_watts = 0.0
 	drop()
 	chain = 0
 	_told = false
 
 
 func tick(dt: float) -> void:
+	_recap_t = maxf(0, _recap_t - dt)
 	_word_t += dt
 	_late += dt
 	for i in beats.size():
@@ -125,7 +134,10 @@ func draw(hud: Hud, c: Vector2) -> void:
 		for t in beats:
 			if t < LEAD:
 				hud.draw_arc(c, RING + t * PER_S, 0, TAU, 64, Color(1, .97, .88, smoothstep(LEAD, LEAD - .2, t)), 4, true)
-	if _word_t < .8:
+	if _recap_t > 0:
+		var value := "+" + Game.fmt(_recap) if _recap >= .05 else "<0.1"
+		hud._text(c + Vector2(0, -78), "Press bonus  %s W" % value, 32, Color(UiKit.LIFE, smoothstep(0, .4, _recap_t)), 1, hud._fb)
+	elif _word_t < .8:
 		var a := 1.0 - smoothstep(.45, .8, _word_t)
 		if _good:
 			hud.draw_arc(c, RING + _word_t * 90, 0, TAU, 64, Color(UiKit.LIFE, a * .8), 5 * a + 1, true)

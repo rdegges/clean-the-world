@@ -82,13 +82,13 @@ func appraise() -> void:
 				glow[t] = maxf(glow[t], .6)
 
 
-## Mark everything around p and say it in one line: {"text", "kind"}. kind is the main material of the richest item.
+## Mark everything around p. Return the richest item, its main material and the line to show.
 func pulse(world: CityWorld, p: Vector3, r: float) -> Dictionary:
 	appraise()
 	var tf := world.trash
 	var items := 0
 	var fuses := 0
-	var best := -1      # a trash type
+	var richest := -1
 	var marked := tf.mark(p, r)
 	for i in marked:
 		if tf.slab[i]:
@@ -96,11 +96,12 @@ func pulse(world: CityWorld, p: Vector3, r: float) -> Dictionary:
 		var t := tf.type[i]
 		items += 1
 		fuses += int(kind[t] == VOLATILE)
-		if best < 0 or total[t] > total[best]:
-			best = t
+		if richest < 0 or total[t] > total[tf.type[richest]]:
+			richest = i
 	var parts: Array[String] = []
 	var top := "info"
 	if items:
+		var best := tf.type[richest]
 		top = Data.MATERIALS[_top(worth(best))]
 		parts = ["%d item%s" % [items, "" if items == 1 else "s"], "Richest: %s, %s" % [Data.trash[best].name, Data.MAT_NAME[top]]]
 	elif marked.size():
@@ -110,7 +111,7 @@ func pulse(world: CityWorld, p: Vector3, r: float) -> Dictionary:
 	var caps := world.capsules.hint(p, r)
 	if caps:
 		parts.append("%d time capsule%s" % [caps, "" if caps == 1 else "s"])
-	return {"text": "No trash in range" if parts.is_empty() else "   ·   ".join(parts), "kind": top}
+	return {"text": "No trash in range" if parts.is_empty() else "   ·   ".join(parts), "kind": top, "item": richest}
 
 
 static func color(material: String) -> Color:

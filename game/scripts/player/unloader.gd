@@ -27,6 +27,35 @@ var _full := 0.0
 var rhythm := PressRhythm.new()
 var _air := 0.0                      ## seconds until the last armful has landed and its beat is over
 var _tipped := PackedFloat32Array([0, 0, 0, 0, 0])
+var _guide := MeshInstance3D.new()
+var _glow := 0.0
+
+
+func _ready() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(3.4, 2.6)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/plate.gdshader")
+	plane.material = mat
+	_guide.mesh = plane
+	_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.layers = CamRig.hands_layer(player.seat.index)
+	_guide.visible = false
+	_guide.top_level = true
+	add_child(_guide)
+	_guide.global_transform = player.world.reclaimer.global_transform.translated_local(PLATE + Vector3.UP * .16)
+
+
+func _guide_plate(dt: float, at: Vector3) -> void:
+	var target := 0.0
+	if player.carried > 0 and not player.dead and at == Vector3.INF:
+		var distance := player.position.distance_to(_guide.global_position)
+		target = 1.0 - smoothstep(Data.CHARGE_R, Data.CHARGE_R * 2.0, distance)
+	if _glow == target:
+		return
+	_glow = move_toward(_glow, target, dt * 4.0)
+	_guide.visible = _glow > 0
+	_guide.set_instance_shader_parameter("glow", _glow)
 
 
 func busy() -> bool:
@@ -63,6 +92,7 @@ func fights() -> bool:
 
 func _process(dt: float) -> void:
 	var at := spot()
+	_guide_plate(dt, at)
 	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	_listen(dt, at)
@@ -98,10 +128,21 @@ func _listen(dt: float, at: Vector3) -> void:
 		player.seat.rumble(.4, .7, .12)
 
 
+## Only scrap delivered by a player counts, not the bots or the beat bonus.
+func _deliver(units: PackedFloat32Array) -> void:
+	player.world.press_add_all(units)
+	Game.reward_first_haul(units)
+	_pay(units, rhythm.bonus())
+
+
 ## A well-fed press gets more out of the same scrap.
 func _pay(units: PackedFloat32Array, share: float) -> void:
 	for m in 5:
-		player.world.press_add(m, units[m] * share)
+		var extra := units[m] * share
+		if extra > 0:
+			player.world.press_add(m, extra)
+			# Value just this player's extra scrap at the rates when it enters the shared press.
+			rhythm.extra_watts += extra * Game.unit_value(Data.MATERIALS[m], player.world.heal)
 
 
 func _begin() -> void:
@@ -168,8 +209,7 @@ func _let_go(at: Vector3) -> void:
 	var units := _units.duplicate()
 	var press: bool = player.near_base
 	armful.fly(at, func(a: Armful):
-		w.press_add_all(units)
-		_pay(units, rhythm.bonus())
+		_deliver(units)
 		if fights():      # no beat, so nothing to keep the bonus going
 			rhythm.chain = 0
 		var near := player.position.distance_to(at) < 12
@@ -208,8 +248,7 @@ func _tip(dt: float, at: Vector3) -> void:
 		var part := _full * (want - _poured)
 		_poured = want
 		var units := player.take_from_hopper(part if want < .999 else player.carried)
-		player.world.press_add_all(units)
-		_pay(units, rhythm.bonus())
+		_deliver(units)
 		for m in 5:
 			_tipped[m] += units[m]
 		_due += dt * 70.0

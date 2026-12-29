@@ -3,13 +3,17 @@ extends CharacterBody3D
 ## HOD-7. Movement, power, hopper and every attack. The rig (Rig) and camera (CamRig) only read from here.
 
 signal load_changed
+signal punch_landed(critical: bool)
 signal shutdown_started
 signal rebooted
 signal denied(reason: String)
 signal told(text: String, kind: String)      ## a message for this player only
 
+const SCAN_COOLDOWN := 4.0
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
+const COYOTE_TIME := .10       ## seconds to jump after walking off a heap
+const JUMP_BUFFER := .12       ## seconds to remember a press before landing
 const PAD_R := 3.0             ## of the charging ring around a Relay Pad
 const LOW := .3                ## share of the battery at which it calls for help
 
@@ -34,6 +38,8 @@ var slam_charge := -1.0
 var wave_cd := 0.0
 var dash_cd := 0.0
 var scan_cd := 0.0
+var scan_item := -1
+var scan_left := 0.0                 ## another player's pulse can refresh the shared glow
 var pulling := false
 var aim_item := -1
 var aim_help := AimHelp.new()
@@ -43,6 +49,8 @@ var ground_y := 0.0
 
 var _vy := 0.0
 var _air := false
+var _coyote := 0.0
+var _jump_buffer := 0.0
 var _punch_cd := 0.0
 var _punch_hit := -1.0
 var _side := 1
@@ -138,6 +146,7 @@ func spawn_at(p: Vector3, yaw: float) -> void:
 	cam.yaw = yaw
 	cam.pitch = -.12
 	velocity = Vector3.ZERO
+	_clear_jump()
 	dive.stop()
 
 
@@ -147,6 +156,7 @@ func push(v: Vector3) -> void:
 		return
 	velocity += Vector3(v.x, 0, v.z)
 	_vy = maxf(_vy, v.length() * .45)
+	_clear_jump()
 	_air = true
 
 
@@ -168,6 +178,8 @@ func shown_pos() -> Vector3:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_clear_jump()
 	if what == NOTIFICATION_UNPAUSED:
 		_resumed = Engine.get_process_frames()
 
@@ -212,6 +224,8 @@ func _physics_process(dt: float) -> void:
 	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
 		position.x = prev_pos.x
 		position.z = prev_pos.z
+	_coyote = maxf(0, _coyote - dt)
+	_jump_buffer = maxf(0, _jump_buffer - dt)
 	_vy -= GRAVITY * dt
 	position.y += _vy * dt
 	if position.y <= ground_y:
@@ -230,8 +244,14 @@ func _physics_process(dt: float) -> void:
 			position.y = lerpf(position.y, ground_y, minf(1, dt * 14))   # stick to slopes going down
 			_vy = 0
 		else:
+			if not _air:
+				_coyote = COYOTE_TIME
 			_air = true
 	dive.track()
+	if not awake() or dive.state != Dive.NONE:
+		_clear_jump()
+	elif not _air and _jump_buffer > 0:
+		_jump()
 	var climb := (ground_y - prev_pos.y) / maxf(dt, .001) / maxf(speed_now, .5)
 	_slope = lerpf(_slope, clampf(1.0 - maxf(0, climb) * .55, .45, 1.0), dt * 6)
 	_power(dt, amt)
@@ -245,6 +265,10 @@ func _process(dt: float) -> void:
 	wave_cd = maxf(0, wave_cd - dt)
 	dash_cd = maxf(0, dash_cd - dt)
 	scan_cd = maxf(0, scan_cd - dt)
+	if scan_item >= 0:
+		scan_left -= dt
+		if scan_left <= 0 or not world.trash.alive[scan_item]:
+			scan_item = -1
 	_full_warn -= dt
 	combo = maxf(0, combo - dt * .35)
 	interact.poll()
@@ -254,30 +278,33 @@ func _process(dt: float) -> void:
 			_land_punch()
 	rally_call.tick(dt, awake())
 	if not awake():
+		_clear_jump()
 		slam_charge = -1
-		pulling = false
+		_set_pulling(false)
 		return
 	var beat := unloader.owns_punch()
 	if dive.flying() or seat.just("punch") and not beat and dive.start():
+		_clear_jump()
 		_collect(dt)
 		return
 	if seat.pressed("punch") and not beat and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
 		_start_punch()
 	_do_slam(dt)
 	var up := dive.state != Dive.REST      # not while HOD-7 is still down on its fist
-	if seat.just("jump") and up and not _air and battery > 1:
-		_vy = 6.6 * sqrt(Game.stat.jump)
-		_air = true
-		dive.jumped = true
-		battery -= .6
-		Sfx.play("jump_servo", -6)
+	if seat.just("jump") and up and battery > 1:
+		if not _air or _coyote > 0:
+			_jump()
+		else:
+			_jump_buffer = JUMP_BUFFER
 	if seat.just("dash") and up:
 		_do_dash()
 	if seat.just("wave"):
 		_do_wave()
 	if seat.just("scan") and scan_cd <= 0:
-		scan_cd = 4
+		scan_cd = SCAN_COOLDOWN
 		var found := world.trash.survey(position, Game.stat.scan)
+		scan_item = found.item
+		scan_left = Survey.SHOW
 		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
 		Sfx.play("scan", -6)
 		told.emit(found.text, found.kind)
@@ -286,6 +313,22 @@ func _process(dt: float) -> void:
 	if seat.just("interact"):
 		interact.use()
 	_collect(dt)
+
+
+func _clear_jump() -> void:
+	_coyote = 0
+	_jump_buffer = 0
+
+
+func _jump() -> void:
+	_clear_jump()
+	if battery <= 1:
+		return
+	_vy = 6.6 * sqrt(Game.stat.jump)
+	_air = true
+	dive.jumped = true
+	battery -= .6
+	Sfx.play("jump_servo", -6)
 
 
 func chest() -> Vector3:
@@ -361,9 +404,14 @@ func collect(m: int, u: float) -> bool:
 	return true
 
 
-func _collect(_dt: float) -> void:
-	pulling = false
+func _set_pulling(active: bool) -> void:
+	pulling = active
+	Sfx.loop("magnet_loop", world.players.any(func(q): return q.pulling), -10)
+
+
+func _collect(dt: float) -> void:
 	if carried >= capacity():
+		_set_pulling(false)
 		if _full_warn <= 0 and (world.scrap.near_into(_scrap_ids, position, Game.stat.magnet, 1) > 0 or world.bundles.closest(position, Game.stat.magnet) != null):
 			_full_warn = 14
 			told.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
@@ -372,24 +420,28 @@ func _collect(_dt: float) -> void:
 	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
 		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
-	if Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding():
-		pulling = true
-		battery -= _dt * 1.6 * Game.stat.drain
+	var cannon: bool = Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding()
+	var distant := false
+	if cannon:
 		var d := cam.aim_dir()
 		for slot in world.scrap.near_into(_scrap_ids, position, Game.stat.pull_range, 80):
 			var i := _scrap_ids[slot]
 			var to := (world.scrap.p[i] - position)
 			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
-				world.scrap.pull_to(i, self)
+				world.scrap.pull_to(i, self, true)
 		for b in world.bundles.all:
 			var to := b.position - position
 			if stash == null and to.length() < Game.stat.pull_range and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				stash = b
-	_take_t -= _dt
+				distant = true
+				break
+	_take_t -= dt
 	if stash and _take_t <= 0:
 		_take_t = .07
-		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self))
-	Sfx.loop("magnet_loop", world.players.any(func(q): return q.pulling), -10)
+		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self), distant)
+	_set_pulling(cannon and world.scrap.coming(self, true) > 0)
+	if pulling:
+		battery -= dt * 1.6 * Game.stat.drain
 
 
 # ---- attacks -------------------------------------------------------------------------
@@ -440,12 +492,22 @@ func _land_punch() -> void:
 		if tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)):
 			broke = true
 			top = maxi(top, Data.trash[tf.type[j]].tier)
+	if hits > 0:
+		punch_landed.emit(crit)
 	impact.strike(top, toward)
 	world.fx.hit(spot, sound, 2.0 if weak else 1.0)
 	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
 	cam.punch_fov(1.2 if broke else .6)
 	seat.rumble(.25, .35 if not broke else .7, .09)
+
+
+func slam_center() -> Vector3:
+	return position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+
+
+func slam_radius(charge: float) -> float:
+	return Game.stat.slam_radius * (.55 + .45 * charge)
 
 
 func _do_slam(dt: float) -> void:
@@ -470,8 +532,8 @@ func _do_slam(dt: float) -> void:
 	await get_tree().create_timer(.12, false).timeout
 	if not is_inside_tree():
 		return
-	var r: float = Game.stat.slam_radius * (.55 + .45 * c)
-	var at := position + Vector3(-sin(facing), 0, -cos(facing)) * 1.2 * rig.size
+	var r := slam_radius(c)
+	var at := slam_center()
 	var d: float = _damage_now() * Game.stat.slam_power * c * c
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)

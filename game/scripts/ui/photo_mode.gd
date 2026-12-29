@@ -22,6 +22,7 @@ var roll := 0.0
 var fov := 60.0
 var saved := ""               ## the last photo
 var _start := []
+var _previous := []
 var _vel := Vector3.ZERO
 var _look := Vector2.ZERO
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -71,7 +72,7 @@ func _ready() -> void:
 		for i in 10:
 			_go(back)
 	cam.make_current()
-	_start = [cam.position, yaw, pitch, fov]
+	_start = _view()
 	_aim()
 
 
@@ -109,18 +110,63 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action_pressed("photo_take") and not e.is_echo():
 		take()
 	elif e.is_action_pressed("photo_reset"):
-		cam.position = _start[0]
-		yaw = _start[1]
-		pitch = _start[2]
-		fov = _start[3]
-		roll = 0
-		_vel = Vector3.ZERO
-		_look = Vector2.ZERO
+		_previous.clear()
+		_restore(_start)
+		_prompts(Controls.pad)
+	elif e.is_action_pressed("view") and not e.is_echo():
+		if _previous.is_empty():
+			_previous = _view()
+			_city_view()
+		else:
+			_restore(_previous)
+			_previous.clear()
+		_prompts(Controls.pad)
 	elif e.is_action_pressed("photo_help") and not e.is_echo():
 		_strip.visible = not _strip.visible
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _view() -> Array:
+	return [cam.position, yaw, pitch, fov, roll]
+
+
+func _restore(view: Array) -> void:
+	cam.position = view[0]
+	yaw = view[1]
+	pitch = view[2]
+	fov = view[3]
+	roll = view[4]
+	_vel = Vector3.ZERO
+	_look = Vector2.ZERO
+	_aim()
+
+
+## Look over one shoulder into the city. Try other angles if a wall blocks the view.
+func _city_view() -> void:
+	var mid := player.chest()
+	var best := mid
+	for angle in [0, 45, -45, 90, -90, 180]:
+		var back := Vector3(-2.6, 3.1, 7.5).rotated(Vector3.UP, yaw + deg_to_rad(angle))
+		var eye := _near(mid + back * player.rig.size)
+		_ray.from = mid
+		_ray.to = eye + mid.direction_to(eye) * GAP
+		var hit := world.get_world_3d().direct_space_state.intersect_ray(_ray)
+		if hit.is_empty():
+			best = eye
+			break
+		var clear := mid.move_toward(eye, maxf(0, mid.distance_to(hit.position) - GAP))
+		if clear.distance_to(mid) > best.distance_to(mid) and _near(clear).is_equal_approx(clear):
+			best = clear
+	if best.distance_to(mid) < player.rig.size:
+		_previous.clear()
+		return
+	# Leave space above and beside the robot for the skyline.
+	var offset := best - mid
+	var heading := atan2(offset.x, offset.z) - .24
+	var tilt := -atan2(offset.y, Vector2(offset.x, offset.z).length()) + .14
+	_restore([best, heading, tilt, 57.0, 0.0])
 
 
 func _process(dt: float) -> void:
@@ -184,7 +230,7 @@ func _aim() -> void:
 
 ## The city is paused, so nobody else brings back the trash that the player's own camera could not see.
 func _uncover(c: Camera3D) -> void:
-	world.trash.veil(PackedVector3Array([c.global_position]), .15)
+	world.trash.veil(c.global_position, c.global_position, .15)
 	world.trash._cull_groups()
 
 
@@ -289,6 +335,6 @@ func _overlay() -> void:
 
 func _prompts(pad: bool) -> void:
 	var g := func(a: String) -> String: return "[%s]" % Controls.glyph(a, pad)
-	_help.text = "%s  Take photo      %s  Reset view      %s  Hide this help      %s  Back\n" % [g.call("photo_take"), g.call("photo_reset"), g.call("photo_help"), "[B]" if pad else "[Esc]"] + \
+	_help.text = "%s  Take photo     %s  %s     %s  Reset view     %s  Hide help     %s  Back\n" % [g.call("photo_take"), g.call("view"), "City view" if _previous.is_empty() else "Previous view", g.call("photo_reset"), g.call("photo_help"), "[B]" if pad else "[Esc]"] + \
 		"%s      %s %s  Down, up      %s  Zoom      %s %s  Roll" % ["[Sticks]  Move, look" if pad else "[W A S D]  Move      [Mouse]  Look",
 		g.call("photo_down"), g.call("photo_up"), "[D-LEFT] [D-RIGHT]" if pad else "[Wheel]", g.call("photo_roll_left"), g.call("photo_roll_right")]

@@ -12,6 +12,7 @@ var mat := PackedByteArray()
 var units := PackedFloat32Array()
 var state := PackedByteArray()       ## 0 free, 1 moving, 2 resting, 3 flying to a collector, 4 only for show: thrown along an arc
 var target: Array = []               ## collector callback owner for state 3
+var _cannon := PackedByteArray()     ## state 3 came from the cannon, not automatic pickup
 var spin := PackedFloat32Array()
 var slot := PackedInt32Array()
 var claimed := PackedByteArray()
@@ -36,7 +37,7 @@ var live := 0
 func _ready() -> void:
 	p.resize(MAX); v.resize(MAX); target.resize(MAX)
 	mat.resize(MAX); units.resize(MAX); state.resize(MAX); spin.resize(MAX); slot.resize(MAX); claimed.resize(MAX); rest.resize(MAX)
-	for buffer in [_motion_ids, _moving, _free, _arc_from, _arc_to, _arc_time, _arc_duration, _chew]:
+	for buffer in [_cannon, _motion_ids, _moving, _free, _arc_from, _arc_to, _arc_time, _arc_duration, _chew]:
 		buffer.resize(MAX)
 	_used.resize(5)
 	_drawn.resize(5 * PER)
@@ -126,7 +127,8 @@ func remove(i: int) -> void:
 	live -= 1
 
 
-func pull_to(i: int, who: Object) -> void:
+func pull_to(i: int, who: Object, cannon := false) -> void:
+	_cannon[i] = int(cannon)
 	state[i] = 3
 	target[i] = who
 	claimed[i] = 1
@@ -236,10 +238,10 @@ func _physics_process(dt: float) -> void:
 
 
 ## Units on their way to who.
-func coming(who: Object) -> float:
+func coming(who: Object, cannon_only := false) -> float:
 	var n := 0.0
 	for i in MAX:
-		if state[i] == 3 and is_same(target[i], who):
+		if state[i] == 3 and (not cannon_only or _cannon[i]) and is_same(target[i], who):
 			n += units[i]
 	return n
 
