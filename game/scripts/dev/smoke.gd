@@ -168,7 +168,9 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_A, 3)
 	_check("co-op: a second controller joins, a third does not", menus._joined == [1, 2] and main.state == "title")
 	await _press(JOY_BUTTON_A, 2)
+	var shown: CityWorld = main.world
 	await _until(func(): return main.state == "play" and not main._busy)
+	_check("co-op: goes on in the city of the title screen", main.world == shown)
 	_check("co-op: two players start with a view and an overlay each", main.players.size() == 2 and main.split.views.size() == 2 and main._huds().size() == 2 and get_tree().root.disable_3d)
 	if main.players.size() != 2:
 		return
@@ -370,7 +372,18 @@ func _run() -> void:
 		if not ResourceLoader.exists(Data.model_path(t)):
 			_check("model for %s" % Data.trash[t].id, false)
 
+	# The loading screen follows the real work. Frames must get through, or its bar would stand still.
+	var bar: LoadScreen = main.loading
+	var seen: Array[float] = []
+	var watch := func(): if bar.visible and bar._settle < 0: seen.append(bar.share)
+	get_tree().process_frame.connect(watch)
 	await main.to_title()
+	get_tree().process_frame.disconnect(watch)
+	var rising := range(1, seen.size()).all(func(k): return seen[k] >= seen[k - 1])
+	_check("loading: the bar rises in steps (%d frames)" % seen.size(), seen.size() > 8 and rising and seen[0] == 0 and seen[-1] > .8)
+	_check("loading: names the city and gives a tip", bar._city == Data.CITIES[Game.city] and bar.tip >= 0 and bar.share == 1)
+	await _until(func(): return not bar.visible, 3)
+	_check("loading: the screen goes away", not bar.visible)
 	_check("title opens", main.menus.stack == ["title"])
 	_check("title does not write a save", not FileAccess.file_exists(Game.save_path))
 	# Work the title screen with a controller only: New game, Split screen co-op, Settings, Controls, Quit.
@@ -684,6 +697,21 @@ func _run() -> void:
 	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
+
+	# Continue on the title screen goes on in the city it shows, instead of building it again.
+	await main.to_title()
+	await _until(func(): return not bar.visible, 3)
+	var shown: CityWorld = main.world
+	var old: Player = main.player
+	var bots: int = main.bots.bots.size()
+	main.player.battery = 1
+	main.menus.play_continue.emit()
+	await _until(func(): return main.state == "play" and not main._busy, 5)
+	await _frames(5)
+	p = main.player
+	_check("continue: takes over the city of the title screen", main.world == shown and not bar.visible and _left() == left and main.bots.bots.size() == bots)
+	_check("continue: with one new robot, ready to go", not is_instance_valid(old) and main.players == [p] and main.world.players == [p] and main.bots.player == p and
+		not p.locked() and not p.cam.override and p.cam.cam.current and p.battery > 5 and main.hud.visible and main.hud.player == p)
 
 	await _coop()
 

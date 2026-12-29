@@ -10,6 +10,7 @@ var hud: Hud
 var hud_2: Hud                   ## split screen: of the second player
 var tree: SkillTree
 var menus: Menus
+var loading: LoadScreen
 var state := "title"
 var _autosave := 0.0
 var _busy := false
@@ -28,6 +29,8 @@ func _ready() -> void:
 	ui.add_child(tree)
 	menus = Menus.new()
 	ui.add_child(menus)
+	loading = LoadScreen.new()
+	ui.add_child(loading)
 	tree.closed.connect(func():
 		_resume()
 		if Controls.seat_lost():      # a controller went away while the upgrades were open
@@ -64,21 +67,38 @@ func _ready() -> void:
 
 
 func _load_city(city: String) -> void:
+	store()
 	_busy = true
-	if world:
-		store()
-		_drop_world()
+	loading.open(city)
+	_drop_world()
 	await get_tree().process_frame
 	Game.city = city
 	world = CityWorld.new()
 	world.name = "City"
 	world.process_mode = PROCESS_MODE_PAUSABLE
 	world.add_to_group("city")
+	world.progress.connect(loading.advance)
 	add_child(world)
 	await world.setup(city)
 	if not _effects_warmed and DisplayServer.get_name() != "headless":
 		await _warm_effects()
 		_effects_warmed = true
+	for i in world.def.zones.size():
+		if Game.city_state(city).restored[i]:
+			world.add_pad(i)
+	bots = BotManager.new()
+	bots.world = world
+	world.add_child(bots)
+	_add_players()
+	_busy = false
+
+
+## Puts new robots at the start of the loaded city: one, or two in split screen.
+func _add_players() -> void:
+	for p in players:
+		p.queue_free()
+	players.clear()
+	world.players.clear()
 	if not Controls.seats.is_empty():
 		split = SplitView.new()
 		hud.get_parent().add_child(split)
@@ -97,23 +117,13 @@ func _load_city(city: String) -> void:
 			world.player = p
 		world.add_child(p)
 		p.spawn_at(world.def.spawn + Basis(Vector3.UP, yaw) * Vector3(i * 1.8, 0, 0), yaw)
-	bots = BotManager.new()
-	bots.world = world
 	bots.player = player
-	world.add_child(bots)
-	for i in world.def.zones.size():
-		if Game.city_state(city).restored[i]:
-			world.add_pad(i)
-	_busy = false
 
 
 # Submit actual first-use draw variants once before handing over to the player.
 # Temporary nodes keep the effect pools, damage events and salvage state untouched.
+# The loading screen covers this.
 func _warm_effects() -> void:
-	var cover := ColorRect.new()
-	cover.color = Color.BLACK
-	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.get_parent().add_child(cover)
 	var cam := Camera3D.new()
 	cam.position = Vector3(0, 200, 0)
 	cam.far = 10.0
@@ -124,7 +134,6 @@ func _warm_effects() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	cam.free()
-	cover.free()
 
 
 func _pad(city: String, z: int) -> void:
@@ -150,6 +159,7 @@ func to_title() -> void:
 	Controls.show_cursor()
 	Sfx.music_single("title")
 	Sfx.ambience({world.def.ambience_ruin[0]: .5})
+	loading.close()
 
 
 func start(city: String) -> void:
@@ -164,8 +174,14 @@ func start(city: String) -> void:
 		h._fade = 1
 		h._fade_goal = 1
 	get_tree().paused = false
-	await get_tree().create_timer(.1).timeout
-	await _load_city(city)
+	if state == "title" and world and world.key == city:
+		# The title screen shows the saved city already. Only the robot starts afresh.
+		_busy = true
+		await get_tree().create_timer(.1).timeout
+		_add_players()
+		_busy = false
+	else:
+		await _load_city(city)
 	state = "play"
 	for i in players.size():
 		_huds()[i].bind(world, players[i])
@@ -175,7 +191,11 @@ func start(city: String) -> void:
 	var d: Dictionary = Data.CITIES[city]
 	for h in _huds():
 		h.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
-	Game.save()
+	store()
+	if loading.visible:
+		loading.close()
+	if Controls.seat_lost():      # a controller went away during loading
+		_open_screen("pause")
 
 
 func _resume() -> void:

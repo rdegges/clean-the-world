@@ -14,7 +14,7 @@ const FINES := .45                   ## how far the loose fines lie below the to
 const VIS := [48.0, 85.0, 150.0, 0.0, 0.0, 0.0]
 
 var world: CityWorld
-var ready_ := false
+var ready_ := false                  ## the whole city is loaded, set by CityWorld
 var count := 0
 var pos := PackedVector3Array()      ## bottom centre
 var yaw := PackedFloat32Array()
@@ -130,13 +130,16 @@ func generate() -> void:
 	zone_mass.resize(def.zones.size())
 	zone_left.resize(def.zones.size())
 	# 1. heaps: the mountains first, then mounds between them
-	for p in def.peaks:
+	for n in def.peaks.size():
+		await world.pace(lerpf(.12, .17, float(n) / def.peaks.size()))
+		var p: Array = def.peaks[n]
 		var zi := 0
 		for k in def.zones.size():
 			if Vector2(p[0], p[1]).distance_to(def.zones[k].pos) / def.zones[k].radius < Vector2(p[0], p[1]).distance_to(def.zones[zi].pos) / def.zones[zi].radius:
 				zi = k
 		_add_heap(p[0], p[1], p[2], p[3], rng.randf() * 100, zi)
 	for zi in def.zones.size():
+		await world.pace(.17 + .005 * zi)
 		var zn: Dictionary = def.zones[zi]
 		var made := 0
 		for attempt in int(zn.mounds) * 14:
@@ -164,6 +167,7 @@ func generate() -> void:
 		heap_w += h.r * h.r
 	var total := def.item_count
 	for h_i in _heaps.size():
+		await world.pace(lerpf(.20, .40, float(h_i) / _heaps.size()))
 		var h := _heaps[h_i]
 		var n := int(total * .78 * h.r * h.r / maxf(heap_w, 1))
 		var bias: float = def.zones[h.zone].get("bias", .5)
@@ -201,7 +205,9 @@ func generate() -> void:
 					_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, false)
 					break
 	_add_wreckage(rng)
+	await world.pace(.42)
 	_load_dead()
+	await world.pace(.45)
 	_top_all()
 	_shown = _top.duplicate()
 	_expired.resize(count)
@@ -219,13 +225,13 @@ func generate() -> void:
 	RenderingServer.global_shader_parameter_set("pile_rect", Vector4(_t0.x, _t0.y, _tw, _th))
 	for i in count:
 		hid[i] = 1 if slab[i] and _buried(i) else 0
-	_build_multimeshes()
+	await _build_multimeshes()
+	await world.pace(.78)
 	_build_occluders()
 	bodies = TrashBodies.new()
 	bodies.tf = self
 	add_child(bodies)
 	bodies.setup()
-	ready_ = true
 
 
 ## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.
@@ -745,8 +751,12 @@ func _build_multimeshes() -> void:
 	var meshes := {}
 	var mat := Mats.surf("trash", {"tex_scale": 1.7, "grime": .85})
 	var packed := Mats.surf("crust", {"tex_scale": 1.1, "grime": .95})
+	var used := {}
 	for i in count:
-		world.shards.prepare(type[i])
+		used[type[i]] = true
+	for t in used:
+		world.shards.prepare(t)
+		await world.pace(.46 + .30 * world.shards._meshes.size() / used.size())
 	for k in groups:
 		var ids: Array = groups[k]
 		var t := type[ids[0]]

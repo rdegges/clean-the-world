@@ -3,6 +3,7 @@ extends Node3D
 ## Builds a city from its CityDef and runs its healing. See docs/ARCHITECTURE.md.
 
 signal species_arrived(name: String)
+signal progress(share: float)         ## while loading, 0 to 1
 
 const HALF := 128.0
 const CELLS := 128
@@ -56,6 +57,7 @@ var _ash: GPUParticles3D
 var _motes: GPUParticles3D
 var _many := {}
 var _t := 0.0
+var _drawn := 0                       ## while loading: when the last frame went through, ms
 
 
 static func load_def(city: String) -> CityDef:
@@ -65,6 +67,15 @@ static func load_def(city: String) -> CityDef:
 	return d
 
 
+## Loading: report how much is done, and let a frame through if the last one is old. The shares below are
+## measured times, so the bar runs evenly. Nothing in the city acts until setup() is over.
+func pace(share: float) -> void:
+	progress.emit(share)
+	if Time.get_ticks_msec() - _drawn > 80:
+		await get_tree().process_frame
+		_drawn = Time.get_ticks_msec()
+
+
 func setup(city: String) -> void:
 	key = city
 	def = load_def(city)
@@ -72,7 +83,9 @@ func setup(city: String) -> void:
 	_noise.seed = def.seed_ * 7919
 	_noise.frequency = .11
 	_init_heal()
+	await pace(.01)
 	_build_terrain()
+	await pace(.05)
 	_build_sky()
 	flora = Flora.new()
 	flora.name = "Flora"
@@ -80,6 +93,7 @@ func setup(city: String) -> void:
 	if "world" in flora:
 		flora.set("world", self)
 	def.build(self)
+	await pace(.10)
 	_flush_many()
 	_flush_wreckage()
 	reclaimer = Reclaimer.new()
@@ -120,10 +134,13 @@ func setup(city: String) -> void:
 	add_child(trash)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	trash.generate()
+	await trash.generate()
+	await pace(.81)
 	bundles.restore()
 	flora.call("scatter_grass", Rect2(def.bounds.position - Vector2(10, 10), def.bounds.size + Vector2(20, 20)), .42, natural_at)
+	await pace(.84)
 	flora.call("commit")
+	await pace(.92)
 	var st := Game.city_state(key)
 	for i in def.zones.size():
 		if st.restored.size() <= i:
@@ -143,12 +160,14 @@ func setup(city: String) -> void:
 				st.species.append(n)
 				species_arrived.emit(n))
 	Game.zone_restored.connect(_celebrate)
+	await pace(.96)
 	_apply_air(true)
 	# World edge: invisible walls.
 	var b := def.bounds
 	for w in [[b.get_center().x, b.position.y - 1, b.size.x + 4, 2.0], [b.get_center().x, b.end.y + 1, b.size.x + 4, 2.0],
 			[b.position.x - 1, b.get_center().y, 2.0, b.size.y + 4], [b.end.x + 1, b.get_center().y, 2.0, b.size.y + 4]]:
 		block(Vector3(w[0], 20, w[1]), Vector3(w[2], 80, w[3]))
+	trash.ready_ = true
 
 
 # ---- the press ----------------------------------------------------------------------------
