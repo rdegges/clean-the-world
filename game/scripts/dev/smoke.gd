@@ -307,6 +307,7 @@ func _weak_ok(p: Player) -> void:
 	var hp := t.hp[id]
 	p._land_punch()
 	var full: float = p._damage_now()      # combo has grown since, but does nothing yet
+	_check("a weak point lights the critical hit marker", main.hud._hit_left > 0 and main.hud._critical)
 	_check("a punch on the weak point is always a critical hit", is_equal_approx(hp - t.hp[id], full * Game.stat.crit_mult * t.item_mult(id)))
 	var off := func(up: float) -> int:
 		aim.call(weak.point(id) + Vector3(0, up, 0))
@@ -1842,13 +1843,24 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	await place.call(FAR)
 	var from := p.position
 	_check(who + ": offers what is one step away", p.aim_item < 0 and help.item == pick)
+	var hud: Hud = main.hud if p == main.player else main.hud_2
+	var marked: Array[bool] = []
+	var record := func(_critical: bool):
+		marked.append(hud._hit_left > 0 and not hud._critical and (hud == main.hud or main.hud._hit_left == 0))
+	p.punch_landed.connect(record)
+	var crit: float = Game.stat.crit
+	Game.stat.crit = 0.0
 	await punch.call()
+	Game.stat.crit = crit
+	_check(who + ": a normal hit marks only this player's view", marked == [true])
 	_check(who + ": the punch steps up and hits (%.2f m)" % p.position.distance_to(from), tf.hp[pick] < 1e6 and p.position.distance_to(from) > .5 and p.position.distance_to(from) < AimHelp.LUNGE + .2)
 	tf.hp[pick] = 1e6
 	await place.call(AimHelp.LUNGE + .6)
 	from = p.position
 	await punch.call()
 	_check(who + ": leaves alone what is further away", help.item < 0 and tf.hp[pick] == 1e6 and p.position.distance_to(from) < .05)
+	p.punch_landed.disconnect(record)
+	_check(who + ": the marker expires and a miss leaves it off", hud._hit_left == 0 and marked.size() == 1)
 	await place.call(FAR)
 	from = p.position
 	Input.action_press(p.seat.act("move_back"))
