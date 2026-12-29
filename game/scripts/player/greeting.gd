@@ -23,7 +23,7 @@ var at := -1.0                       ## seconds since the greeting began, -1 = t
 var _spot := Vector3.ZERO
 var _left := 0.0
 var _wait := 0.0
-var _told := false
+var _nearby: Fauna.Animal
 
 
 func _exit_tree() -> void:
@@ -34,6 +34,7 @@ func _process(dt: float) -> void:
 	var p := player
 	var noise := p.locked() or p.wave_cd > 4.0 or p.unloader.busy() or p._air or p.carry.holding() or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0 or p.seat.pressed("punch")
 	if noise:
+		_nearby = null
 		calm = 0.0
 	else:
 		calm = clampf(calm + (dt / SETTLE if p.speed_now < .3 else -dt * 1.5), 0.0, 1.0)
@@ -42,10 +43,20 @@ func _process(dt: float) -> void:
 		_host(dt, noise)
 	elif _wait <= 0:
 		_wait = .4
-		if calm >= 1.0:
+		_nearby = null
+		if not noise:
 			_invite()
-		elif not _told and not p.locked():
-			_hint()
+
+
+## Keep the cue local to this robot and leave the interact button free.
+func hint() -> String:
+	if here or at >= 0 or player.near_base or player.near_pad or player.locked():
+		return ""
+	if guest:
+		return "Stand still  ·  %s approaching" % kind.title
+	if _nearby and not _nearby.host and _nearby.state != Fauna.FLY:
+		return "Stand still to meet a nearby animal"
+	return ""
 
 
 ## Source for Interact.
@@ -129,6 +140,14 @@ func _invite() -> void:
 	var p := player
 	if p.near_base or p.near_pad or p.interact.best.get("priority", 0) > PRIORITY or absf(p.position.y - p.world.height_at(p.position.x, p.position.z)) > .4:
 		return
+	# While moving, look only for a shy animal close enough to notice. Check the same path it would take.
+	if calm < 1.0:
+		for q in p.world.fauna.around(p.position, 14.0):
+			var a: Fauna.Animal = q[1]
+			if a.trust <= 0 and a.pos.distance_to(p.position) < float(q[0].d.flee) * 1.5 and _place(q[0], a) != Vector3.INF:
+				_nearby = a
+				break
+		return
 	var met: Dictionary = Game.record(p.world.key).get("met", {})
 	var all: Array = p.world.fauna.around(p.position, FAR)
 	var far := func(q: Array) -> float: return q[1].pos.distance_to(p.position) + (FAR if met.has(q[0].title) else 0.0)
@@ -187,15 +206,3 @@ func _way(s: Fauna.Species, from: Vector3, to: Vector3) -> bool:
 ## No trash lies there.
 func _clear(c: Vector3) -> bool:
 	return player.world.trash.floor_height(c.x, c.z) - player.world.height_at(c.x, c.z) < .2
-
-
-## Said once in a session, until there is a first meeting: when the first animals run away.
-func _hint() -> void:
-	if Game.cities.values().any(func(c): return not c.get("met", {}).is_empty()):
-		_told = true
-		return
-	for q in player.world.fauna.around(player.position, 14.0):
-		if q[1].pos.distance_to(player.position) < float(q[0].d.flee) * 1.2:
-			_told = true
-			player.told.emit("Animals run from a moving robot. Stand still, and one may come.", "info")
-			return
