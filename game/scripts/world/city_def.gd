@@ -18,6 +18,10 @@ var collision_boxes := {}            ## fixed local bounds for scenery that affe
 var peaks: Array = []                  ## trash mountains placed by hand: [x, z, radius, height]
 var seed_ := 1
 
+## What a new game in this city starts with, or empty: {"seconds": all of it, "path": camera keys [second, from, look at], ending beside
+## the robot, "lines": [from, to, text], "wake": when the robot powers up}. The camera needs the last 1.3 s to reach the player's view.
+var opening := {}
+
 ## Districts, in the order of difficulty: {"name", "pos": Vector2(x, z), "radius": m, "mounds": n, "bias": 0..1 (share of
 ## big trash), "memory": String, "capsules": three lines for the time capsules, "shot": the camera flight when it is restored, [from, to, first look at, last look at]}. Always 5. Bias rises with distance from the base.
 var zones: Array[Dictionary] = []

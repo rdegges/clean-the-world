@@ -48,6 +48,10 @@ district, so nothing is paid twice. A save without the key passes what is alread
 only the card. Presses do nothing for the first second; after that any fresh press skips. If houses or piles are in the way, it cuts
 through black. The flight over a restored district is the `shot` of the zone in its `CityDef`. There are no flights in split screen.
 
+`player/opening.gd` is such a flight at the start of a new game for one player: over the ruined city and down to HOD-7, which powers up.
+The route, the lines and the moment it wakes are `CityDef.opening`; a city without one starts with its card at once. The card comes when the
+camera leaves the route, also after a skip. Continue, co-op and travel have no opening.
+
 ## Ruins
 
 `CityWorld.place_ruined(model, …)` places a building together with its broken twin (`<model>_ruin.glb`, same footprint).

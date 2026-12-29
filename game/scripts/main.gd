@@ -42,7 +42,7 @@ func _ready() -> void:
 	menus.play_new.connect(func():
 		_drop_world()   # its cleared trash belongs to the old game
 		Game.new_game()
-		start("portland"))
+		start("portland", true))
 	menus.play_continue.connect(func(): start(Game.city))
 	menus.play_coop.connect(func(devices: Array[int]):
 		Controls.seat_players(devices)
@@ -183,7 +183,8 @@ func to_title() -> void:
 	menus.open("title")
 
 
-func start(city: String) -> void:
+## fresh: a new game for one player, which begins with the city's opening.
+func start(city: String, fresh := false) -> void:
 	if _busy:
 		return
 	_pad_gone = false
@@ -211,11 +212,16 @@ func start(city: String) -> void:
 	Sfx.set_mood(world.heal)
 	Sfx.music_city(city)
 	var d: Dictionary = Data.CITIES[city]
-	for h in _huds():
-		h.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
+	var card := func():
+		for h in _huds():
+			h.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
 	store()
 	if loading.visible:
 		loading.close()
+	if fresh and not world.def.opening.is_empty():
+		Opening.start(player, card)
+	else:
+		card.call()
 	if _pad_gone:
 		_open_screen("pause")
 

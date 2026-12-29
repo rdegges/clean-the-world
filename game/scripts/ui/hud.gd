@@ -69,6 +69,8 @@ func bind(w: CityWorld, p: Player) -> void:
 		if p.seat.index < 1:
 			Sfx.play("memory_found", -10))
 	w.capsules.opened.connect(func(line, watts): card("TIME CAPSULE", "+%s W" % Game.fmt(watts), line, UiKit.AMBER))
+	_card = {}      # of the game before
+	_cards.clear()
 	_fade = 1
 	_fade_goal = 0
 
@@ -211,6 +213,8 @@ func _draw() -> void:
 		if player.flight and not bare:
 			if not _card.is_empty():
 				_draw_card(area * .5)
+			if player.flight.caption != "":
+				_text(Vector2(area.x * .5, area.y * .87), player.flight.caption, 38, Color(UiKit.TEXT, player.flight.caption_a), 1, _fm)
 			if player.flight.can_skip():
 				_text(area - Vector2(48, 40), "Any button to skip", 22, UiKit.DIM, 2, _fm)
 		return

@@ -36,6 +36,7 @@ var _load := 0.0
 var _pile: LoadPile
 var _was := Vector3.ZERO     ## velocity last frame, for the jostling load
 var _slump := 0.0
+var asleep := false         ## powered down, before the opening wakes it
 var _breath := 0.0
 var _pose := {}
 var _mat: ShaderMaterial
@@ -185,6 +186,12 @@ func pop(k: String) -> float:
 	return 1.0 - exp(-5.0 * x) * cos(x * 13.0) * .45 if x < 1 else 1.0
 
 
+## Powered down at once. Clear `asleep` and it gets up.
+func sleep() -> void:
+	asleep = true
+	_slump = 1.0
+
+
 ## Height of the eye above the feet, for the first-person camera.
 func eye_height() -> float:
 	var h: float = rest.Hips.y + rest.Torso.y + rest.Head.y + .145 * HEAD_SIZE[tiers.body]
@@ -291,7 +298,7 @@ func _process(dt: float) -> void:
 	_breath += dt
 	var k := 1.0 - exp(-16.0 * dt)
 	var ks := 1.0 - exp(-7.0 * dt)
-	_slump = move_toward(_slump, 1.0 if p.dead else 0.0, dt * (1.2 if p.dead else 1.8))
+	_slump = move_toward(_slump, 1.0 if p.dead or asleep else 0.0, dt * (1.2 if p.dead else 1.0 if p.flight else 1.8))
 	var s := sin(phase)
 	var amp := .58 * minf(gait, 1.2)
 	var air := 1.0 if p._air else 0.0
@@ -425,7 +432,7 @@ func _process(dt: float) -> void:
 ## When HOD-7 faces the camera the reticle is behind its hopper, so the lamp swings back to light the way ahead.
 func _aim_lamp(k: float) -> void:
 	var to := Vector3(0, -.09, -1)
-	if not player.cam.override and _slump <= 0:
+	if not player.cam.override and player.flight == null and _slump <= 0:
 		to = (_lamp.get_parent() as Node3D).global_basis.orthonormalized().inverse() * (player.cam.aim_from() + player.cam.aim_dir() * 8.0 - _lamp.global_position)
 		var yaw := atan2(-to.x, -to.z)
 		var on := 1.0 - smoothstep(1.4, 2.4, absf(yaw))

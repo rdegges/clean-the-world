@@ -690,6 +690,7 @@ func _coop() -> void:
 	var shown: CityWorld = main.world
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("co-op: goes on in the city of the title screen", main.world == shown)
+	_check("co-op: has no opening", main.players.all(func(q): return q.flight == null and not q.rig.asleep))
 	_check("co-op: two players start with a view and an overlay each", main.players.size() == 2 and main.split.views.size() == 2 and main._huds().size() == 2 and get_tree().root.disable_3d)
 	if main.players.size() != 2:
 		return
@@ -1031,6 +1032,61 @@ func _milestones() -> void:
 	ms._waiting.clear()
 
 
+## A new game begins with a short flight to the robot. Call it right after New game, with the controller only.
+func _opening() -> void:
+	var p: Player = main.player
+	var f := p.flight
+	_check("opening: a new game starts with it, and without the city card", f != null and p.rig.asleep and p.locked() and main.hud._card.is_empty() and main.hud._cards.is_empty())
+	if f == null:
+		return
+	_check("opening: starts far above the city", p.cam.cam.global_position.distance_to(p.position) > 60)
+	await _press(JOY_BUTTON_START)
+	_check("opening: ignores buttons in the first second", p.flight != null and not f._legs.has("back") and not main.menus.is_open())
+	await _until(func(): return p.flight == null or f.can_skip() and f.caption != "", 4)
+	_check("opening: tells its first line", p.flight != null and f.caption == p.world.def.opening.lines[0][2])
+	await _press(JOY_BUTTON_START)
+	await _until(func(): return p.flight == null, 3)
+	await _frames(3)
+	_check("opening: a fresh press skips to an awake robot and one city card", p.flight == null and not p.rig.asleep and not p.locked() and not main.menus.is_open()
+		and main.hud._card.get("title", "") == Data.CITIES[Game.city].title and main.hud._cards.is_empty())
+	await _until(func(): return p.rig._slump <= 0, 2)
+	_check("opening: HOD-7 stands up", p.rig._slump <= 0)
+	# All piles still stand, so this is the worst case for the camera.
+	var o: Dictionary = p.world.def.opening
+	var blocked := []
+	var space := p.get_world_3d().direct_space_state
+	var inside: Rect2 = p.world.def.bounds.grow(-.1)      # the walls that keep the robot in are no obstacle to see
+	for k in 150:
+		var from := Opening.at(o.path, o.seconds * k / 150.0).origin
+		var to := Opening.at(o.path, o.seconds * (k + 1) / 150.0).origin
+		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+		if p.world.trash.floor_height(to.x, to.z) > to.y - .6 or h and inside.has_point(Vector2(h.position.x, h.position.z)):
+			blocked.append(snappedf(o.seconds * k / 150.0, .1))
+	_check("opening: the camera touches no pile or house %s" % [blocked], blocked.is_empty())
+
+
+## The same without a press.
+func _opening_whole() -> void:
+	var p: Player = main.player
+	var f := p.flight
+	if f == null:
+		_check("opening: plays again for a new game over an old one", false)
+		return
+	var had := p.battery
+	var told := []
+	var card_at := -1.0
+	while p.flight:
+		if f.caption != "" and not f.caption in told:
+			told.append(f.caption)
+		if card_at < 0 and not main.hud._card.is_empty():
+			card_at = f._t
+		if f._t > 14.5 and p.flight and f.dark > 0:
+			told.append("cut")
+		await get_tree().process_frame
+	_check("opening: three lines, then the card as the camera comes home (%.1f s) %s" % [card_at, told], told.size() == 3 and card_at > 13)
+	_check("opening: costs no power and leaves the robot up", p.battery >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -1120,6 +1176,7 @@ func _run() -> void:
 		await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
+	await _opening()
 
 	# Time capsules: hidden well, and dug free one at a time.
 	var caps: Capsules = main.world.capsules
@@ -1510,6 +1567,7 @@ func _run() -> void:
 	await _frames(5)
 	p = main.player
 	_check("continue: takes over the city of the title screen", main.world == shown and not bar.visible and _left() == left and main.bots.bots.size() == bots)
+	_check("continue: has no opening", p.flight == null and not p.rig.asleep)
 	_check("continue: with one new robot, ready to go", not is_instance_valid(old) and main.players == [p] and main.world.players == [p] and main.bots.player == p and
 		not p.locked() and not p.cam.override and p.cam.cam.current and p.battery > 5 and main.hud.visible and main.hud.player == p)
 
@@ -1521,6 +1579,7 @@ func _run() -> void:
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts with all trash back (%d)" % main.world.trash.alive_total, main.world.trash.alive_total == full)
 	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0)
+	await _opening_whole()
 	await main.to_title()
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	main.menus.play_new.emit()
