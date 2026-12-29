@@ -184,7 +184,7 @@ func _aim() -> void:
 
 ## The city is paused, so nobody else brings back the trash that the player's own camera could not see.
 func _uncover(c: Camera3D) -> void:
-	world.trash.veil(PackedVector3Array([c.global_position]), .15)
+	world.trash.veil(c.global_position, c.global_position, .15)
 	world.trash._cull_groups()
 
 

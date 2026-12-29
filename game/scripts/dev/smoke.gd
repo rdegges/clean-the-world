@@ -820,6 +820,24 @@ func _weight_ok(p: Player) -> void:
 	await _frames(3)
 
 
+# A long wreck can reach the lens even when its centre is outside the old point query.
+func _wreck_view(t: TrashField) -> bool:
+	for i in t.count:
+		if not t.alive[i] or t.hid[i] or Data.trash[t.type[i]].id != "crushed_container":
+			continue
+		var box := t.slot_mm[i].mesh.get_aabb()
+		for corner in 8:
+			var lens := t.pose(i) * box.get_endpoint(corner)
+			if i in t.near(lens, 1.15):
+				continue
+			t.veil(lens, lens, .15)
+			var hidden := t._veiled.has(i) and t.slot_i[i] < 0
+			var clear := lens + Vector3.UP * 15
+			t.veil(clear, clear, .15)
+			return hidden and not t._veiled.has(i) and _draw_slots_ok(t)
+	return false
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -2582,6 +2600,7 @@ func _run() -> void:
 	cam.global_transform = original_view
 	field._update_visibility(cam.get_frustum())
 	_check("camera round trip preserves draw membership", hidden == field._outside and _draw_slots_ok(field))
+	_check("a distant container corner clears the lens and returns", _wreck_view(field))
 	_check("indexed shards keep triangle ownership and bounds", _indexed_shards_ok(w.shards))
 	# Removing a non-tail piece must preserve the transform of its replacement,
 	# including a resting piece that won't redraw on the next physics tick.
