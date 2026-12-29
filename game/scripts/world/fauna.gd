@@ -142,6 +142,7 @@ var _spots := {}
 var _taken := {}
 var _rng := RandomNumberGenerator.new()
 var _eye := Vector3(1e4, 0, 1e4)
+var _eyes := PackedVector3Array()     ## split screen: both players. _look_near() picks the one that matters.
 var _time := 0.0
 var _hush := 3.0         # time until the next new species may return
 var _splashes: Array[GPUParticles3D] = []
@@ -211,10 +212,21 @@ func _process(dt: float) -> void:
 		tick(minf(dt, .1))
 
 
+func _look_near(p: Vector3) -> void:
+	for e in _eyes:
+		if e.distance_squared_to(p) < _eye.distance_squared_to(p):
+			_eye = e
+
+
 func tick(dt: float) -> void:
 	_time += dt
 	_hush -= dt
-	if player:
+	_eyes.clear()
+	if "players" in world and world.players.size() > 1:
+		for p in world.players:
+			_eyes.append(p.global_position)
+		_eye = _eyes[0]
+	elif player:
 		_eye = player.global_position
 	elif is_inside_tree():
 		var cam := get_viewport().get_camera_3d()
@@ -314,12 +326,14 @@ func _spawn(s: Species, a: Animal) -> bool:
 		"walk":
 			a.home = _pick("meadow", s.id == "rat")
 			for i in 8:
+				_look_near(a.home)
 				if Vector2(a.home.x - _eye.x, a.home.z - _eye.z).length() > 18.0:
 					break
 				a.home = _pick("meadow", s.id == "rat")
 			if s.id == "deer" and not s.list.is_empty():
 				a.home = s.list[0].home
 			a.pos = _ground_near(a.home, float(s.d.roam) * .6)
+			_look_near(a.pos)
 			if Vector2(a.pos.x - _eye.x, a.pos.z - _eye.z).length() < 9.0:
 				return false        # never pop up in front of the player
 			a.yaw = _rng.randf() * TAU
@@ -362,6 +376,7 @@ func _spawn(s: Species, a: Animal) -> bool:
 						free = false
 				if free:
 					break
+			_look_near(a.pos)
 			if a.pos.distance_to(_eye) < 7.0:
 				return false
 			a.yaw = _rng.randf() * TAU
@@ -401,6 +416,7 @@ func _flock(s: Species, dt: float) -> void:
 		if a.state == FLY:
 			_fly(s, a, dt, flaps)
 			continue
+		_look_near(a.pos)
 		var dx := a.pos.x - _eye.x
 		var dz := a.pos.z - _eye.z
 		var d2 := dx * dx + dz * dz
@@ -472,6 +488,7 @@ func _choose_landing(s: Species, a: Animal) -> void:
 		for i in 5:
 			var k := _rng.randi() % int(_spots.perch.size())
 			var p: Vector3 = _spots.perch[k]
+			_look_near(p)
 			if not _taken.has(k) and Vector2(p.x - _eye.x, p.z - _eye.z).length() > float(s.d.flee) * 1.3:
 				_taken[k] = true
 				a.on_perch = k
@@ -483,11 +500,13 @@ func _choose_landing(s: Species, a: Animal) -> void:
 		var b := s.list[_rng.randi() % s.list.size()]
 		if b != a and b.on_perch < 0:
 			c = b.goal if b.state == FLY else b.pos
+			_look_near(c)
 			if Vector2(c.x - _eye.x, c.z - _eye.z).length() < float(s.d.flee) * 2.0:
 				c = Vector3.INF
 	if c == Vector3.INF:
 		for i in 6:
 			c = _pick("shore" if kind == "shore" else "meadow", s.id == "crow")
+			_look_near(c)
 			if Vector2(c.x - _eye.x, c.z - _eye.z).length() > float(s.d.flee) * 2.0:
 				break
 	a.goal = _shore_near(c, 3.5) if kind == "shore" else _ground_near(c, 3.0)
@@ -583,6 +602,7 @@ func _walk(s: Species, dt: float) -> void:
 	var gone := -1
 	for i in s.list.size():
 		var a := s.list[i]
+		_look_near(a.pos)
 		a.fade = move_toward(a.fade, 0.0 if a.leaving and a.pos.distance_squared_to(_eye) > 200.0 else 1.0, dt * 1.5)
 		if a.leaving and a.fade <= 0.0:
 			gone = i
@@ -676,6 +696,7 @@ func _swim(s: Species, dt: float) -> void:
 		a.fade = move_toward(a.fade, 1.0, dt)
 		a.t -= dt
 		var to := Vector2(a.goal.x - a.pos.x, a.goal.z - a.pos.z)
+		_look_near(a.pos)
 		var near := flee > 0.0 and a.pos.distance_squared_to(_eye) < flee * flee
 		if to.length_squared() < .1 or a.t < 0.0:
 			a.goal = _water_near(a.home, 6.0)
@@ -768,6 +789,7 @@ func _porpoise(s: Species, dt: float) -> void:
 func _haul(s: Species, dt: float) -> void:
 	for a in s.list:
 		a.fade = move_toward(a.fade, 1.0, dt)
+		_look_near(a.pos)
 		var near := a.pos.distance_squared_to(_eye) < 36.0
 		a.look = move_toward(a.look, 1.0 if near else 0.0, dt * 1.5)
 		a.amp = move_toward(a.amp, .8 if near else .12, dt)
@@ -778,6 +800,7 @@ func _haul(s: Species, dt: float) -> void:
 func _splash(p: Vector3, size: float) -> void:
 	p.y = world.water_level
 	splashed.emit(p, size)
+	_look_near(p)
 	if p.distance_squared_to(_eye) > 4900.0:
 		return
 	if _splashes.is_empty():

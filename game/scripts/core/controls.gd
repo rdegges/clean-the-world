@@ -3,7 +3,7 @@ extends Node
 ## third-person action games, so Steam Input's default "Gamepad" template works without changes.
 
 signal device_changed(pad: bool)
-signal pad_lost
+signal pad_lost(id: int)
 
 const MAP := {
 	# action: [keys / mouse, pad buttons / axes, label]
@@ -32,6 +32,7 @@ const MAP := {
 	"upgrades": [[KEY_TAB], [JOY_BUTTON_BACK], "Upgrades"],
 	"pause": [[KEY_ESCAPE], [JOY_BUTTON_START], "Pause"],
 }
+const UI := ["ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel"]   ## a seat has copies of these too
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
 	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
@@ -39,8 +40,12 @@ const PAD_NAMES := {
 	JOY_BUTTON_BACK: "VIEW", JOY_BUTTON_START: "MENU"}
 const AXES := {"LX": JOY_AXIS_LEFT_X, "LY": JOY_AXIS_LEFT_Y, "RX": JOY_AXIS_RIGHT_X, "RY": JOY_AXIS_RIGHT_Y, "LT": JOY_AXIS_TRIGGER_LEFT, "RT": JOY_AXIS_TRIGGER_RIGHT}
 
+const KEYBOARD := -1
+
 var pad := false
 var pad_id := 0
+var seats: Array[int] = []           ## split screen: the device of each player, a pad number or KEYBOARD. Empty when alone.
+var _lost: Array[int] = []           ## seats whose pad went away
 
 
 func _enter_tree() -> void:
@@ -70,8 +75,60 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(func(id: int, on: bool):
 		if on:
 			_use(true, id)
-		elif pad and id == pad_id:
-			pad_lost.emit())
+			_reseat(id)
+		elif seats.is_empty():
+			if pad and id == pad_id:
+				pad_lost.emit(id)
+		elif id in seats:
+			_lost.append(seats.find(id))
+			pad_lost.emit(id))
+
+
+## Split screen: give each player a device. An empty list goes back to one player with every device.
+func seat_players(devices: Array[int]) -> void:
+	seats = devices.duplicate()
+	_lost.clear()
+	for i in 2:
+		for a in MAP.keys() + UI:
+			var n := "p%d_%s" % [i, a]
+			if InputMap.has_action(n):      # it stays, because the old players still run until the end of the frame
+				InputMap.action_erase_events(n)
+			else:
+				InputMap.add_action(n, InputMap.action_get_deadzone(a))
+			if i >= seats.size():
+				continue
+			for b in InputMap.action_get_events(a):
+				var joy := b is InputEventJoypadButton or b is InputEventJoypadMotion
+				if joy != (seats[i] == KEYBOARD):
+					var e: InputEvent = b.duplicate()
+					if joy:
+						e.device = seats[i]
+					InputMap.action_add_event(n, e)
+
+
+## A player's controller went away and nothing has replaced it.
+func seat_lost() -> bool:
+	return not _lost.is_empty()
+
+
+## The player whose device sent this action, or -1.
+func seat_of(e: InputEvent, a: String) -> int:
+	for i in seats.size():
+		if e.is_action("p%d_%s" % [i, a]):
+			return i
+	return -1
+
+
+## A pad came back, or another device takes its place.
+func _reseat(id: int) -> void:
+	if _lost.is_empty() or (id in seats and not seats.find(id) in _lost):
+		return
+	var s := seats.find(id) if id in seats else _lost[0]
+	var still := _lost.filter(func(k): return k != s)
+	var devices := seats.duplicate()
+	devices[s] = id
+	seat_players(devices)
+	_lost.assign(still)
 
 
 func _use(p: bool, id := pad_id) -> void:
@@ -112,6 +169,10 @@ func _joy(b: Variant) -> InputEvent:
 
 
 func _input(e: InputEvent) -> void:
+	if seat_lost() and e.is_action_pressed("ui_accept"):      # a device that nobody uses takes the free seat
+		var id: int = e.device if e is InputEventJoypadButton else KEYBOARD
+		if not id in seats and (e is InputEventJoypadButton or e is InputEventKey):
+			_reseat(id)
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .5):
 		_use(true, e.device)
 	elif e is InputEventKey or e is InputEventMouseButton:
@@ -121,9 +182,9 @@ func _input(e: InputEvent) -> void:
 
 
 ## Short name of the button that triggers an action on the device in use.
-func glyph(action: String) -> String:
+func glyph(action: String, on_pad := pad) -> String:
 	var d: Array = MAP[action]
-	if pad:
+	if on_pad:
 		var b = d[1][0]
 		return PAD_NAMES.get(b, "?") if not b is String else b.trim_suffix("+").trim_suffix("-")
 	if d[0].is_empty():

@@ -1,6 +1,6 @@
 # Steam Machine rendering and validation
 
-The release target is native 1920×1080 at 60 FPS on Ultra with TAA and Forward+ Vulkan. This is stricter than [Valve's Steam Machine compatibility baseline](https://partner.steamgames.com/doc/steamhardware/compat). A result on another GPU cannot certify that target.
+The release target is native 1920×1080 at 60 FPS on Ultra with TAA and Forward+ Vulkan. This is stricter than [Valve's Steam Machine compatibility baseline](https://partner.steamgames.com/doc/steamhardware/compat). A result on another GPU cannot certify that target. The target and the benchmark cover one player. Split screen draws the city twice and has no measured target yet.
 
 ## Reproduce a run
 

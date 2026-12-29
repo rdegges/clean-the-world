@@ -15,6 +15,8 @@ static func surf(key := "default", params := {}) -> ShaderMaterial:
 		variant = "surf_crust"
 	elif key.begins_with("rebuild"):
 		variant = "surf_rebuild"
+	elif params.has("repaint"):
+		variant = "surf_paint"
 	elif params.has("near_fade"):
 		variant = "surf_fade"
 	elif params.has("ivy"):

@@ -2,9 +2,12 @@ extends Node
 ## Owns the current city, the player and the UI layers, and moves between title, play and travel.
 
 var world: CityWorld
-var player: Player
+var player: Player               ## the first player
+var players: Array[Player] = []  ## two in split screen
+var split: SplitView
 var bots: BotManager
 var hud: Hud
+var hud_2: Hud                   ## split screen: of the second player
 var tree: SkillTree
 var menus: Menus
 var state := "title"
@@ -25,16 +28,25 @@ func _ready() -> void:
 	ui.add_child(tree)
 	menus = Menus.new()
 	ui.add_child(menus)
-	tree.closed.connect(_resume)
+	tree.closed.connect(func():
+		_resume()
+		if Controls.seat_lost():      # a controller went away while the upgrades were open
+			_open_screen("pause"))
 	menus.resume.connect(_resume)
 	menus.play_new.connect(func():
 		_drop_world()   # its cleared trash belongs to the old game
 		Game.new_game()
 		start("portland"))
 	menus.play_continue.connect(func(): start(Game.city))
+	menus.play_coop.connect(func(devices: Array[int]):
+		Controls.seat_players(devices)
+		if not Game.has_save:
+			_drop_world()
+			Game.new_game()
+		start(Game.city))
 	menus.travel.connect(start)
 	menus.to_title.connect(to_title)
-	Controls.pad_lost.connect(_open_screen.bind("pause"))
+	Controls.pad_lost.connect(func(_id): _open_screen("pause"))
 	menus.apply_video()
 	Game.zone_restored.connect(_pad)
 	if OS.get_cmdline_user_args().has("--smoke"):
@@ -67,11 +79,24 @@ func _load_city(city: String) -> void:
 	if not _effects_warmed and DisplayServer.get_name() != "headless":
 		await _warm_effects()
 		_effects_warmed = true
-	player = Player.new()
-	player.world = world
-	world.player = player
-	world.add_child(player)
-	player.spawn_at(world.def.spawn, deg_to_rad(world.def.spawn_yaw))
+	if not Controls.seats.is_empty():
+		split = SplitView.new()
+		hud.get_parent().add_child(split)
+		hud.get_parent().move_child(split, 0)
+	var yaw := deg_to_rad(world.def.spawn_yaw)
+	for i in maxi(1, Controls.seats.size()):
+		var p := Player.new()
+		p.world = world
+		if split:
+			p.seat = Seat.new(i)
+			p.view = split.views[i]
+		players.append(p)
+		world.players.append(p)
+		if i == 0:
+			player = p
+			world.player = p
+		world.add_child(p)
+		p.spawn_at(world.def.spawn + Basis(Vector3.UP, yaw) * Vector3(i * 1.8, 0, 0), yaw)
 	bots = BotManager.new()
 	bots.world = world
 	bots.player = player
@@ -111,6 +136,8 @@ func to_title() -> void:
 	if state == "play":
 		store()
 	menus.close_all()
+	Controls.seat_players([])
+	_share_screen()
 	hud._fade = 1
 	await _load_city(Game.city)
 	state = "title"
@@ -129,20 +156,25 @@ func start(city: String) -> void:
 	if _busy:
 		return
 	menus.close_all()
-	hud.visible = true
-	hud.player = null
-	hud._fade = 1
-	hud._fade_goal = 1
+	_share_screen()
+	for h in _huds():
+		h.visible = true
+		h.player = null
+		h.partner = null
+		h._fade = 1
+		h._fade_goal = 1
 	get_tree().paused = false
 	await get_tree().create_timer(.1).timeout
 	await _load_city(city)
 	state = "play"
-	hud.bind(world, player)
+	for i in players.size():
+		_huds()[i].bind(world, players[i])
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.set_mood(world.heal)
 	Sfx.music_city(city)
 	var d: Dictionary = Data.CITIES[city]
-	hud.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
+	for h in _huds():
+		h.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
 	Game.save()
 
 
@@ -155,18 +187,18 @@ func _resume() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	for a in ["pause", "upgrades", "map"]:
-		if e.is_action_pressed(a) and _open_screen(a):
+		if e.is_action_pressed(a) and _open_screen(a, Controls.seat_of(e, a)):
 			get_viewport().set_input_as_handled()
 			return
 
 
-func _open_screen(screen: String) -> bool:
-	if state != "play" or _busy or tree.visible or menus.is_open() or player == null or player.dead:
+func _open_screen(screen: String, by := -1) -> bool:
+	if state != "play" or _busy or tree.visible or menus.is_open() or player == null or players.all(func(p): return p.dead):
 		return false
 	get_tree().paused = true
 	Controls.show_cursor()
 	if screen == "upgrades":
-		tree.open()
+		tree.open(players[by].seat if by >= 0 else player.seat)
 	else:
 		menus.open(screen, true)
 	return true
@@ -186,7 +218,9 @@ func _process(dt: float) -> void:
 		cam.fov = 50
 		return
 	var h := world.heal
-	var here := world.heal_at(player.position.x, player.position.z)
+	var here := 0.0
+	for p in players:
+		here = maxf(here, world.heal_at(p.position.x, p.position.z))
 	Sfx.set_mood(h)
 	var beds := {}
 	for n in world.def.ambience_ruin:
@@ -217,6 +251,36 @@ func store() -> void:
 func _drop_world() -> void:
 	if world:
 		world.queue_free()
+	if split:
+		split.queue_free()
 	world = null
+	split = null
 	player = null
-	hud.player = null
+	players.clear()
+	for h in _huds():
+		h.player = null
+		h.partner = null
+
+
+func _huds() -> Array[Hud]:
+	var out: Array[Hud] = [hud]
+	if hud_2:
+		out.append(hud_2)
+	return out
+
+
+## One overlay for each player, on their half of the screen.
+func _share_screen() -> void:
+	var two := Controls.seats.size() > 1
+	if two and hud_2 == null:
+		hud_2 = Hud.new()
+		hud.add_sibling(hud_2)
+		hud_2.anchor_left = .5
+		hud_2.offset_left = 0
+	elif not two and hud_2:
+		hud_2.queue_free()
+		hud_2 = null
+	hud.anchor_right = .5 if two else 1.0
+	hud.offset_right = 0
+	for h in _huds():
+		h.clip_contents = two      # a name label must not reach into the other half

@@ -6,11 +6,14 @@ signal load_changed
 signal shutdown_started
 signal rebooted
 signal denied(reason: String)
+signal told(text: String, kind: String)      ## a message for this player only
 
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
 
 var world: CityWorld
+var seat := Seat.new()
+var view: SubViewport                 ## split screen: where this player's camera draws
 var rig: Rig
 var cam: CamRig
 var battery := 100.0
@@ -121,13 +124,13 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	prev_pos = position
 	_fit_body()
-	var wish := Vector2.ZERO if locked() else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var wish := Vector2.ZERO if locked() else seat.move()
 	var dir := Vector3(wish.x, 0, wish.y).rotated(Vector3.UP, cam.yaw)
 	var amt := minf(1.0, wish.length())
-	if not locked() and Input.is_action_just_pressed("sprint") and Controls.pad:
+	if not locked() and seat.just("sprint") and seat.pad():
 		sprinting = not sprinting
-	elif not Controls.pad:
-		sprinting = Input.is_action_pressed("sprint") and not locked()
+	elif not seat.pad():
+		sprinting = seat.pressed("sprint") and not locked()
 	if amt < .2 or battery <= 0:
 		sprinting = false
 	var top: float = Game.stat.speed * (Game.stat.sprint if sprinting else 1.0) * _slope
@@ -156,7 +159,7 @@ func _physics_process(dt: float) -> void:
 		if _air and _vy < -4.5:
 			Sfx.play("land", -4 + minf(-_vy, 12) * .5)
 			cam.kick(minf(-_vy * .012, .16) * rig.size)
-			Controls.rumble(.2, .5, .12)
+			seat.rumble(.2, .5, .12)
 			world.fx._fire("dust", position, .9 * rig.size)
 		position.y = lerpf(position.y, ground_y, minf(1, dt * 18)) if ground_y - position.y < .7 else ground_y
 		_vy = 0
@@ -188,26 +191,26 @@ func _process(dt: float) -> void:
 		slam_charge = -1
 		pulling = false
 		return
-	if Input.is_action_pressed("punch") and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
+	if seat.pressed("punch") and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
 		_start_punch()
 	_do_slam(dt)
-	if Input.is_action_just_pressed("jump") and not _air and battery > 1:
+	if seat.just("jump") and not _air and battery > 1:
 		_vy = 6.6 * sqrt(Game.stat.jump)
 		_air = true
 		battery -= .6
 		Sfx.play("jump_servo", -6)
-	if Input.is_action_just_pressed("dash"):
+	if seat.just("dash"):
 		_do_dash()
-	if Input.is_action_just_pressed("wave"):
+	if seat.just("wave"):
 		_do_wave()
-	if Input.is_action_just_pressed("scan") and scan_cd <= 0:
+	if seat.just("scan") and scan_cd <= 0:
 		scan_cd = 4
 		var n := world.trash.mark(position, Game.stat.scan)
 		world.fx.ring(position, Game.stat.scan, .9, Color(.35, .8, .85, .5))
 		Sfx.play("scan", -6)
 		if n == 0:
-			Game.toast.emit("No trash in range", "info")
-	if Input.is_action_just_pressed("recall"):
+			told.emit("No trash in range", "info")
+	if seat.just("recall"):
 		_do_recall()
 	_collect(dt)
 
@@ -247,7 +250,7 @@ func _power(dt: float, moving: float) -> void:
 		Sfx.play("battery_low", -6)
 		_low_told += 1
 		if _low_told <= 4:
-			Game.toast.emit("Battery low. Get back to the charging ring.", "warn")
+			told.emit("Battery low. Get back to the charging ring.", "warn")
 	_low_warn = low
 	if battery <= 0:
 		_shutdown()
@@ -288,13 +291,13 @@ func _collect(_dt: float) -> void:
 	if carried >= capacity():
 		if _full_warn <= 0 and (world.scrap.near_into(_scrap_ids, position, Game.stat.magnet, 1) > 0 or world.bundles.closest(position, Game.stat.magnet) != null):
 			_full_warn = 14
-			Game.toast.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
+			told.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
 		return
 	var stash := world.bundles.closest(position, Game.stat.magnet + .5)
 	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
 		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
-	if Game.stat.pull > 0 and Input.is_action_pressed("magnet") and battery > 0:
+	if Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0:
 		pulling = true
 		battery -= _dt * 1.6 * Game.stat.drain
 		var d := cam.aim_dir()
@@ -311,7 +314,7 @@ func _collect(_dt: float) -> void:
 	if stash and _take_t <= 0:
 		_take_t = .07
 		world.bundles.give(stash, self, capacity() - carried - world.scrap.coming(self))
-	Sfx.loop("magnet_loop", pulling, -10)
+	Sfx.loop("magnet_loop", world.players.any(func(q): return q.pulling), -10)
 
 
 # ---- attacks -------------------------------------------------------------------------
@@ -354,15 +357,15 @@ func _land_punch() -> void:
 	world.fx.number(contact, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
 	cam.punch_fov(1.2 if broke else .6)
-	Controls.rumble(.25, .35 if not broke else .7, .09)
+	seat.rumble(.25, .35 if not broke else .7, .09)
 
 
 func _do_slam(dt: float) -> void:
 	if Game.stat.slam <= 0:
-		if Input.is_action_just_pressed("slam"):
+		if seat.just("slam"):
 			denied.emit("Unlock Ground Slam in Upgrades")
 		return
-	if Input.is_action_pressed("slam") and _punch_cd <= 0 and battery > 2:
+	if seat.pressed("slam") and _punch_cd <= 0 and battery > 2:
 		slam_charge = minf(1.0, maxf(0, slam_charge) + dt * 1.25)
 		return
 	if slam_charge < 0:
@@ -384,7 +387,7 @@ func _do_slam(dt: float) -> void:
 	world.fx._fire("dust", at, 1.4 + r * .3)
 	Sfx.play("slam", 0)
 	cam.kick(.22 * c + .05)
-	Controls.rumble(.7, 1.0, .25)
+	seat.rumble(.7, 1.0, .25)
 	for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .5, 0), r):
 		var j := _attack_ids[slot]
 		world.trash.damage(j, d * world.trash.item_mult(j), at, true, 5.0 * c)
@@ -400,7 +403,7 @@ func _do_wave() -> void:
 	rig.slam()
 	Sfx.play("shockwave", 1)
 	cam.kick(.3)
-	Controls.rumble(1, 1, .4)
+	seat.rumble(1, 1, .4)
 	var o := position
 	var d := cam.aim_dir()
 	d.y = 0
@@ -435,7 +438,7 @@ func _do_dash() -> void:
 	dash_cd = 1.6
 	_dash_t = .26
 	battery -= 2.0 * Game.stat.drain
-	var w := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var w := seat.move()
 	_dash_dir = (Vector3(w.x, 0, w.y) if w.length() > .2 else Vector3(0, 0, -1)).normalized().rotated(Vector3.UP, cam.yaw)
 	Sfx.play("swing", 0, .6)
 	Sfx.play("jump_servo", -3)
@@ -468,7 +471,7 @@ func _do_recall() -> void:
 
 
 func _to_base() -> void:
-	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6, 0, -4.2)
+	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 if seat.index < 1 else .7, 0, -4.2)
 	spawn_at(p, cam.yaw)
 
 
@@ -479,7 +482,7 @@ func _shutdown() -> void:
 	battery = 0
 	velocity = Vector3.ZERO
 	Sfx.play("shutdown", 0)
-	Controls.rumble(.5, .2, .8)
+	seat.rumble(.5, .2, .8)
 	shutdown_started.emit()
 	if Game.stat.blackbox <= 0:
 		for m in 5:

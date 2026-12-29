@@ -4,6 +4,7 @@ extends Control
 
 signal play_new
 signal play_continue
+signal play_coop(devices: Array[int])
 signal travel(city: String)
 signal resume
 signal to_title
@@ -14,6 +15,7 @@ var _last_focus := {}   # screen: index of the button that led to a deeper scree
 var _foot: Label
 var _held := 0.0
 var _in_game := false
+var _joined: Array[int] = []   # split screen: the device of each player so far
 
 
 func _ready() -> void:
@@ -22,6 +24,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = UiKit.theme()
 	Controls.device_changed.connect(func(_pad): _prompts())
+	Input.joy_connection_changed.connect(func(id: int, on: bool):
+		if not on and id in _joined and is_open() and stack[-1] == "coop":
+			_joined.erase(id)
+			_show())
 
 
 func is_open() -> bool:
@@ -62,6 +68,9 @@ func _clear() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if is_open() and stack[-1] == "coop" and _join(e):
+		get_viewport().set_input_as_handled()
+		return
 	if is_open() and (e.is_action_pressed("ui_cancel") or (e.is_action_pressed("pause") and stack[-1] != "title")):
 		get_viewport().set_input_as_handled()
 		if stack[-1] == "settings":
@@ -89,7 +98,9 @@ func _buttons() -> Array:
 
 
 func _prompts() -> void:
-	if _root:
+	if _root and stack[-1] == "coop":
+		_foot.text = "[%s] Back" % ("B" if Controls.pad else "Esc")
+	elif _root:
 		var back_ := "" if stack[-1] == "title" else "      [%s] Back" % ("B" if Controls.pad else "Esc")
 		_foot.text = ("[A] Select" if Controls.pad else "[Enter] Select") + back_
 
@@ -106,13 +117,14 @@ func _show() -> void:
 		"map": _map()
 		"confirm_new": _confirm_new()
 		"controls": _controls()
+		"coop": _coop()
 	_foot = UiKit.label("", 22, UiKit.DIM, "Medium")
 	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(_foot)
 	_prompts()
 	var all := _buttons()
-	if stack[-1] != "settings":   # that one starts on its first slider
+	if not stack[-1] in ["settings", "coop"]:   # one starts on its first slider, in the other A means join
 		all[clampi(_last_focus.get(stack[-1], 0), 0, all.size() - 1)].grab_focus.call_deferred()
 
 
@@ -183,6 +195,9 @@ func _title() -> void:
 			open("confirm_new")
 		else:
 			play_new.emit())
+	_btn(v, "Split screen co-op", func():
+		_joined.assign([Controls.pad_id if Controls.pad else Controls.KEYBOARD])
+		open("coop"))
 	_btn(v, "Settings", func(): open("settings"))
 	_btn(v, "Controls", func(): open("controls"))
 	_btn(v, "Quit", func(): get_tree().quit())
@@ -215,8 +230,58 @@ func _confirm_new() -> void:
 	_btn(v, "Erase it and start again", func(): play_new.emit())
 
 
+## Split screen: whoever opened this is player 1. The next device to press its button is player 2.
+func _coop() -> void:
+	var v := _panel("SPLIT SCREEN CO-OP", 900)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	v.add_child(row)
+	for i in 2:
+		var here := i < _joined.size()
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UiKit.box(Color(.10, .10, .105, .85), (UiKit.AMBER if i == 0 else Color(.42, .70, 1.)) if here else UiKit.LINE, 2 if here else 1, 24))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size.y = 170
+		row.add_child(card)
+		var c := VBoxContainer.new()
+		c.add_theme_constant_override("separation", 8)
+		card.add_child(c)
+		c.add_child(UiKit.label("Player %d" % (i + 1), 32))
+		if here:
+			c.add_child(UiKit.label("Keyboard and mouse" if _joined[i] == Controls.KEYBOARD else "Controller", 26, UiKit.AMBER if i == 0 else Color(.42, .70, 1.)))
+			c.add_child(UiKit.label("Ready", 24, UiKit.DIM, "Medium"))
+		else:
+			c.add_child(UiKit.label("Press [A] on %s controller%s" % ["a" if _joined.is_empty() else "another", "" if Controls.KEYBOARD in _joined else "\nor [Enter] on the keyboard"], 24, UiKit.DIM, "Medium"))
+	v.add_child(UiKit.label("%s Watts and upgrades are shared." % ("You continue your saved city together." if Game.has_save else "You start a new city together."), 24, UiKit.DIM, "Medium"))
+	v.add_child(UiKit.label("Press [A] or [Enter] to start" if _joined.size() == 2 else "Waiting for player %d" % (_joined.size() + 1), 28, UiKit.TEXT if _joined.size() == 2 else UiKit.DIM))
+
+
+## True when the event was used up.
+func _join(e: InputEvent) -> bool:
+	if not (e is InputEventJoypadButton or e is InputEventKey) or e.is_echo():
+		return false
+	var who: int = e.device if e is InputEventJoypadButton else Controls.KEYBOARD
+	if e.is_action_pressed("ui_accept"):
+		if _joined.size() == 2:
+			if who in _joined:
+				play_coop.emit(_joined.duplicate())
+		elif not who in _joined:
+			_joined.append(who)
+			Sfx.play("ui_select", -8)
+			_show()
+		return true
+	if e.is_action_pressed("ui_cancel") and _joined.size() == 2 and _joined[1] == who:
+		_joined.pop_back()      # player 2 steps out; anyone else goes back to the title
+		Sfx.play("ui_close", -10)
+		_show()
+		return true
+	return false
+
+
 func _pause() -> void:
 	var v := _panel("PAUSED", 460)
+	if Controls.seat_lost():
+		v.add_child(UiKit.label("A controller is gone. Press [A] on another one.", 24, UiKit.WARN.lightened(.2), "Medium"))
 	_btn(v, "Resume", back)
 	_btn(v, "World map", func(): open("map", true))
 	_btn(v, "Settings", func(): open("settings", true))
@@ -317,6 +382,8 @@ func apply_video() -> void:
 	get_viewport().scaling_3d_scale = [.65, .78, .90, 1.0][Game.settings.quality]
 	for w in get_tree().get_nodes_in_group("city"):
 		w.apply_quality()
+	for v in get_tree().get_nodes_in_group("split"):
+		v.match_root()
 
 
 func _map() -> void:

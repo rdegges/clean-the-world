@@ -2,7 +2,7 @@
 
 You are one small robot in a city buried under garbage. Break it, haul it, press it into power, and build a better robot. As the trash goes, the city comes back: grass, blossom, blue water, animals.
 
-Single-player, open source, made with [Godot](https://godotengine.org).
+For one player, or two in split screen. Open source, made with [Godot](https://godotengine.org).
 
 | Before | After |
 |---|---|
@@ -14,7 +14,7 @@ The robot grows with your upgrades:
 
 ## Status
 
-**Early preview (v0.4).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.6).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -53,6 +53,19 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 Some actions need an upgrade first.
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
+
+### Split screen co-op
+
+![Two robots side by side, each with half of the screen](docs/img/coop.jpg)
+
+Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. The device that opens it belongs to player 1. Player 2 presses A on another controller, or Enter on the keyboard. Press A or Enter again to start.
+
+- Co-op continues your saved city, or starts a new one if there is no save. You can go on alone later.
+- Watts, Cores and upgrades are shared. Each robot has its own battery, hopper and camera.
+- Pause, upgrades and the map stop the game for both players. Whoever opens the upgrades chooses them.
+- If a controller disconnects, the game pauses. Reconnect it, or press A on another one to take over.
+- In co-op, controllers aim with the right stick. The game cannot tell whose trackpad moved the mouse, so trackpad motion turns the keyboard player's camera, or nothing if both players use controllers.
+- The game draws the city twice. If it is slow, set Graphics lower.
 
 ## Develop
 

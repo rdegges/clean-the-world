@@ -19,6 +19,7 @@ var fx: Fx
 var flora: Node3D
 var fauna: Node3D
 var player: Node3D
+var players: Array[Player] = []       ## more than one in split screen
 var reclaimer: Reclaimer
 var charge: ChargeZone                ## around the Reclaimer
 var pad_zones: Array[ChargeZone] = []
@@ -83,7 +84,7 @@ func setup(city: String) -> void:
 	reclaimer = Reclaimer.new()
 	reclaimer.world = self
 	reclaimer.burned.connect(func(text: String):
-		if player and player.position.distance_to(reclaimer.position) < 30:
+		if player and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 30:
 			fx.number(reclaimer.to_global(Vector3(2.0, 2.3, -1.0)), text, Color(1, .78, .35), true))
 	reclaimer.position = Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z)
 	reclaimer.rotation_degrees.y = def.base_yaw
@@ -134,7 +135,7 @@ func setup(city: String) -> void:
 		fauna.call("set_seen", st.species)
 		fauna.call("setup", self, key, spots)
 		fauna.connect("splashed", func(pos: Vector3, length: float):
-			if player and player.position.distance_squared_to(pos) < 3600:
+			if player and nearest(pos).position.distance_squared_to(pos) < 3600:
 				fx.ripple(pos, length))
 		fauna.connect("species_arrived", func(n: String):
 			if not n in st.species:
@@ -176,7 +177,7 @@ func _press(dt: float) -> void:
 		var w := Game.passive_income()
 		if w > 0:
 			Game.add_watts(w)
-	Sfx.loop("press_loop", queued > .01 and player != null and player.position.distance_to(reclaimer.position) < 26, -14)
+	Sfx.loop("press_loop", queued > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
 	reclaimer.busy = queued > .01
 	if queued > .001:
 		var n := minf(queued, Game.stat.press * dt)
@@ -186,8 +187,9 @@ func _press(dt: float) -> void:
 			queue[m] -= u
 			_paid += u * Game.unit_value(Data.MATERIALS[m], heal)
 		queued = maxf(0, queued - n)
-		if player and Game.stat.charge_on_deposit > 0:
-			player.battery = minf(Game.stat.battery, player.battery + n * Game.stat.charge_on_deposit)
+		if Game.stat.charge_on_deposit > 0:
+			for p in players:
+				p.battery = minf(Game.stat.battery, p.battery + n * Game.stat.charge_on_deposit)
 	_paid_t = _paid_t + dt if _paid > 0 else 0.0
 	if _paid > 0 and _paid_t > .8:
 		Game.add_watts(_paid)
@@ -264,6 +266,15 @@ func add_pad(zi: int) -> void:
 
 
 # ---- queries ------------------------------------------------------------------
+## The player closest to a place.
+func nearest(at: Vector3) -> Player:
+	var best: Player = player
+	for p in players:
+		if p.position.distance_squared_to(at) < best.position.distance_squared_to(at):
+			best = p
+	return best
+
+
 func height_at(x: float, z: float) -> float:
 	return def.height(x, z)
 
@@ -513,7 +524,7 @@ func _mend(dt: float, snap := false) -> void:
 	for r in _rebuilds:
 		var h := smoothstep(.25, .85, heal) if r.far else smoothstep(.42, .80, heal_at(r.at.x, r.at.z))
 		if absf(h - r.built) > .002:
-			if not snap and r.built <= .001 and h > 0 and player and player.position.distance_to(r.at) < 60:
+			if not snap and r.built <= .001 and h > 0 and player and nearest(r.at).position.distance_to(r.at) < 60:
 				Sfx.play_at("bot_build", r.at + Vector3(0, 4, 0), -6, .6)
 			_set_built(r, h if snap else move_toward(r.built, h, dt * .16))
 	for r in _renewed:
@@ -994,6 +1005,8 @@ func _apply_air(snap := false) -> void:
 	var h := smoothstep(0.0, 1.0, heal)
 	if player:
 		var here := heal_at(player.position.x, player.position.z)
+		if players.size() > 1:      # there is one sky for both players
+			here = (here + heal_at(players[1].position.x, players[1].position.z)) * .5
 		_local_life = here if snap else lerpf(_local_life, here, .12)
 		# Let a recovered block breathe while distant districts remain hazy.
 		h = maxf(h, .40 * smoothstep(.2, .95, _local_life))
@@ -1192,3 +1205,30 @@ func _process(dt: float) -> void:
 			_petals.emitting = _petals.amount_ratio > .01 and absf(p.x - 32) < 35
 		if _rain:
 			_rain.global_position = p + Vector3(0, 11, 0)
+		if players.size() > 1:
+			_follow_second(players[1].global_position)
+
+
+var _weather_2 := []                  ## copies around the second player: [original, copy, height]
+
+func _follow_second(p: Vector3) -> void:
+	if _weather_2.is_empty():
+		for q in [[_ash, 4.0], [_motes, 2.0], [_rain, 11.0]]:
+			if q[0]:
+				var copy: GPUParticles3D = q[0].duplicate()
+				add_child(copy)
+				_weather_2.append([q[0], copy, q[1]])
+	RenderingServer.global_shader_parameter_set("player_pos_2", p)
+	for q in _weather_2:
+		q[1].global_position = p + Vector3(0, q[2], 0)
+		q[1].amount_ratio = q[0].amount_ratio
+		q[1].emitting = q[0].emitting
+	if _petals and absf(p.x - 32) < 35 and absf(player.position.x - 32) >= 35:
+		_petals.position.z = clampf(p.z, -48, 65)
+		_petals.amount_ratio = smoothstep(.4, .9, heal_at(32, _petals.position.z))
+		_petals.emitting = _petals.amount_ratio > .01
+
+
+func _exit_tree() -> void:
+	if players.size() > 1:
+		RenderingServer.global_shader_parameter_set("player_pos_2", Vector3(1e5, 0, 1e5))

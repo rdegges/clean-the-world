@@ -49,7 +49,7 @@ func cycle() -> float:
 
 func _process(dt: float) -> void:
 	var at := spot()
-	var calm: bool = player.speed_now < .9 and not player.locked() and not Input.is_action_pressed("punch") and player.slam_charge < 0
+	var calm: bool = player.speed_now < .9 and not player.locked() and not player.seat.pressed("punch") and player.slam_charge < 0
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	match mode:
 		IDLE:
@@ -97,7 +97,7 @@ func _armful(dt: float, at: Vector3) -> void:
 		_units = player.take_from_hopper(maxf(1.0, player.capacity() * Game.stat.grab))
 		player.rig.gulp()
 		player.cam.kick(.018)
-		Controls.rumble(.15, .3, .10)
+		player.seat.rumble(.15, .3, .10)
 		armful = Armful.new()
 		armful.setup(_units, player.rig.size * (.85 + Game.stat.grab * 1.0))
 		player.world.add_child(armful)
@@ -125,11 +125,11 @@ func _let_go(at: Vector3) -> void:
 			a.queue_free()
 		if near:
 			player.cam.kick(.05)
-			Controls.rumble(.5, .8, .16)
+			player.seat.rumble(.5, .8, .16)
 		Sfx.play_at("haul_drop", at, 1.0))
 	armful = null
 	Sfx.play("swing", -9, .7)
-	Controls.rumble(.1, .3, .08)
+	player.seat.rumble(.1, .3, .08)
 
 
 ## The whole hopper goes overhead and pours.
@@ -143,7 +143,7 @@ func _tip(dt: float, at: Vector3) -> void:
 		if _poured == 0.0:
 			Sfx.play("deposit", -1, .85)
 			player.cam.kick(.05)
-			Controls.rumble(.4, .6, .5)
+			player.seat.rumble(.4, .6, .5)
 		var part := _full * (want - _poured)
 		_poured = want
 		player.world.press_add_all(player.take_from_hopper(part if want < .999 else player.carried))

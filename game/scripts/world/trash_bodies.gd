@@ -262,8 +262,10 @@ func _crash(i: int, lost: float) -> void:
 		var j := _impact[slot]
 		if j != i and Data.trash[tf.type[j]].tier < tier:
 			tf.damage(j, tf.hp0[j] * lost * .07, tf.center(i))
-	if tier >= 4 and tf.world.player and tf.world.player.position.distance_to(tf.pos[i]) < 14:
-		tf.world.player.cam.kick(.02 * tier)
+	if tier >= 4:
+		for p in tf.world.players:
+			if p.position.distance_to(tf.pos[i]) < 14:
+				p.cam.kick(.02 * tier)
 	tf.damage(i, tf.hp0[i] * lost * .055, tf.center(i) - Vector3(0, 1, 0))
 
 

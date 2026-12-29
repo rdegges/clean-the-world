@@ -75,6 +75,7 @@ var _moving := PackedByteArray()
 var _motion_count := 0
 var _shaking := {}                   ## item -> time left
 var _veiled := {}
+var _veils := {}                     ## split screen: the same for each player
 # A render cell is smaller than a draw batch. It only controls the occupied
 # prefix of existing batches, never physics, the spatial index or save IDs.
 const RENDER_CELL := 3.5
@@ -89,6 +90,7 @@ var _culled := PackedByteArray()
 var _last_view := Transform3D()
 var _last_projection := Projection()
 var _view_valid := false
+var _split_views := []               ## split screen: [transform, projection] of each camera at the last full test
 
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
@@ -850,6 +852,9 @@ func _can_reuse_view(view: Transform3D, projection: Projection) -> bool:
 func _cull_groups() -> void:
 	if not is_inside_tree() or not is_visible_in_tree() or alive_total == 0:
 		return
+	if world.players.size() > 1:
+		_cull_split()
+		return
 	var cam := get_viewport().get_camera_3d()
 	if not cam:
 		return
@@ -861,6 +866,38 @@ func _cull_groups() -> void:
 	_last_view = view
 	_last_projection = projection
 	_update_visibility(cam.get_frustum())
+
+
+## Split screen: a cell is drawn when either camera can see it.
+func _cull_split() -> void:
+	var views := []
+	var same := _split_views.size() == world.players.size()
+	for k in world.players.size():
+		var cam := world.players[k].cam.cam
+		views.append([cam.get_camera_transform(), cam.get_camera_projection()])
+		if same:
+			_last_view = _split_views[k][0]
+			_last_projection = _split_views[k][1]
+			_view_valid = true
+			same = _can_reuse_view(views[k][0], views[k][1])
+	if same:
+		return
+	_split_views = views
+	var frusta := world.players.map(func(p): return p.cam.cam.get_frustum())
+	for j in _render_cells.size():
+		var r := _radii[j] + VIEW_MARGIN
+		var outside := true
+		for planes in frusta:
+			var seen := true
+			for k in range(2, 6):
+				if planes[k].distance_to(_centres[j]) > r:
+					seen = false
+					break
+			if seen:
+				outside = false
+				break
+		if outside != bool(_culled[j]):
+			_set_cell_hidden(j, outside)
 
 
 func _update_visibility(planes: Array[Plane]) -> void:
@@ -937,7 +974,7 @@ func _push(i: int, squash := -1.0, flash := 0.0, shake := Vector3.ZERO) -> void:
 
 
 ## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
-func veil(points: PackedVector3Array, slack: float) -> void:
+func veil(points: PackedVector3Array, slack: float, seat := -1) -> void:
 	var now := {}
 	for p in points:
 		for i in near(p, slack + 1.0):
@@ -947,6 +984,10 @@ func veil(points: PackedVector3Array, slack: float) -> void:
 			var l: Vector3 = (rot[i].inverse() * (p - pos[i] - off[i]) - b.get_center() * scl[i]).abs() - b.size * .5 * scl[i]
 			if maxf(l.x, maxf(l.y, l.z)) < slack:
 				now[i] = true
+	if seat >= 0:      # keep what lies on the other player's lens hidden too
+		_veils[seat] = now
+		now = now.duplicate()
+		now.merge(_veils.get(1 - seat, {}))
 	var old := _veiled
 	_veiled = now
 	for i in now:
@@ -1105,11 +1146,13 @@ func damage(i: int, amount: float, from: Vector3, credit := true, shove := 0.0) 
 ## Shards fly off. They go to the player's hopper when the player is close and has room.
 func _shed(i: int, from: Vector3, part: float, credit: bool) -> void:
 	var c := center(i)
-	if world.player == null or world.player.position.distance_squared_to(c) > 70 * 70:
+	if world.player == null:
+		return
+	var p := world.nearest(c)
+	if p.position.distance_squared_to(c) > 70 * 70:
 		return
 	var away := c - from
 	away.y = 0
-	var p: Player = world.player
 	var near := credit and p.carried < p.capacity() and p.position.distance_to(c) < maxf(Game.stat.magnet, p.reach()) + rad[i] + .6
 	world.shards.burst(type[i], _xform(i, lerpf(.68, 1.0, maxf(0, hp[i]) / hp0[i])), away.limit_length(1.0) * 2.4, Vector2(tint[i], fmod(i * .618, 1.0) * 3), p if near else null, part)
 

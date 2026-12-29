@@ -155,22 +155,28 @@ func give(b: Bundle, who: Object, room: float) -> void:
 
 
 func _gather() -> void:
-	var p: Player = world.player
 	var s := world.scrap
-	var full: bool = p != null and p.carried >= p.capacity()
 	var made := 0
 	for i in s.MAX:
 		if s.state[i] != 2 or s.claimed[i]:
 			continue
-		if s.rest[i] < (WAIT_FULL if full and s.p[i].distance_to(p.position) < 14 else WAIT):
-			continue
+		if s.rest[i] < WAIT:
+			if s.rest[i] < WAIT_FULL:
+				continue
+			var by := world.nearest(s.p[i])
+			if by.carried < by.capacity() or s.p[i].distance_to(by.position) >= 14:
+				continue
 		if closest(s.p[i], JOIN) == null:
 			made += 1
 			if made > 4:       # spread the work after a big collapse
 				continue
 		s.pull_to(i, _for(s.p[i]))
-	if made and p and p.position.distance_to(closest(p.position, INF).position) < 16:
-		Sfx.play_at("bundle", closest(p.position, INF).position, -6)
+	if made:
+		for p in world.players:
+			var b := closest(p.position, INF)
+			if p.position.distance_to(b.position) < 16:
+				Sfx.play_at("bundle", b.position, -6)
+				break
 
 
 func _process(dt: float) -> void:
@@ -199,11 +205,11 @@ func _process(dt: float) -> void:
 		# Only six bundles can own lights. Keep the closest prefix in place.
 		_nearest.fill(null)
 		for b in all:
-			var distance := b.position.distance_squared_to(p.position)
+			var distance := b.position.distance_squared_to(world.nearest(b.position).position)
 			if distance >= 45.0 * 45.0:
 				continue
 			var slot := LIGHTS
-			while slot > 0 and (_nearest[slot - 1] == null or _nearest[slot - 1].position.distance_squared_to(p.position) > distance):
+			while slot > 0 and (_nearest[slot - 1] == null or _nearest[slot - 1].position.distance_squared_to(world.nearest(_nearest[slot - 1].position).position) > distance):
 				if slot < LIGHTS:
 					_nearest[slot] = _nearest[slot - 1]
 				slot -= 1

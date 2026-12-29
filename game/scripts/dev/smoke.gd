@@ -122,14 +122,157 @@ func _tap(a: String) -> void:
 
 
 ## A real pad button, not an action. Steam Input can present the pad as any device number.
-func _press(button: JoyButton) -> void:
+func _press(button: JoyButton, device := 1) -> void:
 	for on in [true, false]:
 		var e := InputEventJoypadButton.new()
-		e.device = 1
+		e.device = device
 		e.button_index = button
 		e.pressed = on
 		Input.parse_input_event(e)
 		await _frames(3)
+
+
+func _stick(axis: JoyAxis, value: float, device: int) -> void:
+	var m := InputEventJoypadMotion.new()
+	m.device = device
+	m.axis = axis
+	m.axis_value = value
+	Input.parse_input_event(m)
+
+
+func _key(code: Key) -> void:
+	for on in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = on
+		Input.parse_input_event(e)
+		await _frames(3)
+
+
+## Two controllers on one city, from the title screen and back.
+func _coop() -> void:
+	var menus: Menus = main.menus
+	await main.to_title()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check("co-op: the title opens the join screen for player 1", menus.stack == ["title", "coop"] and menus._joined == [1])
+	await _press(JOY_BUTTON_A)
+	_check("co-op: one player cannot start", menus._joined == [1] and main.state == "title")
+	await _key(KEY_ENTER)
+	_check("co-op: the keyboard can join", menus._joined == [1, Controls.KEYBOARD])
+	await _key(KEY_ESCAPE)
+	_check("co-op: player 2 can step out", menus._joined == [1] and menus.stack == ["title", "coop"])
+	await _press(JOY_BUTTON_A, 2)
+	await _press(JOY_BUTTON_A, 3)
+	_check("co-op: a second controller joins, a third does not", menus._joined == [1, 2] and main.state == "title")
+	await _press(JOY_BUTTON_A, 2)
+	await _until(func(): return main.state == "play" and not main._busy)
+	_check("co-op: two players start with a view and an overlay each", main.players.size() == 2 and main.split.views.size() == 2 and main._huds().size() == 2 and get_tree().root.disable_3d)
+	if main.players.size() != 2:
+		return
+	var a: Player = main.players[0]
+	var b: Player = main.players[1]
+	_check("co-op: each camera draws in its own half", a.cam.cam.get_viewport() == main.split.views[0] and b.cam.cam.get_viewport() == main.split.views[1] and a.cam.cam.current and b.cam.cam.current)
+	_check("co-op: only the other camera leaves out a player's arms", a.cam.cam.cull_mask & a.cam.hands.layer and not b.cam.cam.cull_mask & a.cam.hands.layer and b.cam.cam.cull_mask & b.cam.hands.layer and not a.cam.cam.cull_mask & b.cam.hands.layer)
+	await _frames(10)
+	var from := [a.position, b.position, a.cam.yaw, b.cam.yaw]
+	_stick(JOY_AXIS_LEFT_Y, -1, 2)
+	_stick(JOY_AXIS_RIGHT_X, 1, 2)
+	await get_tree().create_timer(.6).timeout
+	_stick(JOY_AXIS_LEFT_Y, 0, 2)
+	_stick(JOY_AXIS_RIGHT_X, 0, 2)
+	_check("co-op: controller 2 moves and turns only player 2", b.position.distance_to(from[1]) > .3 and b.cam.yaw != from[3] and a.position.distance_to(from[0]) < .1 and a.cam.yaw == from[2])
+	await _frames(20)
+	await _press(JOY_BUTTON_A, 1)
+	_check("co-op: controller 1 jumps only player 1", a._air and not b._air)
+	var third := [a.cam.third, b.cam.third]
+	await _press(JOY_BUTTON_RIGHT_STICK, 2)
+	_check("co-op: each player has their own view", a.cam.third == third[0] and b.cam.third != third[1] and Game.third_person == third[0])
+	b.cam.third = false
+	await _until(func(): return b.rig.fp, 3)
+	var body: MeshInstance3D = b.rig._model.find_children("*", "MeshInstance3D", true, false)[0]
+	_check("co-op: a player in first person stays visible to the other", b.rig.fp and a.cam.cam.cull_mask & body.layers and not b.cam.cam.cull_mask & body.layers and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	b.cam.third = true
+	var field: TrashField = main.world.trash
+	if field._render_cells.is_empty():
+		field._build_visibility()
+	b.cam.yaw = a.cam.yaw + PI
+	await _frames(5)
+	field._cull_groups()
+	var hidden := 0
+	var seen_ok := true
+	for j in field._render_cells.size():
+		var seen := false
+		for p in main.players:
+			var planes: Array[Plane] = p.cam.cam.get_frustum()
+			seen = seen or range(2, 6).all(func(k): return planes[k].distance_to(field._centres[j]) <= 0)
+		if field._culled[j]:
+			hidden += 1
+			seen_ok = seen_ok and not seen
+	_check("co-op: debris in either view is drawn (%d cells hidden)" % hidden, hidden > 0 and seen_ok and _draw_slots_ok(field))
+	# Player 2 collects and unloads on their own; the watts are shared.
+	b.spawn_at(main.world.reclaimer.to_global(Unloader.PLATE), 0)
+	b.hopper[2] = 5
+	b.carried = 5
+	var watts := Game.watts
+	await _until(func(): return b.carried <= 0 and Game.watts > watts + 1, 20)
+	_check("co-op: player 2 unloads for both", b.carried <= 0 and Game.watts > watts and a.carried == 0)
+	var far: Dictionary = main.world.def.zones[0]
+	for z in main.world.def.zones:
+		if main.world.reclaimer.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.reclaimer.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
+			far = z
+	b.spawn_at(Vector3(far.pos.x, 0, far.pos.y), 0)
+	b.battery = 0
+	await _until(func(): return b.dead, 3)
+	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
+	await _press(JOY_BUTTON_START, 1)
+	_check("co-op: the other can still pause", menus.stack == ["pause"] and get_tree().paused)
+	await _press(JOY_BUTTON_B, 1)
+	await _until(func(): return not b.dead, 8)
+	_check("co-op: and gets back up", not b.dead)
+	# Player 2 keeps playing with their thumbs while player 1 shops.
+	var cursor: String = main.tree.cur
+	Game.skills.d_pow = 1
+	Game.recompute()
+	_stick(JOY_AXIS_LEFT_X, 1, 2)
+	var hold := InputEventJoypadButton.new()
+	hold.device = 2
+	hold.button_index = JOY_BUTTON_Y
+	hold.pressed = true
+	Input.parse_input_event(hold)
+	await _press(JOY_BUTTON_BACK, 1)
+	await get_tree().create_timer(1.6).timeout
+	_check("co-op: held buttons of player 2 do not touch the upgrades of player 1", main.tree.visible and main.tree.cur == cursor and Game.rank("d_pow") == 1)
+	hold = hold.duplicate()
+	hold.pressed = false
+	Input.parse_input_event(hold)
+	_stick(JOY_AXIS_LEFT_X, 0, 2)
+	await _press(JOY_BUTTON_DPAD_RIGHT, 1)
+	_check("co-op: player 1 moves in the upgrades", main.tree.cur != cursor)
+	Input.joy_connection_changed.emit(2, false)
+	await _press(JOY_BUTTON_B, 1)
+	_check("co-op: a controller lost during upgrades pauses afterwards", not main.tree.visible and menus.stack == ["pause"] and get_tree().paused)
+	await _press(JOY_BUTTON_A, 3)
+	_check("co-op: a spare controller takes over", Controls.seats == [1, 3] and not Controls.seat_lost() and not menus.is_open())
+	Input.joy_connection_changed.emit(3, false)
+	await _frames(3)
+	_check("co-op: losing a controller pauses", menus.stack == ["pause"])
+	Input.joy_connection_changed.emit(4, true)
+	await _press(JOY_BUTTON_B, 1)
+	await _frames(20)
+	await _press(JOY_BUTTON_A, 4)
+	_check("co-op: a new controller takes the free seat", Controls.seats == [1, 4] and b._air and not a._air)
+	await main.to_title()
+	_check("co-op: the title is for one player again", main.players.size() == 1 and Controls.seats.is_empty() and main._huds().size() == 1 and not get_tree().root.disable_3d)
+	# Player 2 on the keyboard.
+	Controls.seat_players([1, Controls.KEYBOARD])
+	await main.start("portland")
+	await _frames(10)
+	await _key(KEY_SPACE)
+	_check("co-op: overlays stay in their own half", main._huds().all(func(h): return h.clip_contents) and absf(main.hud.size.x - main.hud_2.size.x) < 1 and absf(main.hud_2.position.x - main.hud.size.x) < 1)
+	_check("co-op: keyboard and controller play together", main.players[1]._air and not main.players[0]._air)
 
 
 func _run() -> void:
@@ -144,7 +287,8 @@ func _run() -> void:
 	await main.to_title()
 	_check("title opens", main.menus.stack == ["title"])
 	_check("title does not write a save", not FileAccess.file_exists(Game.save_path))
-	# Work the title screen with a controller only: New game, Settings, Controls, Quit.
+	# Work the title screen with a controller only: New game, Split screen co-op, Settings, Controls, Quit.
+	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
 	_check("controller: A opens settings", main.menus.stack == ["title", "settings"])
@@ -186,6 +330,7 @@ func _run() -> void:
 	var sliders: Array = main.menus._root.find_children("*", "HSlider", true, false)
 	_check("controller: a held direction keeps moving", sliders.find(focus.call()) > 1)
 	await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_DPAD_UP)
 	await _press(JOY_BUTTON_DPAD_UP)
 	await _press(JOY_BUTTON_A)
 	await _until(func(): return main.state == "play" and not main._busy, 20)
@@ -438,6 +583,8 @@ func _run() -> void:
 	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
+
+	await _coop()
 
 	# A new game over an old one starts clean.
 	await main.to_title()
