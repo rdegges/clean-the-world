@@ -42,7 +42,7 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 | Punch | RT | Left mouse button |
 | Ground slam (hold) | RB | Right mouse button |
 | Magnet cannon (hold) | LT | F |
-| Survey pulse | LB | Q |
+| Survey pulse, call bots (hold) | LB | Q |
 | Kinetic wave | Y | R |
 | Interact | X | E |
 | Jump, dash | A, B | Space, Ctrl |
@@ -61,6 +61,8 @@ Press punch in the air to dive onto trash fist first. The higher the fall, the h
 Some actions need an upgrade first.
 
 The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.
+
+To call your bots, aim at a piece of trash and hold the survey button. Breaker and Picker Bots run there and work on it, and on what lies around it, for 20 seconds. A marker shows the place.
 
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 

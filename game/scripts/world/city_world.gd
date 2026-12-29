@@ -28,6 +28,7 @@ var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var bundles: ScrapBundles
 var capsules: Capsules
+var rally := Rally.new()               ## where the player called the bots
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
 var pad_of: Array[int] = []            ## the district of each pad

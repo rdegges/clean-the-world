@@ -10,6 +10,7 @@ const BARRED := 40.0        ## metres of detour that are better than to break th
 const HEAD := 2.2           ## what hangs higher does not block
 
 var way := PackedVector2Array()       ## the last way found: x and z, a point every STEP metres. Read it when find() has finished
+var ways: Array[PackedVector2Array] = []      ## the same after find_all(), one for each start. Empty = no way
 var clear := false          ## nothing has to be broken on it
 const STEP := .25
 
@@ -79,13 +80,24 @@ func _cover(c: CollisionShape3D, world: CityWorld, cells: PackedInt32Array) -> v
 func find(field: TrashField, from: Vector3, goals: Array[Vector3]) -> void:
 	if busy():
 		return
-	# The game goes on meanwhile, so the thread gets its own copy.
+	_task = WorkerThreadPool.add_task(_search.bind(_copy(field), from, goals.duplicate()), true, "way home")
+
+
+## Look for the shortest way from each of these starts to one place. Ignored while the last search still runs.
+func find_all(field: TrashField, starts: Array[Vector3], goal: Vector3) -> void:
+	if busy():
+		return
+	_task = WorkerThreadPool.add_task(_search_all.bind(_copy(field), starts.duplicate(), goal), true, "ways to a place")
+
+
+## [the piles, what lies around, the closed scenery]. The game goes on meanwhile, so the thread gets its own copy.
+func _copy(field: TrashField) -> Array:
 	var lies := [field.pos.duplicate(), field.rad.duplicate(), field.hgt.duplicate(), field.type.duplicate(), field.alive.duplicate(), field.slab.duplicate(), field.wreck.duplicate()]
 	var closed: Array[PackedInt32Array] = []
 	for s in _scenery:      # wreckage that broke or sank is gone, and what comes back with the city is there only then
 		if is_instance_valid(s[0]) and s[0].process_mode != Node.PROCESS_MODE_DISABLED:
 			closed.append(s[1])
-	_task = WorkerThreadPool.add_task(_search.bind(field._top.duplicate(), lies, closed, from, goals.duplicate()), true, "way home")
+	return [field._top.duplicate(), lies, closed]
 
 
 func busy() -> bool:
@@ -100,8 +112,16 @@ func finish() -> void:
 		_task = -1
 
 
-func _search(top: PackedFloat32Array, lies: Array, closed: Array[PackedInt32Array], from: Vector3, goals: Array[Vector3]) -> void:
-	_survey(top, lies, closed)
+func _search_all(city: Array, starts: Array[Vector3], goal: Vector3) -> void:
+	_survey(city[0], city[1], city[2])
+	ways.clear()
+	var end := _open(goal)
+	for from in starts:
+		ways.append(_smooth(_straighten(get_id_path(_open(from), end)), Vector2(from.x, from.z)))
+
+
+func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
+	_survey(city[0], city[1], city[2])
 	var a := _open(from)
 	var best := INF
 	var cells: Array[Vector2i] = []

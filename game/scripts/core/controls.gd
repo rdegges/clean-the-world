@@ -18,7 +18,7 @@ const MAP := {
 	"punch": [["M1"], ["RT"], "Punch"],
 	"slam": [["M2"], [JOY_BUTTON_RIGHT_SHOULDER], "Ground slam (hold)"],
 	"magnet": [[KEY_F], ["LT"], "Magnet cannon (hold)"],
-	"scan": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], "Survey pulse"],
+	"scan": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], "Survey pulse, call bots (hold)"],
 	"wave": [[KEY_R], [JOY_BUTTON_Y], "Kinetic wave"],
 	"interact": [[KEY_E], [JOY_BUTTON_X], "Interact"],
 	"jump": [[KEY_SPACE], [JOY_BUTTON_A], "Jump"],

@@ -88,6 +88,11 @@ part. A new upgrade, or a higher maximum rank, needs a fitting too: `tools/smoke
 `ui/upgrade_show.gd` is the popup in the upgrade screen: the old robot turns once, then the upgraded one, with the new parts lit.
 To see all fittings at once: `tools/direct build/fits portland fits:20,1` (yaw, share of the ranks).
 
+`bots/rally.gd` is the place the player called the bots to (`CityWorld.rally`, one per city, not saved). `player/rally_call.gd` reads the
+held survey button and draws the marker, and `Rally.pick()` finds the target, because `TrashField.pick()` stops at punch reach. While it
+runs, breakers and pickers look for work around `rally.at` instead of around themselves. Their hits still have no `by`.
+`BotManager._lead()` asks `WayFinder.find_all()` for a way around houses, water and piles for each bot that runs there.
+
 `Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
 first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Reclaimer or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.

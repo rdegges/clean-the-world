@@ -7,6 +7,9 @@ var player: Player
 var bots: Array[Bot] = []
 var _tiers := {}
 var _ranks := {}       ## swarm upgrades the bots show
+var _finder: WayFinder
+var _asked := false                 ## the bots need a way to the rally
+var _runners: Array[Bot] = []       ## whose ways the finder works out now
 
 
 func _ready() -> void:
@@ -15,10 +18,18 @@ func _ready() -> void:
 	_ranks = Evolution.bought(false)
 	Game.stats_changed.connect(sync)
 	sync.call_deferred()
+	world.rally.called.connect(_answer)
+	_finder = WayFinder.new(world)      # now, because it takes a few frames' time
+
+
+func _exit_tree() -> void:
+	_finder.finish()
 
 
 ## Upgrades are bought while the game is paused, so the rebuild plays when the player is back to see it.
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	world.rally.tick(world.trash, dt)
+	_lead()
 	var ranks := Evolution.bought(false)
 	var refit := ranks != _ranks
 	_ranks = ranks
@@ -38,6 +49,39 @@ func _process(_dt: float) -> void:
 		if better and mine.size():
 			_clank(player.position)
 			Game.toast.emit("%s rebuilt: %s" % [Data.BOT_EVOLVE[k].title, Evolution.mark(t)], "watts")
+
+
+## Every bot that comes hops and chirps, one shortly after the other. A picker with a full bin takes it home first.
+func _answer() -> void:
+	var n := 0
+	for b in bots:
+		if b.kind in ["breaker", "picker"]:
+			b.answer(n * .09)
+			n += int(b._reply >= 0)
+	if n:
+		Sfx.play("bot_chirp", -7)      # they may be far away, and the player must hear that they come
+	_asked = true
+
+
+## Give the bots that wait for it a way to the rally, around houses, water and piles.
+func _lead() -> void:
+	if _finder.busy():
+		return
+	if not _runners.is_empty():
+		for i in _runners.size():
+			if is_instance_valid(_runners[i]) and not _asked:      # asked again: it may be another place now
+				_runners[i].follow(_finder.ways[i])
+		_runners.clear()
+	if not _asked:
+		return
+	_asked = false
+	var starts: Array[Vector3] = []
+	for b in bots:
+		if b.waits:
+			_runners.append(b)
+			starts.append(b.position)
+	if not starts.is_empty():
+		_finder.find_all(world.trash, starts, world.rally.at)
 
 
 func sync() -> void:
@@ -102,6 +146,12 @@ class Bot extends Node3D:
 	var _pop := 1.0
 	var _ram_z := 0.0
 	var _scrap_ids := PackedInt32Array()
+	var _rush := 0.0                    ## m/s while it was called by the player and is not there yet, else 0
+	var _way := PackedVector2Array()    ## to the rally
+	var _along := 0                     ## the point of it that comes next
+	var _sent := false                  ## a breaker that a rally gave its item
+	var waits := false                  ## stands still until it knows the way, a fraction of a second
+	var _reply := -1.0                  ## s until it answers the call
 
 	func _ready() -> void:
 		_scrap_ids.resize(8)
@@ -125,6 +175,41 @@ class Bot extends Node3D:
 			_pop = 0
 			world.fx._fire("spark", global_position + Vector3(0, .6, 0), 1.2)
 			world.fx._fire("dust", global_position, .8)
+
+	func answer(wait: float) -> void:
+		_rush = world.rally.rush(position)
+		_way.clear()
+		_reply = wait if kind == "breaker" or amount < Game.stat.bot_bin * .95 else -1.0
+		_think = 0
+		_stuck = 0
+		item = -1
+		stash = null
+		waits = _reply >= 0
+		if waits:
+			state = "seek"
+
+	## Runs to the place of a rally, once per call. Anywhere else, and on the way home, a bot keeps its own pace.
+	func _pace(speed: float) -> float:
+		if not world.rally.on() or world.rally.reached(position):
+			_rush = 0
+		return maxf(speed, _rush)
+
+	func follow(way: PackedVector2Array) -> void:
+		waits = false
+		if _rush == 0:
+			return
+		_way = way
+		_along = 0
+		_rush = maxf(_rush, way.size() * WayFinder.STEP / Rally.ARRIVE)
+
+	## Where to head on the way to the rally: a little further along the way, or straight there.
+	func _toward(to: Vector3) -> Vector3:
+		if _rush == 0:
+			return to
+		var here := Vector2(position.x, position.z)
+		while _along < _way.size() and _way[_along].distance_to(here) < 1.5:
+			_along += 1
+		return to if _along >= _way.size() else Vector3(_way[_along].x, 0, _way[_along].y)
 
 	func eff() -> float:
 		var e: float = Game.stat.bot_eff
@@ -179,6 +264,9 @@ class Bot extends Node3D:
 			load_.fill(0)
 			amount = 0
 			state = "seek"
+			if _rush > 0 and world.rally.on():      # called with a full bin: now it can come
+				waits = true
+				get_parent()._asked = true
 
 	func _deliver() -> void:
 		world.press_add_all(load_)
@@ -194,6 +282,15 @@ class Bot extends Node3D:
 		if _pop < 1:   # spring from small to full size
 			_pop = minf(1, _pop + dt / .8)
 			_model.scale = Vector3.ONE * (1.0 - exp(-5.0 * _pop) * cos(_pop * 13.0) * .5 * (1.0 - _pop))
+		if _reply >= 0:
+			_reply -= dt
+			if _reply < 0:
+				_pop = minf(_pop, .3)
+				Sfx.play_at("bot_chirp", position, -4, .95 + .05 * (index % 4))
+		if waits:
+			_vel = 0
+			_ground(dt)
+			return
 		match kind:
 			"picker": _picker(dt)
 			"breaker": _breaker(dt)
@@ -259,6 +356,13 @@ class Bot extends Node3D:
 				_unload(dt)
 			return
 		_think -= dt
+		var called := world.rally.on()
+		var from := world.rally.at if called else position
+		var far := Rally.AREA if called else 95.0
+		sp = _pace(sp)
+		if _rush > 0:      # get there first, then look around
+			_drive(_toward(world.rally.at), sp, dt)
+			return
 		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
 			if _drive(stash.position, sp, dt) < 1.5:
 				_vel = 0
@@ -274,11 +378,18 @@ class Bot extends Node3D:
 		if item < 0 or world.scrap.state[item] != 2 or world.scrap.claimed[item]:
 			if _think <= 0:
 				_think = .7 / Game.stat.bot_speed
-				item = world.scrap.closest(position, 95)
-				stash = world.bundles.closest(position, 95.0 if item < 0 else position.distance_to(world.scrap.p[item]))
+				item = world.scrap.closest(from, far)
+				stash = world.bundles.closest(from, far if item < 0 else from.distance_to(world.scrap.p[item]))
 				if stash:
 					item = -1
 					return
+			if item < 0 and called:      # wait for the breakers and the player to break something
+				if not world.rally.reached(position):
+					_drive(from, sp, dt)
+				else:
+					world.rally.spread(self, get_parent().bots, from, dt)
+					_ground(dt)
+				return
 			if item < 0:
 				if amount > Game.stat.bot_bin * .2:
 					state = "home"
@@ -305,20 +416,24 @@ class Bot extends Node3D:
 
 	func _breaker(dt: float) -> void:
 		_think -= dt
-		if item >= 0 and (world.trash.alive[item] == 0 or world.trash.held.has(item)):
+		# Somebody took it, or the call is over: back to its own work.
+		if item >= 0 and (world.trash.alive[item] == 0 or world.trash.held.has(item) or _sent and not world.rally.on()):
 			item = -1
 		if item < 0:
 			if _think > 0:
 				return
 			_think = .4
 			item = _find()
+			_sent = world.rally.on()
 			if item < 0:
 				_drive(home() + Vector3(4 + index, 0, -2), 1.5, dt)
 				return
 		var tf := world.trash
 		var reach := tf.rad[item] + 1.3 + tier * .28
+		var called := world.rally.on()
 		if Vector2(position.x - tf.pos[item].x, position.z - tf.pos[item].z).length() > reach:
-			if _drive(tf.pos[item], 1.5 * Game.stat.bot_speed * eff(), dt) > 1 and _stuck > 9:
+			var pace := _pace(1.5 * Game.stat.bot_speed * eff())
+			if _drive(_toward(tf.pos[item]), pace, dt) > 1 and _stuck > 9:
 				item = -1
 				_stuck = 0
 			_hit_t = .2
@@ -326,6 +441,8 @@ class Bot extends Node3D:
 			_stuck = 0
 			var d := tf.pos[item] - position
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-8.0 * dt))
+			if called:
+				world.rally.spread(self, get_parent().bots, tf.pos[item], dt)
 			_ground(dt)
 			_hit_t -= dt
 			if _hit_t <= 0:
@@ -349,17 +466,32 @@ class Bot extends Node3D:
 	## Nearest trash, preferring what is loose and small enough to finish.
 	func _find() -> int:
 		var tf := world.trash
+		var rally := world.rally
+		if rally.on():
+			if rally.item >= 0 and tf.alive[rally.item]:
+				return rally.item
+			for r in [Rally.AREA * .5, Rally.AREA]:
+				var next := _nearest(rally.at, r)
+				if next >= 0:
+					return next
+			_rush = 0      # nothing left there
 		for r in [6.0, 14.0, 30.0, 60.0, 120.0]:
-			var best := -1
-			var bs := INF
-			for i in tf.near(position, r):
-				var s := position.distance_to(tf.pos[i]) + tf.hp[i] / maxf(Game.stat.bot_power, .1) * .02
-				if s < bs:
-					bs = s
-					best = i
+			var best := _nearest(position, r)
 			if best >= 0:
 				return best
 		return -1
+
+	## The closest to this bot of what lies within r of a place.
+	func _nearest(around: Vector3, r: float) -> int:
+		var tf := world.trash
+		var best := -1
+		var bs := INF
+		for i in tf.near(around, r):
+			var s := position.distance_to(tf.pos[i]) + tf.hp[i] / maxf(Game.stat.bot_power, .1) * .02
+			if s < bs:
+				bs = s
+				best = i
+		return best
 
 	func _hauler(dt: float) -> void:
 		var sp: float = 3.6 * Game.stat.bot_speed * eff()
