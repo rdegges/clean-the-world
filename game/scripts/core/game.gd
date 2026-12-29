@@ -30,6 +30,7 @@ var unlocked := ["portland"]
 var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "met": {species: district}, "counted": its dead trash is in `kinds`}
 var shift := 1            ## of the loaded city. 1 is the first, which stays restored for good; see "shifts" below
 var shifts := {}          ## key -> the state of the latest later shift, as in `cities`, with its number as "shift"
+var compound := clean_compound({})      ## the Recycling Compound, see clean_compound()
 var play_time := 0.0
 var broken_total := 0
 var kinds := {}           ## trash id -> how many were broken, in all cities
@@ -57,7 +58,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	first_haul_paid = false
-	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}
+	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0
 	recompute()
 
@@ -319,7 +320,7 @@ func save() -> void:
 	if not save_enabled:
 		return
 	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
-		"cities": cities, "shift": shift, "shifts": shifts, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
+		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -330,6 +331,29 @@ func save() -> void:
 	f.close()
 	DirAccess.rename_absolute(save_path + ".tmp", save_path)
 	has_save = true
+
+
+## The state of the compound from a save, with defaults for all that is missing or broken:
+## {"queue": units per material that wait for the Reclaimer, "owed": Watts pressed but not paid out yet,
+## "machines": {id: {"buffer": {stream: units}, "batch": seconds into the running batch}}, only those that are built}
+static func clean_compound(saved: Variant) -> Dictionary:
+	var out := {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "machines": {}}
+	if not saved is Dictionary:
+		return out
+	var waits = saved.get("queue")
+	if waits is Array and waits.size() == 5:
+		out.queue = waits.map(func(u): return maxf(0, float(u)))
+	out.owed = maxf(0, float(saved.get("owed", 0)))
+	var had = saved.get("machines")
+	if had is Dictionary:
+		for id in had:
+			if Data.machines.has(id) and had[id] is Dictionary:
+				out.machines[id] = {"buffer": {}, "batch": float(had[id].get("batch", 0))}
+				var buffer = had[id].get("buffer")
+				if buffer is Dictionary:
+					for stream in buffer:
+						out.machines[id].buffer[stream] = maxf(0, float(buffer[stream]))
+	return out
 
 
 func load_game() -> bool:
@@ -365,6 +389,7 @@ func load_game() -> bool:
 			shifts[k] = later[k]
 	if shifts.has(city) and int(d.get("shift", 1)) == shifts[city].shift:
 		shift = shifts[city].shift
+	compound = clean_compound(d.get("compound"))      # older saves have none
 	recompute()
 	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)
 	var earned := passive_income() * away * .5

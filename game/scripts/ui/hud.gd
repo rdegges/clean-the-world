@@ -269,8 +269,8 @@ func _draw() -> void:
 		var cc := UiKit.CORE.lerp(Color.WHITE, _core_pulse)
 		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34), false)
 		_text(Vector2(M + 56, M + 76), "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"], 28, cc)
-	if world.queued > .5:
-		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.queued)), 22, UiKit.DIM, 0, _fm)
+	if world.compound.queued > .5:
+		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
 		ly = M + 154
 	_ready_line.draw(self, M, ly)
 	# --- top right: city and district

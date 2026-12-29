@@ -167,7 +167,7 @@ func _fly_over(city: String, z: int) -> void:
 
 func to_title() -> void:
 	if state == "play":
-		store()
+		leave()
 	menus.close_all()
 	Controls.seat_players([])
 	_share_screen()
@@ -290,6 +290,13 @@ func _process(dt: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and state == "play":
+		leave()
+
+
+## The robots go for good. As when they travel, the press pays what it holds and their load stays behind in the city.
+func leave() -> void:
+	if world and is_instance_valid(world.trash) and world.trash.ready_:
+		world.pack_up()
 		store()
 
 
@@ -300,7 +307,7 @@ func store(leaving := true) -> void:
 			for p in players:
 				p.streak.finish()
 		world.trash.store()
-		world.bundles.store()
+		world.store_scrap()
 		Game.save()
 
 

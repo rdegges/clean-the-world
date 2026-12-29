@@ -261,6 +261,27 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 5. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
    The watts count at once; the number appears when the bale burns.
 
+### Recycling Compound
+
+`world/compound.gd` keeps the books between a delivery and its Watts. Everything that players, bots and Relay Pads deliver comes in through
+`CityWorld.press_add()`, which calls `Compound.route()`. It takes the load past the stations in `game/data/sorters.json`, in the order of the
+belt. Each gate takes its `share` of what is left of its material, as far as its machine has room, and the last station sends the rest to the
+Reclaimer. A machine exists once it has an entry in `Game.compound.machines`. None can be built yet, so all scrap is pressed at
+`Game.unit_value()`.
+
+* `sorters.json`: `{"id", "name", "optional": true if it may take nothing, "gates": [{"material", "share": 0..1, "stream", "machine"}]}`.
+  A stream is what a machine gets, for example steel and non-ferrous metal, which are both `metals` in the trash catalogue.
+* `machines.json`: `{"id", "name", "accepts": [streams], "capacity": units it can hold, "batch": units per batch, "seconds": per batch, "product"}`.
+  The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
+* `Data.compound_problems()` checks both when the game starts. The save key `compound` is described at `Game.clean_compound()`.
+
+`world/sort_belt.gd` is only for show. It is built after the trash, so it moves no item, and stands still while no player is within 40 m.
+Its pieces come from a pool of 48 meshes. The gates show `Compound.gate()`: dark while there is no machine, open and green, or shut and red
+while it is full.
+
+`CityWorld.pack_up()` runs before the robots leave, to another city or to the title: the press pays what it holds, and what robots and bots carry
+becomes bundles. `store_scrap()` writes the same into the save without changing the city, so an autosave loses nothing either.
+
 `world/charge_zone.gd` draws the ring in which batteries recharge. Its radius is the real one, so what the player sees is what counts.
 
 `game/data/trash_small.json` and `trash_large.json` list the catalogue. Thousands of items per city are drawn with MultiMeshes and kept as

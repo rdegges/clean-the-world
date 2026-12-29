@@ -1,0 +1,8 @@
+[
+ {"id": "composter", "name": "Composter", "accepts": ["organics"], "capacity": 120, "batch": 20, "seconds": 20, "product": "compost"},
+ {"id": "foundry", "name": "Foundry", "accepts": ["steel", "nonferrous"], "capacity": 120, "batch": 20, "seconds": 30, "product": "ingot"},
+ {"id": "shredder", "name": "Shredder", "accepts": ["polymers"], "capacity": 120, "batch": 20, "seconds": 15, "product": "flakes"},
+ {"id": "glass_furnace", "name": "Glass Furnace", "accepts": ["glass"], "capacity": 120, "batch": 20, "seconds": 30, "product": "glass_block"},
+ {"id": "disassembler", "name": "Disassembler", "accepts": ["ewaste"], "capacity": 60, "batch": 10, "seconds": 25, "product": "parts"},
+ {"id": "reclaimer", "name": "Reclaimer", "accepts": ["residue"], "capacity": 0, "batch": 0, "seconds": 0, "product": "power"}
+]
