@@ -631,6 +631,49 @@ func _flight() -> void:
 	_check("flight: no path goes through a pile or a house %s" % [blocked], blocked.is_empty())
 
 
+## A district gives something at a quarter, half and three quarters, once.
+func _milestones() -> void:
+	const Z := 3
+	var w: CityWorld = main.world
+	var ms := w.milestones
+	var ids := range(w.trash.count).filter(func(i): return w.trash.alive[i] and w.trash.zone[i] == Z and not w.trash.wreck.has(i))
+	ids.sort_custom(func(a, b): return w.trash.home[a].x < w.trash.home[b].x)      # from one side, so there is clear ground
+	var clear := func(share: float) -> void:
+		while w.trash.zone_progress(Z) < share:
+			w.trash._remove(ids.pop_front())
+	var past: Array = Game.city_state().milestones
+	_check("milestones: nothing yet in an untouched district", past.size() == w.def.zones.size() and past[Z].is_empty())
+	var had := Game.watts
+	clear.call(.25)
+	var us := Time.get_ticks_usec()
+	var at := ms._best_ground(Z)
+	print("MILESTONES search=%d us, gifts %s" % [Time.get_ticks_usec() - us, range(w.def.zones.size()).map(ms.gift)])
+	_check("milestones: the bloom is on cleared ground", w._mass[w._cell(at.x, at.y)] < w._mass0[w._cell(at.x, at.y)] * .5)
+	var healed := w.heal_at(at.x, at.y)
+	await _frames(3)
+	_check("milestones: a quarter gives Watts and a line (%s)" % ms.news.get("gift", ""), past[Z].size() == 1 and Game.watts >= had + 1 and
+		ms.news.get("name") == "Old Town" and ms.news.text == "25% cleared")
+	var line: ReadyLine = main.hud._ready_line
+	line._left = ReadyLine.SHOW
+	await get_tree().create_timer(.5).timeout
+	_check("milestones: the ready line waits until the milestone is read", line.count > 0 and line.alpha == 0 and line._left == ReadyLine.SHOW)
+	await _until(func(): return ms._blooms.is_empty(), 8)
+	at = Vector2(past[Z][0][0], past[Z][0][1])
+	_check("milestones: the place comes alive (%.2f, was %.2f)" % [w.heal_at(at.x, at.y), healed], w.heal_at(at.x, at.y) > healed + .25)
+	clear.call(.5)
+	await _frames(5)
+	_check("milestones: half the district is the second one, in another place", past[Z].size() == 2 and past[Z][1] != past[Z][0])
+	main.player.input_locked = true
+	clear.call(.75)
+	await _frames(5)
+	_check("milestones: nothing is paid while nobody plays", past[Z].size() == 2)
+	main.player.input_locked = false
+	await _frames(5)
+	_check("milestones: three quarters is the last one, and its line waits its turn", past[Z].size() == 3 and ms.news.text != "75% cleared" and ms._waiting[-1].text == "75% cleared")
+	ms.news.clear()
+	ms._waiting.clear()
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -1050,6 +1093,7 @@ func _run() -> void:
 	await _until(func(): return not Game.city_state().capsules.is_empty(), 5)
 	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
 	_check("a time capsule is no memory", Game.total_memories() == 0)
+	await _milestones()
 
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)
@@ -1083,6 +1127,15 @@ func _run() -> void:
 	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
+	var ms: Milestones = main.world.milestones
+	var grown: Array = Game.city_state().milestones[3][0]
+	await _frames(5)
+	_check("milestones: not paid again after a reload", Game.city_state().milestones[3].size() == 3 and ms.news.is_empty())
+	_check("milestones: the bloom is still there", main.world.heal_at(grown[0], grown[1]) > .5)
+	Game.city_state().erase("milestones")      # as in a save from before there were milestones
+	ms.setup()
+	await _frames(5)
+	_check("milestones: an older save passes them silently", Game.city_state().milestones[3] == [[], [], []] and ms.news.is_empty())
 
 	# Continue on the title screen goes on in the city it shows, instead of building it again.
 	await main.to_title()

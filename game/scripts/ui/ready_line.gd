@@ -1,7 +1,7 @@
 class_name ReadyLine
 ## "[TAB]  3 upgrades ready", under the Watts on the overlay. It shows for a while when one more upgrade comes within
 ## reach, and at a place that turns scrap into Watts. Otherwise it stays away,
-## and it waits while the interact prompt or the travel list has something to say.
+## and it waits while the interact prompt, the travel list or a district milestone has something to say.
 
 const SHOW := 8.0
 const CHECK := .25          ## seconds between two looks at the prices
@@ -27,7 +27,7 @@ func tick(player: Player, dt: float) -> void:
 			_new = 1
 		_known = now
 		count = now.size()
-	var waits: bool = player.travel.open or player.interact.best.get("text", "") != ""
+	var waits: bool = player.travel.open or player.interact.best.get("text", "") != "" or not player.world.milestones.news.is_empty()
 	if not waits:
 		_left -= dt
 	_new = maxf(0, _new - dt * .8)
