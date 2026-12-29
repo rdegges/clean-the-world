@@ -559,6 +559,9 @@ func _throwing(p: Player) -> void:
 	p.carried = 0
 	p.spawn_at(Vector3(18, 0, 12), 0)
 	await face.call(t.center(target))
+	var end := c._preview()
+	_check("throw: the guide stops at the obstacle", c._trail.visible and c._trail.layers == p.cam.hands.layer
+		and end.distance_to(t.center(target)) < t.box_half(target).length() + t.box_half(i).length() + .5)
 	var hp := t.hp[target]
 	var power := p.battery
 	var told := []
@@ -566,6 +569,7 @@ func _throwing(p: Player) -> void:
 	t.item_broken.connect(hear)
 	await _tap("jump")
 	await _tap("punch")
+	_check("throw: the guide goes away on release", not c._trail.visible)
 	_check("throw: punch throws, also in the air, and does not punch", not c.holding() and p._side == side and p.battery < power - .9)
 	await _until(func(): return t.hp[target] < hp, 3)
 	var dealt := hp - t.hp[target]
@@ -608,6 +612,7 @@ func _throwing(p: Player) -> void:
 	c.lift(edge)
 	await get_tree().create_timer(.5).timeout
 	c.drop()
+	_check("throw: dropping clears the guide", not c._trail.visible)
 	_check("throw: nothing gets through the edge of the city", main.world.def.bounds.has_point(Vector2(t.pos[edge].x, t.pos[edge].z)))
 	Game.third_person = true
 	p.cam.third = true
