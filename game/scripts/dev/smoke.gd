@@ -1634,7 +1634,7 @@ func _greeting() -> void:
 	s.list.append(a)
 	var told := []
 	var hear := func(text: String, _kind: String):
-		if "nimals" in text or "meeting" in text:
+		if "meeting" in text:
 			told.append(text)
 	p.told.connect(hear)
 	p.spawn_at(Vector3(24, 0, -6), 0)
@@ -1644,17 +1644,18 @@ func _greeting() -> void:
 		a.home = a.pos
 		a.state = Fauna.IDLE
 		a.t = 5.0
-	g._told = false
 	g._wait = 0
 	g.calm = 0
 	put.call(5.0)
 	Input.action_press("move_left")
-	await _until(func(): return a.state == Fauna.FLEE and told.size() == 1, 3)
+	await _until(func(): return a.state == Fauna.FLEE and "Stand still" in main.hud._hint, 3)
 	Input.action_release("move_left")
-	_check("animals: run from a moving robot, and it is told what helps %s" % [told], a.state == Fauna.FLEE and told.size() == 1 and "Stand still" in told[0])
+	_check("animals: a fleeing animal prompts the robot to stop", a.state == Fauna.FLEE and "Stand still" in main.hud._hint)
 	p.spawn_at(Vector3(24, 0, -6), 0)
 	put.call(11.0)
 	_check("animals: nothing to greet yet", g.offer().is_empty())
+	await _until(func(): return s.title in main.hud._hint, 5)
+	_check("animals: the cue follows the approaching rabbit", g.guest == a and s.title in main.hud._hint and "Stand still" in main.hud._hint and g.offer().is_empty())
 	await _until(func(): return g.here, 20)
 	await _frames(3)
 	_check("animals: one comes to a robot that stands still (%.1f m)" % a.pos.distance_to(p.position), g.here and a.host == g and a.pos.distance_to(p.position) < 3 and main.hud._hint.ends_with("]  Greet"))
@@ -1663,7 +1664,7 @@ func _greeting() -> void:
 	await _until(func(): return g.kneel() >= 1 and g.touching(), 4)
 	var knee: float = p.rig.parts["Shin" + g.side].global_position.y - p.position.y
 	_check("animals: HOD-7 is down on its knee (%.2f m)" % knee, knee < .3)
-	_check("animals: the first meeting goes into the journal", st.met == {s.title: 0} and told.size() == 2 and s.title in told[1])
+	_check("animals: the first meeting goes into the journal", st.met == {s.title: 0} and told.size() == 1 and s.title in told[0])
 	Input.action_press("move_back")
 	await _until(func(): return g.at < 0, 2)
 	Input.action_release("move_back")
@@ -1675,7 +1676,7 @@ func _greeting() -> void:
 	await _until(func(): return g.here, 20)
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return g.touching(), 4)
-	_check("animals: later meetings are not announced", g.touching() and told.size() == 2)
+	_check("animals: later meetings are not announced", g.touching() and told.size() == 1)
 	await _until(func(): return g.at < 0, 5)
 	p.told.disconnect(hear)
 	var herd: Fauna.Species = w.fauna._species.filter(func(q): return q.id == "deer")[0]

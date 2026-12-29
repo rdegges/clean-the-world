@@ -149,6 +149,8 @@ func _process(dt: float) -> void:
 		var beat := un.rhythm.hint(player.seat, un.mode == Unloader.ARMFUL and player.carried > 0 and not un.fights())
 		if beat != "":
 			_hint = beat
+		if _hint == "":
+			_hint = player.greeting.hint()
 		if player.travel.open:
 			_hint = ""
 		_ready_line.tick(player, dt)
