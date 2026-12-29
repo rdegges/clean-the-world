@@ -11,6 +11,7 @@ uniform float flash = 0.0;
 uniform float near_fade = 3.5;  // metres: dissolve this close to the camera
 #endif
 uniform vec4 flash_color : source_color = vec4(1., .5, .15, 1.);
+uniform vec4 mark_color[6] : source_color;   // survey marks by INSTANCE_CUSTOM.w, from 1. See survey.gd
 uniform vec4 hit_at[64];        // fresh blows on trash: world position, brightness. See hit_spots.gd
 
 varying vec3 v_lp;
@@ -322,7 +323,8 @@ void fragment() {
 		float near = max(0., 1. - distance(v_wp, hit.xyz));
 		em += mix(flash_color.rgb, vec3(1., .62, .24), near) * near * near * hit.w * 1.8;
 	}
-	em += flash_color.rgb * (flash + glow) * (.25 + pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 2.) * 1.6);
+	vec3 mark = v_inst.w > .5 ? mark_color[int(v_inst.w + .5) - 1].rgb : flash_color.rgb;
+	em += (flash_color.rgb * flash + mark * glow) * (.25 + pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 2.) * 1.6);
 #ifdef REBUILD
 	em += vec3(.75, .85, .30) * smoothstep(.011, .0, abs(rb_seam)) * .9;
 #endif

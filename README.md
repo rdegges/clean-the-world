@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.23).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.24).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -55,6 +55,8 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 | Menus: move, select, back | D-pad or left stick, A, B | Arrow keys, Enter, Esc |
 
 Some actions need an upgrade first.
+
+The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.
 
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 

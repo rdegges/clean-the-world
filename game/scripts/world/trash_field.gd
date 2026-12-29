@@ -97,6 +97,7 @@ var _view_valid := false
 var _split_views := []               ## split screen: [transform, projection] of each camera at the last full test
 
 var _marked := {}                    ## item -> time left (scan)
+var _survey := Survey.new()
 var _sweep: Array[int] = []
 var _sweep_wait := 0.0
 var _hush := 0.0                     ## s in which nothing that falls or a bot hits can explode: a sweep makes piles fall
@@ -758,8 +759,8 @@ func _build_multimeshes() -> void:
 			groups[k] = []
 		groups[k].append(i)
 	var meshes := {}
-	var mat := Mats.surf("trash", {"tex_scale": 1.7, "grime": .85})
-	var packed := Mats.surf("crust", {"tex_scale": 1.1, "grime": .95})
+	var mat := Mats.surf("trash", {"tex_scale": 1.7, "grime": .85, "mark_color": PackedColorArray(Survey.COLORS)})
+	var packed := Mats.surf("crust", {"tex_scale": 1.1, "grime": .95, "mark_color": PackedColorArray(Survey.COLORS)})
 	var used := {}
 	for i in count:
 		used[type[i]] = true
@@ -949,7 +950,7 @@ func _set_cell_hidden(j: int, outside: bool) -> void:
 
 
 func _scan_flash(i: int) -> float:
-	return (.22 + .14 * sin(Time.get_ticks_msec() * .006)) * clampf(_marked[i], 0, 1)
+	return _survey.shine(type[i], _marked[i])
 
 
 func apply_quality(q: int) -> void:
@@ -978,8 +979,6 @@ func _push(i: int, shake := Vector3.ZERO) -> void:
 		if slot_i[i] == 0:
 			mm.get_meta("batch").show()
 	var glow := _scan_flash(i) if _marked.has(i) else 0.0
-	if slab[i]:
-		glow *= .3
 	var s := lerpf(.68, 1.0, hp[i] / hp0[i])
 	var x := _xform(i, s)
 	x.origin += shake - (slot_mm[i].get_meta("c") as Vector3)
@@ -991,7 +990,7 @@ func _push(i: int, shake := Vector3.ZERO) -> void:
 			if not bounds.encloses(moved):
 				batch.custom_aabb = bounds.merge(moved.grow(.5))
 	slot_mm[i].set_instance_transform(slot_i[i], x)
-	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], _spots.code(i, glow), fmod(i * .618, 1.0) * 3, 0))
+	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], _spots.code(i, glow), fmod(i * .618, 1.0) * 3, _survey.kind[type[i]]))
 
 
 ## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
@@ -1273,12 +1272,19 @@ func _remove(i: int) -> void:
 		bodies.wake_above(i)
 
 
-func mark(p: Vector3, r: float) -> int:
-	var n := 0
+## Light up what lies around p. Not the wreckage of the streets: CityWorld draws it, so it cannot glow.
+func mark(p: Vector3, r: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
 	for i in near(p, r):
-		_marked[i] = 7.0
-		n += 1
-	return n
+		if not wreck.has(i):
+			_marked[i] = Survey.SHOW
+			out.append(i)
+	return out
+
+
+## The survey pulse of a player. Returns what to tell them, see Survey.
+func survey(p: Vector3, r: float) -> Dictionary:
+	return _survey.pulse(world, p, r)
 
 
 ## Clear whatever is left of a district, gently.
@@ -1302,6 +1308,7 @@ func _process(dt: float) -> void:
 	if not ready_:
 		return
 	_measure(dt)
+	_survey.tick()
 	for j in _motion_count:
 		var i := _motion_ids[j]
 		_moving[i] = 0
