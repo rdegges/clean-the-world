@@ -116,7 +116,7 @@ func _touch() -> void:
 	guest.trust = TRUST
 	w.fx.life(guest.pos + Vector3(0, .3, 0))
 	player.seat.rumble(.12, 0, .25)
-	var met: Dictionary = Game.city_state(w.key).get_or_add("met", {})
+	var met: Dictionary = Game.record(w.key).get_or_add("met", {})
 	if not met.has(kind.title):
 		met[kind.title] = w.zone_at(guest.pos.x, guest.pos.z)
 		Sfx.play("memory_found", -9)
@@ -129,7 +129,7 @@ func _invite() -> void:
 	var p := player
 	if p.near_base or p.near_pad or p.interact.best.get("priority", 0) > PRIORITY or absf(p.position.y - p.world.height_at(p.position.x, p.position.z)) > .4:
 		return
-	var met: Dictionary = Game.city_state(p.world.key).get("met", {})
+	var met: Dictionary = Game.record(p.world.key).get("met", {})
 	var all: Array = p.world.fauna.around(p.position, FAR)
 	var far := func(q: Array) -> float: return q[1].pos.distance_to(p.position) + (FAR if met.has(q[0].title) else 0.0)
 	all.sort_custom(func(a, b): return far.call(a) < far.call(b))

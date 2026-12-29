@@ -101,7 +101,7 @@ func _wildlife(v: Control) -> void:
 	for n: String in back:
 		if not n in all:      # an older version had it
 			all.append(n)
-	var met: Dictionary = Game.city_state(world.key).met
+	var met: Dictionary = Game.record(world.key).met
 	_heading(v, "%d of %d species returned     %d of %d met" % [back.size(), all.size(), all.filter(func(n): return met.has(n)).size(), all.filter(world.fauna.can_meet).size()], true)
 	var g := _grid(v, 3)
 	for n in all:

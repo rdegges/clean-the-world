@@ -758,7 +758,7 @@ func _step(k: String, v: String) -> void:
 			for s in w.fauna._species:
 				if s.id != v and w.fauna.has_method("can_meet") and w.fauna.can_meet(s.title):
 					met[s.title] = 0
-			Game.city_state().met = met
+			Game.record(Game.city).met = met
 		"animals":   # every species of the healed city, at once
 			w.fauna.set_seen(w.fauna.get_all_species())
 			if w.fauna.has_method("returning"):

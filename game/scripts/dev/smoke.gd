@@ -1433,7 +1433,7 @@ func _no_animals() -> Dictionary:
 func _shy(p: Player, other: Player) -> void:
 	var w: CityWorld = main.world
 	var all := _no_animals()
-	var met: Dictionary = Game.city_state().met
+	var met: Dictionary = Game.record(Game.city).met
 	var g := p.greeting
 	for id in ["pigeon", "duck", "rabbit"]:
 		var s: Fauna.Species = w.fauna._species.filter(func(q): return q.id == id)[0]
@@ -2682,7 +2682,7 @@ func _run() -> void:
 	Game.new_game()
 	_check("save loads", Game.load_game())
 	_check("the journal's counts survive", Game.kinds == kinds)
-	_check("first meetings survive", Game.city_state().met.size() == 1)
+	_check("first meetings survive", Game.record(Game.city).met.size() == 1)
 	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 	past.erase("kinds")      # as in a save from before the journal
 	past.cities.portland.erase("met")
