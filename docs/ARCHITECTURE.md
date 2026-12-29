@@ -170,6 +170,10 @@ reticle, together with the Rhythm Drive bonus. `Main.store()` pays running strea
 
 Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count towards a district.
 
+`player/impact.gd` gives heavy blows their weight: a stop of 40 to 90 ms, a camera throw, and slow motion for tier 6. The attacks in `Player`
+call it, so chain collapses, bots and falls have none. It is the only game code that sets `Engine.time_scale`, and it does so only
+with one player. Code that must run on the player's clock, such as stick aim, uses `Player.impact.real` instead of `dt`.
+
 ### Time capsules
 
 `world/capsules.gd` hides three per district inside the piles, from the city's seed. They are not trash items, so `LAYOUT` and the trash

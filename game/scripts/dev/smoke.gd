@@ -395,6 +395,155 @@ func _blasts_ok(p: Player) -> void:
 	p.spawn_at(spot, 0)
 
 
+## Heavy blows stop time for a moment, and always give it back.
+func _weight_ok(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var was := p.position
+	var look := Vector2(p.cam.yaw, p.cam.pitch)
+	var im := p.impact
+	# A real punch on a tier 6 wreck that is nearly gone.
+	var target := -1
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier == 6:
+			var c := t.center(i)
+			for q in 8:
+				var side := Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 8)
+				p.spawn_at(c - side * (t.rad[i] + 1.0), atan2(-side.x, -side.z))
+				await _frames(3)
+				var d := c - p.cam.aim_from()
+				p.cam.yaw = atan2(-d.x, -d.z)
+				p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+				await _frames(3)
+				if t.pick(p.cam.aim_from(), p.cam.aim_dir(), p.chest(), p.reach()) == i:
+					target = i
+					break
+		if target >= 0:
+			break
+	_check("weight: a tier 6 wreck can be aimed at", target >= 0)
+	if target < 0:
+		return
+	var power: float = Game.stat.power
+	Game.stat.power = .001
+	p._land_punch()
+	await _frames(1)
+	_check("weight: a punch that breaks nothing leaves time alone", t.alive[target] and t.hp[target] < t.hp0[target] and Engine.time_scale == 1.0 and im._throw == Vector3.ZERO)
+	t.hp[target] = .0001
+	p._land_punch()
+	_check("weight: the punch broke it", not t.alive[target])
+	await _frames(1)      # one frame: a slow machine may be past the stop after two
+	_check("weight: a tier 6 break stops time and throws the camera", Engine.time_scale < .1 and im._throw.length() > .3)
+	await _until(func(): return Engine.time_scale > .2, 1)
+	_check("weight: then slow motion", Engine.time_scale > .2 and Engine.time_scale < .6)
+	await _until(func(): return Engine.time_scale == 1.0, 2)
+	_check("weight: then normal time", Engine.time_scale == 1.0 and not im._on)
+	im._since_stop = INF
+	im.strike(6, Vector3.FORWARD)
+	await _frames(1)
+	var stopped := Engine.time_scale < .1
+	await _until(func(): return Engine.time_scale > .1, 1)
+	_check("weight: no second slow motion within 20 s", stopped and Engine.time_scale == 1.0)
+	im.strike(5, Vector3.FORWARD)
+	await _frames(2)
+	_check("weight: no second stop within .4 s", Engine.time_scale == 1.0)
+	im._since_stop = INF
+	im.strike(3, Vector3.FORWARD)
+	await _frames(2)
+	_check("weight: light trash has none", Engine.time_scale == 1.0)
+	# A pause in the middle.
+	im._since_slow = INF
+	im.strike(6, Vector3.FORWARD)
+	await _frames(1)
+	stopped = Engine.time_scale < .1
+	get_tree().paused = true
+	await _frames(2)
+	_check("weight: a menu gets normal time", stopped and Engine.time_scale == 1.0)
+	get_tree().paused = false
+	await _frames(2)
+	_check("weight: and it stays normal", Engine.time_scale == 1.0)
+	# A district comes back with the blow: the camera must not return from the flight to a tilted view.
+	im._since_stop = INF
+	im.strike(6, Vector3.FORWARD)
+	await _frames(1)
+	main._fly_over(main.world.key, 0)
+	await _until(func(): return im._throw.length() < .01, 2)
+	_check("weight: a camera flight ends it, and the throw fades meanwhile", p.flight != null and im._throw.length() < .01 and Engine.time_scale == 1.0)
+	if p.flight:
+		p.flight.free()
+		p.flight = null
+	# Only the player's own hands: not a collapse, which carries their name, and not a bot.
+	var heavy := []
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier == 4:
+			heavy.append(i)
+			if heavy.size() == 2:
+				break
+	im._since_stop = INF
+	im._since_slow = INF
+	im._throw = Vector3.ZERO
+	var quake: float = Game.stat.quake
+	Game.stat.quake = 1.0
+	t.damage(heavy[0], 1e6, t.pos[heavy[0]], p)
+	Game.stat.quake = quake      # at once, or the chain runs through the whole pile
+	t.damage(heavy[1], 1e6, t.pos[heavy[1]])
+	await _frames(1)
+	var calm := Engine.time_scale == 1.0
+	await _frames(1)
+	_check("weight: a chain collapse and a bot have none", calm and Engine.time_scale == 1.0 and im._throw == Vector3.ZERO)
+	# Kinetic Wave.
+	var wave: float = Game.stat.wave
+	Game.stat.wave = 1.0
+	p.battery = Game.stat.battery
+	p.wave_cd = 0
+	var open := -1      # one that lies in the open, where the wave runs at its height
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and Data.trash[t.type[i]].tier == 4 and absf(t.pos[i].y - t.floor_height(t.pos[i].x, t.pos[i].z)) < .5:
+			open = i
+			break
+	p.spawn_at(t.pos[open] + Vector3(0, 0, t.rad[open] + 1.5), 0)
+	await _frames(3)
+	im._since_stop = INF
+	t.hp[open] = .0001
+	p._do_wave()
+	await _until(func(): return Engine.time_scale < .1, 1)
+	_check("weight: a wave that breaks something heavy stops time", not t.alive[open] and Engine.time_scale < .1)
+	await _until(func(): return Engine.time_scale == 1.0, 2)
+	await get_tree().create_timer(.6).timeout
+	Game.stat.wave = wave
+	Game.stat.power = power
+	# The setting.
+	var shake: float = Game.settings.shake
+	Game.settings.shake = 0.0
+	im._since_stop = INF
+	im._since_slow = INF
+	im._throw = Vector3.ZERO
+	im.strike(6, Vector3.FORWARD, 1.0)
+	im.shove(Vector3.DOWN, .3)
+	await _frames(2)
+	_check("weight: Camera shake at 0 turns all of it off", Engine.time_scale == 1.0 and im._throw == Vector3.ZERO)
+	Game.settings.shake = shake
+	# A slam stops only when it hits something.
+	var slam: float = Game.stat.slam
+	Game.stat.slam = 1.0
+	p.battery = Game.stat.battery
+	p._punch_cd = 0
+	var near := t.near(p.position, 6.0)
+	if near.is_empty():
+		p.spawn_at(t.pos[target], 0)
+	im._since_stop = INF
+	p.slam_charge = 1.0
+	p._do_slam(.016)
+	await _until(func(): return Engine.time_scale < .1, 1)
+	_check("weight: a slam that hits stops time", Engine.time_scale < .1)
+	await _until(func(): return Engine.time_scale == 1.0, 2)
+	Game.stat.slam = slam
+	p.hopper.fill(0)
+	p.carried = 0
+	p.battery = Game.stat.battery
+	p.spawn_at(was, look.x)
+	p.cam.pitch = look.y
+	await _frames(3)
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -786,6 +935,10 @@ func _coop() -> void:
 	await _until(func(): return b.rig.fp, 3)
 	var body: MeshInstance3D = b.rig._model.find_children("*", "MeshInstance3D", true, false)[0]
 	_check("co-op: a player in first person stays visible to the other", b.rig.fp and a.cam.cam.cull_mask & body.layers and not b.cam.cam.cull_mask & body.layers and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	a.impact.strike(6, Vector3.FORWARD, 1.0)
+	var thrown := a.impact._throw.length()
+	await _frames(2)
+	_check("co-op: a heavy blow throws only that camera and never stops time", Engine.time_scale == 1.0 and thrown > .3 and b.impact._throw == Vector3.ZERO)
 	b.cam.third = true
 	var field: TrashField = main.world.trash
 	if field._render_cells.is_empty():
@@ -1786,6 +1939,7 @@ func _run() -> void:
 	_check("upgrades can be bought (%d)" % bought, bought > 0)
 
 	await _check_ready(p)
+	await _weight_ok(p)
 	Game.add_watts(5000)
 	main.tree.cur = "b_mem"
 	var cheap := Game.ready_upgrades()

@@ -57,6 +57,7 @@ var interact := Interact.new()
 var travel: PadTravel
 var streak: BreakStreak
 var way_home: WayHome
+var impact := Impact.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -100,6 +101,8 @@ func _ready() -> void:
 	rig.player = self
 	add_child(rig)
 	_fit_body()
+	impact.player = self
+	add_child(impact)      # before the camera, which reads it
 	cam = CamRig.new()
 	cam.player = self
 	add_child(cam)
@@ -394,13 +397,17 @@ func _land_punch() -> void:
 	combo = minf(1.0, combo + .09)
 	var broke := false
 	var hits := 0
+	var top := 0      # the heaviest thing this blow broke
 	for slot in tf.near_into(_attack_ids, contact, Game.stat.splash):
 		var j := _attack_ids[slot]
 		if j != i and hits > 14:
 			break
 		hits += 1
 		var dj: float = dmg * tf.item_mult(j) * (1.0 if j == i else .7)
-		broke = tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)) or broke
+		if tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)):
+			broke = true
+			top = maxi(top, Data.trash[tf.type[j]].tier)
+	impact.strike(top, toward)
 	world.fx.hit(spot, sound, 1.0)
 	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
@@ -436,9 +443,14 @@ func _do_slam(dt: float) -> void:
 	Sfx.play("slam", 0)
 	cam.kick(.22 * c + .05)
 	seat.rumble(.7, 1.0, .25)
-	for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .5, 0), r):
+	var top := 0
+	var hit := world.trash.near_into(_attack_ids, at + Vector3(0, .5, 0), r)
+	for slot in hit:
 		var j := _attack_ids[slot]
-		world.trash.damage(j, d * world.trash.item_mult(j), at, self, 5.0 * c)
+		if world.trash.damage(j, d * world.trash.item_mult(j), at, self, 5.0 * c):
+			top = maxi(top, Data.trash[world.trash.type[j]].tier)
+	impact.shove(Vector3.DOWN, .28 * c)
+	impact.strike(top, Vector3.DOWN, c if hit > 0 else 0.0)
 
 
 func _do_wave() -> void:
@@ -467,11 +479,14 @@ func _do_wave() -> void:
 		if s % 2 == 0:
 			world.fx.ring(at, w, .35)
 			world.fx._fire("dust", at, 1.3)
+		var top := 0
 		for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .6, 0), w):
 			var j := _attack_ids[slot]
 			if not _wave_hits[j]:
 				_wave_hits[j] = 1
-				world.trash.damage(j, dmg * world.trash.item_mult(j), o, self, 7.0)
+				if world.trash.damage(j, dmg * world.trash.item_mult(j), o, self, 7.0):
+					top = maxi(top, Data.trash[world.trash.type[j]].tier)
+		impact.strike(top, d)
 		await get_tree().create_timer(.035, false).timeout
 		if not is_inside_tree():
 			return

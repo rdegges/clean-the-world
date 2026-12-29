@@ -94,7 +94,7 @@ func _process(dt: float) -> void:
 	_punch = minf(1, _punch + dt / _punch_len)
 	_slam = minf(1, _slam + dt / .55)
 	var look := Vector2(p.cam.yaw, p.cam.pitch)
-	var turn := Vector2(angle_difference(_look.x, look.x), look.y - _look.y) / maxf(dt, .001)
+	var turn := Vector2(angle_difference(_look.x, look.x), look.y - _look.y) / maxf(p.impact.real, .001)      # the view turns at full speed in slow motion
 	_look = look
 	_lag = _lag.lerp(turn.limit_length(6.0), 1.0 - exp(-9.0 * dt))
 	if not visible:
