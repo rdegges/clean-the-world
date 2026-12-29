@@ -11,6 +11,16 @@ var _gaps := 0       ## frames of the last _unload() in which the hint went away
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	Game.save_path = "user://smoke_save.json"
+	Game.new_game()
+	Game.save()
+	var scrap := PackedFloat32Array([0, 0, 1, 0, 0])
+	Game.reward_first_haul(scrap)
+	_check("saving before delivery keeps the bonus available", Game.load_game() and not Game.first_haul_paid)
+	Game.reward_first_haul(PackedFloat32Array([0, 0, 0, 0, 0]))
+	_check("empty deliveries earn nothing", Game.watts == 0 and not Game.first_haul_paid)
+	Game.reward_first_haul(scrap)
+	Game.reward_first_haul(scrap)
+	_check("two deliveries pay one shared bonus", Game.watts == Game.FIRST_HAUL and Game.total_watts == Game.FIRST_HAUL)
 	DirAccess.remove_absolute(Game.save_path)
 	Game.has_save = false
 	Game.new_game()
@@ -2677,6 +2687,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _until(func(): return p.carried < p.capacity() * .9, 8)
 	_check("first armful leaves the hopper", p.carried > 0 and p.carried < p.capacity() * .9)
+	_check("first haul waits for the landing", not Game.first_haul_paid)
 	for q in BreakStreak.LEAST:
 		w.trash.item_broken.emit(best, 1, p)
 	p.streak.left = .1
@@ -2685,8 +2696,9 @@ func _run() -> void:
 	var extra := p.streak.paid
 	await _until(func(): return p.carried <= 0, 20)
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
-	await _until(func(): return Game.watts > extra, 8)
-	_check("scrap turns into watts", Game.watts > extra)
+	_check("first haul pays on delivery", Game.first_haul_paid)
+	await _until(func(): return Game.watts > extra + Game.FIRST_HAUL, 8)
+	_check("scrap turns into watts", Game.watts > extra + Game.FIRST_HAUL)
 	await _rhythm()
 	p.battery = 5
 	await _until(func(): return p.battery >= Game.stat.battery, 5)
@@ -2851,16 +2863,19 @@ func _run() -> void:
 	await main.to_title()
 	Game.new_game()
 	_check("save loads", Game.load_game())
+	_check("first haul stays paid", Game.first_haul_paid)
 	_check("the journal's counts survive", Game.kinds == kinds)
 	_check("first meetings survive", Game.record(Game.city).met.size() == 1)
 	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 	past.erase("kinds")      # as in a save from before the journal
+	past.erase("first_haul_paid")
 	past.cities.portland.erase("met")
 	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(past))
 	file.close()
 	Game.new_game()
 	Game.load_game()
+	_check("older saves skip the first haul bonus", Game.first_haul_paid)
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
