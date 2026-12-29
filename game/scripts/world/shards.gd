@@ -51,8 +51,8 @@ func warm_effects(camera: Camera3D) -> void:
 
 
 ## x: transform of the object. push: direction and strength of the blow. part: share of the shards that come off.
-## who: something with collect_point(), or null when nobody picks the shards up.
-func burst(t: int, x: Transform3D, push: Vector3, tint: Vector2, who: Object = null, part := 1.0) -> void:
+## struck: where the blow landed, which lights up. who: something with collect_point(), or null when nobody picks the shards up.
+func burst(t: int, x: Transform3D, push: Vector3, tint: Vector2, who: Object = null, part := 1.0, struck := Vector3.ZERO) -> void:
 	prepare(t)
 	bursts += 1
 	var state: Dictionary
@@ -78,6 +78,7 @@ func burst(t: int, x: Transform3D, push: Vector3, tint: Vector2, who: Object = n
 	var response: Vector4 = TrashBodies.RESPONSE.get(Data.trash[t].sound, TrashBodies.RESPONSE.metal)
 	m.set_instance_shader_parameter("response", response)
 	m.set_instance_shader_parameter("part", Vector3(part, randf(), size))
+	m.set_instance_shader_parameter("struck", struck)
 	m.set_instance_shader_parameter("tone", tint)
 	m.set_instance_shader_parameter("suck", Vector4(0, 0, 0, SUCK_AT if who else -1.0))
 	state.age = 0.0

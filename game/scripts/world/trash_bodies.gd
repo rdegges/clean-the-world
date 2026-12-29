@@ -255,7 +255,8 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 		_rest(i)
 
 
-## A hard landing damages the thing that fell and whatever it fell on.
+## A hard landing damages the thing that fell and whatever it fell on. No player gets the credit: a heap that comes down
+## would otherwise count as dozens of blows, also when a bot dug it loose.
 func _crash(i: int, lost: float) -> void:
 	var tier: int = Data.trash[tf.type[i]].tier
 	for slot in tf.near_into(_impact, tf.pos[i], tf.rad[i] * .6):

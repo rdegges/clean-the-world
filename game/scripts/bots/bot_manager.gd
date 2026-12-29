@@ -334,7 +334,7 @@ class Bot extends Node3D:
 				var c := tf.center(item)
 				var dmg: float = Game.stat.bot_power * eff() * Game.damage_mult(world.heal)
 				for j in tf.near(c, .6):
-					tf.damage(j, dmg * (1.0 if j == item else .5), position, false)
+					tf.damage(j, dmg * (1.0 if j == item else .5), position)
 				if player and position.distance_to(player.position) < 40:
 					Sfx.play_at("bot_hit", position, -8)
 					world.fx._fire("dust", c, .5)

@@ -354,6 +354,7 @@ func _land_punch() -> void:
 	var at := tf.center(i)
 	var toward := (at - chest())
 	var contact := chest() + toward.normalized() * maxf(.4, toward.length() - tf.rad[i] * .7)
+	var spot := tf.struck(i, cam.aim_from(), cam.aim_dir(), chest(), reach())
 	var sound: String = Data.trash[tf.type[i]].sound
 	var crit: bool = randf() < Game.stat.crit
 	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)
@@ -366,9 +367,9 @@ func _land_punch() -> void:
 			break
 		hits += 1
 		var dj: float = dmg * tf.item_mult(j) * (1.0 if j == i else .7)
-		broke = tf.damage(j, dj, position, true, 1.3 if j == i else 0.0) or broke
-	world.fx.hit(contact, sound, 1.0)
-	world.fx.number(contact, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
+		broke = tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)) or broke
+	world.fx.hit(spot, sound, 1.0)
+	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
 	cam.punch_fov(1.2 if broke else .6)
 	seat.rumble(.25, .35 if not broke else .7, .09)
@@ -404,7 +405,7 @@ func _do_slam(dt: float) -> void:
 	seat.rumble(.7, 1.0, .25)
 	for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .5, 0), r):
 		var j := _attack_ids[slot]
-		world.trash.damage(j, d * world.trash.item_mult(j), at, true, 5.0 * c)
+		world.trash.damage(j, d * world.trash.item_mult(j), at, self, 5.0 * c)
 
 
 func _do_wave() -> void:
@@ -437,7 +438,7 @@ func _do_wave() -> void:
 			var j := _attack_ids[slot]
 			if not _wave_hits[j]:
 				_wave_hits[j] = 1
-				world.trash.damage(j, dmg * world.trash.item_mult(j), o, true, 7.0)
+				world.trash.damage(j, dmg * world.trash.item_mult(j), o, self, 7.0)
 		await get_tree().create_timer(.035, false).timeout
 		if not is_inside_tree():
 			return
@@ -464,7 +465,7 @@ func _dash_hits() -> void:
 	for slot in world.trash.near_into(_attack_ids, position + Vector3(0, .7, 0), 1.0):
 		var j := _attack_ids[slot]
 		if Data.trash[world.trash.type[j]].tier <= 2:
-			world.trash.damage(j, _damage_now() * 2.0, position, true, 4.0)
+			world.trash.damage(j, _damage_now() * 2.0, position, self, 4.0)
 
 
 func _do_recall() -> void:

@@ -11,6 +11,7 @@ uniform float flash = 0.0;
 uniform float near_fade = 3.5;  // metres: dissolve this close to the camera
 #endif
 uniform vec4 flash_color : source_color = vec4(1., .5, .15, 1.);
+uniform vec4 hit_at[64];        // fresh blows on trash: world position, brightness. See hit_spots.gd
 
 varying vec3 v_lp;
 varying vec3 v_ln;
@@ -32,6 +33,7 @@ instance uniform vec3 mid = vec3(0.0);         // centre of the object, world sp
 instance uniform vec4 response = vec4(.5, .08, .12, .9);
 instance uniform float ground_y = 0.0;
 instance uniform vec3 part = vec3(1.0);        // share of shards that come off, seed, scale of the object
+instance uniform vec3 struck = vec3(0.0);      // where the blow landed, world space
 instance uniform vec2 tone = vec2(0.0);        // same as INSTANCE_CUSTOM.xz of whole trash
 instance uniform vec4 suck = vec4(0.0, 0.0, 0.0, -1.0);   // hopper, and when it starts to pull (< 0: never)
 
@@ -111,7 +113,7 @@ void vertex() {
 	v_inst = INSTANCE_CUSTOM;
 #ifdef SHARD
 	v_lp = whole_v;                       // the texture stays on the shard
-	v_inst = vec4(tone.x, .55 * (1. - smoothstep(.0, .16, age)), tone.y, 0.);
+	v_inst = vec4(tone.x, -(1. - smoothstep(.0, .16, age)), tone.y, 0.);
 #endif
 	v_lp += v_inst.z * vec3(3.1, 5.7, 4.3);
 }
@@ -307,7 +309,20 @@ void fragment() {
 	} else if (code >= .5) {
 		em = tint * (code - .5) / .24 * 5.;
 	}
-	em += flash_color.rgb * (flash + v_inst.y) * (.25 + pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 2.) * 1.6);
+	float glow = v_inst.y;
+	if (glow < 0.) {      // struck: a hot spot around the contact point, whatever the size of the item
+#ifdef SHARD
+		vec4 hit = vec4(struck, -glow);
+		glow = 0.;
+#else
+		float spot = ceil(-glow);
+		vec4 hit = hit_at[int(spot) - 1];
+		glow += spot;
+#endif
+		float near = max(0., 1. - distance(v_wp, hit.xyz));
+		em += mix(flash_color.rgb, vec3(1., .62, .24), near) * near * near * hit.w * 1.8;
+	}
+	em += flash_color.rgb * (flash + glow) * (.25 + pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 2.) * 1.6);
 #ifdef REBUILD
 	em += vec3(.75, .85, .30) * smoothstep(.011, .0, abs(rb_seam)) * .9;
 #endif
