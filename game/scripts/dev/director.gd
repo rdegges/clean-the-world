@@ -7,6 +7,7 @@ extends Node
 ##         shot:name        save a PNG                  wait:s   let the game run
 ##         play:s           the autopilot cleans, hauls and buys upgrades
 ##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
+##         launch as first step: start on the title screen, as with a saved game.  tap:action   press and release
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         tap:action  walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  stats  quit is implied
 
@@ -77,7 +78,13 @@ func _ready() -> void:
 	Game.third_person = true
 	if a.has("coop"):
 		Controls.seat_players([0, 1])
-	await main.start(a[i + 2])
+	if a.has("launch"):
+		Game.has_save = true
+		await main.to_title()
+	else:
+		await main.start(a[i + 2])
+		if "loading" in main:
+			main.loading.hide()
 	for h in main._huds():
 		h._cards.clear()
 		h._card = {}
@@ -201,7 +208,14 @@ func _step(k: String, v: String) -> void:
 			w._warm_heal()
 			w._apply_air(true)
 			await _wait(.4)
-		"coop": pass
+		"coop", "launch": pass
+		"tap":      # as a real event, so that menus get it too
+			for on in [true, false]:
+				var e := InputEventAction.new()
+				e.action = v
+				e.pressed = on
+				Input.parse_input_event(e)
+				await _wait(.1)
 		"at", "p2":
 			var n := v.split_floats(",")
 			if k == "p2":
