@@ -98,6 +98,13 @@ func _listen(dt: float, at: Vector3) -> void:
 		player.seat.rumble(.4, .7, .12)
 
 
+## Only scrap delivered by a player counts, not the bots or the beat bonus.
+func _deliver(units: PackedFloat32Array) -> void:
+	player.world.press_add_all(units)
+	Game.reward_first_haul(units)
+	_pay(units, rhythm.bonus())
+
+
 ## A well-fed press gets more out of the same scrap.
 func _pay(units: PackedFloat32Array, share: float) -> void:
 	for m in 5:
@@ -168,8 +175,7 @@ func _let_go(at: Vector3) -> void:
 	var units := _units.duplicate()
 	var press: bool = player.near_base
 	armful.fly(at, func(a: Armful):
-		w.press_add_all(units)
-		_pay(units, rhythm.bonus())
+		_deliver(units)
 		if fights():      # no beat, so nothing to keep the bonus going
 			rhythm.chain = 0
 		var near := player.position.distance_to(at) < 12
@@ -208,8 +214,7 @@ func _tip(dt: float, at: Vector3) -> void:
 		var part := _full * (want - _poured)
 		_poured = want
 		var units := player.take_from_hopper(part if want < .999 else player.carried)
-		player.world.press_add_all(units)
-		_pay(units, rhythm.bonus())
+		_deliver(units)
 		for m in 5:
 			_tipped[m] += units[m]
 		_due += dt * 70.0
