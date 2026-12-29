@@ -16,6 +16,9 @@ var left := PackedFloat32Array()     ## trash per heal cell
 var _font := UiKit.font("Bold")
 var _t := 0.0
 
+static var _owners := PackedByteArray()      ## they never change, so work them out once per loaded city
+static var _owners_of := 0
+
 
 func _init(w: CityWorld, height: float) -> void:
 	world = w
@@ -58,6 +61,49 @@ static func measure(w: CityWorld) -> PackedFloat32Array:
 	return out
 
 
+## The district that owns each cell, 255 for none. Trash counts for the district it was made for, which is not always the nearest
+## one, so the borders follow the trash. Where there never was any, the nearest district owns the ground.
+static func owners(w: CityWorld) -> PackedByteArray:
+	if _owners_of == w.get_instance_id():
+		return _owners
+	var t := w.trash
+	var n := CityWorld.CELLS
+	var zones := w.def.zones.size()
+	var votes := {}      # cell -> units for each district
+	for i in t.count:
+		if not t.wreck.has(i):
+			var c := w._cell(t.home[i].x, t.home[i].y)
+			if c >= 0:
+				if not votes.has(c):
+					var none := PackedFloat32Array()
+					none.resize(zones)
+					votes[c] = none
+				votes[c][t.zone[i]] += Data.TIER_UNITS[Data.trash[t.type[i]].tier - 1]
+	var out := PackedByteArray()
+	out.resize(n * n)
+	for c in n * n:
+		var best := -1
+		var most := 0.0
+		if votes.has(c):
+			for z in zones:
+				if votes[c][z] > most:
+					most = votes[c][z]
+					best = z
+		else:      # close the gaps between the pieces
+			for d in [1, -1, n, -n, n + 1, n - 1, 1 - n, -1 - n]:
+				var v: PackedFloat32Array = votes.get(c + d, PackedFloat32Array())
+				for z in v.size():
+					if v[z] > most:
+						most = v[z]
+						best = z
+		if best < 0:
+			best = w.zone_at((c % n + .5) * CityWorld.CELL - CityWorld.HALF, (c / n + .5) * CityWorld.CELL - CityWorld.HALF)
+		out[c] = best if best >= 0 else 255
+	_owners = out
+	_owners_of = w.get_instance_id()
+	return out
+
+
 func _paint() -> ShaderMaterial:
 	var n := CityWorld.CELLS
 	var land := Image.create(n, n, false, Image.FORMAT_RH)
@@ -67,11 +113,17 @@ func _paint() -> ShaderMaterial:
 		var x := (i % n + .5) * CityWorld.CELL - CityWorld.HALF
 		var z := (i / n + .5) * CityWorld.CELL - CityWorld.HALF
 		land.set_pixel(i % n, i / n, Color(world.height_at(x, z) - world.water_level, 0, 0))
-	var zones := PackedVector4Array()
-	var done: Array = Game.city_state(world.key).restored
+	var own := [PackedByteArray(), PackedByteArray()]
+	for o in own:
+		o.resize(n * n * 4)
+	var owner_of := owners(world)
+	for i in n * n:
+		if owner_of[i] < 8:
+			own[owner_of[i] / 4][i * 4 + owner_of[i] % 4] = 255
+	var done := PackedFloat32Array()
+	done.resize(8)
 	for i in world.def.zones.size():
-		var z: Dictionary = world.def.zones[i]
-		zones.append(Vector4(z.pos.x, z.pos.y, z.radius, 1.0 if done[i] else 0.0))
+		done[i] = 1.0 if Game.city_state(world.key).restored[i] else 0.0
 	var b := world.def.bounds
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/city_map.gdshader")
@@ -81,8 +133,9 @@ func _paint() -> ShaderMaterial:
 	m.set_shader_parameter("view", Vector4(view.position.x, view.position.y, view.size.x, view.size.y))
 	m.set_shader_parameter("bounds", Vector4(b.position.x, b.position.y, b.size.x, b.size.y))
 	m.set_shader_parameter("alive", world.heal)
-	m.set_shader_parameter("zones", zones)
-	m.set_shader_parameter("zone_count", zones.size())
+	for i in 2:
+		m.set_shader_parameter(["owner_a", "owner_b"][i], ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, own[i])))
+	m.set_shader_parameter("restored", done)
 	m.set_shader_parameter("here", world.zone_at(world.player.position.x, world.player.position.z) if world.players.size() < 2 else -1)
 	m.set_shader_parameter("water", world.def.water_color)
 	return m
@@ -124,7 +177,7 @@ func _draw() -> void:
 
 func _house(r: Dictionary) -> void:
 	var whole: Node3D = r.whole
-	var bb: AABB = r.box
+	var bb: AABB = r.box.grow(-1.2)      # without the awnings, which hang over trash
 	var pts := PackedVector2Array()
 	for c in [bb.position, bb.position + Vector3(bb.size.x, 0, 0), bb.position + Vector3(bb.size.x, 0, bb.size.z), bb.position + Vector3(0, 0, bb.size.z)]:
 		var q: Vector3 = whole.transform * c
@@ -135,7 +188,7 @@ func _house(r: Dictionary) -> void:
 
 
 func _bridge(r: Rect2) -> void:
-	draw_rect(r, Color(.17, .18, .19))
+	draw_rect(r, Color(.17, .18, .19, .4))      # there is trash below it
 	var n := int(r.size.x / r.size.y)
 	for i in n:      # trusses
 		var a := r.position + Vector2(r.size.x * i / n, 0)

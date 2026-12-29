@@ -56,6 +56,14 @@ func _city_map() -> void:
 	for m in w.trash.zone_mass:
 		due += m
 	_check("the map shows all trash that counts (%.0f of %.0f)" % [sum, due], absf(sum - due) < 1)
+	var own := CityMap.owners(w)
+	var astray := PackedFloat32Array()
+	astray.resize(w.def.zones.size())
+	for i in w.trash.count:
+		if w.trash.alive[i] and not w.trash.wreck.has(i) and own[w._cell(w.trash.pos[i].x, w.trash.pos[i].z)] != w.trash.zone[i]:
+			astray[w.trash.zone[i]] += Data.TIER_UNITS[Data.trash[w.trash.type[i]].tier - 1] / w.trash.zone_mass0[w.trash.zone[i]]
+	_check("clearing what the map shows inside a border restores that district (outside: %s)" % [Array(astray).map(func(v): return "%.1f%%" % (v * 100))],
+		Array(astray).max() < (1 - Data.ZONE_RESTORE) * .75)
 	var ends := [map.at(w.def.bounds.position.x, w.def.bounds.position.y), map.at(w.def.bounds.end.x, w.def.bounds.end.y)]
 	_check("the whole playable area is on the map", ends.all(func(e): return Rect2(Vector2.ZERO, map.size).has_point(e)) and map.size.y > 800)
 	await _press(JOY_BUTTON_A)

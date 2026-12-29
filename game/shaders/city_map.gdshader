@@ -8,15 +8,28 @@ global uniform float heal_constant;
 uniform sampler2D control : filter_linear, repeat_disable;  // CityDef.ground()
 uniform sampler2D terrain : filter_linear, repeat_disable;  // height above the water, m
 uniform sampler2D trash : filter_linear, repeat_disable;    // 0 clean .. 1 and up: mountain
+uniform sampler2D owner_a : filter_linear, repeat_disable;  // one channel per district: 1 where it owns the ground
+uniform sampler2D owner_b : filter_linear, repeat_disable;  // districts 5 to 8
 uniform vec4 view;              // x, z, width, depth of what the map shows, m
 uniform vec4 bounds;            // the same for where the player can go
 uniform float alive;            // healing of the whole city
-uniform vec4 zones[5];          // x, z, radius, 1 = restored
-uniform int zone_count = 5;
+uniform float restored[8];      // 1 = this district is restored
 uniform int here = -1;          // the player's district
 uniform vec3 water : source_color = vec3(.05, .22, .30);
 
 vec2 to_uv(vec2 p) { return (p + 128.) / 256.; }
+
+// How strongly each district holds a place, without the 2 m steps.
+void owners(vec2 p, out vec4 a, out vec4 b) {
+	a = vec4(0.);
+	b = vec4(0.);
+	for (int j = -1; j <= 1; j++)
+		for (int i = -1; i <= 1; i++) {
+			vec2 uv = to_uv(p + vec2(float(i), float(j)) * 2.);
+			a += texture(owner_a, uv) / 9.;
+			b += texture(owner_b, uv) / 9.;
+		}
+}
 
 // Blur away the 2 m cells. The root keeps the last few pieces visible.
 float density(vec2 p) {
@@ -38,23 +51,22 @@ void fragment() {
 		+ g.b * mix(vec3(.22, .20, .165), vec3(.58, .52, .38), heal)
 		+ soil * mix(vec3(.145, .135, .115), vec3(.22, .40, .16), heal)) / max(g.r + g.g + g.b + soil, .001);
 
-	// Districts, split the way CityWorld.zone_at() does it.
-	float d1 = 1e6, d2 = 1e6;
+	// Districts. The best share of the ground against the second best, where nobody's ground counts as one more.
+	vec4 oa, ob;
+	owners(p, oa, ob);
+	float none = 1. - dot(oa + ob, vec4(1.)), first = none, second = 0.;
 	int zone = -1;
-	for (int i = 0; i < zone_count; i++) {
-		float d = distance(p, zones[i].xy) / zones[i].z;
-		if (d < d1) { d2 = d1; d1 = d; zone = i; }
-		else if (d < d2) d2 = d;
+	for (int i = 0; i < 8; i++) {
+		float d = i < 4 ? oa[i] : ob[i - 4];
+		if (d > first) { second = first; first = d; zone = i; }
+		else second = max(second, d);
 	}
-	float edge = min(d2 - d1, 1.35 - d1);
+	float edge = first - second;
+	float w = max(dot(fwidth(oa) + fwidth(ob), vec4(1.)) + fwidth(none), .0001);      // change of edge per pixel
 	float shore = texture(terrain, to_uv(p)).r;
-	if (edge > 0. && zone >= 0) {
-		bool mine = zone == here;
-		vec3 tint = zones[zone].w > .5 ? vec3(.62, .80, .38) : vec3(.90, .87, .80);
-		col += tint * (mine ? .055 : .015);
-		float w = fwidth(edge);
-		col = mix(col, tint, (1. - smoothstep(w * (mine ? 1.6 : .8), w * (mine ? 3. : 2.), edge)) * (mine ? .85 : .38));
-	}
+	bool mine = zone >= 0 && zone == here;
+	vec3 tint = zone >= 0 && restored[zone] > .5 ? vec3(.62, .80, .38) : vec3(.90, .87, .80);
+	col += tint * (mine ? .055 : (zone >= 0 ? .015 : 0.));
 
 	// Rust over everything that is still buried, with contour lines, so that it reads without colour too.
 	float t = density(p);
@@ -64,6 +76,9 @@ void fragment() {
 	float f = t * 6.;
 	float line = 1. - smoothstep(0., 1.4, abs(fract(f + .5) - .5) / max(fwidth(f), .0001));
 	col = mix(col, col * .55, line * step(.1, t) * step(t, .98));
+
+	float border = 1. - smoothstep(w * (mine ? 1.4 : .7), w * (mine ? 2.6 : 1.8), edge);
+	col = mix(col, tint, border * (zone < 0 ? 0. : (mine ? .85 : .45)));
 
 	vec2 o = max(bounds.xy - p, p - bounds.xy - bounds.zw);
 	col *= max(o.x, o.y) > 0. ? .5 : 1.;
