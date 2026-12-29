@@ -8,6 +8,7 @@ enum {IDLE, ARMFUL, TIP}
 
 const CYCLE := 1.25                  ## seconds for one armful, before upgrades
 const TIP_TIME := 3.4                ## seconds to lift the whole hopper overhead and empty it
+const TIP_POUR := .40                ## the moment in it when the first scrap falls
 const GRIP := .38                    ## moments in the cycle, 0..1
 const LET_GO := .76
 const PLATE := Vector3(-.6, 0, -3.3) ## where to stand, in the Reclaimer's space
@@ -23,6 +24,9 @@ var _still := 0.0
 var _poured := 0.0
 var _due := 0.0
 var _full := 0.0
+var rhythm := PressRhythm.new()
+var _air := 0.0                      ## seconds until the last armful has landed and its beat is over
+var _tipped := PackedFloat32Array([0, 0, 0, 0, 0])
 
 
 func busy() -> bool:
@@ -44,15 +48,30 @@ func spot() -> Vector3:
 
 ## Seconds one armful takes now.
 func cycle() -> float:
-	return CYCLE / Game.stat.unload
+	return rhythm.cycle(CYCLE / Game.stat.unload)
+
+
+## While HOD-7 unloads, punch is the beat of the press and not a punch.
+func owns_punch() -> bool:
+	return not fights() and (busy() or (_air > 0 and _still > 0))
+
+
+## Relay Pads can have trash right beside them. There, punch hits what the player aims at, and there is no beat.
+func fights() -> bool:
+	return not player.near_base and player.aim_item >= 0
 
 
 func _process(dt: float) -> void:
 	var at := spot()
-	var calm: bool = player.speed_now < .9 and not player.locked() and not player.seat.pressed("punch") and player.slam_charge < 0
+	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
+	_listen(dt, at)
 	match mode:
 		IDLE:
+			if _air <= 0:
+				rhythm.clear()
+			elif _still <= 0:      # walked away: what flies still counts, but there is nothing to press for
+				rhythm.drop()
 			if _still > .12 and player.carried > 0:
 				_begin()
 		ARMFUL:
@@ -61,12 +80,39 @@ func _process(dt: float) -> void:
 			_tip(dt, at)
 
 
+func _listen(dt: float, at: Vector3) -> void:
+	_air = maxf(0, _air - dt)
+	rhythm.tick(dt)
+	if fights():
+		rhythm.drop()
+	if not player.seat.just("punch") or at == Vector3.INF or not owns_punch() or not player.awake():
+		return
+	if rhythm.press(PressRhythm.TIP_HITS if mode == TIP else 1):
+		if mode == TIP:      # what is already in the drums counts too
+			_pay(_tipped, rhythm.bonus())
+		if player.near_base:
+			player.world.reclaimer.stamp()
+		player.world.fx._fire("spark", at, 1.6)
+		Sfx.play("pickup", -3, Sfx.PENTA[mini(rhythm.chain, 5)])
+		player.cam.kick(.06)
+		player.seat.rumble(.4, .7, .12)
+
+
+## A well-fed press gets more out of the same scrap.
+func _pay(units: PackedFloat32Array, share: float) -> void:
+	for m in 5:
+		player.world.press_add(m, units[m] * share)
+
+
 func _begin() -> void:
 	u = 0.0
 	_full = player.carried
 	if Game.stat.tip > 0 and player.carried > player.capacity() * .15:
 		mode = TIP
 		_poured = 0.0
+		_tipped.fill(0)
+		rhythm.clear()
+		rhythm.expect(TIP_POUR * _tip_time())
 		Sfx.play("haul_grab", -5, .8)
 	else:
 		mode = ARMFUL
@@ -82,6 +128,8 @@ func _stop() -> void:
 		armful.queue_free()
 	armful = null
 	mode = IDLE
+	if _air <= 0:
+		rhythm.clear()
 
 
 func _armful(dt: float, at: Vector3) -> void:
@@ -101,6 +149,10 @@ func _armful(dt: float, at: Vector3) -> void:
 		armful = Armful.new()
 		armful.setup(_units, player.rig.size * (.85 + Game.stat.grab * 1.0))
 		player.world.add_child(armful)
+		if player.carried > 0:      # the bonus is for the next armful, so the last one has no beat
+			rhythm.expect(1.0, true)
+	if armful:
+		rhythm.aim(maxf(0, LET_GO - u) * cycle() + armful.flight(at))
 	if was < LET_GO and u >= LET_GO and armful:
 		_let_go(at)
 	if u >= 1.0:
@@ -117,6 +169,9 @@ func _let_go(at: Vector3) -> void:
 	var press: bool = player.near_base
 	armful.fly(at, func(a: Armful):
 		w.press_add_all(units)
+		_pay(units, rhythm.bonus())
+		if fights():      # no beat, so nothing to keep the bonus going
+			rhythm.chain = 0
 		var near := player.position.distance_to(at) < 12
 		if press:
 			w.reclaimer.feed(a)
@@ -127,18 +182,24 @@ func _let_go(at: Vector3) -> void:
 			player.cam.kick(.05)
 			player.seat.rumble(.5, .8, .16)
 		Sfx.play_at("haul_drop", at, 1.0))
+	_air = armful.flight(at) + PressRhythm.LATE
+	rhythm.aim(armful.flight(at), true)
 	armful = null
 	Sfx.play("swing", -9, .7)
 	player.seat.rumble(.1, .3, .08)
 
 
+func _tip_time() -> float:
+	return TIP_TIME / pow(Game.stat.unload, .6)
+
+
 ## The whole hopper goes overhead and pours.
 func _tip(dt: float, at: Vector3) -> void:
-	u += dt / (TIP_TIME / pow(Game.stat.unload, .6))
+	u += dt / _tip_time() * rhythm.speed()
 	if at == Vector3.INF or player.dead or (_still <= 0 and u < .3):
 		_stop()
 		return
-	var want := smoothstep(.40, .76, u)
+	var want := smoothstep(TIP_POUR, .76, u)
 	if want > _poured and player.carried > 0:
 		if _poured == 0.0:
 			Sfx.play("deposit", -1, .85)
@@ -146,7 +207,11 @@ func _tip(dt: float, at: Vector3) -> void:
 			player.seat.rumble(.4, .6, .5)
 		var part := _full * (want - _poured)
 		_poured = want
-		player.world.press_add_all(player.take_from_hopper(part if want < .999 else player.carried))
+		var units := player.take_from_hopper(part if want < .999 else player.carried)
+		player.world.press_add_all(units)
+		_pay(units, rhythm.bonus())
+		for m in 5:
+			_tipped[m] += units[m]
 		_due += dt * 70.0
 		if randf() < dt * 9.0:
 			player.world.fx._fire("spark" if randf() < .6 else "dust", at + Vector3(randf_range(-.7, .7), .1, 0), 1.0)
@@ -229,8 +294,12 @@ class Armful extends Node3D:
 		_from = global_position
 		_to = to
 		_t = 0.0
-		_dur = .26 + _from.distance_to(to) * .055
+		_dur = flight(to)
 		_land = land
+
+	## Seconds from the hands to the drums.
+	func flight(to: Vector3) -> float:
+		return .26 + global_position.distance_to(to) * .055
 
 	func _process(dt: float) -> void:
 		if _t < 0:

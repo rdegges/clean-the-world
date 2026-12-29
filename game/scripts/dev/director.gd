@@ -318,6 +318,25 @@ func _step(k: String, v: String) -> void:
 			_press("punch", true)
 			await _wait(float(v))
 			_press("punch", false)
+		"beat":   # seconds: tap punch each time an armful lands or the hopper starts to pour
+			var un := p.unloader
+			var a: Node3D = null
+			var tip := false
+			var t := 0.0
+			while t < float(v):
+				await get_tree().process_frame
+				t += get_process_delta_time()
+				if un.armful:
+					a = un.armful
+				var lands: bool = a != null and is_instance_valid(a) and not a.held and (a._t > .9 or a._t < 0)
+				var pours: bool = un.mode == Unloader.TIP and un.u > .40 and not tip
+				tip = un.mode == Unloader.TIP and (tip or pours)
+				if lands or pours:
+					a = null
+					_press("punch", true)
+					await _wait(.07)
+					_press("punch", false)
+					t += .07
 		"slam":
 			_press("slam", true)
 			await _wait(1.0)

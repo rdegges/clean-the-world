@@ -3,6 +3,9 @@ extends Node
 
 var main: Node
 var _failed := 0
+var _landed := 0     ## armfuls of the last _unload() that landed with a beat
+var _astray := 0.0   ## most seconds between such a landing and its beat
+var _gaps := 0       ## frames of the last _unload() in which the hint went away too soon, -1 = it never showed
 
 
 func _ready() -> void:
@@ -366,6 +369,181 @@ func _capsules_reachable() -> Array[int]:
 			if space.intersect_shape(q, 1).is_empty():
 				todo.append(to)
 	return missing
+
+
+## Unloads one full hopper and returns [scrap the press got as a share of it, seconds, a punch was thrown].
+## how: "idle", "beat" (a press as each armful lands), "mash" (a press every other frame) or "hold".
+func _unload(how: String) -> Array:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var un := p.unloader
+	await _until(func(): return not un.owns_punch() and w.queued <= 0, 20)
+	Game.stat.press = 0.0      # so that everything stays in the queue, where it can be counted
+	p.battery = Game.stat.battery
+	p.hopper.fill(0)
+	p.hopper[2] = p.capacity()
+	p.carried = p.capacity()
+	var side := p._side
+	var t := Time.get_ticks_msec()
+	var down := false
+	_gaps = -1
+	_landed = 0
+	_astray = 0.0
+	var got := 0.0
+	un.rhythm._hits = 0
+	un.rhythm._loads = 0
+	var shown := false
+	while (p.carried > 0 or un.owns_punch() or un._air > 0) and Time.get_ticks_msec() - t < 20000:
+		await get_tree().process_frame
+		var beat := un.rhythm.beats
+		if w.queued > got and beat.size():
+			_landed += 1
+			_astray = maxf(_astray, absf(beat[0]))
+		got = w.queued
+		var hint: bool = main.hud._hint.ends_with("ring closes")
+		if hint and not shown:
+			shown = true
+			_gaps = 0
+		_gaps += int(shown and not hint and p.carried > 0)
+		var want: bool = {"idle": false, "beat": beat.size() > 0 and beat[0] < .02, "mash": not down, "hold": true}[how] and un.busy()
+		if want != down:
+			down = want
+			if down:
+				Input.action_press("punch")
+			else:
+				Input.action_release("punch")
+	Input.action_release("punch")
+	var out := [w.queued / p.capacity(), (Time.get_ticks_msec() - t) / 1000.0, p._side != side]
+	w.queue.fill(0)
+	w.queued = 0
+	Game.stat.press = Data.BASE.press
+	return out
+
+
+## Pressing punch on the beat of the press.
+func _rhythm() -> void:
+	var r := PressRhythm.new()
+	r.expect(.5)
+	r.tick(.37)
+	_check("rhythm: a press .13 s early is too soon", not r.press() and r.bonus() == 0)
+	var hits := 0
+	for off in [-.11, 0.0, .11, .11]:
+		r.expect(.5)
+		r.tick(.5 + off)
+		hits += int(r.press())
+	_check("rhythm: the window is over 200 ms, and four hits pay +15%%, not more (%d)" % hits, hits == 4 and is_equal_approx(r.bonus(), .15))
+	r.expect(.1)
+	r.tick(.3)
+	_check("rhythm: a missed beat ends the bonus", r.bonus() == 0 and r.beats.is_empty())
+	_check("rhythm: a press just after it is late", not r.press() and r._word == "Too late")
+	r.expect(.1)
+	r.expect(.5)
+	r.tick(.3)
+	_check("rhythm: a late press leaves the next beat alone", not r.press() and r._word == "Too late" and r.beats.size() == 1)
+	r.tick(.2)
+	_check("rhythm: and that beat can be hit", r.press())
+	r.chain = PressRhythm.TOP
+	var fastest: float = Unloader.CYCLE / pow(1.16, 8)
+	_check("rhythm: windows never touch, and a hit never slows an armful", r.cycle(fastest) > PressRhythm.EARLY + PressRhythm.LATE + .05 and r.cycle(fastest) < fastest and r.cycle(.2) == .2)
+	var unload: float = Game.stat.unload
+	var plain := await _unload("idle")
+	_check("unloading without a press pays exactly the load (%.3f)" % plain[0], absf(plain[0] - 1) < .001)
+	_check("each beat is the moment an armful lands (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
+	_check("the hint stays from the first armful to the last (%d frames without)" % _gaps, _gaps == 0 and main.player.unloader.rhythm._loads == 1)
+	var good := await _unload("beat")
+	_check("on the beat it pays more and goes faster (x%.3f, %.1f s instead of %.1f s)" % [good[0], good[1], plain[1]], good[0] > 1.06 and good[0] <= 1.15 and good[1] < plain[1] * .9)
+	_check("the press takes the punch button", not good[2])
+	var mash := await _unload("mash")
+	_check("hammering the button pays nothing (x%.3f)" % mash[0], absf(mash[0] - 1) < .001 and not mash[2])
+	var hold := await _unload("hold")
+	_check("holding the button does not stop the work (%.1f s)" % hold[1], absf(hold[0] - 1) < .001 and hold[1] < plain[1] * 1.2 and not hold[2])
+	var p: Player = main.player
+	p.near_base = false
+	p.unloader.mode = Unloader.ARMFUL
+	p.aim_item = -1
+	var owned := p.unloader.owns_punch()
+	p.aim_item = 0
+	_check("on a Relay Pad, trash in reach gets the punch", owned and not p.unloader.owns_punch())
+	p.near_base = true
+	_check("on the plate the press keeps it", p.unloader.owns_punch())
+	p.unloader.mode = Unloader.IDLE
+	Game.stat.unload = pow(1.16, 8)
+	plain = await _unload("idle")
+	_check("so it is with every Quick Hands rank (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
+	good = await _unload("beat")
+	_check("the beat can be hit with every Quick Hands rank (x%.3f)" % good[0], good[0] > 1.06 and good[0] <= 1.15)
+	Game.stat.tip = 1.0
+	good = await _unload("beat")
+	_check("the Tipping Frame has one beat for the whole load (x%.3f)" % good[0], absf(good[0] - 1.1) < .001)
+	Game.stat.tip = 0.0
+	Game.stat.unload = unload
+	await _frames(2)
+	var side: int = main.player._side
+	main.player.battery = Game.stat.battery
+	await _tap("punch")
+	_check("with an empty hopper, punch is a punch again", main.player._side != side)
+	# A press that began while the hopper emptied, and is still down after it.
+	p.hopper[2] = 2.0
+	p.carried = 2.0
+	await _until(func(): return p.unloader.busy(), 3)
+	Input.action_press("punch")
+	await _until(func(): return not p.unloader.busy(), 5)
+	side = p._side
+	await _until(func(): return p._side != side, 2)
+	_check("punch held through the last armful goes on as punches", p._side != side and p.carried <= 0)
+	Input.action_release("punch")
+	await _pad_fight()
+
+
+## Punching big trash on a Relay Pad while scrap keeps coming in.
+func _pad_fight() -> void:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var home := p.position
+	var i := -1
+	for j in w.trash.near(home, 60):
+		if Data.trash[w.trash.type[j]].tier >= 4 and not w.trash.wreck.has(j) and w.trash.pos[j].y < w.height_at(w.trash.pos[j].x, w.trash.pos[j].z) + 1.5 and w.trash.pos[j].distance_to(w.charge.middle) > w.charge.radius + w.trash.rad[j] + 3.0 and (i < 0 or w.trash.pos[j].distance_to(home) < w.trash.pos[i].distance_to(home)):
+			i = j
+	var there := w.trash.pos[i]
+	var out := (home - there) * Vector3(1, 0, 1)
+	p.spawn_at(there + out.normalized() * (w.trash.rad[i] + 1.0), atan2(out.x, out.z))
+	w.trash.hp[i] = 1e6
+	w.pads.append(p.position)
+	var relay: float = Game.stat.relay
+	Game.stat.relay = 1.0
+	await _until(func(): return p.near_pad and p.unloader.fights(), 3)
+	_check("a Relay Pad beside trash (tier %d)" % Data.trash[w.trash.type[i]].tier, p.near_pad and not p.near_base and p.aim_item >= 0)
+	for how in ["tap", "hold"]:
+		var punches := 0
+		var side := p._side
+		var t := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t < 4000:
+			var s := (Time.get_ticks_msec() - t) / 1000.0
+			if how == "hold" or fmod(s, .33) < .1:
+				Input.action_press("punch")
+			else:
+				Input.action_release("punch")
+			p.hopper[2] += .01
+			p.carried += .01
+			await get_tree().process_frame
+			punches += int(p._side != side)
+			side = p._side
+		Input.action_release("punch")
+		_check("%s punch there and it punches (%d in 4 s)" % [how, punches], punches >= 5)
+	p.hopper.fill(0)
+	p.hopper[2] = p.capacity()
+	p.carried = p.capacity()
+	await _until(func(): return p.unloader.armful != null, 4)
+	p.unloader.rhythm.chain = PressRhythm.TOP
+	await _until(func(): return p.unloader.rhythm.chain == 0, 3)
+	_check("without a beat the bonus ends with the next landing", p.unloader.rhythm.chain == 0 and p.unloader.fights())
+	Game.stat.relay = relay
+	w.pads.pop_back()
+	p.hopper.fill(0)
+	p.carried = 0
+	w.trash.hp[i] = w.trash.hp0[i]
+	p.spawn_at(home, 0)
+	await _until(func(): return p.near_base, 3)
 
 
 func _frames(n: int) -> void:
@@ -1079,6 +1257,7 @@ func _run() -> void:
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
 	await _until(func(): return Game.watts > 0, 8)
 	_check("scrap turns into watts", Game.watts > 0)
+	await _rhythm()
 	p.battery = 5
 	await _until(func(): return p.battery >= Game.stat.battery, 5)
 	_check("ring charges the battery", p.near_base and p.battery >= Game.stat.battery)

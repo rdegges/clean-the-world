@@ -72,6 +72,14 @@ func feed(a: Node3D) -> void:
 	world.fx._fire("debris", at, .7)
 
 
+## The robot calls the ram down at the right moment.
+func stamp() -> void:
+	if _ram < .12 or _ram > .5:      # else it is down already
+		_ram = .12
+	_stamp = true
+	_jolt = 1.0
+
+
 ## Press a bale of material m. value is the text shown when it burns, amount 0..1 is its size.
 func bale(m: int, amount: float, value: String) -> void:
 	if _bales.size() > 5:

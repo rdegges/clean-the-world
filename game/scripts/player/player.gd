@@ -121,6 +121,11 @@ func locked() -> bool:
 	return input_locked or dead or travel.open or flight != null or get_tree().paused
 
 
+## Do buttons act here? The one that closed a menu must not.
+func awake() -> bool:
+	return not locked() and _resumed != Engine.get_process_frames()
+
+
 func shown_pos() -> Vector3:
 	return prev_pos.lerp(position, Engine.get_physics_interpolation_fraction())
 
@@ -197,11 +202,11 @@ func _process(dt: float) -> void:
 		_punch_hit -= dt
 		if _punch_hit < 0:
 			_land_punch()
-	if locked() or _resumed == Engine.get_process_frames():   # the button that closed a menu must not also act here
+	if not awake():
 		slam_charge = -1
 		pulling = false
 		return
-	if seat.pressed("punch") and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
+	if seat.pressed("punch") and not unloader.owns_punch() and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
 		_start_punch()
 	_do_slam(dt)
 	if seat.just("jump") and not _air and battery > 1:

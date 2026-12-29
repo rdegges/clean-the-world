@@ -134,6 +134,9 @@ func _process(dt: float) -> void:
 		var ask: String = player.interact.best.get("text", "")
 		if ask != "" and (_hint == "" or _idle > 1.0):      # a lesson goes first, the unload reminder does not
 			_hint = "[%s]  %s" % [player.seat.glyph("interact"), ask]
+		var beat := un.rhythm.hint(player.seat, un.mode == Unloader.ARMFUL and player.carried > 0 and not un.fights())
+		if beat != "":
+			_hint = beat
 		if player.travel.open:
 			_hint = ""
 		_ready_line.tick(player, dt)
@@ -330,6 +333,7 @@ func _draw() -> void:
 		var left := clampf(player.carried / maxf(1, player.unloader._full), 0, 1)
 		draw_arc(c, 26, 0, TAU, 48, Color(0, 0, 0, .35), 5, true)
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, UiKit.AMBER, 5, true)
+	player.unloader.rhythm.draw(self, c)
 	if player.slam_charge >= 0:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
 	if player.combo > .2 and Game.stat.combo > 0:
