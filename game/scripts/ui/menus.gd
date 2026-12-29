@@ -248,7 +248,7 @@ func _settings() -> void:
 		Game.settings.quality = i
 		apply_video())
 	g.add_child(o)
-	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["invert_y", "Invert look"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
+	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["taa", "Temporal anti-aliasing"], ["invert_y", "Invert look"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
 		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
 		var c := CheckButton.new()
 		c.button_pressed = Game.settings[s[0]]
@@ -271,7 +271,9 @@ func apply_video() -> void:
 	var on_tv := OS.get_environment("SteamGamepadUI") == "1" or "gamescope" in OS.get_environment("XDG_CURRENT_DESKTOP")
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen or on_tv else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Game.settings.vsync else DisplayServer.VSYNC_DISABLED)
-	get_viewport().scaling_3d_scale = [.7, .85, 1.0, 1.0][Game.settings.quality]
+	get_viewport().use_taa = Game.settings.taa
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if Game.settings.taa else Viewport.SCREEN_SPACE_AA_SMAA
+	get_viewport().scaling_3d_scale = [.65, .78, .90, 1.0][Game.settings.quality]
 	for w in get_tree().get_nodes_in_group("city"):
 		w.apply_quality()
 

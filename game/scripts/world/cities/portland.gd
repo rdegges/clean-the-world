@@ -11,6 +11,14 @@ func _init() -> void:
 	water_level = -1.9
 	water_color = Color(.045, .19, .22)
 	seed_ = 7
+	# Preserve the original collision footprint across facade changes. One extra
+	# awning in the placement query would change the indices of saved trash.
+	collision_boxes = {
+		"old_town_0": AABB(Vector3(-8.35, 0, -8.873539), Vector3(16.7, 21.8, 16.04854)),
+		"old_town_1": AABB(Vector3(-6.85, 0, -7.515), Vector3(13.732191, 20.7, 14.69)),
+		"old_town_2": AABB(Vector3(-9.85, 0, -9.363023), Vector3(19.7, 28.5, 17.038023)),
+		"old_town_3": AABB(Vector3(-6.35, 0, -7.60), Vector3(12.7, 24.6, 14.275)),
+	}
 	peaks = [
 		# the park, framing the first view towards the bridge
 		[9, -12, 13, 13], [38, -10, 8.5, 9], [23, -46, 13, 14],
@@ -35,16 +43,21 @@ func _init() -> void:
 		{"name": "Steel Bridge Landing", "pos": Vector2(20, -76), "radius": 25.0, "mounds": 14, "bias": .9,
 			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\""},
 	]
-	air.sky_top = [Color("26282d"), Color("3277c0")]
-	air.sky_horizon = [Color("59544a"), Color("bfdcea")]
-	air.sun_color = [Color("c9a27a"), Color("ffe9c4")]
-	air.sun_energy = [1.05, 2.65]
+	air.sky_top = [Color("203444"), Color("075799")]
+	air.sky_horizon = [Color("71808a"), Color("84c9e8")]
+	air.sun_color = [Color("ffd29c"), Color("ffdeb0")]
+	air.sun_energy = [1.32, 3.45]
 	air.sun_dir = Vector3(-31, 118, 0)
-	air.fog_color = [Color("625e54"), Color("b9cdd4")]
-	air.fog_density = [.0085, .0016]
+	air.fog_color = [Color("75838c"), Color("82aec6")]
+	air.fog_density = [.007, .00125]
+	air.volumetric = [.010, 0.0]
+	air.saturation = [.86, 1.15]
+	air.exposure = [1.52, 1.12]
+	air.ambient = [1.25, 1.22]
+	air.clouds = [.88, .42]
 	air.rain = [.9, 0.0]
 	air.ash = [.25, 0.0]
-	air.wet = [.85, .08]
+	air.wet = [.68, .08]
 	ambience_ruin = ["wind_wasteland", "rain_soft"]
 	ambience_heal = ["birds", "water_clean", "leaves"]
 
@@ -110,7 +123,13 @@ func build(w: CityWorld) -> void:
 	water.world = w
 	water.position = Vector3(20, w.def.height(20, 62), 62)
 	w.add_child(water)
+	# Locked bikes return with the block, clear of the cart and cafe seating.
+	w.renew("commuter", Vector3(37.1, 0, 10.4), 90, 1.0, .46)
+	w.renew("commuter", Vector3(-11.85, 0, -8.1), -90, 1.0, .46)
+	w.renew("commuter", Vector3(3.1, 0, -35.0), 90, 1.0, .46)
 	# Promenade
+	w.renew("flower_stall", Vector3(36.7, 0, 13.0), 90, 1.0, .84)
+	w.renew("flower_stall", Vector3(-13.7, 0, -54.0), -90, 1.0, .84)
 	for i in 50:
 		var z := -98.0 + i * 4.0
 		if absf(z + 84) > 8 and not i in [11, 12, 27, 33, 34, 41]:
@@ -166,7 +185,12 @@ func build(w: CityWorld) -> void:
 	for i in 17:
 		var z := -66.0 + i * 9.2
 		if absf(z - 62) > 9 and absf(z - 34) > 5:
-			w.tree("cherry", 32.0, z, .95 + fmod(i * .37, .35))
+			# Vary the crown independently of the saved placement footprint.
+			var radius := .35 * (.95 + fmod(i * .37, .35))
+			w.tree("cherry", 32.0, z, 1.04 + sin(i * 2.37) * .17, -1.0, radius)
+			for j in 3:
+				var a := i * 1.83 + j * 2.1
+				w.plant("fern" if j == 0 else "flowers_wild", 32 + cos(a) * .92, z + sin(a) * .92, .74 + .21 * sin(a))
 	for i in 11:
 		var z := -72.0 + i * 15.0
 		if absf(z - 18) > 9:
@@ -190,9 +214,87 @@ func build(w: CityWorld) -> void:
 	for i in 4:
 		w.spot("water", Vector3(58 + (i % 2) * 14, water_level, -50 + i * 32.0))
 	# Horizon
-	w.backdrop("mount_hood", Vector3(900, -30, 60), 0, 1.0)
+	_east_bank(w)
+	w.backdrop("mount_hood", Vector3(780, -30, 24), 0, 1.0)
 	for t in [["tower_0", -112, -30, 10], ["tower_1", -118, 30, -5], ["tower_2", -114, 78, 4], ["tower_3", -128, -72, 0], ["tower_1", -150, 0, 20], ["tower_0", -145, 110, 45],
-			["tower_2", 170, 60, 12], ["tower_1", 186, 8, 40], ["tower_0", 200, 120, 0], ["tower_3", 215, -30, 30], ["tower_2", -100, 136, 0], ["tower_1", -60, 150, 10]]:
-		w.backdrop(t[0], Vector3(t[1], 0, t[2]), t[3], .8)
+			["tower_2", 181, 72, 12], ["tower_1", 193, 42, 40], ["tower_0", 200, 120, 0], ["tower_3", 231, -52, 30], ["tower_2", -100, 136, 0], ["tower_1", -60, 150, 10]]:
+		var height_scale := .8 if t[1] < 0 else .69 + .17 * sin(t[2] * .13)
+		w.backdrop(t[0], Vector3(t[1], 0, t[2]), t[3], height_scale)
 	for g in [[165, -40, 40, 17], [150, 20, 28, 12], [160, 90, 46, 20], [135, 140, 34, 13], [60, -170, 60, 24], [-30, -165, 55, 20], [10, 160, 50, 19]]:
 		w.garbage_hill(g[0], g[1], g[2], g[3])
+
+
+## A single batch for the distant quay, freight sheds, windows and viaduct.
+func _east_bank(w: CityWorld) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 571
+	var blocks: Array = []
+	var box := func(p: Vector3, size: Vector3, color: Color):
+		blocks.append([Transform3D(Basis.from_scale(size), p), color.srgb_to_linear()])
+	box.call(Vector3(323, -3, 0), Vector3(360, 6, 1100), Color("414846"))
+	box.call(Vector3(253, 8, -84), Vector3(150, 1.6, 13), Color("474849"))
+	for i in 7:
+		box.call(Vector3(186 + i * 22, 3.6, -84), Vector3(3, 7.3, 11), Color("595959"))
+	for i in range(-24, 25):
+		var z := i * 18.0
+		var x := rng.randf_range(133, 141)
+		box.call(Vector3(x + 7, -2, z), Vector3(14, 4.6, 18.1), Color("555653"))
+		box.call(Vector3(x, .4, z), Vector3(.7, .35, 18), Color("929389"))
+		if absf(z + 84) > 17 and absf(z) < 220 and i % 3 != 0:
+			for j in 2:
+				w.flora.call("add_tree", "elm", Vector3(x + 4, .3, z - 5 + j * 8), i * .73, .72 + .22 * sin(i + j))
+		if absf(z + 84) < 17 or rng.randf() < .16:
+			continue
+		var h := rng.randf_range(4, 13)
+		var front := rng.randf_range(148, 156)
+		box.call(Vector3(front + 6, h / 2, z), Vector3(12, h, 17), Color("74594b").lerp(Color("495864"), rng.randf()))
+		box.call(Vector3(front + 6, h, z), Vector3(13, .45, 17.8), Color("374148"))
+		if i % 3 == 0:
+			box.call(Vector3(front + 3, h + 1, z + 3), Vector3(3, 2, 5), Color("535e63"))
+			box.call(Vector3(front + 5, h + 3, z - 5), Vector3(.8, 6, .8), Color("7d5b4e"))
+		for j in 6:
+			box.call(Vector3(front, h - 1.6, z - 6 + j * 2.4), Vector3(.1, 1.2, 1.8), Color("253340"))
+	# Stepped apartments and glazed offices behind the freight sheds. Keep
+	# a gap on the summit sightline and share the quay's single draw call.
+	for site in [[184, -113, 9], [208, -62, 12], [196, -31, 7], [211, -8, 5],
+			[236, 22, 8], [218, 56, 11], [195, 94, 8], [208, 144, 15]]:
+		var x := float(site[0])
+		var z := float(site[1])
+		var floors := int(site[2])
+		var glass := floors > 10
+		var trim := Color("b4aca0") if not glass else Color("657b87")
+		var wall := Color("934e38") if not glass else Color("214656")
+		for level in floors:
+			var setback := 2.5 if level >= floors - 2 else 0.0
+			var width := 24.0 - 2.0 * setback
+			var y := 1.8 + level * 3.6
+			var face := x - width * .5
+			box.call(Vector3(x, y, z), Vector3(width, 3.6, width), wall)
+			box.call(Vector3(x, y + 1.6, z), Vector3(width + .6, .38, width + .6), trim)
+			for bay in 6:
+				var pane := Color("233543").lerp(Color("528397"), rng.randf())
+				if not glass and rng.randf() < .13:
+					pane = Color("edbc80")
+				var offset := (bay - 2.5) * width / 6.0
+				var size := Vector3(.15, 2.9 if glass else 2.1, width / 6.0 - (.23 if glass else 1.1))
+				box.call(Vector3(face, y, z + offset), size, pane)
+				box.call(Vector3(x + offset, y, z - signf(z) * width * .5), Vector3(size.z, size.y, size.x), pane)
+		box.call(Vector3(x, floors * 3.6 + 1.6, z + 2), Vector3(8, 3.2, 11), trim)
+		if glass:
+			for j in 3:
+				box.call(Vector3(x - 5, floors * 3.6 + 2.4, z + j * 2), Vector3(1, 4.8, 1), wall)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mm.mesh.material = mat
+	mm.instance_count = blocks.size()
+	for i in blocks.size():
+		mm.set_instance_transform(i, blocks[i][0])
+		mm.set_instance_color(i, blocks[i][1])
+	var bank := MultiMeshInstance3D.new()
+	bank.multimesh = mm
+	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.add_child(bank)

@@ -7,10 +7,30 @@ extends Node3D
 const BIG := 1 << 9
 const LITTER := 1 << 10
 const LAND := 1 << 11
+## Friction, restitution, linear damping and angular damping. Use the same
+## material classification as impact audio and the GPU fracture effect.
+const RESPONSE := {
+	"metal": Vector4(.42, .09, .10, .68),
+	"stone": Vector4(.72, .035, .12, 1.3),
+	"glass": Vector4(.36, .045, .11, .78),
+	"rubber": Vector4(.89, .41, .18, .55),
+	"plastic": Vector4(.45, .22, .26, .82),
+	"wood": Vector4(.62, .14, .18, .95),
+	"soft": Vector4(.74, .02, .65, 1.75),
+}
 const MAX_AWAKE := 150
 const REST := .22                    ## m/s below which something is lying still
 const HARD := 4.5                    ## m/s lost at once that counts as a crash
 
+const MASS := [1.0, 8.0, 40.0, 160.0, 900.0, 3000.0]
+var _states: Array[Dictionary] = []
+var _available := MAX_AWAKE
+var _work := PackedInt32Array()
+var _above := PackedInt32Array()
+var _impact := PackedInt32Array()
+var _hold_query := PhysicsShapeQueryParameters3D.new()
+var _exclude: Array[RID] = [RID()]
+var starts := 0
 var tf: TrashField
 var _body: Array[RID] = []
 var _item := {}                      ## awake item -> {"t", "still", "v", "from", "told", "dry"}
@@ -22,6 +42,12 @@ var _doubt := {}                     ## items that may have lost their hold -> t
 func setup() -> void:
 	_land()
 	_body.resize(tf.count)
+	_work.resize(tf.count)
+	_above.resize(tf.count)
+	_impact.resize(tf.count)
+	_hold_query.collision_mask = 1 | BIG | LAND
+	for slot in MAX_AWAKE:
+		_states.append({"t": 0.0, "still": 0.0, "v": Vector3.ZERO, "from": Vector3.ZERO, "told": false, "dry": Vector3.ZERO})
 	var space := get_world_3d().space
 	for i in tf.count:
 		if not tf.alive[i] or tf.wreck.has(i):
@@ -74,22 +100,29 @@ func _shape(i: int) -> RID:
 	var k := tf.type[i] * 64 + step
 	if not _shapes.has(k):
 		var s := PhysicsServer3D.box_shape_create()
-		PhysicsServer3D.shape_set_data(s, tf.box(i)[0])
+		PhysicsServer3D.shape_set_data(s, tf.box_half(i))
 		_shapes[k] = s
 	return _shapes[k]
 
 
 func _at(i: int) -> Transform3D:
 	var b := Basis(tf.rot[i])
-	return Transform3D(b, tf.pos[i] + tf.off[i] + b * (tf.box(i)[1] as Vector3))
+	return Transform3D(b, tf.pos[i] + tf.off[i] + b * tf.box_center(i))
 
 
 func awake() -> int:
 	return _item.size()
 
 
+func _release(i: int) -> void:
+	if _item.has(i):
+		_states[_available] = _item[i]
+		_available += 1
+		_item.erase(i)
+
+
 func free_body(i: int) -> void:
-	_item.erase(i)
+	_release(i)
 	_queue.erase(i)
 	_doubt.erase(i)
 	if _body[i].is_valid():
@@ -112,7 +145,8 @@ func wake(i: int, v := Vector3.ZERO) -> void:
 ## Whatever touched item i from above has lost its hold.
 func wake_above(i: int) -> void:
 	var mid := tf.pos[i].y + tf.hgt[i] * .5
-	for j in tf.near(tf.pos[i] + Vector3(0, tf.hgt[i] * .8, 0), tf.rad[i] + .35, true):
+	for slot in tf.near_into(_above, tf.pos[i] + Vector3(0, tf.hgt[i] * .8, 0), tf.rad[i] + .35, true):
+		var j := _above[slot]
 		if j == i or tf.wreck.has(j):
 			continue
 		if not tf.moving[j] and not _doubt.has(j) and tf.pos[j].y > tf.pos[i].y + .05:
@@ -131,19 +165,29 @@ func _start(i: int, v: Vector3) -> void:
 	tf.show_item(i)
 	tf.moving[i] = 1
 	PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_MASS, [1.0, 8.0, 40.0, 160.0, 900.0, 3000.0][tier - 1] * (4.0 if tf.slab[i] else 1.0))
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_MASS, MASS[tier - 1] * (4.0 if tf.slab[i] else 1.0))
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.5)
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_FRICTION, .5)
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_BOUNCE, .08)
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, .12)
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_ANGULAR_DAMP, .9)
+	var response: Vector4 = RESPONSE.get(Data.trash[tf.type[i]].sound, RESPONSE.metal)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_FRICTION, response.x)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_BOUNCE, response.y)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, response.z)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_ANGULAR_DAMP, response.w)
 	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
 	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3(v.z, 0, -v.x) * .8)
-	_item[i] = {"t": 0.0, "still": 0.0, "v": v, "from": tf.pos[i], "told": false, "dry": tf.pos[i]}
+	_available -= 1
+	var state := _states[_available]
+	state.t = 0.0
+	state.still = 0.0
+	state.v = v
+	state.from = tf.pos[i]
+	state.told = false
+	state.dry = tf.pos[i]
+	_item[i] = state
+	starts += 1
 
 
 func _rest(i: int) -> void:
-	_item.erase(i)
+	_release(i)
 	tf.moving[i] = 0
 	PhysicsServer3D.body_set_mode(_body[i], PhysicsServer3D.BODY_MODE_STATIC)
 	PhysicsServer3D.body_set_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
@@ -152,14 +196,25 @@ func _rest(i: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	for i in _queue.keys():
-		if _item.size() >= MAX_AWAKE:
+	# Delay mutation until iteration ends. A crash can free a later awake item.
+	var n := 0
+	for i in _queue:
+		if n == _available:
 			break
+		_work[n] = i
+		n += 1
+	for slot in n:
+		var i := _work[slot]
 		var v: Vector3 = _queue[i]
 		_queue.erase(i)
 		if tf.alive[i]:
 			_start(i, v)
-	for i in _item.keys():
+	n = 0
+	for i in _item:
+		_work[n] = i
+		n += 1
+	for slot in n:
+		var i := _work[slot]
 		if not _item.has(i):      # broken by something else in this loop
 			continue
 		_move(i, _item[i], dt)
@@ -203,7 +258,8 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 ## A hard landing damages the thing that fell and whatever it fell on.
 func _crash(i: int, lost: float) -> void:
 	var tier: int = Data.trash[tf.type[i]].tier
-	for j in tf.near(tf.pos[i], tf.rad[i] * .6):
+	for slot in tf.near_into(_impact, tf.pos[i], tf.rad[i] * .6):
+		var j := _impact[slot]
 		if j != i and Data.trash[tf.type[j]].tier < tier:
 			tf.damage(j, tf.hp0[j] * lost * .07, tf.center(i))
 	if tier >= 4 and tf.world.player and tf.world.player.position.distance_to(tf.pos[i]) < 14:
@@ -214,7 +270,9 @@ func _crash(i: int, lost: float) -> void:
 ## Fell into the river: gone, but what it was made of washes up where it left the bank.
 func _drown(i: int, s: Dictionary) -> void:
 	var d: Dictionary = Data.trash[tf.type[i]]
-	tf.world.fx._fire("dust", tf.pos[i], 1.0)
+	var surface := Vector3(tf.pos[i].x, tf.world.water_level, tf.pos[i].z)
+	tf.world.fx.ripple(surface, tf.rad[i] * 2)
+	tf.world.fx._fire("spray", surface, clampf(tf.rad[i] * 2, .5, 3.0))
 	Sfx.play_at("land", tf.pos[i], -6, .7)
 	tf.world.scrap.burst((s.dry as Vector3) + Vector3(0, .4, 0), .5, d.mix, Data.TIER_UNITS[d.tier - 1], Data.TIER_CHUNKS[d.tier - 1], tf.pos[i])
 	tf._remove(i)
@@ -225,22 +283,27 @@ func _check_holds() -> void:
 	if _doubt.is_empty() or _item.size() >= MAX_AWAKE:
 		return
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.collision_mask = 1 | BIG | LAND
+	var q := _hold_query
 	var n := 0
-	for i in _doubt.keys():
+	var checked := 0
+	var now := Time.get_ticks_msec()
+	for i in _doubt:
 		if tf.moving[i] and tf.alive[i]:
 			continue
-		if Time.get_ticks_msec() < _doubt[i]:
+		if now < _doubt[i]:
 			break      # the rest is younger
-		_doubt.erase(i)
+		_work[n] = i
+		n += 1
 		if not tf.alive[i] or tf.pos[i].y - tf.world.height_at(tf.pos[i].x, tf.pos[i].z) < .3:
 			continue
 		q.shape_rid = _shape(i)
 		q.transform = _at(i).translated(Vector3(0, -.3, 0))
-		q.exclude = [_body[i]]
+		_exclude[0] = _body[i]
+		q.exclude = _exclude
 		if space.intersect_shape(q, 1).is_empty():
 			wake(i)
-		n += 1
-		if n >= 6:
+		checked += 1
+		if checked >= 6:
 			break
+	for slot in n:
+		_doubt.erase(_work[slot])

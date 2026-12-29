@@ -43,6 +43,7 @@ func _ready() -> void:
 	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_pool)
 	_mist = Fx._particles(70, 1.3, Fx.smoke_texture(), Color(.9, .95, 1, .10), 1.3, .8, Vector3(0, -.6, 0), .5, false, true)
+	_mist.process_material.emission_sphere_radius = 1.65
 	_mist.one_shot = false
 	_mist.explosiveness = 0
 	_mist.position.y = .7

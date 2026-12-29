@@ -58,3 +58,18 @@ static func _height(n: Node3D) -> float:
 		y += c.position.y
 		c = c.get_parent()
 	return y
+
+
+## Point both halves at the opposite pin after either the body animation or hand IK.
+## The chrome rod slides inside the sleeve as the elbow bends.
+static func pose_ram(barrel: Node3D, rod: Node3D, fore_length: float) -> void:
+	var delta := rod.global_position - barrel.global_position
+	var d := barrel.get_parent_node_3d().global_basis.inverse() * delta
+	if d.length_squared() < .00001:
+		return
+	var back := rod.get_parent_node_3d().global_basis.inverse() * -delta
+	barrel.basis = Basis(Quaternion(Vector3.DOWN, d.normalized()))
+	rod.basis = Basis(Quaternion(Vector3.DOWN, back.normalized()))
+	# Near full flexion there is less space than the length of one housing.
+	barrel.scale.y = minf(1.0, d.length() / (fore_length * .52))
+	rod.scale.y = minf(1.0, back.length() / (fore_length * .55))

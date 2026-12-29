@@ -882,12 +882,18 @@ func _water_radius(c: Vector3) -> float:
 	return r
 
 
+var _goal_ray := PhysicsRayQueryParameters3D.new()
+
+
 ## Walls and big trash in the way? Only asked when an animal picks a new goal.
 func _blocked(a: Vector3, b: Vector3) -> bool:
 	if not is_inside_tree() or a.distance_squared_to(b) < .01:
 		return false
 	var space := get_world_3d().direct_space_state
-	return space != null and not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1 | TrashBodies.BIG)).is_empty()
+	_goal_ray.from = a
+	_goal_ray.to = b
+	_goal_ray.collision_mask = 1 | TrashBodies.BIG
+	return space != null and not space.intersect_ray(_goal_ray).is_empty()
 
 
 # ---- drawing --------------------------------------------------------------------------------------

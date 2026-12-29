@@ -73,7 +73,6 @@ def steel_bridge():
 def old_town(i):
     def make():
         m = Model(f"old_town_{i}")
-        g = m.rng
         w, d, floors = [(16, 14, 4), (13, 14, 3), (19, 15, 5), (12, 13, 4)][i]
         nx = [5, 4, 6, 4][i]
         h = 4.6 + floors * 3.9
@@ -81,7 +80,7 @@ def old_town(i):
         mat = ["brick", "brick", "brick", "plaster"][i]
         if mat == "plaster":
             col = rgb("#8d8672")
-        m.building(w, d, h, nx, 4, floors, mat=mat, color=col, base=4.6, top=.7, win=(.5, .62), depth=.32, broken=.4, lit=.28, boarded=.14)
+        m.building(w, d, h, nx, 4, floors, mat=mat, color=col, base=4.6, top=.7, win=(.5, .62), depth=.32, broken=0, lit=.36, boarded=0, rooms=True)
         trim = rgb("#a39a86") if i % 2 else rgb("#6e6a60")
         # street level: cast-iron shopfront on +Y
         for k in range(nx + 1):
@@ -90,23 +89,100 @@ def old_town(i):
             m.box((.7, .6, .35), (x, d / 2 + .12, 4.0), mat="plaster", color=trim, bevel=.05)
             m.box((.66, .62, .4), (x, d / 2 + .12, .2), mat="concrete", color=trim)
         m.box((w + .5, .75, .6), (0, d / 2 + .14, 4.35), mat="plaster", color=trim, bevel=.06)
+        # Glazed display bays with recessed doors, frame mouldings and lit transoms.
+        lacquer = rgb(["#194941", "#76382d", "#203e56", "#534434"][i])
+        brass, cream = rgb("#cd9952"), rgb("#f6e2b5")
+        y = d / 2
+        palette = [rgb(c) for c in ("#d58846", "#a94039", "#428485", "#d9bc79", "#344658")]
         for k in range(nx):
             x = -w / 2 + (k + .5) * w / nx
-            cw = w / nx - .6
-            t = g.random()
-            m.box((cw, .12, 4.0), (x, d / 2 - .02, 2.0), mat="concrete", color=(.05, .05, .055))
-            if t < .35:
-                for b in range(5):
-                    m.box((cw, .05, .5), (x, d / 2 + .09, .5 + b * .72), (0, g.uniform(-3, 3), 0), "wood", (.7, .62, .52), vary=.25)
-            elif t < .75:
-                m.box((cw, .05, 2.6), (x, d / 2 + .06, 1.9), mat="plastic", color=(.06, .08, .085), gloss=.85)
-                m.box((.08, .1, 3.8), (x, d / 2 + .09, 2.0), mat="paint", color=(.12, .14, .13))
-                m.box((cw, .1, .12), (x, d / 2 + .09, 2.8), mat="paint", color=(.12, .14, .13))
-                m.box((cw, .05, .5), (x, d / 2 + .07, 3.4), mat="plastic", color=(1, .74, .42), wake=.6)
+            cw = w / nx - .46
+            door = k == nx // 2
+            m.box((cw, .12, 3.8), (x, y + .08, 1.95), color=lacquer)
+            m.box((cw - .19, .08, 2.04), (x, y + .14, 1.76), mat="plastic", color=rgb("#152a32"), gloss=.48)
+            m.box((cw - .15, .09, .52), (x, y + .14, 3.13), mat="plastic", color=cream, wake=.48)
+            for z in ((2.82, 3.45) if door else (.18, .65, 2.82, 3.45)):
+                m.box((cw, .23, .09), (x, y + .21, z), color=lacquer, bevel=.015)
+            for s in (-1, 1):
+                m.box((.068, .1, 2.71), (x + s * cw * .22, y + .24, 2.06), color=lacquer)
+                if door:
+                    continue
+                m.box((cw * .4, .07, .31), (x + s * cw * .24, y + .16, .41), color=lacquer, bevel=.025)
+            if door:
+                m.box((1.18, .27, 2.78), (x, y + .18, 1.39), mat="wood", color=(.55, .31, .19), bevel=.035)
+                m.box((.91, .04, 1.66), (x, y + .33, 1.74), mat="plastic", color=rgb("#344450"), gloss=.8)
+                m.cyl(.026, .48, (x - .47, y + .39, 1.15), color=brass, seg=8)
+                for z in (.94, 1.36):
+                    m.cyl(.024, .10, (x - .47, y + .35, z), axis="y", color=brass, seg=8)
+                for z in (.24, .69, 2.63):
+                    m.box((1.02, .07, .051), (x, y + .32, z), color=brass)
+                m.box((.61, .04, .24), (x, y + .37, 1.80), color=lacquer)
+                m.text("OPEN", .143, .012, (x, y + .396, 1.80), mat="plastic", color=cream, wake=.76)
+                m.box((1.45, .65, .09), (x, y + .36, .045), mat="concrete", color=trim)
             else:
-                m.box((cw * .42, .1, 2.5), (x, d / 2 + .08, 1.25), mat="wood", color=(.35, .28, .22))
-        if i in (0, 2):   # torn awning and fire escape
-            m.sheet(w * .42, 1.8, (-w * .2, d / 2 + 1.0, 3.7), (-20, 0, 0), "fabric", rgb("#5e2f2a"), n=8, wave=.12, thick=.03)
+                # Shadow boxes behind the brass rails. Keep the contents inside the column line.
+                for side in (-1, 1):
+                    sx = x + side * cw * .28
+                    m.cyl(.012, .43, (sx, y + .31, 2.57), color=brass, seg=6)
+                    m.cyl(.16, .14, (sx, y + .31, 2.33), r2=.05, color=brass, seg=10)
+                    m.cyl(.115, .044, (sx, y + .31, 2.25), mat="plastic", color=cream, wake=.95, seg=10)
+                for shelf in range(2 if i == 0 else 1):
+                    z = .85 + shelf * .54
+                    m.box((cw - .13, .28, .07), (x, y + .33, z), mat="wood", color=(.61, .42, .25))
+                    if i == 0:
+                        # Mix narrow spines, front-facing jackets and horizontal stacks.
+                        count = 7
+                        slot = (cw - .27) / count
+                        for j in range(count):
+                            sx = x + (j - 3) * slot
+                            seed = k * 47 + shelf * 17 + j * 11
+                            mode = seed % 7
+                            if mode == 0:
+                                for row in range(4):
+                                    m.box((slot*.87, .18, .054), (sx+.018*math.sin(row*4), y+.36, z+.064+.057*row),
+                                          color=palette[(seed+row)%5])
+                                continue
+                            copies = 1 if mode < 3 else 4 + seed % 3
+                            for b in range(copies):
+                                width = slot / copies
+                                bx = sx + width * (b - (copies-1)/2)
+                                ht = .245 + .14 * abs(math.sin(seed + b * 7))
+                                face = y+.43+.018*math.sin(seed+b)
+                                paint = palette[(seed+b*3+b*b)%5]
+                                m.box((width*.95, .15, ht), (bx, face-.075, z+ht/2+.035), color=paint)
+                                m.box((width*.76, .009, .014), (bx, face+.003, z+ht-.02), color=cream)
+                                if copies == 1:
+                                    m.box((width*.66, .009, ht*.42), (bx, face+.003, z+ht*.50), color=palette[(seed+2)%5])
+                                    m.box((width*.36, .009, .011), (bx, face+.003, z+.075), color=cream)
+                        continue
+                    for j in range(4):
+                        sx = x + ((j + .5) / 4 - .5) * (cw - .26)
+                        paint = palette[(j * (1 + k % 4) + k + shelf) % len(palette)]
+                        if i == 1:
+                            m.ball((.21, .12, .13), (sx, y + .35, z + .14), color=rgb("#de914e"), sub=2)
+                        else:
+                            m.cyl(.14, .27, (sx, y + .33, z + .17), r2=.17, color=paint, seg=8)
+                            m.ball((.19, .13, .24), (sx, y + .34, z + .44), color=rgb("#659747"), sub=1)
+                for j in range(5):
+                    m.box((.04, .055, .55), (x + cw * (j - 2) / 6, y + .20, 3.13), color=brass)
+                m.box((cw, .32, .08), (x, y + .28, .70), color=trim)
+        m.box((w - .15, .32, .81), (0, y + .44, 4.16), color=lacquer, bevel=.04)
+        for z in (3.82, 4.50):
+            m.box((w - .2, .055, .035), (0, y + .61, z), color=brass)
+        m.text(["RIVER   BOOKS", "ROSE   BAKERY", "UNION   SUPPLY", "ALDER   HOTEL"][i], .65, .065,
+               (0, y + .635, 4.15), mat="plastic", color=cream, wake=.66)
+        for s in (-1, 1):
+            m.cyl(.07, h - .6, (s * (w / 2 - .12), y + .43, h / 2), mat="steel", color=lacquer, seg=8)
+            for f in range(floors):
+                m.cyl(.099, .16, (s * (w / 2 - .12), y + .43, 5 + f * 3.9), color=brass, seg=8)
+        if i in (0, 1, 3):
+            for j in range(21):
+                c = cream if j % 2 else lacquer
+                x = (j - 10) * w / 22
+                m.box((w / 22, 1.52, .045), (x, y + .92, 3.40), (-19, 0, 0), "fabric", c)
+                m.box((w / 22, .05, .26), (x, y + 1.63, 3.03), mat="fabric", color=c)
+            for x in (-w * .45, 0, w * .45):
+                m.beam((x, y + .17, 2.64), (x, y + 1.60, 3.14), .055, color=lacquer)
         for f in range(1, floors):
             z = 4.6 + f * 3.9 * .98
             if i != 1:
@@ -119,10 +195,6 @@ def old_town(i):
         m.box((w, .5, .5), (0, d / 2 + .1, h - .3), mat="plaster", color=trim, bevel=.08)
         for k in range(nx * 2):
             m.box((.22, .5, .4), (-w / 2 + (k + .5) * w / nx / 2, d / 2 + .15, h - .7), mat="plaster", color=trim)
-        # collapsed roof corner
-        if i in (1, 2):
-            for _ in range(16):
-                m.rock(g.uniform(.3, .9), (g.uniform(.2, .5) * w, g.uniform(.25, .5) * d, h + g.uniform(-.1, .5)), "brick", col)
         m.export_opts = dict(ao_dist=2.5, rays=14, weighted=False, ao_floor=.4)
         return m
     return make
@@ -357,26 +429,83 @@ def skyline(i):
 def hood():
     """Mount Hood, far to the east."""
     m = Model("mount_hood")
-    n, rr = 56, 16
-    V, F = [], []
+    n, rr = 224, 72
+    verts, snow, cliffs, scree = [], [], [], []
     for r in range(rr + 1):
-        t = r / rr
+        t = (r / rr) ** 1.36
         for a in range(n):
             th = TAU * a / n
-            q = t ** .9 * 420
-            p = Vector((math.cos(th) * 2.2, math.sin(th) * 2.2, 7.7))
-            ridge = noise.noise(p + Vector((t * 2, 0, 0))) * .5 + noise.noise(p * 2.7 + Vector((0, t * 3, 0))) * .28
-            z = 300 * (1 - t) ** 1.55 * (1 + ridge * .55 * min(1, t * 3)) + noise.noise(Vector((q * .02 * math.cos(th), q * .02 * math.sin(th), 1))) * 20 * t
-            V.append((math.cos(th) * q, math.sin(th) * q, max(z, 0) - 6))
+            ray = Vector((math.cos(th), math.sin(th), 0))
+            pos = ray * (420 * t)
+            # The summit spine runs across the silhouette. Radial gullies
+            # broaden downhill while small rock outcrops interrupt the snow.
+            pos.y += 33 * (1 - t) ** 3
+            u = ray * 3 + Vector((t * 2, 0, 4))
+            folds = .65 * noise.noise(u) + .31 * noise.noise(u * 3) + .14 * noise.noise(u * 7)
+            spine = 19 * min(1, t * 18) * abs(ray.y) ** 3 * (1 - t) ** 6
+            rock = sum(k * noise.noise(pos * freq) for k, freq in [(14, .047), (6, .105), (3, .24)])
+            pos.z = 285 * (1 - t) ** 1.72 + spine + rock + 106 * folds * min(1, 6*t) * (1-t)
+            verts.append(pos)
     for r in range(rr):
         for a in range(n):
-            b = (a + 1) % n
-            F.append([r * n + a, (r + 1) * n + a, (r + 1) * n + b, r * n + b] if r else [a, (r + 1) * n + a, (r + 1) * n + b])
-    snow = [f for f in F if sum(V[i][2] for i in f) / len(f) > 105 + 40 * noise.noise(Vector(V[f[0]]) * .03)]
-    s = set(map(tuple, snow))
-    m.poly(V, snow, "plaster", (.93, .95, 1), smooth=True)
-    m.poly(V, [f for f in F if tuple(f) not in s], "dirt", (.42, .45, .5), smooth=True)
+            i, j = r * n + a, r * n + (a + 1) % n
+            face = [i, i+n, j+n, j] if r else [i, i+n, j+n]
+            v = verts[i]
+            normal = (verts[i+n] - v).cross(verts[j+n] - v).normalized()
+            line = 141 + 38 * noise.noise(v * .028) + 16 * noise.noise(v * .13)
+            if v.z > line and normal.z > .62 - (v.z - line) * .0018:
+                snow.append(face)
+            elif v.z > 80:
+                cliffs.append(face)
+            else:
+                scree.append(face)
+    for faces, mat, tint in [(snow, "plaster", (1, 1, 1)), (cliffs, "dirt", (.32, .34, .39)),
+                             (scree, "dirt", (.22, .30, .29))]:
+        m.poly(verts, faces, mat, tint, smooth=True)
     m.export_opts = dict(ao=False, weighted=False, angle=60)
+    return m
+
+
+def commuter():
+    """Steel commuter at a staple rack, with a leather saddle and rear carrier."""
+    m = Model("commuter")
+    black, chrome, red, leather = map(rgb, ["#252729", "#bcc2c0", "#d64a25", "#864426"])
+    for x in (-.56, .56):
+        m.torus(.324, .024, (x, 0, .348), (90, 0, 0), color=black, seg=48)
+        m.torus(.299, .012, (x, 0, .348), (90, 0, 0), "steel", chrome, seg=48)
+        m.cyl(.032, .13, (x, 0, .348), axis="y", color=chrome)
+        for j in range(24):
+            a = j * TAU / 24
+            m.beam((x, .04 * (-1)**j, .348), (x+.3*math.cos(a), 0, .348+.3*math.sin(a)), .004, color=chrome)
+    crank, seat, head = (-.11, 0, .31), (-.25, 0, .85), (.375, 0, .82)
+    for a,b in [(crank,seat), (seat,head), (crank,(.41,0,.70)), ((.41,0,.70),head)]:
+        m.tube([a,b], .022, "paint", red, seg=10)
+    for s in (-1,1):
+        rear = (-.56,.06*s,.348)
+        for end in (crank, seat):
+            m.tube([rear,end], .012, "paint", red)
+        m.tube([head,(.46,.055*s,.51),(.56,.055*s,.348)], .017, "paint", red)
+        m.tube([rear,(-.62,.08*s,.76),(-.3,.08*s,.76)], .009, "steel", black)
+        m.beam((-.11,.09*s,.31),(-.11+.14*s,.09*s,.31),.023,color=chrome)
+        m.box((.075,.11,.028),(-.11+.14*s,.14*s,.31),color=black)
+        m.tube([(.38,0,1.04),(.4,.18*s,1.07),(.30,.32*s,1.08)], .014, "steel", chrome)
+        m.tube([(.36,.24*s,1.08),(.27,.35*s,1.08)], .021, "rubber", leather)
+        m.tube([(.32,.26*s,1.06),(.54,.10*s,.89),(.45,0,.60)], .005, color=black)
+    for x in (-.72,-.62,-.52,-.42):
+        m.beam((x,-.085,.76),(x,.085,.76),.018,color=black)
+    m.tube([head,(.335,0,1.04),(.38,0,1.04)], .018, "steel", chrome)
+    m.tube([seat,(-.285,0,.987)], .016, "steel", chrome)
+    m.ball((.14,.085,.041),(-.26,0,.988),mat="rubber",color=leather)
+    m.torus(.097,.013,(-.11,.065,.31),(90,0,0),"steel",chrome)
+    for z in (.21,.41):
+        m.beam((-.56,.067,.348+(z-.31)*.38),(-.11,.067,z),.011,color=black)
+    m.cyl(.043,.066,(.435,0,.91),axis="x",color=black)
+    m.cyl(.035,.008,(.47,0,.91),axis="x",color=chrome,gloss=.9)
+    m.box((.028,.096,.05),(-.735,0,.75),color=rgb("#c92117"))
+    m.tube([(-.4,-.17,0),(-.4,-.17,.69),(-.39,-.17,.8),(-.28,-.17,.82),
+            (.28,-.17,.82),(.39,-.17,.8),(.4,-.17,.69),(.4,-.17,0)], .032, "steel", black, seg=10)
+    for x in (-.4,.4):
+        m.cyl(.08,.025,(x,-.17,.013),color=black)
     return m
 
 
@@ -559,7 +688,52 @@ def skyline_ruin(i):
     return make
 
 
-REG = {"steel_bridge": steel_bridge, "stag_sign": stag_sign, "mast": ship_memorial, "lamp": promenade_lamp, "bench": bench, "railing": railing,
+def flower_stall():
+    """A restored florist's handcart, with wire spokes and cut flowers in enamel pails."""
+    m = Model("flower_stall")
+    teal, oak, rim = rgb("#20756a"), rgb("#ae7043"), rgb("#503d32")
+    for s in (-1, 1):
+        x = .82 * s
+        m.torus(.40, .038, (x, 0, .44), (0, 90, 0), color=rim)
+        m.cyl(.075, .17, (x, 0, .44), axis="x", color=teal)
+        for j in range(8):
+            a = j * TAU / 16
+            y, z = .39 * math.cos(a), .39 * math.sin(a)
+            m.beam((x, y, .44 + z), (x, -y, .44 - z), .018, color=rim)
+        m.box((.065, .065, 1.88), (s * .71, -.25, 1.39), mat="wood", color=oak)
+        m.box((.065, .065, .62), (s * .67, -.38, .31), mat="wood", color=oak)
+    m.box((1.51, .94, .40), (0, 0, .72), color=teal, bevel=.04)
+    m.box((1.65, 1.05, .07), (0, 0, .94), mat="wood", color=oak, bevel=.015)
+    m.text("ROSE CITY", .205, .025, (0, .49, .72), color=rgb("#ffdfa0"), wake=.2)
+    for j in range(11):
+        c = teal if j % 2 == 0 else rgb("#ffe6b6")
+        for s in (-1, 1):
+            m.box((.18, .90, .045), ((j - 5) * .18, s * .42, 2.22), (-s * 20, 0, 0), "fabric", c)
+            m.box((.18, .03, .13), ((j - 5) * .18, s * .84, 2.00), mat="fabric", color=c)
+    for j in range(6):
+        x, y = (j % 3 - 1) * .50, -.18 if j < 3 else .25
+        m.cyl(.12, .31, (x, y, 1.12), r2=.165, color=rgb("#91abac"), seg=12)
+        for k in range(12):
+            a = k * 2.4
+            p = (x + .21 * math.cos(a), y + .19 * math.sin(a), m.rng.uniform(1.36, 1.61) + (.14 if j < 3 else 0))
+            m.beam((x, y, 1.13), p, .009, color=rgb("#478032"))
+            # Cupped petals fold around a golden centre. Lean each stem out from the pail.
+            with m.push(p, (m.rng.uniform(-45, -12), m.rng.uniform(-28, 28), a * 57)):
+                petals = rgb(["#ed6986", "#fbc456", "#fff3ce"][j % 3])
+                m.ball(.026, (0, 0, .022), sub=1, color=rgb("#c56919"), wake=.23)
+                for petal in range(6):
+                    h = .033 + .024 * (petal % 2)
+                    m.poly([(0, 0, 0), (.052, -.03, .012), (.074, -.023, h), (.081, 0, h + .01),
+                            (.074, .023, h), (.052, .03, .012), (.05, 0, .008)],
+                           [(0, 1, 6), (1, 2, 3, 6), (6, 3, 4, 5), (0, 6, 5)], rot=(0, 0, petal * 60),
+                           two_sided=True, color=petals, wake=.13, smooth=True)
+            m.poly([(0, 0, 0), (.06, -.031, .064), (.14, 0, .11), (.06, .031, .064), (.06, 0, .045)],
+                   [(0, 1, 2, 4), (0, 4, 2, 3)], loc=(p[0] * .65 + x * .35, p[1] * .65 + y * .35, p[2] * .65 + 1.13 * .35),
+                   rot=(0, 0, a * 57), color=rgb("#4e913a"), two_sided=True, wake=.045)
+    return m
+
+
+REG = {"commuter": commuter, "flower_stall": flower_stall, "steel_bridge": steel_bridge, "stag_sign": stag_sign, "mast": ship_memorial, "lamp": promenade_lamp, "bench": bench, "railing": railing,
        "tram": light_rail, "fountain": fountain, "mount_hood": hood}
 REG.update({"string_lights": string_lights, "planter": planter, "cafe_set": cafe_set})
 REG.update({f"food_cart_{i}": food_cart(i) for i in range(3)})

@@ -27,6 +27,9 @@ var _punch_len := .5
 var _side := 1
 var _slam := 1.0
 var _lean := 0.0
+var _compression := 0.0
+var _bank := 0.0
+var _surge := 0.0
 var _load := 0.0
 var _pile: LoadPile
 var _was := Vector3.ZERO     ## velocity last frame, for the jostling load
@@ -43,11 +46,11 @@ var _fill: OmniLight3D   ## keeps the robot readable in the dark, third person o
 
 func _ready() -> void:
 	top_level = true
-	_mat = Mats.surf("robot", {"grime": .25, "tex_scale": 1.6})
+	_mat = Mats.surf("robot", {"grime": .20, "tex_scale": 1.6, "edge_light": .24})
 	_eye = _omni(2.2)
 	_core = _omni(3.0)
 	_fill = _omni(6.5)
-	_fill.light_color = Color(.80, .82, .88)
+	_fill.light_color = Color(.62, .82, 1.)
 	add_child(_fill)
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1, .84, .62)
@@ -257,17 +260,29 @@ func _process(dt: float) -> void:
 	var s := sin(phase)
 	var amp := .58 * minf(gait, 1.2)
 	var air := 1.0 if p._air else 0.0
+	# Suspension catches a landing, then unloads under the weight of the hopper.
+	var accel := ((p.velocity - _was) / maxf(dt, .004)).rotated(Vector3.UP, -body_yaw)
+	_compression *= exp(-11.0 * dt)
+	if not p._air and _was.y < -2.0:
+		_compression = maxf(_compression, clampf(-_was.y * .016, .04, .16))
+	_bank = lerpf(_bank, clampf(accel.x * .005, -.12, .12), ks)
+	_surge = lerpf(_surge, clampf(-accel.z * .006, -.14, .14), ks)
+	var weight := (1.0 - air) * (1.0 - _slump)
+	var sink := (_compression + _load * .026) * weight
+	var bend := sqrt(sink) * .92
 	# Legs
 	for q in [["L", 1.0], ["R", -1.0]]:
 		var ph: float = phase + (0.0 if q[1] > 0 else PI)
 		var sw := sin(ph) * amp
 		var lift := maxf(0, cos(ph)) * minf(gait, 1.2)
-		_rot("Thigh" + q[0], Vector3(sw + lift * .35 + air * .5 + _slump * .55, 0, side * .03 * s), k)
-		_rot("Shin" + q[0], Vector3(-lift * 1.0 - .10 - air * .8 - _slump * 1.05, 0, 0), k)
-		_rot("Foot" + q[0], Vector3(-sw * .55 + lift * .35 + air * .25 + _slump * .5, 0, 0), k)
-	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -absf(sin(phase)) * .06 * gait - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
+		_rot("Thigh" + q[0], Vector3(sw + bend + lift * .35 + air * .5 + _slump * .55, 0, side * .03 * s), k)
+		_rot("Shin" + q[0], Vector3(-lift - 2.0 * bend - .10 - air * .8 - _slump * 1.05, 0, 0), k)
+		_rot("Foot" + q[0], Vector3(-sw * .82 + bend + lift * .35 + .13 * sin(ph * 2.) * gait * weight + air * .25 + _slump * .5, 0, 0), k)
+	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -s * s * .065 * gait * weight - sink - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
 	# Torso: leans into motion, sways with weight, twists into punches
 	_lean = lerpf(_lean, fwd * .022 * (1.5 if p.sprinting else 1.0), ks)
+	# Action offsets are poses, not increments per rendered frame.
+	var action_lean := 0.0
 	var twist := 0.0
 	var pu := {"L": Vector3.ZERO, "R": Vector3.ZERO}
 	var fo := {"L": Vector3.ZERO, "R": Vector3.ZERO}
@@ -284,7 +299,9 @@ func _process(dt: float) -> void:
 		var hit := smoothstep(.22, .40, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
 		pu[S] = pu[S].lerp(Vector3(-.75, 0, 0), w).lerp(Vector3(1.62, 0, -_side * .20), hit)
 		fo[S] = fo[S].lerp(Vector3(1.9, 0, 0), w).lerp(Vector3(.06, 0, 0), hit)
-		twist = _side * (hit * .55 - w * .38)
+		var recoil := smoothstep(.40, .5, _punch) * (1.0 - smoothstep(.5, .72, _punch))
+		fo[S].x += recoil * .28
+		twist = _side * (hit * .55 - w * .38 - recoil * .11)
 		k = 1.0 - exp(-38.0 * dt)
 	if p.slam_charge >= 0:
 		var c := p.slam_charge
@@ -298,7 +315,7 @@ func _process(dt: float) -> void:
 		for q in [["L", 1.0], ["R", -1.0]]:
 			pu[q[0]] = pu[q[0]].lerp(Vector3(.75, 0, q[1] * .05), d)
 			fo[q[0]] = fo[q[0]].lerp(Vector3(.1, 0, 0), d)
-		_lean += d * .055
+		action_lean = d * .34
 		k = 1.0 - exp(-32.0 * dt)
 	var hip := 0.0
 	var ph := Vector3.ZERO
@@ -309,7 +326,7 @@ func _process(dt: float) -> void:
 			for q in [["L", 1.0], ["R", -1.0]]:
 				pu[q[0]] = pu[q[0]].lerp(Vector3(2.75, 0, q[1] * -.22), ph.y).lerp(Vector3(2.15, 0, q[1] * -.20), ph.z)
 				fo[q[0]] = fo[q[0]].lerp(Vector3(.35, 0, 0), ph.y)
-			_lean += ph.y * -.02 + ph.z * .05
+			action_lean = ph.y * -.14 + ph.z * .32
 			hip = .10 * sin(clampf(un.u / .3, 0, 1) * PI) + .05 * ph.z
 		else:
 			var a := "R" if un.side > 0 else "L"
@@ -321,7 +338,7 @@ func _process(dt: float) -> void:
 			pu[b] = pu[b].lerp(Vector3(.75, 0, -ia * .02), ph.x).lerp(Vector3(2.05, 0, -ia * .20), ph.y).lerp(Vector3(1.22, 0, -ia * .16), ph.z)
 			fo[b] = fo[b].lerp(Vector3(1.2, 0, 0), ph.x).lerp(Vector3(1.0, 0, 0), ph.y).lerp(Vector3(.22, 0, 0), ph.z)
 			twist = -.42 * un.side * ph.x
-			_lean += ph.x * -.022 + ph.z * .060
+			action_lean = ph.x * -.15 + ph.z * .38
 			hip = .05 * ph.x + .11 * ph.z
 	parts.Hips.position.y -= hip * leg
 	if p.pulling:
@@ -330,9 +347,10 @@ func _process(dt: float) -> void:
 	for S in ["L", "R"]:
 		_rot("UpperArm" + S, pu[S].lerp(Vector3(.12, 0, -.05 if S == "L" else .05), _slump), k)
 		_rot("Forearm" + S, fo[S].lerp(Vector3(.15, 0, 0), _slump), k)
+		RobotParts.pose_ram(parts["Barrel" + S], parts["Rod" + S], -rest["Hand" + S].y)
 	var pitch := p.cam.pitch
-	_rot("Torso", Vector3((pitch * .5 if fp else -_lean + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
-		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010), k)
+	_rot("Torso", Vector3((pitch * .5 if fp else -_lean - action_lean - (_surge + _load * .055) * weight + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
+		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010 - _bank * weight), k)
 	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump), 0), ks)
 	if parts.has("Crane"):
 		parts.Crane.rotation = Vector3(sin(_breath * 1.1) * .02 + gait * sin(phase * 2.0) * .02, sin(_breath * .55) * .10 - clampf(turn, -.5, .5) * .5, 0)
@@ -341,7 +359,7 @@ func _process(dt: float) -> void:
 	var pour := ph.z if un.mode == Unloader.TIP else 0.0
 	var up_h: float = rest.Head.y
 	parts.Hopper.position = rest.Hopper.lerp(Vector3(0, up_h + .55, .10), lift) + Vector3(0, sin(lift * PI) * .12, sin(lift * PI) * .25 + pour * -.30)
-	parts.Hopper.rotation.x = -.35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour
+	parts.Hopper.rotation.x = (_surge * .46 + _compression * .36) * (1.0 - lift) - .35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
 	parts.Load.visible = _load > .02 and not fp

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Single fixed Ultra camera for shader and batching experiments. Keep this
+# separate from the release pacing run because GPU timestamps have overhead.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=build/gpu-profile
+mkdir -p "$out"
+tools/run bash -ec '
+  xvfb-run -a -s "-screen 0 1920x1080x24" tools/godot-lighting --audio-driver Dummy --gpu-profile \
+    --path game --resolution 1920x1080 -- --dev /work/build/gpu-profile portland \
+    ultra1080 wait:2 stats:opening shot:opening
+' >"$out/results.log" 2>&1 || { tail -40 "$out/results.log"; exit 1; }
+log="$out/results.log"
+if grep -E 'SCRIPT ERROR|SHADER ERROR' "$log"; then exit 1; fi
+grep '^BENCHMARK size=1920x1080 scale=1.00 preset=3 taa=true renderer=forward_plus' "$log"
+grep '^STATS .* opening ' "$log"
+# Report the last complete profile ahead of the PNG readback.
+awk '
+  /^GPU PROFILE/ { block=$0; opaque=0 }
+  /-Render Opaque Pass:/ { opaque=1 }
+  /-Render (Opaque Pass|Depth Pre-Pass|Directional\/SpotLight Shadows|3D Transparent Pass):|-Process (SSAO|SSIL|SSR):|-TAA:/ { block=block "\n" $0 }
+  /^STATS / { if (opaque) {print block; found=1}; exit }
+  END { if (!found) exit 1 }
+' "$log"

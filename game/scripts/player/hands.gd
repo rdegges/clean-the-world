@@ -30,7 +30,7 @@ var _light: OmniLight3D
 func _ready() -> void:
 	scale = Vector3.ONE * SHRINK
 	_light = OmniLight3D.new()
-	_light.light_color = Color(1, .86, .68)
+	_light.light_color = Color(.82, .92, 1.)
 	_light.omni_range = 2.4
 	_light.omni_attenuation = .6
 	_light.light_cull_mask = LAYER
@@ -62,6 +62,8 @@ func _copy() -> void:
 		var h: Node3D = f.find_child("Hand" + q[1], true, false)
 		var fist: Node3D = h.find_child("SockFist" + q[1], true, false)
 		_arms[q[0]] = {"upper": u, "fore": f, "hand": h, "out": f.position.x, "a": -f.position.y, "b": -h.position.y, "h": -fist.position.y}
+		_arms[q[0]].barrel = u.find_child("Barrel" + q[1], true, false)
+		_arms[q[0]].rod = f.find_child("Rod" + q[1], true, false)
 		var pad := u.find_child("Pad" + q[1], true, false)
 		if pad:   # shoulder armour would swing through the corner of the frame
 			pad.free()
@@ -145,7 +147,9 @@ func _process(dt: float) -> void:
 			var w := smoothstep(0, .22, _punch) * (1.0 - smoothstep(.22, .38, _punch))
 			var h := smoothstep(.20, .38, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
 			q = q.lerp(Vector3(home.x + .10, home.y - .06, d0 * .78), w).lerp(Vector3(.15, -.33, d0 * PUNCH[_tier]), h)
-			aim = aim.lerp(Vector3(-.10, .10, -1), h)
+			var recoil := smoothstep(.39, .49, _punch) * (1.0 - smoothstep(.49, .69, _punch))
+			q.z -= d0 * .15 * recoil
+			aim = aim.lerp(Vector3(-.10, .10 + .18 * recoil, -1), h)
 			fast = 60.0
 		elif _punch < 1:   # the other fist pulls back a little, like a boxer
 			q.z -= .10 * sin(_punch * PI)
@@ -191,3 +195,4 @@ func _pose(s: int, fist: Vector3, d: Vector3) -> void:
 	m.upper.transform = Transform3D(bu, shoulder - bu.x * m.out)
 	m.fore.transform = Transform3D(_aim((wrist - elbow).normalized(), up), elbow)
 	m.hand.transform = Transform3D(_aim(d, up), wrist)
+	RobotParts.pose_ram(m.barrel, m.rod, b)

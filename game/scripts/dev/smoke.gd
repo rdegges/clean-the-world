@@ -42,6 +42,65 @@ func _left() -> int:
 	return n
 
 
+# The visible prefix must be a bijection after removal, exposure and reload.
+func _draw_slots_ok(t: TrashField) -> bool:
+	var expected := 0
+	for i in t.count:
+		if not t.alive[i] or t.wreck.has(i) or t.hid[i] or t._outside[i] or t._veiled.has(i):
+			continue
+		var mm := t.slot_mm[i]
+		var slot := t.slot_i[i]
+		if mm == null or slot < 0 or slot >= mm.visible_instance_count or mm.get_meta("ids")[slot] != i:
+			return false
+		expected += 1
+	for batch in t._batches:
+		expected -= batch.multimesh.visible_instance_count
+	return expected == 0
+
+
+# Compare incremental invalidation against a full scan of all resting slabs.
+func _heights_ok(t: TrashField) -> bool:
+	var full := PackedFloat32Array()
+	full.resize(t._top.size())
+	for i in t.count:
+		if not t.slab[i] or not t.alive[i] or t.moving[i]:
+			continue
+		var cells := t._cells(i)
+		for z in range(cells.position.y, cells.end.y):
+			for x in range(cells.position.x, cells.end.x):
+				var k := z * t._tw + x
+				full[k] = maxf(full[k], t._dome(i, x, z))
+	for k in full.size():
+		if not t._queued[k] and full[k] != t._top[k]:
+			return false
+	return true
+
+
+# A triangle must always move as a unit, even at material or fracture seams.
+func _indexed_shards_ok(shards: Shards) -> bool:
+	var corners := 0
+	var vertices := 0
+	for mesh: ArrayMesh in shards._meshes.values():
+		var streams := mesh.surface_get_arrays(0)
+		var ids: PackedInt32Array = streams[Mesh.ARRAY_INDEX]
+		var data: PackedFloat32Array = streams[Mesh.ARRAY_CUSTOM0]
+		var bounds: PackedFloat32Array = streams[Mesh.ARRAY_CUSTOM1]
+		var points: PackedVector3Array = streams[Mesh.ARRAY_VERTEX]
+		if ids.is_empty() or ids.size() % 3 or data.size() != points.size() * 4 or bounds.size() != points.size():
+			return false
+		for k in range(0, ids.size(), 3):
+			var base := ids[k] * 4
+			var center := Vector3(data[base], data[base + 1], data[base + 2])
+			for j in 3:
+				var id := ids[k + j]
+				if data[id * 4 + 3] != data[base + 3] or points[id].distance_to(center) > bounds[id] + .0001:
+					return false
+		corners += ids.size()
+		vertices += points.size()
+	print("SHARDS vertices=%d corners=%d" % [vertices, corners])
+	return vertices < corners
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -79,9 +138,72 @@ func _run() -> void:
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
 
+	# The animated piston pins are separate meshes on both sides at every tier.
+	for t in RobotParts.FIST_WIDTH.size():
+		var arms: Node3D = load(RobotParts.DIR + "hod_arms_%d.glb" % t).instantiate()
+		var valid := true
+		for side in ["L", "R"]:
+			var barrel := arms.find_child("Barrel" + side, true, false)
+			var rod := arms.find_child("Rod" + side, true, false)
+			valid = valid and barrel != null and rod != null and barrel.get_parent().name == "UpperArm" + side and rod.get_parent().name == "Forearm" + side
+		_check("arm tier %d has both hydraulic assemblies" % t, valid)
+		arms.free()
+	for t in Data.trash:
+		if not TrashBodies.RESPONSE.has(t.sound):
+			_check("impact response for %s" % t.id, false)
+
 	# Break the nearest small piece of trash.
 	var w: CityWorld = main.world
 	var p: Player = main.player
+	var field := w.trash
+	if field._render_cells.is_empty():
+		field._build_visibility()
+	var cam := p.cam.cam
+	var original_view := cam.global_transform
+	field._cull_groups()
+	var view := cam.get_camera_transform()
+	var projection := cam.get_camera_projection()
+	_check("visibility cache reuses small moves and expires on travel, turns and zoom",
+		field._can_reuse_view(view.translated(Vector3.RIGHT * .05), projection) and
+		not field._can_reuse_view(view.translated(Vector3.RIGHT * .3), projection) and
+		not field._can_reuse_view(view.rotated_local(Vector3.UP, .1), projection) and
+		not field._can_reuse_view(view, Projection()))
+	field._update_visibility(cam.get_frustum())
+	var hidden := field._outside.duplicate()
+	_check("offscreen debris compacts without losing visible slots", hidden.has(1) and _draw_slots_ok(field))
+	cam.rotate_y(PI)
+	field._update_visibility(cam.get_frustum())
+	_check("turning restores previously hidden debris", hidden != field._outside and _draw_slots_ok(field))
+	cam.global_transform = original_view
+	field._update_visibility(cam.get_frustum())
+	_check("camera round trip preserves draw membership", hidden == field._outside and _draw_slots_ok(field))
+	_check("indexed shards keep triangle ownership and bounds", _indexed_shards_ok(w.shards))
+	# Removing a non-tail piece must preserve the transform of its replacement,
+	# including a resting piece that won't redraw on the next physics tick.
+	var scrap := w.scrap
+	var a_id := scrap.spawn(Vector3.UP, Vector3.ZERO, 0, 1.0)
+	var b_id := scrap.spawn(Vector3.RIGHT, Vector3.ZERO, 0, 1.0)
+	var nearby := PackedInt32Array()
+	nearby.resize(8)
+	_check("collection honors buffer limit and ignores stale entries",
+		scrap.near_into(nearby, Vector3.ZERO, 2.0, 1) == 1 and nearby[0] == a_id and
+		scrap.near_into(nearby, Vector3.ZERO, .1, 8) == 0)
+	var draw := scrap._mm[0]
+	var original := draw.get_instance_transform(scrap.slot[b_id])
+	var vacant := scrap.slot[a_id]
+	var previous := draw.visible_instance_count
+	var queued := scrap._motion_count
+	scrap._queue_motion(b_id)
+	scrap._queue_motion(b_id)
+	_check("multiple physics ticks queue one scrap update", scrap._motion_count == queued + 1)
+	scrap.remove(a_id)
+	_check("loose scrap compacts without moving its replacement", scrap.slot[b_id] == vacant and
+			draw.visible_instance_count == previous - 1 and draw.get_instance_transform(vacant).is_equal_approx(original))
+	scrap._process(0.)
+	_check("queued scrap survives compaction", not scrap._moving[b_id] and scrap.slot[b_id] == vacant and
+			draw.get_instance_transform(vacant).is_equal_approx(original))
+	scrap.remove(b_id)
+	_check("loose scrap returns both slots", draw.visible_instance_count == previous - 2)
 	var best := -1
 	for i in w.trash.count:
 		if w.trash.alive[i] and Data.trash[w.trash.type[i]].tier == 1 and (best < 0 or p.position.distance_to(w.trash.pos[i]) < p.position.distance_to(w.trash.pos[best])):
@@ -97,7 +219,17 @@ func _run() -> void:
 			sl = i
 	if sl < 0:
 		sl = w.trash.slab.find(1)
+	w.trash._lift(sl)
+	var pending := w.trash._pending
+	w.trash._lift(sl)
+	_check("overlapping terrain updates queue each cell once", pending > 0 and w.trash._pending == pending)
 	var spot := w.trash.pos[sl]
+	var candidates := w.trash.near(spot, 2.5, true)
+	var scratch := PackedInt32Array()
+	scratch.resize(w.trash.count)
+	var found := w.trash.near_into(scratch, spot, 2.5, true)
+	_check("reused spatial search preserves order and length", candidates == scratch.slice(0, found) and
+		w.trash.near_into(scratch, Vector3(0, 10000, 0), 1) == 0)
 	for i in w.trash.near(spot, 2.5, true):
 		w.trash.damage(i, 1e6, spot)
 	var fell := 0
@@ -105,9 +237,29 @@ func _run() -> void:
 		await _frames(2)
 		fell = maxi(fell, w.trash.bodies.awake())
 	_check("undercut pile falls (%d pieces)" % fell, fell > 0)
+	_check("incremental pile heights match a full rebuild", _heights_ok(w.trash))
+	_check("draw slots after pile collapse", _draw_slots_ok(w.trash))
+	var bodies := w.trash.bodies
+	_check("wake pool accounts for every state", bodies.starts > 0 and
+		bodies.awake() + bodies._available == TrashBodies.MAX_AWAKE)
+	_check("shard pool retains its capacity", w.shards._live.size() + w.shards._pool.size() == Shards.POOL)
+	var image_ok := true
+	for idx in w.trash._shown.size():
+		if w.trash._shown[idx] != w.trash._top_image.get_pixel(idx % w.trash._tw, idx / w.trash._tw).r:
+			image_ok = false
+			break
+	_check("pile image matches every simulated height", image_ok)
 	var wr: int = w.trash.wreck.keys()[0]
+	var piece: Dictionary = w.trash.wreck[wr]
+	var batch: MultiMesh = piece.batch
+	var before_break := batch.visible_instance_count
 	w.trash.damage(wr, 1e6, w.trash.pos[wr])
 	_check("street wreckage breaks", w.trash.alive[wr] == 0)
+	var slots_ok: bool = piece.slot == -1 and batch.visible_instance_count == before_break - 1
+	for j in batch.visible_instance_count:
+		var member: Dictionary = w._wreckage[piece.path][batch.get_meta("ids")[j]]
+		slots_ok = slots_ok and member.slot == j and member.batch == batch
+	_check("street wreckage keeps stable gameplay IDs after compaction", slots_ok)
 	# With a full hopper, broken trash waits in a bundle, and none of it gets lost.
 	p.hopper[2] = p.capacity()
 	p.carried = p.capacity()
@@ -207,6 +359,7 @@ func _run() -> void:
 	main._drop_world()
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
+	_check("draw slots after reload", _draw_slots_ok(main.world.trash))
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
 	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])

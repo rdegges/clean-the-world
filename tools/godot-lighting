@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Launch a private copy, leaving the editor and export templates untouched.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+python3 "$here/lighting.py" "$(command -v godot)" "$stage/godot"
+"$stage/godot" "$@"

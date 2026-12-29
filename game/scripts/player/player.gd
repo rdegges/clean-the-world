@@ -50,7 +50,15 @@ var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
 
 
+var _scrap_ids := PackedInt32Array()
+var _attack_ids := PackedInt32Array()
+var _wave_hits := PackedByteArray()
+
+
 func _ready() -> void:
+	_scrap_ids.resize(80)
+	_attack_ids.resize(world.trash.count)
+	_wave_hits.resize(world.trash.count)
 	# Height comes from the height field, so slide along everything, even when hitting it nearly head-on.
 	motion_mode = MOTION_MODE_FLOATING
 	wall_min_slide_angle = deg_to_rad(2)
@@ -130,9 +138,9 @@ func _physics_process(dt: float) -> void:
 	hv = Vector3(velocity.x, 0, velocity.z)
 	speed_now = hv.length()
 	# Vertical motion follows the height field, heaps and item tops. There is no ground collider.
-	var hit: Array = world.trash.collide(position, _shape.radius - .03, .55 * minf(rig.size, 1.4))
-	position += hit[1] * minf(1.0, dt * 14)
-	ground_y = maxf(hit[0], world.water_level - .55)
+	var hit := world.trash.collide(position, _shape.radius - .03, .55 * minf(rig.size, 1.4))
+	position += Vector3(hit.x, 0, hit.z) * minf(1.0, dt * 14)
+	ground_y = maxf(hit.y, world.water_level - .55)
 	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
 		position.x = prev_pos.x
 		position.z = prev_pos.z
@@ -272,18 +280,20 @@ func collect(m: int, u: float) -> bool:
 func _collect(_dt: float) -> void:
 	pulling = false
 	if carried >= capacity():
-		if _full_warn <= 0 and (not world.scrap.near(position, Game.stat.magnet, 1).is_empty() or world.bundles.closest(position, Game.stat.magnet) != null):
+		if _full_warn <= 0 and (world.scrap.near_into(_scrap_ids, position, Game.stat.magnet, 1) > 0 or world.bundles.closest(position, Game.stat.magnet) != null):
 			_full_warn = 14
 			Game.toast.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
 		return
 	var stash := world.bundles.closest(position, Game.stat.magnet + .5)
-	for i in world.scrap.near(position + Vector3(0, .5, 0), Game.stat.magnet, 24):
+	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
+		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
 	if Game.stat.pull > 0 and Input.is_action_pressed("magnet") and battery > 0:
 		pulling = true
 		battery -= _dt * 1.6 * Game.stat.drain
 		var d := cam.aim_dir()
-		for i in world.scrap.near(position, Game.stat.pull_range, 80):
+		for slot in world.scrap.near_into(_scrap_ids, position, Game.stat.pull_range, 80):
+			var i := _scrap_ids[slot]
 			var to := (world.scrap.p[i] - position)
 			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				world.scrap.pull_to(i, self)
@@ -327,7 +337,8 @@ func _land_punch() -> void:
 	combo = minf(1.0, combo + .09)
 	var broke := false
 	var hits := 0
-	for j in tf.near(contact, Game.stat.splash):
+	for slot in tf.near_into(_attack_ids, contact, Game.stat.splash):
+		var j := _attack_ids[slot]
 		if j != i and hits > 14:
 			break
 		hits += 1
@@ -368,7 +379,8 @@ func _do_slam(dt: float) -> void:
 	Sfx.play("slam", 0)
 	cam.kick(.22 * c + .05)
 	Controls.rumble(.7, 1.0, .25)
-	for j in world.trash.near(at + Vector3(0, .5, 0), r):
+	for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .5, 0), r):
+		var j := _attack_ids[slot]
 		world.trash.damage(j, d * world.trash.item_mult(j), at, true, 5.0 * c)
 
 
@@ -390,7 +402,7 @@ func _do_wave() -> void:
 	var dmg: float = _damage_now() * Game.stat.wave_power
 	var rng: float = Game.stat.wave_range
 	facing = atan2(-d.x, -d.z)
-	var hit := {}
+	_wave_hits.fill(0)
 	for s in int(rng / 1.5):
 		var at := o + d * (1.5 * s + 1.2)
 		at.y = world.trash.floor_height(at.x, at.z)
@@ -398,9 +410,10 @@ func _do_wave() -> void:
 		if s % 2 == 0:
 			world.fx.ring(at, w, .35)
 			world.fx._fire("dust", at, 1.3)
-		for j in world.trash.near(at + Vector3(0, .6, 0), w):
-			if not hit.has(j):
-				hit[j] = true
+		for slot in world.trash.near_into(_attack_ids, at + Vector3(0, .6, 0), w):
+			var j := _attack_ids[slot]
+			if not _wave_hits[j]:
+				_wave_hits[j] = 1
 				world.trash.damage(j, dmg * world.trash.item_mult(j), o, true, 7.0)
 		await get_tree().create_timer(.035, false).timeout
 		if not is_inside_tree():
@@ -425,7 +438,8 @@ func _do_dash() -> void:
 
 
 func _dash_hits() -> void:
-	for j in world.trash.near(position + Vector3(0, .7, 0), 1.0):
+	for slot in world.trash.near_into(_attack_ids, position + Vector3(0, .7, 0), 1.0):
+		var j := _attack_ids[slot]
 		if Data.trash[world.trash.type[j]].tier <= 2:
 			world.trash.damage(j, _damage_now() * 2.0, position, true, 4.0)
 

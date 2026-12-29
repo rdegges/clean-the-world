@@ -13,7 +13,7 @@ const SETTINGS := "user://settings.json"
 const DEFAULT_SETTINGS := {
 	"master": .9, "music": .8, "sfx": .9, "ambience": .8,
 	"mouse_sens": 1.0, "pad_sens": 1.0, "invert_y": false, "fov": 72.0, "shake": 1.0, "rumble": true, "gyro": false,
-	"quality": 1, "fullscreen": false, "vsync": true, "scale": 1.0, "damage_numbers": true,
+	"quality": 1, "taa": false, "fullscreen": false, "vsync": true, "scale": 1.0, "damage_numbers": true,
 	"assist_battery": false, "hold_punch": true, "text_scale": 1.0,
 }
 

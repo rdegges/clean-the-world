@@ -2,6 +2,18 @@ class_name Fx
 extends Node3D
 ## Pooled one-shot effects: dust, sparks, debris, shockwaves, floating numbers.
 
+# Replaying a slot replaces its motion. No previous completion callback can hide it.
+class RingMotion:
+	var mesh: MeshInstance3D
+	var duration := 0.0
+	var age := 0.0
+	var radius := 0.0
+	var alpha := 0.0
+	var water := false
+
+var _motions: Array[RingMotion] = []
+var _number_motion := PackedVector3Array() # elapsed, starting height, starting alpha
+var raining := false
 var _pools := {}
 var _numbers: Array[Label3D] = []
 var _num_i := 0
@@ -43,8 +55,12 @@ func _ready() -> void:
 	var smoke := smoke_texture()
 	_pool("dust", 14, func(): return _particles(16, 1.5, smoke, Color(.42, .36, .29, .34), .9, 2.0, Vector3(0, .25, 0), 1.0, false, true))
 	_pool("spark", 12, func(): return _particles(14, .5, dot_texture(), Color(1, .62, .22), .035, 6.5, Vector3(0, -14, 0), .6, true, false))
-	_pool("debris", 14, func(): return _debris())
+	_pool("debris", 5, _debris.bind("mixed"))
+	for kind in ["wood", "metal", "glass", "soft", "plastic", "rubber", "stone"]:
+		_pool(kind, 5, _debris.bind(kind))
+	_pool("spray", 8, func(): return _particles(18, .48, dot_texture(), Color(.64, .78, .88, .62), .045, 4.5, Vector3(0, -13, 0), .2, false, false))
 	_pool("life", 10, func(): return _particles(12, 1.7, dot_texture(), Color(.75, 1, .5, .9), .05, 1.0, Vector3(0, 1.3, 0), 1.0, true, false))
+	_pool("ripple", 8, _ring)
 	_pool("ring", 4, func(): return _ring())
 	for i in 24:
 		var l := Label3D.new()
@@ -59,6 +75,23 @@ func _ready() -> void:
 		l.visible = false
 		add_child(l)
 		_numbers.append(l)
+		_number_motion.append(Vector3.ZERO)
+
+
+func warm_effects(camera: Camera3D) -> void:
+	for key in _pools:
+		var source: Node3D = _pools[key].n[0]
+		if source is GPUParticles3D:
+			var g := source.duplicate() as GPUParticles3D
+			g.position = Vector3(0, 0, -3)
+			camera.add_child(g)
+			g.restart()
+			g.emitting = true
+	var label := _numbers[0].duplicate() as Label3D
+	label.text = "+0123456789"
+	label.position = Vector3(0, 0, -2)
+	camera.add_child(label)
+	label.show()
 
 
 func _pool(k: String, n: int, make: Callable) -> void:
@@ -67,6 +100,12 @@ func _pool(k: String, n: int, make: Callable) -> void:
 		var x: Node3D = make.call()
 		add_child(x)
 		_pools[k].n.append(x)
+		if x is MeshInstance3D:
+			var motion := RingMotion.new()
+			motion.mesh = x
+			motion.water = k == "ripple"
+			_motions.append(motion)
+			x.set_meta("motion", motion)
 
 
 func _next(k: String) -> Node3D:
@@ -132,13 +171,33 @@ static func _particles(n: int, life: float, tex: Texture2D, col: Color, size: fl
 	return g
 
 
-func _debris() -> GPUParticles3D:
+func _debris(kind: String) -> GPUParticles3D:
 	var g := _particles(16, 1.1, null, Color.WHITE, .08, 4.8, Vector3(0, -13, 0), .1, false, false)
 	var b := BoxMesh.new()
 	b.size = Vector3(.10, .03, .07)
 	var mt := StandardMaterial3D.new()
 	mt.albedo_color = Color(.25, .2, .16)
 	mt.roughness = .9
+	match kind:
+		"wood":
+			b.size = Vector3(.022, .024, .22)
+			mt.albedo_color = Color("c88c57")
+		"glass", "metal":
+			b.size = Vector3(.068, .008, .115)
+			mt.albedo_color = Color("b2e4ee") if kind == "glass" else Color("998e83")
+			mt.metallic = .75
+			mt.roughness = .17
+		"soft":
+			b.size = Vector3(.14, .004, .11)
+			mt.albedo_color = Color("bbac93")
+			g.process_material.gravity = Vector3(.7, -3, 0)
+			g.process_material.damping_max = 2.5
+			g.lifetime = 1.65
+		"plastic":
+			mt.albedo_color = Color("577e91")
+			mt.roughness = .4
+		"rubber":
+			mt.albedo_color = Color("282727")
 	b.material = mt
 	g.draw_pass_1 = b
 	g.process_material.angular_velocity_min = -500
@@ -165,8 +224,11 @@ func _ring() -> MeshInstance3D:
 	return m
 
 
-func _fire(k: String, at: Vector3, s := 1.0) -> void:
+func _fire(k: String, at: Vector3, s := 1.0, impulse := Vector3.ZERO) -> void:
 	var g: GPUParticles3D = _next(k)
+	if impulse.length_squared() > .001:
+		g.process_material.direction = impulse.normalized()
+		g.process_material.spread = 52
 	g.global_position = at
 	g.scale = Vector3.ONE * s
 	g.restart()
@@ -176,13 +238,14 @@ func _fire(k: String, at: Vector3, s := 1.0) -> void:
 func hit(at: Vector3, sound: String, strength := 1.0) -> void:
 	if sound == "metal":
 		_fire("spark", at, .8 + strength * .3)
-	_fire("dust", at, .35 + strength * .15)
+	_fire("spray" if raining else "dust", at, .35 + strength * .15)
 	Sfx.play_at("hit_" + sound, at, -3)
 
 
-func shatter(at: Vector3, r: float, sound: String, tier: int, _from: Vector3) -> void:
-	_fire("dust", at, .5 + r * .8)
-	_fire("debris", at, .8 + r * .5)
+func shatter(at: Vector3, r: float, sound: String, tier: int, from: Vector3) -> void:
+	_fire("spray" if raining else "dust", at, .5 + r * .8)
+	var impulse := (at - from).normalized() + Vector3.UP * 1.2
+	_fire(sound if _pools.has(sound) else "stone", at, .8 + r * .5, impulse)
 	if sound == "metal":
 		_fire("spark", at, 1 + r * .4)
 	var now := Time.get_ticks_msec() * .001
@@ -207,16 +270,31 @@ func life(at: Vector3) -> void:
 	_fire("life", at, 1.0)
 
 
+func ripple(at: Vector3, length: float) -> void:
+	var m: MeshInstance3D = _next("ripple")
+	m.global_position = at + Vector3.UP * .035
+	m.scale = Vector3(.12, .03, .12)
+	m.visible = true
+	m.material_override.albedo_color = Color(.68, .87, .94, .34)
+	var radius := clampf(length * 1.6, .7, 3.0)
+	_animate_ring(m, radius, 1.4)
+
+
 func ring(at: Vector3, radius: float, time := .45, col := Color(1, .6, .25, .8)) -> void:
 	var m: MeshInstance3D = _next("ring")
 	m.global_position = at + Vector3(0, .15, 0)
 	m.visible = true
 	m.scale = Vector3.ONE * .2
 	m.material_override.albedo_color = col
-	var t := create_tween().set_parallel()
-	t.tween_property(m, "scale", Vector3(radius, radius * .5, radius), time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.tween_property(m.material_override, "albedo_color:a", 0.0, time)
-	t.chain().tween_callback(func(): m.visible = false)
+	_animate_ring(m, radius, time)
+
+
+func _animate_ring(m: MeshInstance3D, radius: float, duration: float) -> void:
+	var motion: RingMotion = m.get_meta("motion")
+	motion.duration = maxf(duration, .0001)
+	motion.radius = radius
+	motion.age = 0.0
+	motion.alpha = m.material_override.albedo_color.a
 
 
 func number(at: Vector3, text: String, col := Color(1, .9, .75), big := false) -> void:
@@ -229,7 +307,32 @@ func number(at: Vector3, text: String, col := Color(1, .9, .75), big := false) -
 	l.font_size = 56 if big else 36
 	l.position = at + Vector3(randf_range(-.25, .25), .3, randf_range(-.25, .25))
 	l.visible = true
-	var t := l.create_tween()
-	t.tween_property(l, "position:y", l.position.y + .7, .6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.parallel().tween_property(l, "modulate:a", 0.0, .6).set_ease(Tween.EASE_IN)
-	t.tween_callback(func(): l.visible = false)
+	_number_motion[_num_i] = Vector3(0, l.position.y, col.a)
+
+
+func _process(dt: float) -> void:
+	for motion in _motions:
+		var m := motion.mesh
+		if not m.visible:
+			continue
+		motion.age += dt
+		var f := minf(motion.age / motion.duration, 1.0)
+		var r := motion.radius
+		if motion.water:
+			var size := lerpf(.12, r, sin(f * PI * .5))
+			m.scale = Vector3(size, .03, size)
+		else:
+			m.scale = (Vector3.ONE * .2).lerp(Vector3(r, r * .5, r), 1.0 - pow(1.0 - f, 3))
+		m.material_override.albedo_color.a = motion.alpha * (1.0 - f)
+		m.visible = f < 1.0
+	for i in _numbers.size():
+		var label := _numbers[i]
+		if not label.visible:
+			continue
+		var motion := _number_motion[i]
+		motion.x += dt
+		_number_motion[i] = motion
+		var f := minf(motion.x / .6, 1.0)
+		label.position.y = motion.y + .7 * (1.0 - pow(1.0 - f, 3))
+		label.modulate.a = motion.z * (1.0 - f)
+		label.visible = f < 1.0

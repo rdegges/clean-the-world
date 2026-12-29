@@ -8,10 +8,14 @@ const WAIT := 2.6                    ## how long a piece lies loose before it jo
 const WAIT_FULL := .7                ## the same when the player's hopper is full
 const MOST := 140                    ## more than this many, and scrap joins the nearest bundle
 const LIGHTS := 6
+const SPARES_PER_MODEL := 16         ## covers a nearby pile collapse without instantiating models
 
 var world: CityWorld
 var all: Array[Bundle] = []
 var _lights: Array[OmniLight3D] = []
+var _nearest: Array[Bundle] = []
+var _spares := [[], [], []]
+var visual_allocations := 0
 var _t := 0.0
 var _light_t := 0.0
 var _glow_mesh: QuadMesh
@@ -26,6 +30,7 @@ class Bundle extends Node3D:
 	var size_ := .4
 	var body: Node3D
 	var glow: MeshInstance3D
+	var kind := 0
 
 	func collect_point() -> Vector3:
 		return global_position + Vector3(0, .25 * size_, 0)
@@ -44,6 +49,14 @@ func _ready() -> void:
 	_glow_mesh.size = Vector2(1, 1)
 	_glow_mat = ShaderMaterial.new()
 	_glow_mat.shader = load("res://shaders/bundle_glow.gdshader")
+	_nearest.resize(LIGHTS)
+	# Keep spare models in the scene tree so the city owns their lifetime.
+	for kind in _spares.size():
+		for i in SPARES_PER_MODEL:
+			var model := _model(kind)
+			model.hide()
+			add_child(model)
+			_spares[kind].append(model)
 	for i in LIGHTS:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1, .60, .22)
@@ -64,19 +77,36 @@ func closest(at: Vector3, most: float) -> Bundle:
 	return best
 
 
+func _model(kind: int) -> Node3D:
+	visual_allocations += 1
+	var model := Node3D.new()
+	model.add_child(Mats.model("res://assets/models/robots/bundle_%d.glb" % kind, Mats.surf("bundle", {"tex_scale": 2.0, "grime": .1})))
+	var glow := MeshInstance3D.new()
+	glow.name = "Glow"
+	glow.mesh = _glow_mesh
+	glow.material_override = _glow_mat
+	glow.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 7, 4))
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(glow)
+	return model
+
+
 func _make(at: Vector3) -> Bundle:
+	# Bots and scrap in flight reference the pickup, so recycle only its graphics.
 	var b := Bundle.new()
 	b.position = Vector3(at.x, world.trash.floor_height(at.x, at.z), at.z)
 	b.rotation.y = randf() * TAU
-	b.body = Mats.model("res://assets/models/robots/bundle_%d.glb" % (randi() % 3), Mats.surf("bundle", {"tex_scale": 2.0, "grime": .1}))
-	b.add_child(b.body)
-	b.glow = MeshInstance3D.new()
-	b.glow.mesh = _glow_mesh
-	b.glow.material_override = _glow_mat
-	b.glow.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 7, 4))
-	b.glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.kind = randi() % 3
+	var pool: Array = _spares[b.kind]
+	if pool.is_empty():
+		b.body = _model(b.kind)
+		b.add_child(b.body)
+	else:
+		b.body = pool.pop_back()
+		b.body.reparent(b, false)
+		b.body.show()
+	b.glow = b.body.get_node("Glow")
 	b.glow.set_instance_shader_parameter("phase", randf())
-	b.add_child(b.glow)
 	b.scale = Vector3.ONE * .01
 	add_child(b)
 	all.append(b)
@@ -118,6 +148,9 @@ func give(b: Bundle, who: Object, room: float) -> void:
 	b.total -= u
 	if b.total <= .01:
 		all.erase(b)
+		b.body.hide()
+		b.body.reparent(self, false)
+		_spares[b.kind].append(b.body)
 		b.queue_free()
 
 
@@ -163,13 +196,24 @@ func _process(dt: float) -> void:
 	_light_t -= dt
 	if _light_t <= 0:
 		_light_t = .4
-		var by := all.duplicate()
-		by.sort_custom(func(a, c): return a.position.distance_squared_to(p.position) < c.position.distance_squared_to(p.position))
+		# Only six bundles can own lights. Keep the closest prefix in place.
+		_nearest.fill(null)
+		for b in all:
+			var distance := b.position.distance_squared_to(p.position)
+			if distance >= 45.0 * 45.0:
+				continue
+			var slot := LIGHTS
+			while slot > 0 and (_nearest[slot - 1] == null or _nearest[slot - 1].position.distance_squared_to(p.position) > distance):
+				if slot < LIGHTS:
+					_nearest[slot] = _nearest[slot - 1]
+				slot -= 1
+			if slot < LIGHTS:
+				_nearest[slot] = b
 		for k in LIGHTS:
 			var l := _lights[k]
-			if k < by.size() and by[k].position.distance_to(p.position) < 45:
-				l.position = by[k].position + Vector3(0, .5 * by[k].size_ + .25, 0)
-				l.set_meta("e", .45 + .38 * by[k].size_)
+			if _nearest[k]:
+				l.position = _nearest[k].position + Vector3(0, .5 * _nearest[k].size_ + .25, 0)
+				l.set_meta("e", .45 + .38 * _nearest[k].size_)
 			else:
 				l.set_meta("e", 0.0)
 	var now := Time.get_ticks_msec() / 1000.0

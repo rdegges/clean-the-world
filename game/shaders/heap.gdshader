@@ -6,7 +6,6 @@ render_mode diffuse_burley, cull_back;
 global uniform sampler2D pile_top : filter_linear, repeat_disable;   // height of the piles above the terrain
 global uniform vec4 pile_rect;
 uniform bool far = false;
-varying vec3 v_p;
 varying vec3 v_wp;
 varying vec3 v_n;
 
@@ -23,20 +22,27 @@ void vertex() {
 		VERTEX.y += y - .5 - step(y, .25) * .6;
 		NORMAL = normalize(vec3(y - x1, 1., y - z1));
 	}
-	v_p = VERTEX;
 	v_n = NORMAL;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 }
 
 vec3 cells(vec2 p, out vec2 id) {
 	vec2 g = floor(p), f = fract(p);
+	// The nine neighboring cells share three coordinates per axis.
+	// Keep the seed addition before scaling, as in hash12.
+	vec3 xs = g.x + vec3(-1., 0., 1.);
+	vec3 zs = g.y + vec3(-1., 0., 1.);
+	vec3 x0 = fract(xs * .1031), z0 = fract(zs * .1031);
+	vec3 x1 = fract((xs + 41.7) * .1031), z1 = fract((zs + 41.7) * .1031);
 	float d1 = 9., d2 = 9.;
 	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
 		vec2 o = vec2(float(i), float(j));
-		vec2 c = o + vec2(hash12(g + o), hash12(g + o + 41.7)) - f;
+		vec2 c = o + vec2(hash_corner(vec2(x0[i + 1], z0[j + 1])), hash_corner(vec2(x1[i + 1], z1[j + 1]))) - f;
 		c = vec2(c.x * .8 + c.y * .35, c.y * 1.25 - c.x * .3);
 		float d = max(abs(c.x), abs(c.y));
-		if (d < d1) { d2 = d1; d1 = d; id = g + o; } else if (d < d2) d2 = d;
+		if (d < d1) id = g + o;
+		d2 = min(d2, max(d1, d));
+		d1 = min(d1, d);
 	}
 	return vec3(d1, d2, d2 - d1);
 }
@@ -65,9 +71,16 @@ void fragment() {
 	alb = mix(alb, vec3(.10, .082, .06) * (.6 + nz), .42);
 	alb *= mix(.28, 1., gap);
 	float m = smoothstep(.35, .75, heal + (nz - .5) * .7 + ln.y * .15 - .1);
-	vec4 ga, gd; vec3 gn;
-	tri_sample(v_wp, ln, 13., far ? .25 : 1., ga, gd, gn);
-	alb = mix(alb, ga.rgb * mix(vec3(1.), vec3(1.25, 1.1, .8), nz) * 1.3, m);
+	// Only the grass albedo contributes. Keep derivatives outside the branch
+	// so neighbouring pixels still agree on mip level at recovery boundaries.
+	vec3 turf = v_wp * (far ? .25 : 1.) / TILE[13];
+	vec3 dx = dFdx(turf), dy = dFdy(turf);
+	if (m > 0.) {
+		vec4 ga, gd;
+		vec3 gn;
+		tri_sample_grad(turf, dx, dy, ln, 13., ga, gd, gn);
+		alb = mix(alb, ga.rgb * mix(vec3(1.), vec3(1.25, 1.1, .8), nz) * 1.3, m);
+	}
 	ALBEDO = alb;
 	ROUGHNESS = mix(a.a * (layer == 3. ? .7 : 1.), .95, m);
 	METALLIC = d.b * .5 * (1. - m);

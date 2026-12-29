@@ -16,44 +16,57 @@ var spin := PackedFloat32Array()
 var slot := PackedInt32Array()
 var claimed := PackedByteArray()
 var rest := PackedFloat32Array()      ## seconds since it came to rest
-var _free: Array[int] = []
+# Physics can advance several ticks before presentation. Queue stable IDs
+# so swap-removal cannot redirect a pending transform to a different item.
+var _motion_ids := PackedInt32Array()
+var _moving := PackedByteArray()
+var _motion_count := 0
+var _free := PackedInt32Array()
+var _arc_from := PackedVector3Array()
+var _arc_to := PackedVector3Array()
+var _arc_time := PackedFloat64Array()
+var _arc_duration := PackedFloat64Array()
+var _chew := PackedByteArray()
 var _mm: Array[MultiMesh] = []
-var _slots: Array = []
+var _drawn := PackedInt32Array() # fixed PER slots per material
+var _used := PackedInt32Array()
 var live := 0
 
 
 func _ready() -> void:
 	p.resize(MAX); v.resize(MAX); target.resize(MAX)
 	mat.resize(MAX); units.resize(MAX); state.resize(MAX); spin.resize(MAX); slot.resize(MAX); claimed.resize(MAX); rest.resize(MAX)
+	for buffer in [_motion_ids, _moving, _free, _arc_from, _arc_to, _arc_time, _arc_duration, _chew]:
+		buffer.resize(MAX)
+	_used.resize(5)
+	_drawn.resize(5 * PER)
 	for i in MAX:
-		_free.append(MAX - 1 - i)
+		_free[i] = MAX - 1 - i
 	for m in 5:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = Mats.mesh("res://assets/models/robots/scrap_%s.glb" % Data.MATERIALS[m])
 		mm.instance_count = PER
-		for i in PER:
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -40, 0)))
+		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = Mats.surf("scrap", {"tex_scale": 2.5, "grime": .15})
 		mi.custom_aabb = AABB(Vector3(-130, -20, -130), Vector3(260, 80, 260))
 		add_child(mi)
 		_mm.append(mm)
-		var s: Array[int] = []
-		for i in PER:
-			s.append(PER - 1 - i)
-		_slots.append(s)
 
 
 ## Throw out `n` pieces that share `total` units, split over the item's materials.
 func burst(at: Vector3, r: float, mix: Dictionary, total: float, n: int, from: Vector3) -> void:
-	var keys := mix.keys()
+	var first := ""
+	for key in mix:
+		first = key
+		break
 	for k in n:
 		var roll := randf()
-		var m: String = keys[0]
-		for q in keys:
+		var m := first
+		for q in mix:
 			roll -= mix[q]
 			if roll <= 0:
 				m = q
@@ -66,15 +79,18 @@ func burst(at: Vector3, r: float, mix: Dictionary, total: float, n: int, from: V
 
 
 func is_full() -> bool:
-	return _free.size() < 20 or _slots.any(func(s): return s.size() < 10)
+	for n in _used:
+		if n > PER - 10:
+			return true
+	return MAX - live < 20
 
 
 ## Returns the number of the new piece, or -1 when there are too many and the scrap went straight into a bundle.
 func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> int:
-	if _free.is_empty() or _slots[m].is_empty():
+	if live == MAX or _used[m] >= PER:
 		world.bundles.add(at, m, u)
 		return -1
-	var i: int = _free.pop_back()
+	var i := _free[MAX - live - 1]
 	rest[i] = 0
 	live += 1
 	p[i] = at
@@ -84,16 +100,29 @@ func spawn(at: Vector3, vel: Vector3, m: int, u: float) -> int:
 	state[i] = 1
 	claimed[i] = 0
 	spin[i] = randf() * TAU
-	slot[i] = _slots[m].pop_back()
+	slot[i] = _used[m]
+	_drawn[m * PER + slot[i]] = i
+	_used[m] += 1
+	_mm[m].visible_instance_count = _used[m]
+	_draw_piece(i)
 	return i
 
 
 func remove(i: int) -> void:
-	_mm[mat[i]].set_instance_transform(slot[i], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -40, 0)))
-	_slots[mat[i]].append(slot[i])
+	# Keep resting pieces in the visible prefix without redrawing them.
+	var m := mat[i]
+	var mm := _mm[m]
+	_used[m] -= 1
+	var moved := _drawn[m * PER + _used[m]]
+	if moved != i:
+		_drawn[m * PER + slot[i]] = moved
+		mm.set_instance_transform(slot[i], mm.get_instance_transform(slot[moved]))
+		mm.set_instance_custom_data(slot[i], mm.get_instance_custom_data(slot[moved]))
+		slot[moved] = slot[i]
+	mm.visible_instance_count = _used[m]
 	state[i] = 0
 	target[i] = null
-	_free.append(i)
+	_free[MAX - live] = i
 	live -= 1
 
 
@@ -105,27 +134,46 @@ func pull_to(i: int, who: Object) -> void:
 
 ## A piece with no value that flies from a to b in an arc.
 func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0) -> void:
-	if _free.size() < 40 or _slots[m].size() < 10:
+	if MAX - live < 40 or _used[m] > PER - 10:
 		return
 	var i := spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2) * big)
 	state[i] = 4
 	claimed[i] = 1
-	target[i] = {"a": a, "b": b, "t": 0.0, "dur": .42 + a.distance_to(b) * .07, "chew": chew}
+	_arc_from[i] = a
+	_arc_to[i] = b
+	_arc_time[i] = 0.0
+	_arc_duration[i] = .42 + a.distance_to(b) * .07
+	_chew[i] = 1 if chew else 0
 
 
 func _fly(i: int, dt: float) -> void:
-	var q: Dictionary = target[i]
-	q.t += dt / q.dur
-	var k: float = q.t
+	_arc_time[i] += dt / _arc_duration[i]
+	var k := _arc_time[i]
 	if k >= 1.0:
 		var m := mat[i]
 		remove(i)
-		if q.chew:
+		if _chew[i]:
 			world.reclaimer.chew(m)
 		return
-	p[i] = q.a.lerp(q.b, k) + Vector3(0, sin(k * PI) * (.35 + q.a.distance_to(q.b) * .22), 0)
+	p[i] = _arc_from[i].lerp(_arc_to[i], k) + Vector3(0, sin(k * PI) * (.35 + _arc_from[i].distance_to(_arc_to[i]) * .22), 0)
 	spin[i] += dt * 10
-	_draw_piece(i)
+	_queue_motion(i)
+
+
+func _queue_motion(i: int) -> void:
+	if not _moving[i]:
+		_motion_ids[_motion_count] = i
+		_motion_count += 1
+		_moving[i] = 1
+
+
+func _process(_dt: float) -> void:
+	for j in _motion_count:
+		var i := _motion_ids[j]
+		_moving[i] = 0
+		if state[i]:
+			_draw_piece(i, .25 if state[i] == 3 else 0.)
+	_motion_count = 0
 
 
 func _draw_piece(i: int, glow := 0.0) -> void:
@@ -136,7 +184,7 @@ func _draw_piece(i: int, glow := 0.0) -> void:
 
 func _physics_process(dt: float) -> void:
 	var tf := world.trash
-	if tf == null:
+	if tf == null or live == 0:
 		return
 	for i in MAX:
 		var s := state[i]
@@ -166,7 +214,7 @@ func _physics_process(dt: float) -> void:
 					state[i] = 1
 					claimed[i] = 0
 				continue
-			_draw_piece(i, .25)
+			_queue_motion(i)
 			continue
 		v[i].y -= 14.0 * dt
 		var np := p[i] + v[i] * dt
@@ -184,7 +232,7 @@ func _physics_process(dt: float) -> void:
 			v[i].x *= -.4
 			v[i].z *= -.4
 		p[i] = np
-		_draw_piece(i)
+		_queue_motion(i)
 
 
 ## Units on their way to who.
@@ -197,15 +245,17 @@ func coming(who: Object) -> float:
 
 
 ## Resting or moving pieces near a point, nearest-ish first is not guaranteed.
-func near(at: Vector3, r: float, limit := 64) -> Array[int]:
-	var out: Array[int] = []
+func near_into(ids: PackedInt32Array, at: Vector3, r: float, limit: int) -> int:
+	assert(limit > 0 and limit <= ids.size())
+	var found := 0
 	var rr := r * r
 	for i in MAX:
 		if (state[i] == 1 or state[i] == 2) and claimed[i] == 0 and p[i].distance_squared_to(at) < rr:
-			out.append(i)
-			if out.size() >= limit:
+			ids[found] = i
+			found += 1
+			if found >= limit:
 				break
-	return out
+	return found
 
 
 ## Closest unclaimed resting piece, for bots.

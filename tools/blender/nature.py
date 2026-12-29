@@ -638,6 +638,21 @@ def broad(P, tips, shade, tile, size, count, start=(.28, .72), tint=(1, 1, 1), s
 
 
 # ----------------------------------------------------------------------- trees
+def buttress_roots(P, bark, radius):
+    """Sweep fluted roots out of the trunk and fork into the soil."""
+    g = P.g
+    for j in range(8):
+        a = j * TAU / 8 + g.uniform(-.19, .19)
+        radial = V((math.cos(a), math.sin(a), 0)) * radius
+        tangent = UP.cross(radial) * g.uniform(-.85, .85)
+        points = [radial * .44 + UP * radius * 1.7, radial * .95 + UP * radius * .65,
+                  radial * 1.68 + tangent * .43 + UP * .035, radial * 2.7 + tangent,
+                  radial * g.uniform(3.3, 4.7) + tangent * 1.35 - UP * .12]
+        P.limb(points, radius * .56, .018, 7, "dirt", bark, .15, .79)
+        P.limb([points[2], radial * 2.25 - tangent * .45, radial * 3.3 - tangent - UP * .12],
+               radius * .21, .01, 5, "dirt", bark)
+
+
 def elm(seed):
     P = Plant("elm", seed)
     g = P.g
@@ -676,6 +691,7 @@ def elm(seed):
         tips.append((a[-1], e))
     sh = crown_shade((0, 0, 8.2), (6.2, 6.2, 4.8))
     broad(P, tips, sh, "elm", 1.12, 1440, spread=.85, tint=(1, 1, 1))
+    buttress_roots(P, bark, .52)
     return P
 
 
@@ -683,15 +699,19 @@ def cherry(seed):
     P = Plant("cherry", seed)
     g = P.g
     bark = (.36, .27, .25)
-    tr, d = P.path((0, 0, -.1), (g.uniform(-.15, .15), .1, 1), 1.7, 4, .12)
-    P.limb(tr, .24, .17, 9, "dirt", bark, .05, .6, False)
+    # Old, low-forking orchard trees. Offset the leaders along a crooked
+    # trunk so the canopy doesn't radiate from a single point.
+    tr, d = P.path((0, 0, -.1), (g.uniform(-.24, .24), .12, 1), 2.65, 8, .16, .06)
+    P.limb(tr, .26, .098, 11, "dirt", bark, .095, .8, False)
     tips = []
-    for i in range(5):
-        az = i * TAU / 5 + g.uniform(-.3, .3)
-        a, e = P.path(tr[-1] - UP * .1 * (i % 2), (math.cos(az), math.sin(az), .85), 3.6 * g.uniform(.85, 1.1), 5, .2, -.03)
-        if i == 3:
-            a = a[:4]
-        P.limb(a, .115, .035, 6, "dirt", bark, 0, .8)
+    for i in range(6):
+        az = i * 2.39996 + g.uniform(-.28, .28)
+        start = tr[i+3]
+        rise = .52 + .18 * i + g.uniform(-.17, .17)
+        a, e = P.path(start, (math.cos(az), math.sin(az), rise), g.uniform(2.7, 4.1), 7, .26, -.045)
+        for j in range(2, len(a)):
+            a[j].z = max(a[j].z, 1.96 + .09*j)
+        P.limb(a, .14 - i*.009, .032, 7, "dirt", bark, .065, .89)
         for j in range(4):
             p, dd = at(a, .3 + .68 * j / 3)
             b, e2 = P.path(p, P.side(dd, g.uniform(35, 60), j * 2.5 + i), 1.9 * g.uniform(.6, 1.1), 3, .2, .02)
@@ -703,7 +723,20 @@ def cherry(seed):
                 tips += [(c[1], e3), (c[2], e3)]
             tips.append((b[-1], e2))
     sh = crown_shade((0, 0, 3.4), (3.7, 3.7, 2.2))
-    broad(P, tips, sh, "blossom", .62, 1500, (.34, .76), spread=.36, tw=.2)
+    # An airy outer layer of individual sprays softens the outline of the crown.
+    broad(P, tips, sh, "blossom", .52, 1310, (.31, .71), spread=.32, tw=.2)
+    for p, direction in tips:
+        normal, ao = sh(p)
+        for j in range(3):
+            # Late green shoots among the blossom clusters.
+            if j == 0 and g.random() < .58:
+                P.l.card(p, direction, normal + UP * .2, .48, .24, "elm", (.77, .91, .57),
+                         ao, .72, 1.1, normal, segs=2, droop=.25, taper=.6)
+            twig = (direction + V((g.uniform(-.6, .6), g.uniform(-.6, .6), -.35 * j))).normalized()
+            P.l.card(p + direction * .22, twig, normal + UP * .28, g.uniform(.34, .57), .34,
+                     "blossom", (1, .96, .98), ao, g.uniform(.52, .78), 1.35, normal,
+                     segs=2, droop=.62, taper=.69)
+    buttress_roots(P, bark, .24)
     return P
 
 

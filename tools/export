@@ -13,7 +13,10 @@ for P in "$@"; do
   N="clean-the-world-$(basename "$(dirname "$D")")"
   cp LICENSE THIRD_PARTY.md "$(dirname "$D")/"
   case "$P" in
-    Linux*) tar -C build/export --transform "s,^$(basename "$(dirname "$D")"),clean-the-world," -czf "build/dist/$N.tar.gz" "$(basename "$(dirname "$D")")";;
+    Linux*)
+      "${RUN[@]}" python3 tools/lighting.py "$D" "$D.lighting"
+      mv "$D.lighting" "$D"
+      tar -C build/export --transform "s,^$(basename "$(dirname "$D")"),clean-the-world," -czf "build/dist/$N.tar.gz" "$(basename "$(dirname "$D")")";;
     macOS) mv "$D" "build/dist/$N.zip"
       python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"a"); [z.write(f) for f in sys.argv[2:]]' "build/dist/$N.zip" LICENSE THIRD_PARTY.md;;
     *) (cd "$(dirname "$D")" && python3 -m zipfile -c "$OLDPWD/build/dist/$N.zip" *);;

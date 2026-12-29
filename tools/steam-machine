@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# GPU-backed Vulkan export. Godot cannot bake SPIR-V in headless mode.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+"${RUN[@]}" bash -ec '
+  mkdir -p build/dist
+  stage=$(mktemp -d "$PWD"/build/steam.XXXXXX)
+  trap "rm -rf $stage" EXIT
+  mkdir "$stage/clean-the-world"
+  dst="$stage/clean-the-world"
+  xvfb-run -a tools/godot-lighting --audio-driver Dummy --rendering-driver vulkan --path game --export-release "Steam Machine" "$dst/clean-the-world.x86_64"
+  test -s "$dst/clean-the-world.pck"
+  test -x "$dst/clean-the-world.x86_64"
+  python3 tools/lighting.py "$dst/clean-the-world.x86_64" "$stage/runtime"
+  mv "$stage/runtime" "$dst/clean-the-world.x86_64"
+  cp LICENSE THIRD_PARTY.md tools/benchmark "$dst/"
+  tar -C "$stage" -czf "$stage/release.tar.gz" clean-the-world
+  mv "$stage/release.tar.gz" build/dist/steam-machine.tar.gz'
