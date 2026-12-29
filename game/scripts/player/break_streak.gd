@@ -4,7 +4,7 @@ extends Node
 ## everything it broke is worth, and the share grows with each break. Bots, falling trash and district sweeps do not count.
 
 const WINDOW := 2.5                  ## seconds to the next break before the streak ends
-const LEAST := 3                     ## breaks until it shows and pays
+const LEAST := 3                     ## breaks to qualify for Watts
 const STEP := .01                    ## added to the share by each break
 const CAP := .25                     ## the largest share
 const BIG := 4                       ## a hit on an item of this tier or more keeps the streak alive while you work on it
@@ -95,11 +95,12 @@ func draw(h: Hud, c: Vector2) -> void:
 		return
 	var at := c + Vector2(54, 8)
 	var white := Color(1, .95, .8)
-	if count >= LEAST:
+	if count >= LEAST - 1:
 		var hot := UiKit.AMBER.lerp(white, _pop)
 		var x := at.x
 		at.x += maxf(_write(h, at, str(count), 40, hot, h._fb), 36 * Game.settings.text_scale) + 10
-		at.x += _write(h, at, "+%s W" % Game.fmt(worth()), 26, hot)
+		var bonus := "1 more for Watts" if count < LEAST else "+%s W" % Game.fmt(worth())
+		at.x += _write(h, at, bonus, 26, hot)
 		h._bar(Rect2(x, at.y + 11, at.x - x, 4), left / WINDOW, UiKit.AMBER)
 		at.x += 16
 	elif _paid_t > 0:

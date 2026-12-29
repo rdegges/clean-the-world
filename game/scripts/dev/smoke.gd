@@ -2034,8 +2034,15 @@ func _streaks(p: Player) -> void:
 	_check("streak: bots do not count", s.count == 0)
 	smash.call(2, p)
 	s._process(2.0)
-	_check("streak: two breaks show nothing yet", s.count == 2 and s.share() == 0)
-	smash.call(8, p)
+	_check("streak: two breaks leave time to earn Watts", s.count == 2 and is_equal_approx(s.left, .5) and s.worth() == 0 and s._note == -1)
+	var had := Game.watts
+	s._process(.5)
+	_check("streak: two breaks expire without a payout", s.count == 0 and s._paid_t == 0 and Game.watts == had)
+	smash.call(2, p)
+	s._process(2.0)
+	smash.call(1, p)
+	_check("streak: the third break starts the bonus and resets the clock", s.left == BreakStreak.WINDOW and s.worth() > 0)
+	smash.call(7, p)
 	s._process(2.0)
 	_check("streak: a break in time adds to it", s.count == 10 and is_equal_approx(s.share(), .10))
 	t.damage(big, .01, t.pos[big], p)
@@ -2048,7 +2055,7 @@ func _streaks(p: Player) -> void:
 	p.flight = null
 	_check("streak: waits while the camera is away", s.count == 10)
 	var due := s.worth()
-	var had := Game.watts
+	had = Game.watts
 	s._process(1.0)
 	_check("streak: pays its share when it ends (%.2f W)" % due, s.count == 0 and due > 1 and absf(Game.watts - had - due) < .01 and s.paid == due)
 	s.finish()
