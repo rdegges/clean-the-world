@@ -2093,6 +2093,34 @@ func _way_home() -> void:
 	p.set_physics_process(true)
 
 
+## Start on the same open patch as the dive checks.
+func _jumps(p: Player) -> void:
+	p.position.y += 1.5      # the ground drops away under the feet
+	await _until(func(): return p._air, 1)
+	await _tap("jump")
+	_check("jump: a late press after stepping off still launches", p._vy > 0 and p.dive.jumped)
+	await _tap("jump")
+	_check("jump: takeoff spends the grace period", p._coyote == 0 and p._jump_buffer > 0)
+	await _until(func(): return not p._air, 3)
+	_check("jump: an early second press expires before landing", not p._air and p._jump_buffer == 0)
+	for pause in [false, true]:
+		await _tap("jump")
+		await _until(func(): return p._vy < 0 and p.position.y - p.ground_y < .5, 3)
+		Input.action_press("jump")
+		await _frames(1)
+		Input.action_release("jump")
+		if pause:
+			get_tree().paused = true
+			await _frames(2)
+			get_tree().paused = false
+		await get_tree().create_timer(.2).timeout
+		if pause:
+			_check("jump: pause cancels a pending jump", not p._air)
+		else:
+			_check("jump: a tap just before landing launches once", p._air and p._vy > 0 and p._jump_buffer == 0)
+		await _until(func(): return not p._air, 3)
+
+
 ## Punch in the air: when it dives, what it hits, and what it must not do.
 func _dive() -> void:
 	var p: Player = main.player
@@ -2119,6 +2147,7 @@ func _dive() -> void:
 	t.hp[item] = t.hp0[item]
 	Game.stat.battery = 1000.0      # none of this is about running dry
 	p.battery = 1000.0
+	await _jumps(p)
 	var dived := [0]
 	var ticks := [0, 0]      # physics steps: all of them, and those spent on the fist. Game time, whatever the frame rate
 	var see := func():

@@ -12,6 +12,8 @@ signal told(text: String, kind: String)      ## a message for this player only
 const SCAN_COOLDOWN := 4.0
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
+const COYOTE_TIME := .10       ## seconds to jump after walking off a heap
+const JUMP_BUFFER := .12       ## seconds to remember a press before landing
 const PAD_R := 3.0             ## of the charging ring around a Relay Pad
 const LOW := .3                ## share of the battery at which it calls for help
 
@@ -47,6 +49,8 @@ var ground_y := 0.0
 
 var _vy := 0.0
 var _air := false
+var _coyote := 0.0
+var _jump_buffer := 0.0
 var _punch_cd := 0.0
 var _punch_hit := -1.0
 var _side := 1
@@ -142,6 +146,7 @@ func spawn_at(p: Vector3, yaw: float) -> void:
 	cam.yaw = yaw
 	cam.pitch = -.12
 	velocity = Vector3.ZERO
+	_clear_jump()
 	dive.stop()
 
 
@@ -151,6 +156,7 @@ func push(v: Vector3) -> void:
 		return
 	velocity += Vector3(v.x, 0, v.z)
 	_vy = maxf(_vy, v.length() * .45)
+	_clear_jump()
 	_air = true
 
 
@@ -172,6 +178,8 @@ func shown_pos() -> Vector3:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_clear_jump()
 	if what == NOTIFICATION_UNPAUSED:
 		_resumed = Engine.get_process_frames()
 
@@ -216,6 +224,8 @@ func _physics_process(dt: float) -> void:
 	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
 		position.x = prev_pos.x
 		position.z = prev_pos.z
+	_coyote = maxf(0, _coyote - dt)
+	_jump_buffer = maxf(0, _jump_buffer - dt)
 	_vy -= GRAVITY * dt
 	position.y += _vy * dt
 	if position.y <= ground_y:
@@ -234,8 +244,14 @@ func _physics_process(dt: float) -> void:
 			position.y = lerpf(position.y, ground_y, minf(1, dt * 14))   # stick to slopes going down
 			_vy = 0
 		else:
+			if not _air:
+				_coyote = COYOTE_TIME
 			_air = true
 	dive.track()
+	if not awake() or dive.state != Dive.NONE:
+		_clear_jump()
+	elif not _air and _jump_buffer > 0:
+		_jump()
 	var climb := (ground_y - prev_pos.y) / maxf(dt, .001) / maxf(speed_now, .5)
 	_slope = lerpf(_slope, clampf(1.0 - maxf(0, climb) * .55, .45, 1.0), dt * 6)
 	_power(dt, amt)
@@ -262,23 +278,24 @@ func _process(dt: float) -> void:
 			_land_punch()
 	rally_call.tick(dt, awake())
 	if not awake():
+		_clear_jump()
 		slam_charge = -1
 		pulling = false
 		return
 	var beat := unloader.owns_punch()
 	if dive.flying() or seat.just("punch") and not beat and dive.start():
+		_clear_jump()
 		_collect(dt)
 		return
 	if seat.pressed("punch") and not beat and _punch_cd <= 0 and slam_charge < 0 and battery > 0:
 		_start_punch()
 	_do_slam(dt)
 	var up := dive.state != Dive.REST      # not while HOD-7 is still down on its fist
-	if seat.just("jump") and up and not _air and battery > 1:
-		_vy = 6.6 * sqrt(Game.stat.jump)
-		_air = true
-		dive.jumped = true
-		battery -= .6
-		Sfx.play("jump_servo", -6)
+	if seat.just("jump") and up and battery > 1:
+		if not _air or _coyote > 0:
+			_jump()
+		else:
+			_jump_buffer = JUMP_BUFFER
 	if seat.just("dash") and up:
 		_do_dash()
 	if seat.just("wave"):
@@ -296,6 +313,22 @@ func _process(dt: float) -> void:
 	if seat.just("interact"):
 		interact.use()
 	_collect(dt)
+
+
+func _clear_jump() -> void:
+	_coyote = 0
+	_jump_buffer = 0
+
+
+func _jump() -> void:
+	_clear_jump()
+	if battery <= 1:
+		return
+	_vy = 6.6 * sqrt(Game.stat.jump)
+	_air = true
+	dive.jumped = true
+	battery -= .6
+	Sfx.play("jump_servo", -6)
 
 
 func chest() -> Vector3:
