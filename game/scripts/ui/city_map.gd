@@ -221,8 +221,26 @@ func _name_zone(i: int) -> void:
 		_text(c + Vector2(0, 27), "Restored", 23, UiKit.LIFE)
 		return
 	var p := world.trash.zone_progress(i)
-	_text(c + Vector2(0, 27), "%d%% cleared" % int(p * 100), 23, UiKit.TEXT)
+	_text(c + Vector2(0, 27), "%s cleared" % percent(p), 23, UiKit.TEXT)
 	_progress(self, Rect2(c + Vector2(-60, 36), Vector2(120, 6)), p)
+
+
+## Keep the first pickups visible without rounding up to a milestone.
+static func percent(p: float) -> String:
+	if p <= 0:
+		return "0%"
+	if p < .001:
+		return "<0.1%"
+	if p < .1:
+		return "%.1f%%" % (floorf(p * 1000) / 10)
+	return "%d%%" % int(p * 100)
+
+
+static func next_goal(p: float) -> String:
+	for mark in Milestones.MARKS:
+		if p < mark:
+			return "Next bloom at %d%%" % int(mark * 100)
+	return "Restored at %d%%" % int(Data.ZONE_RESTORE * 100)
 
 
 ## The tick marks where a district is restored.
@@ -250,8 +268,19 @@ static func legend(w: CityWorld) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	var rows := []
+	var owner_of := owners(w)
 	for i in w.players.size():
-		rows.append(["player_%d" % i, "You" if w.players.size() < 2 else "Player %d" % (i + 1), 11])
+		var who := "You" if w.players.size() < 2 else "Player %d" % (i + 1)
+		var pos := w.players[i].position
+		var cell := w._cell(pos.x, pos.z)
+		var z := owner_of[cell] if cell >= 0 else 255
+		if z < w.def.zones.size():
+			who += " · " + w.def.zones[z].name
+			if Game.city_state(w.key).restored[z]:
+				who += "\nRestored"
+			else:
+				who += "\n" + next_goal(w.trash.zone_progress(z))
+		rows.append(["player_%d" % i, who, 11])
 	rows.append(["home", "Reclaimer", 12])
 	if Game.stat.relay > 0 and not w.pads.is_empty():
 		rows.append(["pad", "Relay Pad", 12])

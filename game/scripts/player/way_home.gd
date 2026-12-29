@@ -1,7 +1,7 @@
 class_name WayHome
 extends Node3D
-## A trail of light on the ground that leads a robot with a low battery to the nearest charging ring, along a way it can walk.
-## The way is worked out once, and again only when the player leaves it. In split screen only its owner sees it.
+## A trail of light on the ground that leads a robot to charge or unload along a way it can walk.
+## The way is worked out again when the goal changes or the player leaves it. In split screen only its owner sees it.
 
 const GAP := 1.5            ## between two arrows, m
 const COUNT := 24           ## arrows: the next 36 m of the way
@@ -12,7 +12,8 @@ static var _arrow: ImageTexture
 
 var player: Player
 var way := PackedVector2Array()
-var on := false             ## the battery is low and nothing charges it
+var on := false
+var _unloading := false
 var _finder: WayFinder
 var _lights: Array[Decal] = []
 var _glow := PackedFloat32Array()     ## of each arrow, 0 to 1
@@ -47,14 +48,17 @@ func _exit_tree() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	var share: float = player.battery / Game.stat.battery
-	# It goes a little later than it comes, so that a battery that hovers at the mark does not flicker.
-	on = not (player.dead or player.near_base or player.near_pad) and share < (.4 if on else Player.LOW)
-	if on:
-		_find(dt)
-	else:
+	# Only a charging trail stays on past LOW. A full hopper can still need directions inside the ring.
+	var charging := not (player.near_base or player.near_pad) and share < (.4 if on and not _unloading else Player.LOW)
+	var unload := not charging and player.carried >= player.capacity() and player.unloader.spot() == Vector3.INF
+	on = not player.dead and (charging or unload)
+	if not on or unload != _unloading:
 		way.clear()
 		_asked = false
 		_wait = 0
+	_unloading = unload
+	if on:
+		_find(dt)
 	_show(dt)
 
 
@@ -71,18 +75,19 @@ func _find(dt: float) -> void:
 	else:
 		var off := way[nearest()].distance_to(Vector2(player.position.x, player.position.z))
 		_wait = _wait - dt if off > STRAY else .4
-	if _wait > 0:
+	if _wait > 0 or _finder.busy():      # a discarded search may still be running
 		return
 	_finder.find(player.world.trash, player.position, places())
 	_asked = true
 	_wait = 1.5
 
 
-## Where this robot can charge.
+## Active Relay Pads serve both needs. At home only the plate takes scrap.
 func places() -> Array[Vector3]:
-	var out: Array[Vector3] = [player.world.charge.middle]
+	var w := player.world
+	var out: Array[Vector3] = [w.reclaimer.to_global(Unloader.PLATE) if _unloading else w.charge.middle]
 	if Game.stat.relay > 0:
-		out.append_array(player.world.pads)
+		out.append_array(w.pads)
 	return out
 
 
