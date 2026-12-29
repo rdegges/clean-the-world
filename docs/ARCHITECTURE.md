@@ -201,6 +201,13 @@ Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count
 call it, so chain collapses, bots and falls have none. It is the only game code that sets `Engine.time_scale`, and it does so only
 with one player. Code that must run on the player's clock, such as stick aim, uses `Player.impact.real` instead of `dt`.
 
+### Weak points
+
+`world/weak_spots.gd` (`TrashField.weak`) gives each item of tier 5 and up one glowing point while a player is near. A punch on it is a critical
+hit, for the player's punch only. The point moves when the item passes 75, 50 and 25 % HP. It is always on the drawn model, at punching
+height, with free ground in front of it, so a wreck deep in a pile has none until you dig it out. `pick()` prefers a weak point that lies
+right under the aim. Nothing is saved.
+
 ### Time capsules
 
 `world/capsules.gd` hides three per district inside the piles, from the city's seed. They are not trash items, so `LAYOUT` and the trash
@@ -212,6 +219,8 @@ count stay the same, and they are not memories. The lines are `capsules` in `Cit
 
 `world/trash_bodies.gd` gives each item one body on the Jolt server, without nodes. A body is static until something under or
 beside it goes. Then it becomes a rigid body, falls, damages what it hits, and becomes static again at rest. At most 150 bodies are awake at a time.
+A tier 5 or 6 wreck that the pile on top presses through the ground goes back to where it lay, or onto the ground when it lay higher,
+and stays there (`_wedged`).
 The player does not collide with these bodies: `TrashField.collide()` handles that. Ray queries must use mask 1.
 
 ## From trash to power

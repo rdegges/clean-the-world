@@ -93,7 +93,7 @@ const SKILLS := {
 	"d_sledge": ["demolition", "Doctrine: Sledge", "Punch power x2, but 25% slower. Crack the big wrecks early.", 1, 600, 1, 1, [["d_slam", 1]], {"power": ["x", 1.0], "rate": ["x", -.25]}, [4, -1]],
 	"d_flurry": ["demolition", "Doctrine: Flurry", "Punch 60% faster and build combos twice as strong, but -15% power.", 1, 600, 1, 1, [["d_slam", 1]], {"rate": ["x", .6], "power": ["x", -.15], "combo": ["+", .25]}, [4, 1]],
 	"d_slamp": ["demolition", "Slam: Dead Weight", "Slam damage x1.2 per rank.", 10, 260, 1.6, 0, [["d_slam", 1]], {"slam_power": ["x", .2]}, [4, 0]],
-	"d_crit": ["demolition", "Fault Finding", "+4% chance to find a weak point.", 6, 420, 1.7, 0, [["d_rate", 4]], {"crit": ["+", .04]}, [4, -3]],
+	"d_crit": ["demolition", "Fault Finding", "+4% chance that any punch hits like one on a weak point.", 6, 420, 1.7, 0, [["d_rate", 4]], {"crit": ["+", .04]}, [4, -3]],
 	"d_combo": ["demolition", "Rhythm Drive", "Steady hits build up to +10% damage per rank.", 5, 500, 1.8, 0, [["d_reach", 1]], {"combo": ["+", .10]}, [5, -2]],
 	"d_critm": ["demolition", "Shatterpoint", "Weak point hits do +40% more per rank.", 6, 1500, 1.8, 0, [["d_crit", 3]], {"crit_mult": ["+", .4]}, [5, -3]],
 	"d_slamr": ["demolition", "Slam: Shockplate", "+0.6 m slam radius per rank.", 5, 900, 1.9, 0, [["d_slamp", 2]], {"slam_radius": ["+", .6]}, [5, 0]],

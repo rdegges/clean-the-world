@@ -326,7 +326,7 @@ func _node(id: String) -> void:
 
 
 const STAT_TXT := {
-	"power": ["Punch power", ""], "rate": ["Punches per second", ""], "reach": ["Reach", " m"], "splash": ["Punch width", " m"], "crit": ["Weak point chance", "%"], "crit_mult": ["Weak point damage", "x"],
+	"power": ["Punch power", ""], "rate": ["Punches per second", ""], "reach": ["Reach", " m"], "splash": ["Punch width", " m"], "crit": ["Lucky hit chance", "%"], "crit_mult": ["Weak point damage", "x"],
 	"combo": ["Combo bonus", "%2"], "big_mult": ["Damage to wrecks", "x"], "small_mult": ["Damage to litter", "x"], "quake": ["Collapse damage", "%"], "slam": ["Ground Slam", "!"], "slam_power": ["Slam power", "x"],
 	"slam_radius": ["Slam radius", " m"], "wave": ["Kinetic Wave", "!"], "wave_power": ["Wave power", "x"], "wave_range": ["Wave range", " m"], "carry": ["Hopper", " units"], "battery": ["Battery", ""], "drain": ["Battery use", "%"],
 	"speed": ["Walk speed", " m/s"], "sprint": ["Sprint", "x"], "jump": ["Jump", "x"], "dash": ["Dash", "!"], "recall": ["Recall", "!"], "solar": ["Solar charge", " /s"], "blackbox": ["Load kept", "!"],

@@ -391,6 +391,9 @@ func _step(k: String, v: String) -> void:
 				p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 			p.cam.yaw += deg_to_rad(n[2]) if n.size() > 2 else 0.0
 			await _wait(.1)
+		"smash":   # seconds: punch the item of the last "item" step. Aims at its weak point, in versions that have one
+			await _smash_item(float(v))
+		"freeze": w.set_process(false)   # the city stops healing, so that a long look at one thing keeps its light
 		"slam":
 			_press("slam", true)
 			await _wait(1.0)
@@ -970,6 +973,30 @@ func _autopilot(dt: float) -> void:
 	_press("move_right", _side > 0)
 	_press("punch", attack or _smash > 0)
 	_press("sprint", not attack and d.length() > 14)
+
+
+func _smash_item(secs: float) -> void:
+	var p: Player = main.player
+	var tf: TrashField = main.world.trash
+	var weak: Node = tf.get("weak")
+	var t := 0.0
+	while t < secs:
+		var dt := get_process_delta_time()
+		t += dt
+		if tf.alive[_target]:
+			var at := tf.center(_target)
+			if weak and weak.has(_target):
+				at = weak.point(_target)
+			var d: Vector3 = at - p.cam.cam.global_position
+			p.cam.yaw += angle_difference(p.cam.yaw, atan2(-d.x, -d.z)) * minf(1, dt * 7)
+			p.cam.pitch = lerpf(p.cam.pitch, atan2(d.y, Vector2(d.x, d.z).length()), minf(1, dt * 7))
+			var gap := p.chest().distance_to(at)
+			_press("move_forward", weak != null and weak.has(_target) and gap > p.reach() * 1.2)
+			_press("move_back", weak != null and weak.has(_target) and gap < p.reach() * .85)
+		_press("punch", tf.alive[_target] == 1)
+		await get_tree().process_frame
+	for a in ["punch", "move_forward", "move_back"]:
+		_press(a, false)
 
 
 ## Everything but the last tenth of a district is gone, and any one more piece restores it.

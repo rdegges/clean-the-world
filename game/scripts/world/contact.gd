@@ -20,6 +20,18 @@ static func prepare(t: int) -> void:
 	_shape[t] = {"box": mesh.get_aabb(), "tri": mesh.generate_triangle_mesh(), "points": points}
 
 
+static func box(t: int) -> AABB:
+	prepare(t)
+	return _shape[t].box
+
+
+## Any point on the model.
+static func some(t: int, rng: RandomNumberGenerator) -> Vector3:
+	prepare(t)
+	var points: PackedVector3Array = _shape[t].points
+	return points[rng.randi() % points.size()]
+
+
 ## The visible surface near p: straight in from the box, towards the middle, or the closest known point.
 static func surface(t: int, p: Vector3) -> Vector3:
 	prepare(t)

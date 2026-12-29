@@ -223,6 +223,115 @@ func _hits_ok(p: Player) -> void:
 	_check("a fall is nobody's blow", told.any(func(e): return e[0] == fall) and told.all(func(e): return e[2] == null))
 
 
+## A hit must not send a wreck through the ground, also with a pile on top of it, like the bus by the Reclaimer.
+func _wrecks_stay_up(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var bus := -1
+	for i in t.count:
+		if t.alive[i] and Data.trash[t.type[i]].id == "city_bus" and (bus < 0 or t.pos[i].distance_to(p.base_spot()) < t.pos[bus].distance_to(p.base_spot())):
+			bus = i
+	for n in 4:
+		t.damage(bus, 1.0, t.pos[bus] + Vector3(6, 1, -6), p, 1.3)
+		await get_tree().create_timer(.6).timeout
+	var ground := Vector3(t.pos[bus].x, main.world.height_at(t.pos[bus].x, t.pos[bus].z), t.pos[bus].z)
+	var back := []      # it lay on the ground, or 4 m up on a pile, and is deep in the ground now
+	for up in [0.0, 4.0]:
+		var lay := Transform3D(Basis(), ground + Vector3(0, up + 1.2, 0))
+		var sunk := lay.translated(Vector3(2, -50, 0))
+		var state := {"x": lay, "from": ground + Vector3(0, up, 0)}
+		back.append(t.bodies._sunk(bus, sunk, state))
+		back.append(t.bodies._raised(bus, sunk, state).origin)
+	_check("a sunk wreck goes back to the ground, never up on a pile", back[0] and back[2] and back[1].is_equal_approx(ground + Vector3(0, 1.2, 0)) and
+		absf(back[3].y - main.world.height_at(back[3].x, back[3].z) - 1.2) < .01)
+	_check("a wreck under a pile does not fall through the ground", t.alive[bus] and t.center(bus).y > main.world.height_at(t.pos[bus].x, t.pos[bus].z))
+
+
+## Big wrecks have one weak point that can be reached, a punch on it is a critical hit, and it moves on the way down.
+func _weak_ok(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var home := p.position
+	var weak := t.weak
+	weak.set_process(false)
+	weak._rng.seed = 16
+	var shown := 0
+	var open := 0
+	var worst := 0.0
+	var slowest := 0
+	var id := -1
+	for i in weak._big:
+		if not t.alive[i]:
+			continue
+		p.position = t.pos[i] + Vector3(t.rad[i] + 2.0, 0, 0)
+		open += 1
+		var t0 := Time.get_ticks_usec()
+		weak._place(i)
+		slowest = maxi(slowest, Time.get_ticks_usec() - t0)
+		if weak.has(i):
+			shown += 1
+			worst = maxf(worst, _off_mesh(t.type[i], t.pose(i), weak.point(i)))
+			if id < 0 and not t.wreck.has(i) and weak._spots.size() > 3:
+				id = i
+	print("      weak points on %d of %d wrecks, slowest %.1f ms" % [shown, open, slowest * .001])
+	_check("most big wrecks have a weak point that can be reached (%d of %d)" % [shown, open], shown > open * .6)
+	_check("weak points lie on the drawn model (%.2f m off)" % worst, worst < .05)
+	_check("small trash has no weak point", weak._spots.keys().all(func(i): return Data.trash[t.type[i]].tier >= 5 and not t.slab[i]))
+	# A real punch, from where a player would stand.
+	var crit: float = Game.stat.crit
+	Game.stat.crit = 0.0
+	var at := weak.point(id)
+	var out: Vector3 = t.pose(id).basis * weak._spots[id].out
+	out.y = 0
+	var aim := func(point: Vector3) -> void:
+		var d := point - p.cam.cam.global_position
+		p.cam.cam.global_basis = Basis.looking_at(d)
+	p.position = at + out.normalized() * 1.5
+	p.position.y = t.floor_height(p.position.x, p.position.z)
+	p.cam.set_process(false)
+	p.cam.cam.global_position = p.chest() + out.normalized() * .3
+	aim.call(at)
+	p.combo = 0
+	_check("aiming at a weak point picks its wreck", t.pick(p.cam.aim_from(), p.cam.aim_dir(), p.chest(), p.reach()) == id)
+	var hp := t.hp[id]
+	p._land_punch()
+	var full: float = p._damage_now()      # combo has grown since, but does nothing yet
+	_check("a punch on the weak point is always a critical hit", is_equal_approx(hp - t.hp[id], full * Game.stat.crit_mult * t.item_mult(id)))
+	var off := func(up: float) -> int:
+		aim.call(weak.point(id) + Vector3(0, up, 0))
+		return weak.aimed(p.cam.cam.global_position, p.cam.aim_dir(), p.chest(), p.reach())
+	_check("a hit well beside it is not", off.call(WeakSpots.HIT * .5) == id and off.call(WeakSpots.HIT * 1.6) != id)
+	weak._look()
+	var moves := 0
+	var early := 0
+	var t0 := 0
+	var tests := weak._spots.keys().filter(func(i): return i != id and not t.wreck.has(i)).slice(0, 8)
+	for i in tests:
+		p.position = t.pos[i] + weak._spots[i].out * (t.rad[i] + 1.0)
+		weak._spots[i].glow = weak._make()
+		weak.add_child(weak._spots[i].glow)
+		for share in [.74, .49, .24]:
+			if not weak.has(i):
+				break
+			at = weak._spots[i].at
+			t.damage(i, t.hp[i] - t.hp0[i] * (share + .1), p.position, p)
+			weak._process(.01)
+			early += int(not weak.has(i) or weak._spots[i].at != at)
+			t.damage(i, t.hp[i] - t.hp0[i] * share, p.position, p)
+			t0 = Time.get_ticks_usec()
+			weak._process(.01)
+			slowest = maxi(slowest, Time.get_ticks_usec() - t0)
+			moves += int(weak.has(i) and weak._spots[i].at.distance_to(at) > .3)
+	_check("weak points move at 75, 50 and 25%% HP, and only then (%d of %d, %d early)" % [moves, tests.size() * 3, early], moves > tests.size() * 2 and early == 0)
+	print("      slowest move %.1f ms" % (slowest * .001))
+	t.damage(id, 1e6, p.position, p)
+	weak._process(.01)
+	_check("it is gone with its wreck", not weak.has(id) and weak.aimed(p.cam.aim_from(), p.cam.aim_dir(), p.chest(), p.reach()) != id)
+	Game.stat.crit = crit
+	p.cam.set_process(true)
+	p.position = home
+	weak.set_process(true)
+	await _frames(3)
+
+
 ## Pause menu, photo mode, a photo, and back to play with nothing changed.
 func _photo_mode() -> void:
 	var menus: Menus = main.menus
@@ -2016,6 +2125,8 @@ func _run() -> void:
 	_check("trash breaks", w.trash.alive_total < full)
 	await _hits_ok(p)
 	_streaks(p)
+	await _weak_ok(p)
+	await _wrecks_stay_up(p)
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:

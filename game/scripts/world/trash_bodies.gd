@@ -36,9 +36,10 @@ var _exclude: Array[RID] = [RID()]
 var starts := 0
 var tf: TrashField
 var _body: Array[RID] = []
-var _item := {}                      ## awake item -> {"t", "still", "v", "from", "told", "dry", "held", "by"}
+var _item := {}                      ## awake item -> {"t", "still", "v", "from", "told", "dry", "held", "by", "x"}
 var _queue := {}                     ## items to wake, with the speed they start with
 var _shapes := {}
+var _wedged := {}                    ## wrecks on the ground that a pile holds down: they stay where they are
 var _doubt := {}                     ## items that may have lost their hold -> time to look, ms
 
 
@@ -50,7 +51,7 @@ func setup() -> void:
 	_impact.resize(tf.count)
 	_hold_query.collision_mask = 1 | BIG | LAND
 	for slot in MAX_AWAKE + HANDS:
-		_states.append({"t": 0.0, "still": 0.0, "v": Vector3.ZERO, "from": Vector3.ZERO, "told": false, "dry": Vector3.ZERO, "held": false, "by": null})
+		_states.append({"t": 0.0, "still": 0.0, "v": Vector3.ZERO, "from": Vector3.ZERO, "told": false, "dry": Vector3.ZERO, "held": false, "by": null, "x": Transform3D()})
 	var space := get_world_3d().space
 	for i in tf.count:
 		if not tf.alive[i] or tf.wreck.has(i):
@@ -169,13 +170,14 @@ func free_body(i: int) -> void:
 	_release(i)
 	_queue.erase(i)
 	_doubt.erase(i)
+	_wedged.erase(i)
 	if _body[i].is_valid():
 		PhysicsServer3D.free_rid(_body[i])
 		_body[i] = RID()
 
 
 func wake(i: int, v := Vector3.ZERO) -> void:
-	if not tf.alive[i] or not _body[i].is_valid():
+	if not tf.alive[i] or not _body[i].is_valid() or _wedged.has(i):
 		return
 	if _item.has(i):
 		if v != Vector3.ZERO:
@@ -228,6 +230,7 @@ func _start(i: int, v: Vector3) -> void:
 	state.dry = tf.pos[i]
 	state.held = false
 	state.by = null
+	state.x = _at(i)
 	_item[i] = state
 	starts += 1
 
@@ -278,6 +281,11 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 	var x: Transform3D = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM)
 	var v: Vector3 = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
 	s.t += dt
+	if _sunk(i, x, s):
+		_wedged[i] = true
+		tf.place(i, _raised(i, x, s))
+		_rest(i)
+		return
 	if s.t < .35 and v.length() > 3.0 + (s.v as Vector3).length():   # pushed out of a neighbour it overlapped: gently
 		v = v.limit_length(3.0 + (s.v as Vector3).length())
 		PhysicsServer3D.body_set_state(_body[i], PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
@@ -308,6 +316,23 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 	s.still = s.still + dt if v.length() < REST and spin.length() < .5 else 0.0
 	if s.still > .35 or s.t > 12.0:
 		_rest(i)
+
+
+## The pile on top of a wreck can press it through the ground, and then it falls for ever.
+func _sunk(i: int, x: Transform3D, s: Dictionary) -> bool:
+	if x.origin.y > s.x.origin.y - .3 or tf.slab[i] or Data.trash[tf.type[i]].tier < 5:
+		return false
+	var h := tf.box_half(i)
+	return x.origin.y - tf.world.height_at(x.origin.x, x.origin.z) < minf(h.x, minf(h.y, h.z)) * .3
+
+
+## Where a sunk wreck goes: back where it lay, or on the ground when it came down from a pile. Never back up there.
+func _raised(i: int, x: Transform3D, s: Dictionary) -> Transform3D:
+	var back: Transform3D = s.x
+	var up: float = s.from.y - tf.world.height_at(s.from.x, s.from.z)
+	if up > .6:
+		back.origin = Vector3(x.origin.x, tf.world.height_at(x.origin.x, x.origin.z) + s.x.origin.y - s.from.y, x.origin.z)
+	return back
 
 
 ## A hard landing damages the thing that fell and whatever it fell on. No player gets the credit: a heap that comes down
