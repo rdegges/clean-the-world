@@ -377,8 +377,11 @@ func _run() -> void:
 	var seen: Array[float] = []
 	var watch := func(): if bar.visible and bar._settle < 0: seen.append(bar.share)
 	get_tree().process_frame.connect(watch)
+	var early := [false]
+	bar.lifted.connect(func(): early[0] = main.menus.is_open(), CONNECT_ONE_SHOT)
 	await main.to_title()
 	get_tree().process_frame.disconnect(watch)
+	_check("loading: hides no menu that already works", not early[0] and main.menus.is_open())
 	var rising := range(1, seen.size()).all(func(k): return seen[k] >= seen[k - 1])
 	_check("loading: the bar rises in steps (%d frames)" % seen.size(), seen.size() > 8 and rising and seen[0] == 0 and seen[-1] > .8)
 	_check("loading: names the city and gives a tip", bar._city == Data.CITIES[Game.city] and bar.tip >= 0 and bar.share == 1)
@@ -721,6 +724,13 @@ func _run() -> void:
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts with all trash back (%d)" % main.world.trash.alive_total, main.world.trash.alive_total == full)
 	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0)
+	await main.to_title()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	main.menus.play_new.emit()
+	await _until(func(): return bar.share > .3)
+	Input.joy_connection_changed.emit(Controls.pad_id, false)
+	await _until(func(): return main.state == "play" and not main._busy)
+	_check("controller: losing the pad during loading pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
 
 	DirAccess.remove_absolute(Game.save_path)
 	print("SMOKE %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))

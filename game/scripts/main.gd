@@ -14,6 +14,7 @@ var loading: LoadScreen
 var state := "title"
 var _autosave := 0.0
 var _busy := false
+var _pad_gone := false           ## a controller went away during loading
 var _effects_warmed := false
 var _title_t := 0.0
 
@@ -49,7 +50,9 @@ func _ready() -> void:
 		start(Game.city))
 	menus.travel.connect(start)
 	menus.to_title.connect(to_title)
-	Controls.pad_lost.connect(func(_id): _open_screen("pause"))
+	Controls.pad_lost.connect(func(_id):
+		_pad_gone = _busy
+		_open_screen("pause"))
 	menus.apply_video()
 	Game.zone_restored.connect(_pad)
 	if OS.get_cmdline_user_args().has("--smoke"):
@@ -155,16 +158,18 @@ func to_title() -> void:
 	player.cam.override = true
 	hud.visible = false
 	player.rig.set_first_person(false)
-	menus.open("title")
 	Controls.show_cursor()
 	Sfx.music_single("title")
 	Sfx.ambience({world.def.ambience_ruin[0]: .5})
 	loading.close()
+	await loading.lifted      # no button works before it can be seen
+	menus.open("title")
 
 
 func start(city: String) -> void:
 	if _busy:
 		return
+	_pad_gone = false
 	menus.close_all()
 	_share_screen()
 	for h in _huds():
@@ -194,7 +199,7 @@ func start(city: String) -> void:
 	store()
 	if loading.visible:
 		loading.close()
-	if Controls.seat_lost():      # a controller went away during loading
+	if _pad_gone:
 		_open_screen("pause")
 
 

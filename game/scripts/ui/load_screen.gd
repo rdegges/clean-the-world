@@ -3,6 +3,8 @@ extends Control
 ## Covers the screen while a city is built: its name, how far it is, and one tip.
 ## CityWorld.pace() reports the progress and lets frames through, so the bar moves.
 
+signal lifted                            ## the words are gone and the city begins to show
+
 const BACK := Color(.02, .02, .022)      ## the colour of the engine's own start-up screen
 const SETTLE := 3                        ## frames of the finished city to draw first: they are slow
 const FADE := .5
@@ -13,7 +15,7 @@ const TIPS := [
 	"Stand still on the steel plate to unload your hopper.",
 	"Clear 90% of a district, and life does the rest.",
 	"Dig into the foot of a pile, and what lies on top comes down.",
-	"Falling trash damages whatever it lands on.",
+	"Heavy trash crushes smaller things when it falls.",
 	"Scrap you leave behind gathers into a bundle and waits for you.",
 	"Circuits are worth the most. Look for old electronics.",
 	"Wrecked signs, barriers and rubble in the streets pay too.",
@@ -68,7 +70,10 @@ func _process(dt: float) -> void:
 	if _settle > 0:
 		_settle -= 1
 		return
+	var was := _shown
 	_shown -= minf(dt, .05) / FADE      # the first frames can take long: still show the fade
+	if was > .5 and _shown <= .5:
+		lifted.emit()
 	queue_redraw()
 	if _shown <= 0:
 		hide()
