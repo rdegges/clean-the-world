@@ -18,6 +18,9 @@ var _t := 0.0
 var _burst := {}
 var _nav := 0.0
 var _hold := 0.0
+var _held := false               ## the buy button went down in here. It is also the jump button.
+var _still := false              ## the stick that walked here has not been let go yet
+var _under := "?"                ## node the pointer lay on when the web opened: it did not choose that one
 var _drag := false
 var _moved := 0.0
 var _confirm := 0.0
@@ -62,6 +65,9 @@ func open(who := Seat.new()) -> void:
 	_goal = pos[cur]
 	view = _goal
 	_hold = 0
+	_held = false
+	_still = true
+	_under = "?"
 	grab_focus.call_deferred()
 	Sfx.play("ui_open", -8)
 
@@ -102,7 +108,11 @@ func _gui_input(e: InputEvent) -> void:
 			_goal = view
 		else:
 			var h := _at(e.position)
-			if h != "" and h != cur:
+			if _under == "?":
+				_under = h
+			if h != _under:
+				_under = ""
+			if h != "" and h != _under and h != cur:
 				cur = h
 				Sfx.play("ui_move", -16)
 	elif e is InputEventMouseButton:
@@ -155,7 +165,8 @@ func _process(dt: float) -> void:
 			_burst.erase(k)
 	var n := Input.get_vector(seat.act("ui_left"), seat.act("ui_right"), seat.act("ui_up"), seat.act("ui_down"))
 	_nav -= dt
-	if n.length() > .5:
+	_still = _still and n.length() > .5
+	if n.length() > .5 and not _still:
 		if _nav <= 0:
 			_nav = .24
 			_move(n.normalized())
@@ -164,7 +175,10 @@ func _process(dt: float) -> void:
 	if seat.just("ui_accept"):
 		buy()
 		_hold = 0
-	elif seat.pressed("ui_accept"):   # hold to keep buying
+		_held = true
+	elif not seat.pressed("ui_accept"):
+		_held = false
+	elif _held:   # hold to keep buying
 		_hold += dt
 		if _hold > .45:
 			_hold = .33

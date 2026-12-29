@@ -1,6 +1,7 @@
 class_name ReadyLine
 ## "[TAB]  3 upgrades ready", under the Watts on the overlay. It shows for a while when one more upgrade comes within
-## reach, and at a place that turns scrap into Watts. Otherwise it stays away.
+## reach, and at a place that turns scrap into Watts. Otherwise it stays away,
+## and it waits while the interact prompt or the travel list has something to say.
 
 const SHOW := 8.0
 const CHECK := .25          ## seconds between two looks at the prices
@@ -11,31 +12,35 @@ var _known: Array[String] = []
 var _left := 0.0
 var _new := 0.0             ## 1 when an upgrade was just added, then falls
 var _wait := 0.0
-var _seen := false          ## the game was paused, so the player may have looked at the web
 var _y := 0.0
 
 
 func tick(player: Player, dt: float) -> void:
 	if player.get_tree().paused:
-		_seen = true
 		return
 	_wait -= dt
-	if _wait <= 0 or _seen:
+	if _wait <= 0:
 		_wait = CHECK
 		var now := Game.ready_upgrades()
-		if _seen:
-			_left = 0
-		elif now.any(func(id): return not id in _known):
+		if now.any(func(id): return not id in _known):
 			_left = SHOW
 			_new = 1
-		_seen = false
 		_known = now
 		count = now.size()
-	_left -= dt
+	var waits: bool = player.travel.open or player.interact.best.get("text", "") != ""
+	if not waits:
+		_left -= dt
 	_new = maxf(0, _new - dt * .8)
 	var lesson := Game.tutorial < 5 and Game.skills.is_empty()      # the first purchase has its own hint
-	var on := count > 0 and not lesson and (_left > 0 or player.near_base or player.near_pad)
+	var on := count > 0 and not lesson and not waits and (_left > 0 or player.near_base or player.near_pad)
 	alpha = move_toward(alpha, 1.0 if on else 0.0, dt * 3)
+
+
+## The player just looked at the upgrades, so none of them is news.
+func seen() -> void:
+	_known = Game.ready_upgrades()
+	count = _known.size()
+	_left = 0
 
 
 func text(seat: Seat) -> String:

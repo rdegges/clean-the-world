@@ -356,12 +356,28 @@ func _travel() -> void:
 	Game.stat.relay = 1
 	await _frames(3)
 	_check("the overlay shows what the interact button does", main.hud._hint.ends_with("]  Travel"))
+	var line: ReadyLine = main.hud._ready_line
+	var watts := Game.watts
+	var had := Game.skills.duplicate()
+	Game.skills = {"d_pow": 1}      # past the lesson on the first purchase
+	Game.watts = 1000
+	line.alpha = 1
+	line._left = ReadyLine.SHOW
+	await _until(func(): return line.alpha == 0 and line.count > 0, 3)
+	_check("ready line: waits behind the travel prompt", line.alpha == 0 and line.count > 0 and line._left > ReadyLine.SHOW - .5)
 	await _press(JOY_BUTTON_X)
 	_check("travel lists the other places in order", list.open and p.locked() and main.hud._hint == "" and
 		list.rows.map(func(r): return r.name) == [w.def.zones[0].name, w.def.zones[1].name, w.def.zones[4].name])
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("controller: the D-pad moves in the list and leaves the map closed", list.cur == 1 and not main.menus.is_open())
+	_check("ready line: waits behind the travel list", list.open and line.alpha == 0 and line._left > ReadyLine.SHOW - .5)
 	await _press(JOY_BUTTON_START)
+	Game.stat.relay = 0      # as if the player stepped away: no prompt
+	await _until(func(): return line.alpha >= 1, 3)
+	_check("ready line: comes back after the prompt", line.alpha >= 1)
+	Game.stat.relay = 1
+	Game.skills = had
+	Game.watts = watts
 	_check("the pause button closes the list first", not list.open and not main.menus.is_open() and not get_tree().paused)
 	await _press(JOY_BUTTON_X)
 	p.dash_cd = 0
@@ -806,6 +822,34 @@ func _run() -> void:
 	await _tap("ui_cancel")
 	await _frames(5)
 	_check("upgrade screen closes", not main.tree.visible and not get_tree().paused)
+	# On a controller, walking and jumping share the stick and button of the web.
+	var ranks := Game.skills.duplicate()
+	var opens_on := Game.ready_upgrades()[0]
+	_stick(JOY_AXIS_LEFT_Y, -1, 0)
+	var jump := InputEventJoypadButton.new()
+	jump.button_index = JOY_BUTTON_A
+	jump.pressed = true
+	Input.parse_input_event(jump)
+	await _frames(3)
+	await _press(JOY_BUTTON_BACK)
+	await get_tree().create_timer(1.2).timeout
+	_check("a held stick and jump button do nothing in the web", main.tree.visible and main.tree.cur == opens_on and Game.skills == ranks)
+	jump = jump.duplicate()
+	jump.pressed = false
+	Input.parse_input_event(jump)
+	_stick(JOY_AXIS_LEFT_Y, 0, 0)
+	await _frames(3)
+	jump = jump.duplicate()
+	jump.pressed = true
+	Input.parse_input_event(jump)
+	await get_tree().create_timer(1.2).timeout
+	jump = jump.duplicate()
+	jump.pressed = false
+	Input.parse_input_event(jump)
+	await _frames(3)
+	_check("holding the button in the web buys further ranks", Game.rank(opens_on) > ranks.get(opens_on, 0) + 1)
+	main.tree.close()
+	await _until(func(): return not p._air, 3)      # that button made it jump before the web opened
 	await _until(func(): return p.rig._ranks == Evolution.bought(true), 5)
 	_check("the robot in play wears the new parts", p.rig._ranks.c_batt == Game.rank("c_batt") and p.rig.parts.Torso.has_node("Fit"))
 	await _tap("pause")
@@ -920,7 +964,7 @@ func _run() -> void:
 	get_tree().quit(1 if _failed else 0)
 
 
-## Every rank of every upgrade must change a robot, at every tier that robot can have, and the popup must point it out.
+## The line under the Watts must come with news, or at the Reclaimer, and else stay away.
 func _check_ready(p: Player) -> void:
 	var line: ReadyLine = main.hud._ready_line
 	var had := Game.skills.duplicate()
@@ -943,6 +987,10 @@ func _check_ready(p: Player) -> void:
 	Game.add_watts(12)      # enough for Wider Hopper or Magnet Coil
 	await _until(func(): return line.alpha >= 1, 3)
 	_check("ready line: counts what can be bought, away from the Reclaimer too", line.count == 2 and not p.near_base and line.text(p.seat).ends_with("]  2 upgrades ready"))
+	await _tap("pause")
+	await _tap("ui_cancel")
+	await _frames(3)
+	_check("ready line: a pause does not use up the notice", not get_tree().paused and line._left > 1 and line.alpha >= 1)
 	line._left = .1
 	await _until(func(): return line.alpha == 0, 3)
 	_check("ready line: leaves when it has been read", line.alpha == 0 and line.count == 2)
@@ -955,6 +1003,7 @@ func _check_ready(p: Player) -> void:
 	Game.recompute()
 
 
+## Every rank of every upgrade must change a robot, at every tier that robot can have, and the popup must point it out.
 func _check_looks(show: UpgradeShow) -> void:
 	var missing := []
 	for id in Data.SKILLS:
