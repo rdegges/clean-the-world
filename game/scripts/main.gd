@@ -280,7 +280,7 @@ func _process(dt: float) -> void:
 		_autosave += dt
 		if _autosave > 45:
 			_autosave = 0
-			store()
+			store(false)
 
 
 func _notification(what: int) -> void:
@@ -288,9 +288,12 @@ func _notification(what: int) -> void:
 		store()
 
 
-## Write progress to disk. Does nothing while a city is still loading.
-func store() -> void:
+## Write progress to disk. Does nothing while a city is still loading. `leaving`: running streaks are paid out first.
+func store(leaving := true) -> void:
 	if world and is_instance_valid(world.trash) and world.trash.ready_:
+		if leaving:
+			for p in players:
+				p.streak.finish()
 		world.trash.store()
 		world.bundles.store()
 		Game.save()

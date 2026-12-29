@@ -155,6 +155,9 @@ An item with `"volatile": true` in the catalogue does not break at its last blow
 damages everything around it, and other volatile items follow one by one. All of it counts for the player (`by`) who struck first. Only
 `damage()` lights a fuse, so loading is quiet, and `_hush` keeps piles that fall during the sweep of a district from exploding. A blast pushes players and does not hurt them.
 
+`player/break_streak.gd` counts the breaks of one player and pays for them when the streak ends. It also draws the readout beside the
+reticle, together with the Rhythm Drive bonus. `Main.store()` pays running streaks out before a city closes; an autosave does not.
+
 Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count towards a district.
 
 ### Time capsules

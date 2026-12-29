@@ -784,6 +784,8 @@ func _coop() -> void:
 	Game.zone_restored.emit(main.world.key, 0)
 	await _frames(3)
 	_check("co-op: a restored district shows only the card", a.flight == null and b.flight == null and not main.hud._card.is_empty())
+	field.item_broken.emit(field.alive.find(1), 1, b)
+	_check("co-op: each player has their own streak", b.streak.count == 1 and a.streak.count == 0)
 	# Player 2 collects and unloads on their own; the watts are shared.
 	b.spawn_at(main.world.reclaimer.to_global(Unloader.PLATE), 0)
 	b.hopper[2] = 5
@@ -1275,6 +1277,66 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	tf.hold_zones = false
 
 
+## Quick breaks count up, pay when they end, and belong to one player.
+func _streaks(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var s := p.streak
+	var watts := Game.watts
+	s.finish()
+	s._paid_t = 0
+	var small := []
+	var big := -1
+	for i in t.count:
+		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and t.pos[i].distance_to(p.position) > 25:
+			if Data.trash[t.type[i]].tier <= 2 and small.size() < 60 and not Data.trash[t.type[i]].has("volatile"):
+				small.append(i)
+			elif Data.trash[t.type[i]].tier >= 5 and t.hp[i] == t.hp0[i]:
+				big = i
+	s.set_process(false)      # this test moves the clock itself
+	var quake: float = Game.stat.quake
+	Game.stat.quake = 0
+	var smash := func(n: int, by: Player) -> void:
+		for q in n:
+			var i: int = small.pop_back()
+			if not t.damage(i, 1e6, t.pos[i], by):
+				_check("streak: test trash breaks", false)
+	smash.call(4, null)
+	_check("streak: bots do not count", s.count == 0)
+	smash.call(2, p)
+	s._process(2.0)
+	_check("streak: two breaks show nothing yet", s.count == 2 and s.share() == 0)
+	smash.call(8, p)
+	s._process(2.0)
+	_check("streak: a break in time adds to it", s.count == 10 and is_equal_approx(s.share(), .10))
+	t.damage(big, .01, t.pos[big], p)
+	s._process(2.0)
+	t.damage(big, .01, t.pos[big])
+	_check("streak: a hit on something big keeps it alive, a bot's does not", s.count == 10 and is_equal_approx(s.left, .5))
+	p.flight = CamFlight.new()
+	s._process(9.0)
+	p.flight.free()
+	p.flight = null
+	_check("streak: waits while the camera is away", s.count == 10)
+	var due := s.worth()
+	var had := Game.watts
+	s._process(1.0)
+	_check("streak: pays its share when it ends (%.2f W)" % due, s.count == 0 and due > 1 and absf(Game.watts - had - due) < .01 and s.paid == due)
+	s.finish()
+	_check("streak: pays once", absf(Game.watts - had - due) < .01)
+	smash.call(30, p)
+	_check("streak: the bonus stops at a quarter", s.count == 30 and s.share() == BreakStreak.CAP)
+	s._process(.1)
+	_check("streak: the top note sounds", s._note == BreakStreak.TOP and not s._ring)
+	main.store(false)
+	_check("streak: an autosave does not end it", s.count == 30)
+	had = Game.watts
+	main.store()
+	_check("streak: leaving pays it out first", s.count == 0 and Game.watts > had)
+	Game.stat.quake = quake
+	Game.watts = watts
+	s.set_process(true)
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -1487,6 +1549,7 @@ func _run() -> void:
 	await _frames(10)
 	_check("trash breaks", w.trash.alive_total < full)
 	await _hits_ok(p)
+	_streaks(p)
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:
@@ -1565,10 +1628,16 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _until(func(): return p.carried < p.capacity() * .9, 8)
 	_check("first armful leaves the hopper", p.carried > 0 and p.carried < p.capacity() * .9)
+	for q in BreakStreak.LEAST:
+		w.trash.item_broken.emit(best, 1, p)
+	p.streak.left = .1
+	await _until(func(): return p.streak.count == 0, 3)
+	_check("streak: ends and pays behind the ring of the press", p.unloader.owns_punch() and p.streak.count == 0 and p.streak._paid_t > 0)
+	var extra := p.streak.paid
 	await _until(func(): return p.carried <= 0, 20)
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
-	await _until(func(): return Game.watts > 0, 8)
-	_check("scrap turns into watts", Game.watts > 0)
+	await _until(func(): return Game.watts > extra, 8)
+	_check("scrap turns into watts", Game.watts > extra)
 	await _rhythm()
 	p.battery = 5
 	await _until(func(): return p.battery >= Game.stat.battery, 5)

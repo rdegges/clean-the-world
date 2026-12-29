@@ -54,6 +54,7 @@ var _low_told := 0
 var unloader: Unloader
 var interact := Interact.new()
 var travel: PadTravel
+var streak: BreakStreak
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -87,6 +88,9 @@ func _ready() -> void:
 	travel.player = self
 	add_child(travel)
 	interact.add(travel.offer)
+	streak = BreakStreak.new()
+	streak.player = self
+	add_child(streak)
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
