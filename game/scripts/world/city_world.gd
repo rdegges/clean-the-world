@@ -27,6 +27,7 @@ var shards: Shards
 var bundles: ScrapBundles
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
+var pad_of: Array[int] = []            ## the district of each pad
 
 var _noise := FastNoiseLite.new()
 var _heal := PackedFloat32Array()
@@ -228,7 +229,8 @@ func add_pad(zi: int) -> void:
 		at.z = lerpf(at.z, def.base.z, .1)
 		at.y = height_at(at.x, at.z)
 	pads.append(at)
-	pad_zones.append(ChargeZone.make(self, at, 3.0, false))
+	pad_of.append(zi)
+	pad_zones.append(ChargeZone.make(self, at, Player.PAD_R, false))
 	var m := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = 1.5

@@ -122,9 +122,14 @@ func _process(dt: float) -> void:
 		_hauled = _hauled or player.carried >= player.capacity() * .8
 		_hint = _tutorial()
 		var un := player.unloader
-		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() else 0.0
+		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() and not player.locked() else 0.0
 		if _idle > 1.0:
 			_hint = "Stand still to unload" if un.spot() != Vector3.INF else "Step onto the steel plate to unload"
+		var ask: String = player.interact.best.get("text", "")
+		if ask != "" and (_hint == "" or _idle > 1.0):      # a lesson goes first, the unload reminder does not
+			_hint = "[%s]  %s" % [player.seat.glyph("interact"), ask]
+		if player.travel.open:
+			_hint = ""
 	queue_redraw()
 
 
@@ -310,6 +315,8 @@ func _draw() -> void:
 		_text(Vector2(c.x, H - 210 - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
 	if not _card.is_empty():
 		_draw_card(c)
+	if player.travel.open:
+		player.travel.draw(self)
 	if _flash > 0:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(.8, .95, .6, _flash * _flash * .22))
 	if _fade > .004:

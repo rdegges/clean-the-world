@@ -132,7 +132,7 @@ const SKILLS := {
 	"l_lucky": ["logistics", "Prospector", "+1.5% chance per rank that trash hides a power cell.", 5, 900, 1.9, 0, [["l_scan", 2]], {"lucky": ["+", .015]}, [4, 3]],
 	"l_smelt": ["logistics", "Doctrine: Smelter", "All scrap is worth x1.6, but the press runs 40% slower.", 1, 1000, 1, 1, [["l_circ", 1]], {"value": ["x", .6], "press": ["x", -.4]}, [5, -1]],
 	"l_over": ["logistics", "Doctrine: Overdrive", "The press runs x3 faster and every unit pressed recharges you.", 1, 1000, 1, 1, [["l_circ", 1]], {"press": ["x", 2.0], "charge_on_deposit": ["+", .5]}, [5, 0]],
-	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can drop off scrap and recharge.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
+	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can drop off scrap, recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
 	# --- SWARM
 	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
 	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
