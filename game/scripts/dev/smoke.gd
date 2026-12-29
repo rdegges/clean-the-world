@@ -1393,8 +1393,10 @@ func _milestones() -> void:
 	_check("milestones: the bloom is on cleared ground", w._mass[w._cell(at.x, at.y)] < w._mass0[w._cell(at.x, at.y)] * .5)
 	var healed := w.heal_at(at.x, at.y)
 	await _frames(3)
-	_check("milestones: a quarter gives Watts and a line (%s)" % ms.news.get("gift", ""), past[Z].size() == 1 and Game.watts >= had + 1 and
-		ms.news.get("name") == "Old Town" and ms.news.text == "25% cleared")
+	# The checks before this one can bring another district to a quarter as well, and then its line shows first.
+	var told := ([ms.news] + ms._waiting).filter(func(n): return n.get("zone", -1) == Z)
+	_check("milestones: a quarter gives Watts and a line %s" % [told], past[Z].size() == 1 and Game.watts >= had + 1 and
+		told.size() == 1 and told[0].name == "Old Town" and told[0].text == "25% cleared")
 	var line: ReadyLine = main.hud._ready_line
 	line._left = ReadyLine.SHOW
 	await get_tree().create_timer(.5).timeout
@@ -1473,6 +1475,17 @@ func _opening_whole() -> void:
 	_check("opening: costs no power and leaves the robot up", left >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
 
 
+## Is the ground level where the robot will stand to try something on an item? At the foot of a pile it would be pushed away.
+func _level(at: Vector3, dir: Vector3) -> bool:
+	var tf: TrashField = main.world.trash
+	for back in 13:
+		for side: float in [-1.2, 0.0, 1.2]:
+			var q := at - dir * (back * .5) + dir.cross(Vector3.UP) * side
+			if absf(tf.floor_height(q.x, q.z) - at.y) > .4:
+				return false
+	return true
+
+
 ## A small thing alone on open ground, one step out of reach.
 func _aim_help(p: Player, who := "aim help") -> void:
 	var w: CityWorld = main.world
@@ -1487,7 +1500,7 @@ func _aim_help(p: Player, who := "aim help") -> void:
 				var d := Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8))
 				var from := tf.pos[i] - d * 5.0
 				p.spawn_at(from, 0)
-				if tf.near(p.chest(), 7.0).size() < 30 and absf(p.position.y - tf.pos[i].y) < .2 and absf(tf.floor_height(tf.pos[i].x, tf.pos[i].z) - p.position.y) < .2 and not w.is_water(from.x, from.z) and not p.test_move(p.global_transform, d * 5.0):
+				if tf.near(p.chest(), 7.0).size() < 30 and absf(p.position.y - tf.pos[i].y) < .2 and absf(tf.floor_height(tf.pos[i].x, tf.pos[i].z) - p.position.y) < .2 and not w.is_water(from.x, from.z) and not p.test_move(p.global_transform, d * 5.0) and _level(tf.pos[i], d):
 					pick = i
 					dir = d
 					break
@@ -1523,11 +1536,16 @@ func _aim_help(p: Player, who := "aim help") -> void:
 		for i in tf.near(tf.pos[pick], 10.0, true):      # pieces of the piles around can roll in
 			if i != pick and i != other:
 				tf._remove(i)
-		p.spawn_at(away.call(extra), atan2(-dir.x, -dir.z))
-		p._vy = 0
+		for q in 8:      # a pile that comes down beside it can push the robot off, or lift it out of reach
+			var to: Vector3 = away.call(extra)
+			if to.is_finite():
+				p.spawn_at(to, atan2(-dir.x, -dir.z))
+				p._vy = 0
+				await _until(func(): return not p._air, 3)
+			await get_tree().create_timer(.4).timeout
+			if to.is_finite() and absf(help._gap(pick) - extra) < .08:
+				break
 		p.battery = Game.stat.battery
-		await _until(func(): return not p._air, 3)
-		await get_tree().create_timer(.4).timeout
 		tf.hp[pick] = 1e6
 	var aim := func() -> void:
 		for q in 6:      # the camera swings round the robot, so it takes a few times
@@ -1538,6 +1556,9 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	var was_third := p.cam.third
 	p.cam.third = true
 	Controls.pad = true
+	var lost := [false]
+	var see := func(): lost[0] = lost[0] or not p.position.is_finite()
+	get_tree().physics_frame.connect(see)
 	await place.call(FAR)
 	var from := p.position
 	_check(who + ": offers what is one step away", p.aim_item < 0 and help.item == pick)
@@ -1604,6 +1625,8 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	await get_tree().create_timer(.4).timeout
 	_check(who + ": the stick slows down over a small thing only (%.2f, %.2f)" % [slow, help.slow(.5)], slow < .75 and help.slow(.5) > .95)
 	_check(who + ": a full push still turns fast", help.slow(1.0) == 1.0)
+	get_tree().physics_frame.disconnect(see)
+	_check(who + ": the robot never leaves the world", not lost[0])
 	p.cam.third = was_third
 	tf._remove(pick)
 	tf._remove(other)
