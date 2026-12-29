@@ -69,7 +69,7 @@ static func owners(w: CityWorld) -> PackedByteArray:
 	var t := w.trash
 	var n := CityWorld.CELLS
 	var zones := w.def.zones.size()
-	var votes := {}      # cell -> units for each district
+	var votes := {}      # cell -> share of each district's trash, so that a small one keeps its ground where two overlap
 	for i in t.count:
 		if not t.wreck.has(i):
 			var c := w._cell(t.home[i].x, t.home[i].y)
@@ -78,7 +78,7 @@ static func owners(w: CityWorld) -> PackedByteArray:
 					var none := PackedFloat32Array()
 					none.resize(zones)
 					votes[c] = none
-				votes[c][t.zone[i]] += Data.TIER_UNITS[Data.trash[t.type[i]].tier - 1]
+				votes[c][t.zone[i]] += Data.TIER_UNITS[Data.trash[t.type[i]].tier - 1] / t.zone_mass0[t.zone[i]]
 	var out := PackedByteArray()
 	out.resize(n * n)
 	for c in n * n:
