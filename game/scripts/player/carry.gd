@@ -210,7 +210,9 @@ func _preview() -> Vector3:
 		var fraction := space.cast_motion(_sweep)[0]
 		var hit := fraction < 1.0
 		var at := _sweep.transform.origin + _sweep.motion * fraction
-		dots.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * (.40 if hit else .13)), at))
+		# Keep a close landing from covering the reticle in first person.
+		var size := minf(.40 if hit else .13, player.cam.cam.global_position.distance_to(at) * (.045 if hit else .025))
+		dots.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), at))
 		if hit:
 			dots.visible_instance_count = i + 1
 			return at
