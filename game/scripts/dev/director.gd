@@ -245,14 +245,25 @@ func _step(k: String, v: String) -> void:
 			var n := v.split_floats(",")
 			_almost(int(n[0]), Vector2(n[1], n[2]), deg_to_rad(n[3]) if n.size() > 3 else 0.0)
 			await _wait(.6)
-		"hold":
+		"hold":   # action[*strength][+action...],seconds: hold:move_right*.5+photo_up,2
 			var n := v.split(",")
 			for on in [true, false]:
-				var e := InputEventAction.new()
-				e.action = n[0]
-				e.pressed = on
-				Input.parse_input_event(e)
+				for a in n[0].split("+"):
+					var e := InputEventAction.new()
+					e.action = a.get_slice("*", 0)
+					e.pressed = on
+					e.strength = (float(a.get_slice("*", 1)) if "*" in a else 1.0) if on else 0.0
+					Input.parse_input_event(e)
 				await _wait(float(n[1]) if on else .1)
+		"pick":   # text: press the button with this text in the open menu
+			var b: Array = main.menus.find_children("*", "Button", true, false).filter(func(q): return q.text == v)
+			if b.is_empty():
+				push_error("No button: " + v)
+			else:
+				b[0].grab_focus()
+				await _wait(.5)
+				b[0].pressed.emit()
+			await _wait(.4)
 		"at", "p2":
 			var n := v.split_floats(",")
 			if k == "p2":

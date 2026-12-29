@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.16).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.17).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -61,6 +61,10 @@ The map shows the city you are in: its districts, how much trash is left and whe
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
+
+### Photo mode
+
+Pause and select **Photo mode**. The city stands still, and you fly a camera around the robot. You can zoom and roll it. The buttons are on the screen, and you can hide them. Photos are saved without them as PNG files in the folder `Clean the World` in your Pictures folder. The game shows the full path. Photo mode is for one player only.
 
 ### Split screen co-op
 
