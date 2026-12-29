@@ -11,6 +11,7 @@ extends Node
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         item:van_wreck,1   stand in front of trash of one kind   aim   look at it   stat:name,value
 ##         capsule:n[,away]   stand this far from time capsule n (id), looking at it.  capsules   list them
+##         part:zone,share,x,z  clear one district around a point, up to a share of it, without its milestones
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
@@ -212,9 +213,26 @@ func _step(k: String, v: String) -> void:
 			main.hud._flash = 0
 			for q in 160:
 				w.trash._process(.05)
+			if "milestones" in w:
+				w.get("milestones").skip()
 			w._warm_heal()
 			w._apply_air(true)
 			await _wait(.4)
+		"part":
+			var n := v.split_floats(",")
+			var ids := []
+			for i in w.trash.count:
+				if w.trash.alive[i] and w.trash.zone[i] == int(n[0]):
+					ids.append(i)
+			ids.sort_custom(func(a, b): return w.trash.home[a].distance_squared_to(Vector2(n[2], n[3])) < w.trash.home[b].distance_squared_to(Vector2(n[2], n[3])))
+			for i in ids:
+				if w.trash.zone_progress(int(n[0])) >= n[1]:
+					break
+				w.trash._remove(i)
+			if "milestones" in w:
+				w.get("milestones").skip()
+			w._warm_heal()
+			print("WHERE district %d at %.4f of %.0f units" % [int(n[0]), w.trash.zone_progress(int(n[0])), w.trash.zone_mass0[int(n[0])]])
 		"coop", "launch": pass
 		"tap":      # as a real event, so that menus get it too
 			for on in [true, false]:

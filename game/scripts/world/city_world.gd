@@ -15,6 +15,7 @@ var heal := 0.0
 var water_level := -100.0
 var spots := {"perch": [] as Array[Vector3], "meadow": [] as Array[Vector3], "water": [] as Array[Vector3]}
 var trash: TrashField
+var milestones: Milestones
 var scrap: ScrapSim
 var fx: Fx
 var flora: Node3D
@@ -151,6 +152,10 @@ func setup(city: String) -> void:
 	capsules.world = self
 	add_child(capsules)
 	capsules.place()
+	milestones = Milestones.new()
+	milestones.world = self
+	add_child(milestones)
+	milestones.setup()
 	_warm_heal()
 	if ResourceLoader.exists("res://scripts/world/fauna.gd"):
 		fauna = load("res://scripts/world/fauna.gd").new()
@@ -1135,7 +1140,13 @@ func _sample_progress() -> void:
 		_zone_progress[z] = 1.0 if z < restored.size() and restored[z] else trash.zone_progress(z)
 
 
+## What a cell heals towards. Blooms and sower bots add to it, but not where most of the trash still lies.
 func _target_heal(i: int) -> float:
+	var t := _cleared_heal(i)
+	return minf(1.0, t + _boost[i]) if _mass0[i] <= .3 or _mass[i] / _mass0[i] < .5 else t
+
+
+func _cleared_heal(i: int) -> float:
 	var zp := _zone_progress[_zone_of[i]]
 	if _mass0[i] > .3:
 		var loc := 1.0 - clampf(_mass[i] / _mass0[i], 0, 1)
@@ -1208,14 +1219,39 @@ func _cell_near(p: Vector2) -> Vector2i:
 	return Vector2i(((p + Vector2(HALF, HALF)) / CELL).clamp(Vector2.ZERO, Vector2(CELLS - 1, CELLS - 1)))
 
 
-func boost_heal(x: float, z: float, radius: float, amount: float) -> void:
+func boost_heal(x: float, z: float, radius: float, amount: float, most := .35) -> void:
 	var r := int(radius / CELL)
 	var cx := int((x + HALF) / CELL)
 	var cz := int((z + HALF) / CELL)
 	for j in range(maxi(0, cz - r), mini(CELLS, cz + r + 1)):
 		for i in range(maxi(0, cx - r), mini(CELLS, cx + r + 1)):
 			if (i - cx) * (i - cx) + (j - cz) * (j - cz) <= r * r:
-				_boost[j * CELLS + i] = minf(.35, _boost[j * CELLS + i] + amount)
+				_boost[j * CELLS + i] = maxf(_boost[j * CELLS + i], minf(most, _boost[j * CELLS + i] + amount))
+
+
+## Heals a circle at once by up to `step`, instead of in its own time.
+func quicken(x: float, z: float, radius: float, step: float) -> void:
+	var r := ceili(radius / CELL)
+	var c := Vector2i(int((x + HALF) / CELL), int((z + HALF) / CELL))
+	for j in range(maxi(0, c.y - r), mini(CELLS, c.y + r + 1)):
+		for i in range(maxi(0, c.x - r), mini(CELLS, c.x + r + 1)):
+			var k := j * CELLS + i
+			if Vector2(i - c.x, j - c.y).length() * CELL <= radius and _heal[k] < _target_heal(k):
+				_heal[k] = minf(_target_heal(k), _heal[k] + step)
+				_bytes[k] = int(_heal[k] * 255)
+				_dirty = true
+
+
+## How well a bloom would take in a cell of a district: 0 under trash, most on cleared ground that is not green yet,
+## little where no trash ever lay.
+func openness(cx: int, cz: int, zone: int) -> float:
+	if cx < 0 or cz < 0 or cx >= CELLS or cz >= CELLS:
+		return 0.0
+	var i := cz * CELLS + cx
+	if _zone_of[i] != zone or not _land[i]:
+		return 0.0
+	var gone := 1.0 - _mass[i] / _mass0[i] if _mass0[i] > .3 else .35
+	return 0.0 if _mass0[i] > .3 and gone <= .5 else gone * (1.0 - .75 * _target_heal(i))
 
 
 func _process(dt: float) -> void:
@@ -1230,8 +1266,6 @@ func _process(dt: float) -> void:
 		_cursor += 1
 		var h := _heal[i]
 		var t := _target_heal(i)
-		if _mass0[i] <= .3 or _mass[i] / _mass0[i] < .5:
-			t = minf(1.0, t + _boost[i])
 		if absf(t - h) > .002:
 			h = move_toward(h, t, k * (.35 + absf(t - h)))
 			_heal[i] = h

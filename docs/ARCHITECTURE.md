@@ -37,6 +37,10 @@ HOD-7's headlamp (`player/rig.gd`) reads `heal_at()` under the robot: full in ru
 
 A restored district heals in one wave from its middle (`CityWorld._bloom()`), and what is left of its trash goes with it.
 
+`world/milestones.gd` pays for 25, 50 and 75 % of a district: a bloom on its most-cleared ground (`boost_heal()`, sped up with
+`quicken()`), Watts worth 2 % of the district's scrap, and a line on the HUD. The save key `milestones` holds the blooms of each
+district, so nothing is paid twice. A save without the key passes what is already cleared silently.
+
 ## Camera flights
 
 `player/cam_flight.gd` takes the camera away from the player and brings it back: `CamFlight.start(player, seconds, path)`, where
