@@ -26,6 +26,7 @@ var charge: ChargeZone                ## around the Reclaimer
 var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var bundles: ScrapBundles
+var capsules: Capsules
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
 var pad_of: Array[int] = []            ## the district of each pad
@@ -146,6 +147,10 @@ func setup(city: String) -> void:
 	for i in def.zones.size():
 		if st.restored.size() <= i:
 			st.restored.append(false)
+	capsules = Capsules.new()
+	capsules.world = self
+	add_child(capsules)
+	capsules.place()
 	_warm_heal()
 	if ResourceLoader.exists("res://scripts/world/fauna.gd"):
 		fauna = load("res://scripts/world/fauna.gd").new()

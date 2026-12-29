@@ -35,19 +35,44 @@ func _init() -> void:
 	zones = [
 		{"name": "The Cherry Walk", "pos": Vector2(24, -14), "radius": 21.0, "mounds": 11, "bias": .08,
 			"shot": [Vector3(23, 16, 16), Vector3(19, 9, 5), Vector3(25, 0, -8), Vector3(25, 0, -15)],
-			"memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\""},
+			"memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\"",
+			"capsules": [
+				"A pressed blossom in wax paper. On the back, a date, and: \"Best year yet.\"",
+				"A list called \"Things that will still be here.\" The river is first. It is underlined.",
+				"Two ticket stubs and a coat button. The note says: \"She will know.\"",
+			]},
 		{"name": "Salmon Street Springs", "pos": Vector2(20, 62), "radius": 24.0, "mounds": 13, "bias": .3,
 			"shot": [Vector3(22, 15, 36), Vector3(38, 10, 46), Vector3(20, 0, 58), Vector3(19, 1, 61)],
-			"memory": "Forty-one small coins in a dry fountain. You count them twice. You leave them where they are."},
+			"memory": "Forty-one small coins in a dry fountain. You count them twice. You leave them where they are.",
+			"capsules": [
+				"A child's drawing of the fountain. Everyone in it is wet. Everyone in it is smiling.",
+				"A swimming ribbon, third place. The envelope says: \"I did it with my shoes on.\"",
+				"A photograph of strangers, laughing at something just outside the frame.",
+			]},
 		{"name": "Naito Parkway", "pos": Vector2(-3, -34), "radius": 25.0, "mounds": 14, "bias": .5,
 			"shot": [Vector3(-4, 15, 4), Vector3(-3, 9, -16), Vector3(-4, 1, -34), Vector3(-3, 3, -46)],
-			"memory": "A bicycle with a child seat. The bell still works."},
+			"memory": "A bicycle with a child seat. The bell still works.",
+			"capsules": [
+				"A parking ticket, paid in full. An apology is written on the receipt.",
+				"A cassette, labelled \"Stuck on Naito.\" Below, in another hand: \"Not so bad, with you.\"",
+				"A house key on a string. \"Back door. It sticks. Come in anyway.\"",
+			]},
 		{"name": "Old Town", "pos": Vector2(-44, 12), "radius": 36.0, "mounds": 18, "bias": .65,
 			"shot": [Vector3(-47, 17, 50), Vector3(-47.5, 9, 26), Vector3(-47, 2, 14), Vector3(-47, 3, -4)],
-			"memory": "A menu board, chalk under glass: \"Soup today. Tomorrow too, if you'll have us.\""},
+			"memory": "A menu board, chalk under glass: \"Soup today. Tomorrow too, if you'll have us.\"",
+			"capsules": [
+				"A bread recipe in four different hands. The last line says: \"Make too much.\"",
+				"A domino and an unpaid bar tab. Across the tab: \"Next time.\"",
+				"A shop sign: \"Back in 5 minutes.\" On the other side: \"Take what you need.\"",
+			]},
 		{"name": "Steel Bridge Landing", "pos": Vector2(20, -76), "radius": 25.0, "mounds": 14, "bias": .9,
 			"shot": [Vector3(6, 16, -46), Vector3(38, 12, -52), Vector3(22, 2, -78), Vector3(26, 5, -84)],
-			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\""},
+			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\"",
+			"capsules": [
+				"A railway watch. You wind it. It starts at once.",
+				"A jar of river water, labelled \"Before.\" Beside it, an empty jar, labelled \"After.\"",
+				"A letter to whoever gets here first. It is one page long. Most of it is thank you.",
+			]},
 	]
 	air.sky_top = [Color("203444"), Color("075799")]
 	air.sky_horizon = [Color("71808a"), Color("84c9e8")]

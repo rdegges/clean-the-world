@@ -19,7 +19,7 @@ var peaks: Array = []                  ## trash mountains placed by hand: [x, z,
 var seed_ := 1
 
 ## Districts, in the order of difficulty: {"name", "pos": Vector2(x, z), "radius": m, "mounds": n, "bias": 0..1 (share of
-## big trash), "memory": String, "shot": the camera flight when it is restored, [from, to, first look at, last look at]}. Always 5. Bias rises with distance from the base.
+## big trash), "memory": String, "capsules": three lines for the time capsules, "shot": the camera flight when it is restored, [from, to, first look at, last look at]}. Always 5. Bias rises with distance from the base.
 var zones: Array[Dictionary] = []
 
 ## Atmosphere: every value is [ruined, healed] and is blended by the city's healing.

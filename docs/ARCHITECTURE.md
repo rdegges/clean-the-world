@@ -124,6 +124,13 @@ and `INSTANCE_CUSTOM.w` is free.
 
 Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count towards a district.
 
+### Time capsules
+
+`world/capsules.gd` hides three per district inside the piles, from the city's seed. They are not trash items, so `LAYOUT` and the trash
+count stay the same, and they are not memories. The lines are `capsules` in `CityDef.zones`.
+`Capsules.found(city)` lists the opened ones as `{id, zone, line}`. `CityWorld.capsules.all` holds the others, each with `position` and
+`buried`; `opened` fires for each find. Never show the player a buried one, except through the survey pulse.
+
 ### Physics
 
 `world/trash_bodies.gd` gives each item one body on the Jolt server, without nodes. A body is static until something under or
