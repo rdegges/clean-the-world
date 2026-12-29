@@ -6,6 +6,7 @@ signal closed
 
 const STEP := 132.0
 const R := 34.0
+const GLOW := Color(1, .74, .34)
 
 var pos := {}
 var cur := "d_pow"
@@ -21,6 +22,7 @@ var _drag := false
 var _moved := 0.0
 var _confirm := 0.0
 var show_: UpgradeShow
+var _halo := GradientTexture2D.new()      ## light behind an upgrade that can be bought
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -39,6 +41,12 @@ func _ready() -> void:
 		var side := Vector2(-out.y, out.x)
 		var d: Array = s[9]
 		pos[id] = out * (70 + d[0] * STEP) + side * d[1] * STEP * .72
+	_halo.fill = GradientTexture2D.FILL_RADIAL
+	_halo.fill_from = Vector2(.5, .5)
+	_halo.fill_to = Vector2(1, .5)
+	_halo.gradient = Gradient.new()
+	_halo.gradient.set_color(0, Color.WHITE)
+	_halo.gradient.set_color(1, Color(1, 1, 1, 0))
 	show_ = UpgradeShow.new()
 	add_child(show_)
 	visible = false
@@ -48,6 +56,9 @@ func open(who := Seat.new()) -> void:
 	seat = who
 	visible = true
 	_t = 0
+	var can := Game.ready_upgrades()
+	if can.size():
+		cur = can[0]
 	_goal = pos[cur]
 	view = _goal
 	_hold = 0
@@ -243,6 +254,9 @@ func _draw() -> void:
 	draw_colored_polygon(_hex(cc, 46 * zoom, PI / 6), Color(.12, .11, .09))
 	draw_polyline(_hex(cc, 46 * zoom, PI / 6) + PackedVector2Array([_hex(cc, 46 * zoom, PI / 6)[0]]), UiKit.AMBER, 2, true)
 	_txt(cc + Vector2(0, 8 * zoom), "HOD-7", int(24 * zoom), UiKit.TEXT, 1, _fb)
+	for id in Game.ready_upgrades():      # under all nodes, so that no neighbour is tinted
+		var g := R * zoom * (2.35 + .2 * sin(_t * 3.0))
+		draw_texture_rect(_halo, Rect2(_to_screen(pos[id]) - Vector2(g, g), Vector2(g, g) * 2), false, Color(GLOW, .85))
 	for id in pos:
 		_node(id)
 	_panel()
@@ -281,7 +295,7 @@ func _node(id: String) -> void:
 		bg = col.darkened(.62)
 	if s[3] > 0 and r >= s[3]:
 		bg = col.darkened(.3)
-	var edge := col if r > 0 else (Color(.72, .69, .62) if why == "" else (Color(.45, .43, .39) if open_ else Color(.24, .235, .22)))
+	var edge := GLOW if why == "" else (col if r > 0 else (Color(.45, .43, .39) if open_ else Color(.24, .235, .22)))
 	var pts := _hex(c, rr, PI / 6) if s[6] > 0 else PackedVector2Array()
 	if s[6] > 0:
 		draw_colored_polygon(pts, bg)

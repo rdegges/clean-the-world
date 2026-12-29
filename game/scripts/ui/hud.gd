@@ -25,6 +25,7 @@ var _hint := ""
 var _idle := 0.0
 var _hauled := false           ## this player once filled the hopper
 var _flash := 0.0
+var _ready_line := ReadyLine.new()
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -50,6 +51,7 @@ func bind(w: CityWorld, p: Player) -> void:
 	world = w
 	player = p
 	partner = null
+	_ready_line = ReadyLine.new()
 	for o in w.players:
 		if o != p:
 			partner = o
@@ -132,6 +134,7 @@ func _process(dt: float) -> void:
 			_hint = "[%s]  %s" % [player.seat.glyph("interact"), ask]
 		if player.travel.open:
 			_hint = ""
+		_ready_line.tick(player, dt)
 	queue_redraw()
 
 
@@ -220,12 +223,16 @@ func _draw() -> void:
 	_text(Vector2(M + 56, M + 32), Game.fmt(_watts), 46, wc, 0, _fb)
 	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(46 * Game.settings.text_scale)).x
 	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
+	var ly := M + 76
 	if Game.cores > 0 or Game.total_restored() > 0:
+		ly = M + 118
 		var cc := UiKit.CORE.lerp(Color.WHITE, _core_pulse)
 		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34), false)
 		_text(Vector2(M + 56, M + 76), "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"], 28, cc)
 	if world.queued > .5:
 		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.queued)), 22, UiKit.DIM, 0, _fm)
+		ly = M + 154
+	_ready_line.draw(self, M, ly)
 	# --- top right: city and district
 	_text(Vector2(W - M, M + 18), Data.CITIES[world.key].title, 24, UiKit.TEXT, 2, _fs)
 	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)

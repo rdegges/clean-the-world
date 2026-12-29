@@ -277,7 +277,6 @@ func _coop() -> void:
 	await _until(func(): return not b.dead, 8)
 	_check("co-op: and gets back up", not b.dead)
 	# Player 2 keeps playing with their thumbs while player 1 shops.
-	var cursor: String = main.tree.cur
 	Game.skills.d_pow = 1
 	Game.recompute()
 	_stick(JOY_AXIS_LEFT_X, 1, 2)
@@ -287,6 +286,7 @@ func _coop() -> void:
 	hold.pressed = true
 	Input.parse_input_event(hold)
 	await _press(JOY_BUTTON_BACK, 1)
+	var cursor: String = main.tree.cur
 	await get_tree().create_timer(1.6).timeout
 	_check("co-op: held buttons of player 2 do not touch the upgrades of player 1", main.tree.visible and main.tree.cur == cursor and Game.rank("d_pow") == 1)
 	hold = hold.duplicate()
@@ -784,8 +784,13 @@ func _run() -> void:
 			bought += 1
 	_check("upgrades can be bought (%d)" % bought, bought > 0)
 
+	await _check_ready(p)
+	Game.add_watts(5000)
+	main.tree.cur = "b_mem"
+	var cheap := Game.ready_upgrades()
 	await _tap("upgrades")
 	_check("upgrade screen opens and pauses", main.tree.visible and get_tree().paused)
+	_check("the web opens on the cheapest upgrade that is ready", main.tree.cur == cheap[0] and cheap.all(func(id): return Game.cost(id) >= Game.cost(cheap[0])))
 	var show: UpgradeShow = main.tree.show_
 	Game.add_watts(1e6)
 	main.tree.cur = "c_batt"
@@ -916,6 +921,40 @@ func _run() -> void:
 
 
 ## Every rank of every upgrade must change a robot, at every tier that robot can have, and the popup must point it out.
+func _check_ready(p: Player) -> void:
+	var line: ReadyLine = main.hud._ready_line
+	var had := Game.skills.duplicate()
+	var watts := Game.watts
+	var at := p.position
+	var lesson := Game.tutorial
+	Game.skills = {}
+	Game.tutorial = 4
+	Game.watts = 9
+	Game.recompute()
+	await _frames(40)
+	_check("ready line: silent while the first purchase is taught", line.alpha == 0)
+	Game.skills = {"d_pow": 5}
+	Game.tutorial = 99
+	Game.watts = 0
+	await _until(func(): return line.count == 0, 2)
+	p.spawn_at(at + Vector3(0, 0, 14), 0)
+	await _until(func(): return line.alpha == 0 and not p.near_base, 3)
+	_check("ready line: hidden while nothing can be bought", line.alpha == 0 and Game.ready_upgrades().is_empty())
+	Game.add_watts(12)      # enough for Wider Hopper or Magnet Coil
+	await _until(func(): return line.alpha >= 1, 3)
+	_check("ready line: counts what can be bought, away from the Reclaimer too", line.count == 2 and not p.near_base and line.text(p.seat).ends_with("]  2 upgrades ready"))
+	line._left = .1
+	await _until(func(): return line.alpha == 0, 3)
+	_check("ready line: leaves when it has been read", line.alpha == 0 and line.count == 2)
+	p.spawn_at(at, 0)
+	await _until(func(): return line.alpha >= 1, 3)
+	_check("ready line: comes back at the Reclaimer", p.near_base and line.alpha >= 1)
+	Game.skills = had
+	Game.tutorial = lesson
+	Game.watts = watts
+	Game.recompute()
+
+
 func _check_looks(show: UpgradeShow) -> void:
 	var missing := []
 	for id in Data.SKILLS:
