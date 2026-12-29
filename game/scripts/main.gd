@@ -55,6 +55,7 @@ func _ready() -> void:
 		_open_screen("pause"))
 	menus.apply_video()
 	Game.zone_restored.connect(_pad)
+	Game.zone_restored.connect(_fly_over)
 	if OS.get_cmdline_user_args().has("--smoke"):
 		var t: Node = load("res://scripts/dev/smoke.gd").new()
 		t.main = self
@@ -143,6 +144,19 @@ func _warm_effects() -> void:
 func _pad(city: String, z: int) -> void:
 	if world and world.key == city:
 		world.add_pad(z)
+
+
+## The camera flies over a district as it comes back to life. Split screen shows only the card: the other player is busy.
+func _fly_over(city: String, z: int) -> void:
+	if state != "play" or _busy or world == null or world.key != city or players.size() != 1 or player.dead or player.flight:
+		return
+	var shot: Array = world.def.zones[z].get("shot", [])
+	if shot.is_empty():
+		return
+	var lift := world.trash.lift_over(shot[0], shot[1])
+	CamFlight.start(player, 6.0, func(u: float) -> Transform3D:
+		var at: Vector3 = shot[0].lerp(shot[1], u) + lift
+		return Transform3D(Basis.looking_at(shot[2].lerp(shot[3], u) - at), at))
 
 
 func to_title() -> void:

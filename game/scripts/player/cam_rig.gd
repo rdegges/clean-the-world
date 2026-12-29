@@ -27,7 +27,7 @@ var third := true:        ## the first player's choice is saved
 		if player.seat.index < 1:
 			Game.third_person = v
 		third = v
-var override := false     ## cutscenes and the title screen drive the camera themselves
+var override := false     ## the title screen drives the camera itself. A CamFlight does not need this: it keeps the rig running
 
 
 ## Render layers in split screen. Each camera leaves out its own body in first person and the arms of the other player.
@@ -150,7 +150,7 @@ func _process(dt: float) -> void:
 	if player.seat.index < 1:
 		Game.cam_dist = dist
 	var b := smoothstep(0, 1, blend)
-	player.rig.set_first_person(blend < .35)
+	player.rig.set_first_person(blend < .35 and not (player.flight and player.flight.away))
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var base := player.shown_pos()
 	# The boom, the shoulder offset and the pivot grow with the robot, so it keeps the same place in the frame.

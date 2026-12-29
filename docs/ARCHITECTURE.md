@@ -35,6 +35,15 @@ All shaders sample it at their world XZ position, so grass, leaves, water, walls
 player cleaned. `CityWorld.heal_at(x, z)` is the same value for scripts, and `CityWorld.heal` is the city average.
 HOD-7's headlamp (`player/rig.gd`) reads `heal_at()` under the robot: full in ruin, off where the street lamps come on.
 
+A restored district heals in one wave from its middle (`CityWorld._bloom()`), and what is left of its trash goes with it.
+
+## Camera flights
+
+`player/cam_flight.gd` takes the camera away from the player and brings it back: `CamFlight.start(player, seconds, path)`, where
+`path` turns 0..1 into a camera transform. While `Player.flight` is set the robot is locked and uses no power, and the HUD shows
+only the card. Presses do nothing for the first second; after that any fresh press skips. If houses or piles are in the way, it cuts
+through black. The flight over a restored district is the `shot` of the zone in its `CityDef`. There are no flights in split screen.
+
 ## Ruins
 
 `CityWorld.place_ruined(model, …)` places a building together with its broken twin (`<model>_ruin.glb`, same footprint).

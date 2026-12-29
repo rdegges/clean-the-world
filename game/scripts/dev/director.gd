@@ -200,6 +200,9 @@ func _step(k: String, v: String) -> void:
 				if w.trash.zone_progress(z) >= .99:
 					w.trash.zone_mass[z] = 0
 					Game.restore_zone(w.key, z)
+			if p.get("flight"):
+				p.flight.free()
+				p.flight = null
 			main.hud._cards.clear()
 			main.hud._card = {}
 			main.hud._toasts.clear()
@@ -217,6 +220,10 @@ func _step(k: String, v: String) -> void:
 				e.pressed = on
 				Input.parse_input_event(e)
 				await _wait(.1)
+		"almost":   # zone,x,z[,yaw]: clear a district down to its last piece, stand in front of a crate near x,z. Then punch: it restores
+			var n := v.split_floats(",")
+			_almost(int(n[0]), Vector2(n[1], n[2]), deg_to_rad(n[3]) if n.size() > 3 else 0.0)
+			await _wait(.6)
 		"at", "p2":
 			var n := v.split_floats(",")
 			if k == "p2":
@@ -747,3 +754,36 @@ func _autopilot(dt: float) -> void:
 	_press("move_right", _side > 0)
 	_press("punch", attack or _smash > 0)
 	_press("sprint", not attack and d.length() > 14)
+
+
+## Everything but the last tenth of a district is gone, and any one more piece restores it.
+func _almost(z: int, near: Vector2, yaw: float) -> void:
+	var t: TrashField = main.world.trash
+	var p: Player = main.player
+	var ahead := Vector3(-sin(yaw), 0, -cos(yaw)) * 1.3
+	var last := -1
+	var order := []
+	t.hold_zones = true
+	for i in t.count:
+		if t.alive[i] and t.zone[i] == z and not t.wreck.has(i):
+			order.append(i)
+			if Data.trash[t.type[i]].tier == 2 and not t.slab[i] and (last < 0 or t.home[i].distance_to(near) < t.home[last].distance_to(near)):
+				last = i
+	seed(5)
+	order.shuffle()
+	for i in order:
+		var before := t.zone_mass[z]
+		if i != last and t.zone_progress(z) < Data.ZONE_RESTORE:
+			t._remove(i)
+			if t.zone_progress(z) >= Data.ZONE_RESTORE:      # one too many: put its mass back
+				t.zone_mass[z] = maxf(before, t.zone_mass0[z] * (1.0 - Data.ZONE_RESTORE) + .01)
+				break
+	for q in 160:
+		t._process(.05)
+	main.world._warm_heal()
+	main.world._apply_air(true)
+	t.zone_mass[z] = t.zone_mass0[z] * (1.0 - Data.ZONE_RESTORE) + .001
+	t.hold_zones = false
+	var at := t.pos[last]
+	p.spawn_at(at - ahead, yaw)
+	p.cam.pitch = deg_to_rad(-24)

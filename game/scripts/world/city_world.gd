@@ -1015,6 +1015,7 @@ func _celebrate(city: String, zone: int) -> void:
 	if city != key:
 		return
 	var at: Vector2 = def.zones[zone].pos
+	_blooms[zone] = 0.0
 	var light := OmniLight3D.new()
 	light.position = Vector3(at.x, 8, at.y + 16)
 	light.omni_range = 24
@@ -1170,6 +1171,38 @@ func _push_heal() -> void:
 	flora.update_growth_visibility(_bytes)
 
 
+const BLOOM_WAIT := 1.2      ## seconds until the camera of a restored district is in place
+const BLOOM_TIME := 3.0      ## seconds for life to run from its middle to its edge
+var _blooms := {}            ## restored district -> seconds since
+
+## A restored district heals in one wave, fast enough to watch, instead of over the next minute.
+func _bloom(dt: float) -> void:
+	for z: int in _blooms.keys():
+		_blooms[z] += dt
+		var mid: Vector2 = def.zones[z].pos
+		var r: float = def.zones[z].radius * 1.35
+		var front: float = r * (_blooms[z] - BLOOM_WAIT) / BLOOM_TIME
+		for i in 4 if front > 0 and front < r else 0:
+			var p := mid + Vector2.from_angle(randf() * TAU) * front
+			if natural_at(p.x, p.y) > .5:
+				fx._fire("life", Vector3(p.x, height_at(p.x, p.y) + .5, p.y), 3.0)
+		var a := _cell_near(mid - Vector2(r, r))
+		var b := _cell_near(mid + Vector2(r, r))
+		for j in range(a.y, b.y + 1):
+			for i in range(a.x, b.x + 1):
+				var c := j * CELLS + i
+				if _zone_of[c] == z and Vector2((i + .5) * CELL - HALF, (j + .5) * CELL - HALF).distance_to(mid) < minf(front, r):
+					_heal[c] = move_toward(_heal[c], _target_heal(c), dt * .5)
+					_bytes[c] = int(_heal[c] * 255)
+		_dirty = true
+		if _blooms[z] > BLOOM_WAIT + BLOOM_TIME + 2.0:
+			_blooms.erase(z)
+
+
+func _cell_near(p: Vector2) -> Vector2i:
+	return Vector2i(((p + Vector2(HALF, HALF)) / CELL).clamp(Vector2.ZERO, Vector2(CELLS - 1, CELLS - 1)))
+
+
 func boost_heal(x: float, z: float, radius: float, amount: float) -> void:
 	var r := int(radius / CELL)
 	var cx := int((x + HALF) / CELL)
@@ -1212,6 +1245,7 @@ func _process(dt: float) -> void:
 			Game.city_state(key).heal = heal
 	_t += dt
 	if _t > .2:
+		_bloom(_t)
 		_mend(_t)
 		_t = 0
 		if _dirty:

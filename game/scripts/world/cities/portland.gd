@@ -34,14 +34,19 @@ func _init() -> void:
 	]
 	zones = [
 		{"name": "The Cherry Walk", "pos": Vector2(24, -14), "radius": 21.0, "mounds": 11, "bias": .08,
+			"shot": [Vector3(23, 16, 16), Vector3(19, 9, 5), Vector3(25, 0, -8), Vector3(25, 0, -15)],
 			"memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\""},
 		{"name": "Salmon Street Springs", "pos": Vector2(20, 62), "radius": 24.0, "mounds": 13, "bias": .3,
+			"shot": [Vector3(22, 15, 36), Vector3(38, 10, 46), Vector3(20, 0, 58), Vector3(19, 1, 61)],
 			"memory": "Forty-one small coins in a dry fountain. You count them twice. You leave them where they are."},
 		{"name": "Naito Parkway", "pos": Vector2(-3, -34), "radius": 25.0, "mounds": 14, "bias": .5,
+			"shot": [Vector3(-4, 15, 4), Vector3(-3, 9, -16), Vector3(-4, 1, -34), Vector3(-3, 3, -46)],
 			"memory": "A bicycle with a child seat. The bell still works."},
 		{"name": "Old Town", "pos": Vector2(-44, 12), "radius": 36.0, "mounds": 18, "bias": .65,
+			"shot": [Vector3(-47, 17, 50), Vector3(-47.5, 9, 26), Vector3(-47, 2, 14), Vector3(-47, 3, -4)],
 			"memory": "A menu board, chalk under glass: \"Soup today. Tomorrow too, if you'll have us.\""},
 		{"name": "Steel Bridge Landing", "pos": Vector2(20, -76), "radius": 25.0, "mounds": 14, "bias": .9,
+			"shot": [Vector3(6, 16, -46), Vector3(38, 12, -52), Vector3(22, 2, -78), Vector3(26, 5, -84)],
 			"memory": "The lift operator's log. Last entry: \"Raised for no one. It just felt wrong to leave it down.\""},
 	]
 	air.sky_top = [Color("203444"), Color("075799")]

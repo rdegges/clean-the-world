@@ -94,6 +94,7 @@ var _split_views := []               ## split screen: [transform, projection] of
 
 var _marked := {}                    ## item -> time left (scan)
 var _sweep: Array[int] = []
+var _sweep_wait := 0.0
 
 
 func _key(x: float, z: float) -> int:
@@ -1022,6 +1023,15 @@ func zone_progress(z: int) -> float:
 	return 1.0 - zone_mass[z] / zone_mass0[z] if zone_mass0[z] > 0 else 1.0
 
 
+## How far a straight camera path must go up to pass over the piles that still stand below it.
+func lift_over(from: Vector3, to: Vector3, room := 2.5) -> Vector3:
+	var up := 0.0
+	for k in 41:
+		var p := from.lerp(to, k / 40.0)
+		up = maxf(up, floor_height(p.x, p.z) + room - p.y)
+	return Vector3(0, up, 0)
+
+
 func near(p: Vector3, r: float, buried := false) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	near_into(out, p, r, buried)
@@ -1224,10 +1234,19 @@ func mark(p: Vector3, r: float) -> int:
 
 ## Clear whatever is left of a district, gently.
 func sweep_zone(z: int) -> void:
+	var fresh: Array[int] = []
 	for i in count:
 		if alive[i] and zone[i] == z and not wreck.has(i):
-			_sweep.append(i)
-	_sweep.shuffle()
+			fresh.append(i)
+	# From the middle outwards, together with the bloom. The last one goes first.
+	if _sweep.is_empty():
+		_sweep_wait = CityWorld.BLOOM_WAIT
+	var mid: Vector2 = world.def.zones[z].pos
+	var far := {}
+	for i in fresh:
+		far[i] = home[i].distance_to(mid) + randf() * 6.0
+	fresh.sort_custom(func(a, b): return far[a] > far[b])
+	_sweep = fresh + _sweep      # a sweep that already runs ends first
 
 
 func _process(dt: float) -> void:
@@ -1262,7 +1281,8 @@ func _process(dt: float) -> void:
 			_push(i, -1, _scan_flash(i))
 	for slot in expired:
 		_marked.erase(_expired[slot])
-	if not _sweep.is_empty():
+	_sweep_wait -= dt
+	if _sweep_wait <= 0 and not _sweep.is_empty():
 		for n in mini(ceili(dt * 60 * maxf(1, _sweep.size() / 160.0)), _sweep.size()):
 			var i: int = _sweep.pop_back()
 			if alive[i]:
