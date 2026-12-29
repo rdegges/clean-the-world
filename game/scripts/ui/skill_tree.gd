@@ -11,6 +11,7 @@ var pos := {}
 var cur := "d_pow"
 var view := Vector2.ZERO
 var zoom := .82
+var seat := Seat.new()           ## who opened it. In split screen the other player may still hold buttons.
 var _goal := Vector2.ZERO
 var _t := 0.0
 var _burst := {}
@@ -40,7 +41,8 @@ func _ready() -> void:
 	visible = false
 
 
-func open() -> void:
+func open(who := Seat.new()) -> void:
+	seat = who
 	visible = true
 	_t = 0
 	_goal = pos[cur]
@@ -102,7 +104,7 @@ func _gui_input(e: InputEvent) -> void:
 func _input(e: InputEvent) -> void:
 	if not visible:
 		return
-	if e.is_action_pressed("ui_cancel") or e.is_action_pressed("upgrades") or e.is_action_pressed("pause"):
+	if e.is_action_pressed(seat.act("ui_cancel")) or e.is_action_pressed("upgrades") or e.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
 
@@ -111,7 +113,7 @@ func buy() -> void:
 	if Game.buy(cur):
 		var major: bool = Data.SKILLS[cur][6] > 0
 		Sfx.play("upgrade_major" if major else "upgrade", -3)
-		Controls.rumble(.3, .5 if major else .25, .12)
+		seat.rumble(.3, .5 if major else .25, .12)
 		_burst[cur] = 1.0
 	else:
 		Sfx.play("denied", -10)
@@ -125,7 +127,7 @@ func _process(dt: float) -> void:
 		_burst[k] -= dt * 1.8
 		if _burst[k] <= 0:
 			_burst.erase(k)
-	var n := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var n := Input.get_vector(seat.act("ui_left"), seat.act("ui_right"), seat.act("ui_up"), seat.act("ui_down"))
 	_nav -= dt
 	if n.length() > .5:
 		if _nav <= 0:
@@ -133,25 +135,25 @@ func _process(dt: float) -> void:
 			_move(n.normalized())
 	else:
 		_nav = 0
-	if Input.is_action_just_pressed("ui_accept"):
+	if seat.just("ui_accept"):
 		buy()
 		_hold = 0
-	elif Input.is_action_pressed("ui_accept"):   # hold to keep buying
+	elif seat.pressed("ui_accept"):   # hold to keep buying
 		_hold += dt
 		if _hold > .45:
 			_hold = .33
 			if Game.locked_reason(cur) == "":
 				buy()
-	var z := Input.get_axis("look_up", "look_down")
+	var z := Input.get_axis(seat.act("look_up"), seat.act("look_down"))
 	if absf(z) > .3:
 		zoom = clampf(zoom * (1 - z * dt * 1.2), .42, 1.4)
-	if Input.is_action_pressed("wave") and Game.skills.size() > 0:
+	if seat.pressed("wave") and Game.skills.size() > 0:
 		_confirm += dt
 		if _confirm > 1.2:
 			_confirm = -99
 			Game.respec()
 			Sfx.play("reboot", -4)
-	elif not Input.is_action_pressed("wave"):
+	elif not seat.pressed("wave"):
 		_confirm = 0
 	view = view.lerp(_goal, 1.0 - exp(-7.0 * dt))
 	queue_redraw()
@@ -234,7 +236,7 @@ func _draw() -> void:
 	var w := _txt(Vector2(350, 62), Game.fmt(Game.watts) + " W", 38, UiKit.AMBER, 0, _fb)
 	draw_texture_rect(UiKit.icon("core", UiKit.CORE), Rect2(390 + w, 32, 34, 34), false)
 	_txt(Vector2(434 + w, 60), str(Game.cores), 34, UiKit.CORE, 0, _fb)
-	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if Controls.pad else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
+	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if _confirm > 0:
 		_txt(Vector2(48, size.y - 70), "Rewiring: refunds all Cores and %d%% of Watts" % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
@@ -356,6 +358,6 @@ func _panel() -> void:
 	if why == "":
 		var b := Rect2(X, by + 48, W, 62)
 		draw_rect(b, B.color.darkened(.25))
-		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install" % ("A" if Controls.pad else "Click"), 30, Color.WHITE, 1, _fb)
+		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install" % ("A" if seat.pad() else "Click"), 30, Color.WHITE, 1, _fb)
 	else:
 		_txt(Vector2(X, by + 76), why, 25, UiKit.WARN.lightened(.25), 0, _fm, W)

@@ -49,7 +49,6 @@ func _add(kind: String, n: int) -> void:
 	b.kind = kind
 	b.tier = _tiers[kind]
 	b.world = world
-	b.player = player
 	b.index = n
 	var a := n * 1.3 + kind.length()
 	var o := world.reclaimer.position + world.reclaimer.basis * Vector3(2.5, 0, -3.5)
@@ -73,7 +72,8 @@ class Bot extends Node3D:
 	var tier := 0
 	var index := 0
 	var world: CityWorld
-	var player: Player
+	var player: Player:                 ## whoever is closest
+		get: return world.nearest(position)
 	var yaw := 0.0
 	var state := "seek"
 	var item := -1
@@ -353,6 +353,12 @@ class Bot extends Node3D:
 	func _hauler(dt: float) -> void:
 		var sp: float = 3.6 * Game.stat.bot_speed * eff()
 		var to: Vector3
+		var cap: float = Game.stat.bot_bin * 3.0 * eff()
+		var loaded := func(p: Player) -> bool: return p.carried > minf(p.capacity() * .45, cap) and not p.near_base
+		var who := world.players[index % world.players.size()]      # split screen: the drones share out, and help whoever needs it
+		for p in world.players:
+			if not loaded.call(who):
+				who = p if loaded.call(p) else who
 		if state == "home":
 			to = home() + Vector3(0, 3.4, 0)
 			if position.distance_to(to) < 1.2:
@@ -361,13 +367,12 @@ class Bot extends Node3D:
 		else:
 			var a := _t * .5 + index * TAU / 4
 			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other
-			to = player.position + Vector3(cos(a) * orbit, 2.6 + player.rig.size + tier * .35 + index * .4, sin(a) * orbit)
-			var cap: float = Game.stat.bot_bin * 3.0 * eff()
-			if position.distance_to(to) < 2.6 and player.carried > minf(player.capacity() * .45, cap) and not player.near_base:
-				load_ = player.take_from_hopper(cap)
+			to = who.position + Vector3(cos(a) * orbit, 2.6 + who.rig.size + tier * .35 + index * .4, sin(a) * orbit)
+			if position.distance_to(to) < 2.6 and loaded.call(who):
+				load_ = who.take_from_hopper(cap)
 				amount = cap
 				for k in 4:
-					world.toss(player.rig.hopper_pos(), position)
+					world.toss(who.rig.hopper_pos(), position)
 				Sfx.play_at("bot_chirp", position, -6)
 				state = "home"
 		var d := to - position

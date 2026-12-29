@@ -78,18 +78,22 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	var p: Player = world.player
-	if p == null:
+	if world.player == null:
 		return
+	var p := world.nearest(middle)
 	var inside := holds(p.position) and not p.dead
-	var full: bool = p.battery >= Game.stat.battery * .995
+	var full := true
+	for q in world.players:      # split screen: everybody in the ring
+		if holds(q.position) and not q.dead:
+			inside = true
+			full = full and q.battery >= Game.stat.battery * .995
 	if inside != _inside:
 		_inside = inside
 		if inside:
 			_flash = 1.0
 			_full = full
 			Sfx.play("charge_on", -5)
-			Controls.rumble(.15, .25, .12)
+			p.seat.rumble(.15, .25, .12)
 		else:
 			Sfx.play("charge_off", -9)
 	if inside and full and not _full:

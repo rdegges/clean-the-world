@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled;
 // The roots take the colour of ground.gdshader's turf, so the lawn has no visible clumps or edges.
 #include "surf.gdshaderinc"
 global uniform vec3 player_pos;
+global uniform vec3 player_pos_2;   // split screen, else far away
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform float fade_begin = 38.;
@@ -48,9 +49,10 @@ void vertex() {
 	w.xz += (dir * bend * mix(.30, .14, turf) + vec2(quiver, -quiver)) * t2;
 	w.y -= bend * bend * .10 * t2;
 	// The robot tramples and parts it.
-	vec2 away = rw - player_pos.xz;
+	vec3 who = distance(rw, player_pos.xz) < distance(rw, player_pos_2.xz) ? player_pos : player_pos_2;
+	vec2 away = rw - who.xz;
 	float pd = length(away);
-	float push = (1. - smoothstep(.35, 1.35, pd)) * (1. - smoothstep(.8, 2., abs(org.y - player_pos.y)));
+	float push = (1. - smoothstep(.35, 1.35, pd)) * (1. - smoothstep(.8, 2., abs(org.y - who.y)));
 	w.xz += away / max(pd, .05) * push * .32 * t;
 	w.y *= 1. - push * .72;
 	VERTEX = root + w * m / max(dot(m[0], m[0]), .001);

@@ -43,6 +43,16 @@ HOD-7 is put together from three modules (body, arms, hopper; tiers 0 to 4) by `
 works out each tier from the upgrades bought; the thresholds are `EVOLVE` and `BOT_EVOLVE` in `core/data.gd`. Bots have
 tiers 0 to 3, one model each.
 
+## Split screen
+
+`Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,
+button names and rumble through: alone it uses the plain actions, in split screen a copy bound to one device (`p0_punch`, `p1_punch`).
+Never read a play action from `Input` directly.
+
+`ui/split_view.gd` holds two viewports that share the world, and each `CamRig` puts its camera in one. There is one `Hud` per player.
+World code that asks "how close is the player" must use `CityWorld.nearest()` or loop over `CityWorld.players`; `CityWorld.player` is only the first.
+In first person each camera leaves out its own body by render layer, so the other player still sees it.
+
 ## Music
 
 One mood plays at a time. `core/sfx.gd` picks it from the city's healing, waits for the next phrase (`music/cues.json`),

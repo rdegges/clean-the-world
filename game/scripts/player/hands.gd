@@ -6,12 +6,13 @@ extends Node3D
 ## same but keeps the fists out of nearby walls.
 
 const SHRINK := .42
-const LAYER := 2                                   ## only our own lamp uses this render layer
+const LAYER := 2                                   ## only our own lamp uses this render layer; the second player has another
 const DIST := [1.02, 1.12, 1.28, 1.48, 1.66]       ## per arms tier
 const REST := [Vector2(.56, -.76), Vector2(.56, -.76), Vector2(.57, -.75), Vector2(.58, -.74), Vector2(.60, -.73)]
 const PUNCH := [1.62, 1.55, 1.46, 1.38, 1.32]      ## how far a punch goes, times the distance
 
 var player: Player
+var layer := LAYER
 var _tier := 0
 var _arms := {}            ## -1 / 1 -> {upper, fore, hand, out, a, b, h}
 var _at := {-1: Vector3.ZERO, 1: Vector3.ZERO}
@@ -29,11 +30,12 @@ var _light: OmniLight3D
 
 func _ready() -> void:
 	scale = Vector3.ONE * SHRINK
+	layer = CamRig.hands_layer(player.seat.index)
 	_light = OmniLight3D.new()
 	_light.light_color = Color(.82, .92, 1.)
 	_light.omni_range = 2.4
 	_light.omni_attenuation = .6
-	_light.light_cull_mask = LAYER
+	_light.light_cull_mask = layer
 	_light.position = Vector3(.25, .9, .1)
 	add_child(_light)
 	player.rig.rebuilt.connect(_copy)
@@ -75,7 +77,7 @@ func _copy() -> void:
 			for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
 				if m is MeshInstance3D:
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					m.layers = LAYER
+					m.layers = layer
 
 
 ## A limb is modelled hanging along -Y with its front at -Z. Point it along d, front towards up.

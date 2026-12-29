@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 //   pose: birds 0 = flying, 1 = wings closed. Insects ignore INSTANCE_CUSTOM.xy and steer themselves.
 #include "surf.gdshaderinc"
 global uniform vec3 player_pos;
+global uniform vec3 player_pos_2;   // split screen, else far away
 
 uniform int kind = 0;            // 0 bird, 1 quadruped, 2 swims with its tail up and down, 3 swims sideways, 4 insect, 5 seal
 uniform float stride = .55;      // leg swing (rad)
@@ -178,6 +179,8 @@ void vertex() {
 			if (i == 0) { q0 = q; } else { q1 = q; }
 		}
 		vec2 away = home.xz + q0.xz - player_pos.xz;
+		vec2 away_2 = home.xz + q0.xz - player_pos_2.xz;
+		if (dot(away_2, away_2) < dot(away, away)) away = away_2;
 		float near = 1. - smoothstep(.6, 2.4, length(away));
 		q0.xz += normalize(away + 1e-4) * near * 1.2;
 		q0.y += near * .5;

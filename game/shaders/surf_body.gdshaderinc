@@ -187,6 +187,9 @@ void fragment() {
 	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * perturbation);
 
 	vec3 tint = pow(COLOR.rgb, vec3(2.2)) * (1. + v_inst.x);
+#ifdef REPAINT
+	tint = tint.bgr;
+#endif
 	vec3 alb = mix(a.rgb, a.rgb * tint * GAIN[int(layer)] * 1.3, d.a);
 	float rough = a.a, metal = d.b;
 	float ao = COLOR.a;

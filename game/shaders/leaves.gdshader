@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 // Foliage cards. Vertex layout is documented in tools/blender/nature.py.
 #include "surf.gdshaderinc"
 global uniform vec3 player_pos;
+global uniform vec3 player_pos_2;   // split screen, else far away
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D atlas_data : filter_linear_mipmap, repeat_disable;
@@ -58,9 +59,11 @@ void fragment() {
 		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
 		float keep = smoothstep(near_fade * .45, near_fade, length(VERTEX));
 		// and keep a window open between the camera and the robot
-		vec3 p = (VIEW_MATRIX * vec4(player_pos + vec3(0., 1.2, 0.), 1.)).xyz;
-		if (p.z < -1. && p.z > -12. && VERTEX.z > p.z + .4) {
-			keep = min(keep, .12 + smoothstep(.7, 1.7, length(VERTEX.xy - p.xy * VERTEX.z / p.z) * p.z / min(VERTEX.z, -.1)));
+		for (int i = 0; i < 2; i++) {
+			vec3 p = (VIEW_MATRIX * vec4((i == 0 ? player_pos : player_pos_2) + vec3(0., 1.2, 0.), 1.)).xyz;
+			if (p.z < -1. && p.z > -12. && VERTEX.z > p.z + .4) {
+				keep = min(keep, .12 + smoothstep(.7, 1.7, length(VERTEX.xy - p.xy * VERTEX.z / p.z) * p.z / min(VERTEX.z, -.1)));
+			}
 		}
 		cut = keep < dith;
 	}

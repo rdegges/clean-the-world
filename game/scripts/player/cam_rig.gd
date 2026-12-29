@@ -21,7 +21,22 @@ var _kick := 0.0
 var _fov_kick := 0.0
 var _t := 0.0
 var _look := Vector2.ZERO
+var third := true:        ## the first player's choice is saved
+	get: return Game.third_person if player.seat.index < 1 else third
+	set(v):
+		if player.seat.index < 1:
+			Game.third_person = v
+		third = v
 var override := false     ## cutscenes and the title screen drive the camera themselves
+
+
+## Render layers in split screen. Each camera leaves out its own body in first person and the arms of the other player.
+static func hands_layer(seat: int) -> int:
+	return Hands.LAYER << 2 * maxi(seat, 0)
+
+
+static func body_layer(seat: int) -> int:
+	return hands_layer(seat) << 1
 
 
 func _ready() -> void:
@@ -29,12 +44,16 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.near = .06
 	cam.far = 1800
-	add_child(cam)
+	if player.view:
+		player.view.add_child(cam)
+		cam.cull_mask &= ~(hands_layer(1 - player.seat.index) | body_layer(player.seat.index))
+	else:
+		add_child(cam)
 	cam.current = true
 	hands = Hands.new()
 	hands.player = player
 	cam.add_child(hands)
-	blend = 1.0 if Game.third_person else 0.0
+	blend = 1.0 if third else 0.0
 	dist = Game.cam_dist
 
 
@@ -57,8 +76,8 @@ func aim_from() -> Vector3:
 
 
 func toggle() -> void:
-	Game.third_person = not Game.third_person
-	if Game.third_person:
+	third = not third
+	if third:
 		dist = maxf(dist, 4.0)
 	Sfx.play("view_toggle", -10)
 
@@ -66,21 +85,21 @@ func toggle() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if player.locked() or override:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and player.seat.mouse() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var s: float = .0022 * Game.settings.mouse_sens
 		yaw -= e.relative.x * s
 		pitch -= e.relative.y * s * (-1.0 if Game.settings.invert_y else 1.0)
-	elif e.is_action_pressed("view"):
+	elif e.is_action_pressed(player.seat.act("view")):
 		toggle()
-	elif e.is_action_pressed("zoom_in"):
-		if Game.third_person:
+	elif e.is_action_pressed(player.seat.act("zoom_in")):
+		if third:
 			dist -= .6
 			if dist < MIN_TP:
 				dist = MIN_TP
-				Game.third_person = false
-	elif e.is_action_pressed("zoom_out"):
-		if not Game.third_person:
-			Game.third_person = true
+				third = false
+	elif e.is_action_pressed(player.seat.act("zoom_out")):
+		if not third:
+			third = true
 			dist = MIN_TP + .3
 		else:
 			dist = minf(MAX_TP, dist + .6)
@@ -119,7 +138,7 @@ func _process(dt: float) -> void:
 	if override:
 		return
 	if not player.locked():
-		var l := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		var l := player.seat.look()
 		# Response curve: fine aim near the centre, fast turns at the edge.
 		var mag := l.length()
 		_look = _look.lerp(l * mag * mag if mag > 0 else Vector2.ZERO, 1.0 - exp(-18.0 * dt))
@@ -127,8 +146,9 @@ func _process(dt: float) -> void:
 		pitch -= _look.y * 2.4 * Game.settings.pad_sens * dt * (-1.0 if Game.settings.invert_y else 1.0)
 	pitch = clampf(pitch, -1.35, 1.2)
 	yaw = wrapf(yaw, -PI, PI)
-	blend = move_toward(blend, 1.0 if Game.third_person and not tight else 0.0, dt * 4.5)
-	Game.cam_dist = dist
+	blend = move_toward(blend, 1.0 if third and not tight else 0.0, dt * 4.5)
+	if player.seat.index < 1:
+		Game.cam_dist = dist
 	var b := smoothstep(0, 1, blend)
 	player.rig.set_first_person(blend < .35)
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
@@ -171,7 +191,7 @@ func _process(dt: float) -> void:
 	if b > .5:
 		for k in 3:
 			ahead.append(cam.global_position.lerp(from, .22 * (k + 1)))
-	player.world.trash.veil(ahead, .15 if b > .5 else .05)
+	player.world.trash.veil(ahead, .15 if b > .5 else .05, player.seat.index)
 	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
 	_fov_kick = lerpf(_fov_kick, 0, 1.0 - exp(-10.0 * dt))
 	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5

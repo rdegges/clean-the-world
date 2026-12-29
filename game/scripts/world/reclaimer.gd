@@ -121,8 +121,9 @@ func _process(dt: float) -> void:
 		if was < .24 and _ram >= .24:
 			Sfx.play_at("bale_done", to_global(Vector3(-.6, 3, 0)), -11, .8)
 			world.fx._fire("dust", to_global(Vector3(-.6, 3.1, .5)), .8)
-			if world.player and world.player.position.distance_to(global_position) < 9:
-				world.player.cam.kick(.025)
+			for p in world.players:
+				if p.position.distance_to(global_position) < 9:
+					p.cam.kick(.025)
 		if _ram >= 1.0:
 			_ram = 0.0
 			_stamp = false

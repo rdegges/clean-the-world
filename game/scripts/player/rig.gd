@@ -46,7 +46,10 @@ var _fill: OmniLight3D   ## keeps the robot readable in the dark, third person o
 
 func _ready() -> void:
 	top_level = true
-	_mat = Mats.surf("robot", {"grime": .20, "tex_scale": 1.6, "edge_light": .24})
+	var look := {"grime": .20, "tex_scale": 1.6, "edge_light": .24}
+	if _second():
+		look.repaint = true
+	_mat = Mats.surf("robot_2" if _second() else "robot", look)
 	_eye = _omni(2.2)
 	_core = _omni(3.0)
 	_fill = _omni(6.5)
@@ -65,9 +68,13 @@ func _ready() -> void:
 	Game.stats_changed.connect(func(): _dirty = true)
 
 
+func _second() -> bool:
+	return player.seat.index == 1
+
+
 func _omni(r: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
-	l.light_color = Color(1, .6, .2)
+	l.light_color = Color(.2, .6, 1) if _second() else Color(1, .6, .2)
 	l.omni_range = r
 	l.light_energy = .35
 	return l
@@ -152,10 +159,11 @@ func _celebrate(k: String) -> void:
 		fx._fire("spark", parts[n].global_position, 1.0 + size * .4)
 	fx._fire("dust", parts["Hopper" if k == "hopper" else "Torso"].global_position, .7 * size)
 	fx._fire("dust", player.position, size)
-	Sfx.play("upgrade_major", -11)
-	Sfx.play("bot_build", -10, .8)
+	if not _second():      # both robots are rebuilt at once
+		Sfx.play("upgrade_major", -11)
+		Sfx.play("bot_build", -10, .8)
 	player.cam.kick(.10)
-	Controls.rumble(.4, .7, .25)
+	player.seat.rumble(.4, .7, .25)
 	Game.toast.emit("%s rebuilt: %s" % [Data.EVOLVE[k].title, Evolution.mark(tiers[k])], "watts")
 
 
@@ -206,8 +214,13 @@ func set_first_person(on: bool) -> void:
 
 
 func _shadows() -> void:
+	var coop := player.seat.index >= 0      # then the other player still sees the body: only our own camera leaves it out
 	for n in _model.find_children("*", "MeshInstance3D", true, false):
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp and not coop else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		n.layers = CamRig.body_layer(player.seat.index) if fp and coop else 1
+	for n in _pile.get_children():
+		if n is GeometryInstance3D:
+			n.layers = CamRig.body_layer(player.seat.index) if fp and coop else 1
 
 
 func _rot(n: String, v: Vector3, k: float) -> void:
@@ -227,7 +240,7 @@ func _process(dt: float) -> void:
 	position = p.shown_pos()
 	var hv := Vector2(p.velocity.x, p.velocity.z)
 	var spd := hv.length()
-	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or Input.is_action_pressed("punch") and not p.locked()
+	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or player.seat.pressed("punch") and not p.locked()
 	var un := p.unloader
 	var want := body_yaw
 	if un.busy() and not fp:      # face the press
@@ -362,10 +375,10 @@ func _process(dt: float) -> void:
 	parts.Hopper.rotation.x = (_surge * .46 + _compression * .36) * (1.0 - lift) - .35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
-	parts.Load.visible = _load > .02 and not fp
+	parts.Load.visible = _load > .02 and (not fp or p.seat.index >= 0)
 	parts.Load.scale = Vector3(1, maxf(.05, minf(.92, _load * 1.3)), 1)
-	_pile.visible = not fp
-	if not fp:
+	_pile.visible = not fp or p.seat.index >= 0
+	if _pile.visible:
 		var acc := (p.velocity - _was) / maxf(dt, .004)
 		var side_g := acc.rotated(Vector3.UP, -body_yaw)
 		_pile.update(dt, _load, p.hopper, Vector2(-side_g.x, -side_g.z).limit_length(14.0) * .10 + Vector2(sin(phase) * gait, 0), phase * 2.0)
@@ -390,7 +403,7 @@ func _carry(un: Unloader) -> void:
 	if fp:
 		if a.get_parent() != player.cam.hands:
 			a.reparent(player.cam.hands, false)
-			a.layer(Hands.LAYER)
+			a.layer(player.cam.hands.layer)
 		a.position = player.cam.hands.hold_point(s, un.phase3())
 		return
 	var one: Vector3 = parts["HandR" if s > 0 else "HandL"].global_position

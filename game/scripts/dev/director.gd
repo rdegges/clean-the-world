@@ -7,6 +7,7 @@ extends Node
 ##         shot:name        save a PNG                  wait:s   let the game run
 ##         play:s           the autopilot cleans, hauls and buys upgrades
 ##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
+##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id  hud:0/1  ui:pause  stats  quit is implied
 
 var main: Node
@@ -74,10 +75,13 @@ func _ready() -> void:
 	Game.tutorial = 99
 	await get_tree().process_frame
 	Game.third_person = true
+	if a.has("coop"):
+		Controls.seat_players([0, 1])
 	await main.start(a[i + 2])
-	main.hud._cards.clear()
-	main.hud._card = {}
-	main.hud._fade = 0
+	for h in main._huds():
+		h._cards.clear()
+		h._card = {}
+		h._fade = 0
 	for s in a.slice(i + 3):
 		var p := s.split(":", true, 1)
 		await _step(p[0], p[1] if p.size() > 1 else "")
@@ -162,6 +166,7 @@ func _press(a: String, on: bool) -> void:
 	if _hold.get(a, false) == on:
 		return
 	_hold[a] = on
+	a = main.player.seat.act(a)
 	if on:
 		Input.action_press(a)
 	else:
@@ -196,12 +201,15 @@ func _step(k: String, v: String) -> void:
 			w._warm_heal()
 			w._apply_air(true)
 			await _wait(.4)
-		"at":
+		"coop": pass
+		"at", "p2":
 			var n := v.split_floats(",")
+			if k == "p2":
+				p = main.players[1]
 			p.spawn_at(Vector3(n[0], 0, n[1]), deg_to_rad(n[2]))
 			p.cam.pitch = deg_to_rad(n[3])
 			if n.size() > 4:
-				Game.third_person = n[4] > 0
+				p.cam.third = n[4] > 0
 				p.cam.tight = false
 				p.cam.blend = 1.0 if n[4] > 0 else 0.0
 				p.cam.dist = n[4] if n[4] > 0 else 4.6
