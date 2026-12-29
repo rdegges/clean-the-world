@@ -329,6 +329,160 @@ func _photo_mode() -> void:
 	await _until(func(): return not p.rig.fp, 5)
 
 
+## Interact picks up a real item, and punch or interact throws it.
+func _throwing(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var c := p.carry
+	var spot := p.position
+	var third := Game.third_person
+	var tutorial := Game.tutorial
+	Game.tutorial = 99
+	Game.throws = 0
+	Game.third_person = true
+	p.cam.third = true
+	await _until(func(): return not p.rig.fp, 3)
+	var used := {}
+	var free := func(tier: int, volatile := false) -> int:
+		for i in t.count:
+			if not used.has(i) and t.alive[i] and not t.hid[i] and not t.slab[i] and not t.wreck.has(i) and not t.moving[i] and Data.trash[t.type[i]].tier == tier and Data.trash[t.type[i]].has("volatile") == volatile and t.pos[i].distance_to(spot) > 12:
+				return i
+		return -1
+	var put := func(i: int, at: Vector3):
+		at.y = t.floor_height(at.x, at.z) + t.box_half(i).y
+		t.place(i, Transform3D(Basis(), at))
+		used[i] = true
+		PhysicsServer3D.body_set_state(t.bodies._body[i], PhysicsServer3D.BODY_STATE_TRANSFORM, t.bodies._at(i))
+	var face := func(at: Vector3):
+		for k in 4:
+			var d: Vector3 = at - p.cam.cam.global_position
+			p.cam.yaw = atan2(-d.x, -d.z)
+			p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+			await _frames(2)
+	p.spawn_at(Vector3(18, 0, 12), 0)      # open ground
+	p.battery = Game.stat.battery
+	await _frames(10)
+	var slab := t.slab.find(1)
+	_check("throw: packed scrap, wreckage, litter and big things stay where they are", not c.can_lift(slab) and not c.can_lift(t.wreck.keys()[0])
+		and not c.can_lift(free.call(1)) and not c.can_lift(free.call(4)) and c.can_lift(free.call(2)) and c.can_lift(free.call(3)))
+	var i: int = free.call(3)
+	var target: int = free.call(5)
+	put.call(target, p.position + Vector3(0, 0, -8))
+	put.call(i, p.position + Vector3(0, 0, -1.4))
+	await face.call(t.center(i))
+	_check("throw: the prompt offers the item in front (%s)" % main.hud._hint, p.aim_item == i and main.hud._hint.ends_with("Pick up"))
+	var alive := t.alive_total
+	await _tap("interact")
+	_check("throw: interact takes the item itself, and no query finds it", c.item == i and t.alive_total == alive and not i in t.near(t.center(i), 1.0) and p.aim_item != i)
+	await get_tree().create_timer(.5).timeout
+	_check("throw: it is held overhead", t.pos[i].y > p.position.y + 1.5 and Vector2(t.pos[i].x - p.position.x, t.pos[i].z - p.position.z).length() < 1.0)
+	var walk := t.pos[i]
+	Input.action_press("move_back")
+	await get_tree().create_timer(.4).timeout
+	Input.action_release("move_back")
+	_check("throw: and comes along", t.pos[i].distance_to(walk) > .5 and c.holding())
+	var side := p._side
+	Game.stat.slam = 1.0
+	Input.action_press("slam")
+	await _frames(5)
+	Input.action_release("slam")
+	Game.stat.slam = 0.0
+	p.hopper[2] = 5.0
+	p.carried = 5.0
+	p.spawn_at(p.base_spot(), 0)
+	await get_tree().create_timer(.5).timeout
+	_check("throw: no slam and no unloading with full hands", p.slam_charge < 0 and not p.unloader.busy() and c.holding())
+	p.hopper.fill(0)
+	p.carried = 0
+	p.spawn_at(Vector3(18, 0, 12), 0)
+	await face.call(t.center(target))
+	var hp := t.hp[target]
+	var power := p.battery
+	var told := []
+	var hear := func(k: int, _tier: int, by: Player): told.append([k, by])
+	t.item_broken.connect(hear)
+	await _tap("jump")
+	await _tap("punch")
+	_check("throw: punch throws, also in the air, and does not punch", not c.holding() and p._side == side and p.battery < power - .9)
+	await _until(func(): return t.hp[target] < hp, 3)
+	var dealt := hp - t.hp[target]
+	_check("throw: it hurts what it hits (%.1f, %.1f punches)" % [dealt, dealt / p._damage_now() / t.item_mult(target)], dealt > p._damage_now() and dealt < p._damage_now() * t.item_mult(target) * 5.1)
+	await _until(func(): return not t.alive[i] or not t.moving[i], 14)
+	_check("throw: what breaks counts for the thrower", told.all(func(e): return e[1] == p or e[0] != i))
+	i = free.call(2)
+	put.call(i, p.position + Vector3(0, 0, -1.3))
+	await _frames(3)
+	c.lift(i)
+	await _tap("interact")
+	_check("throw: interact throws too, once the item is up", c.holding())
+	await _until(func(): return not c.holding(), 2)
+	_check("throw: then its body flies, and a second press does not catch it", t.moving[i] == 1 and not t.held.has(i) and not c.can_lift(i))
+	# What a throw does, in punches. A lighter piece beside the direct hit gets half, and so does the item itself.
+	await _until(func(): return not t.alive[i] or not t.moving[i], 14)
+	var tv: int = free.call(3)
+	put.call(tv, p.position + Vector3(0, 0, -4))
+	var hit: int = free.call(2)
+	put.call(hit, t.pos[tv] + Vector3(0, 0, -.7))
+	var beside: int = free.call(2)
+	put.call(beside, t.pos[tv] + Vector3(.8, 0, .1))
+	for k in [tv, hit, beside]:
+		t.hp0[k] = 1000.0
+		t.hp[k] = 1000.0
+	var punch := p._damage_now()
+	c.land(tv, 100.0, Vector3(0, 0, -13))
+	t.damage(tv, c.wear(tv, 100.0), p.position, p)
+	_check("throw: the item itself loses at most 2.5 punches (%.1f)" % ((1000.0 - t.hp[tv]) / punch), t.hp[tv] < 1000 and 1000.0 - t.hp[tv] <= punch * 2.51)
+	_check("throw: a light piece beside the direct hit gets half a blow, whatever its toughness (%.1f)" % ((1000.0 - t.hp[beside]) / punch),
+		t.hp[hit] < 1 and t.hp[beside] < 1000 and 1000.0 - t.hp[beside] <= punch * t.item_mult(beside) * 2.51)
+	for k in [tv, hit, beside]:
+		if t.alive[k]:
+			t._remove(k)
+	var edge: int = free.call(3)
+	Game.third_person = false
+	p.cam.third = false
+	p.spawn_at(Vector3(18, 0, main.world.def.bounds.end.y - .6), PI)
+	await _until(func(): return p.rig.fp, 3)
+	c.lift(edge)
+	await get_tree().create_timer(.5).timeout
+	c.drop()
+	_check("throw: nothing gets through the edge of the city", main.world.def.bounds.has_point(Vector2(t.pos[edge].x, t.pos[edge].z)))
+	Game.third_person = true
+	p.cam.third = true
+	p.spawn_at(Vector3(18, 0, 12), 0)
+	await _until(func(): return not p.rig.fp, 3)
+	var drum: int = free.call(3, true)
+	put.call(drum, p.position + Vector3(0, 0, -1.4))
+	c.lift(drum)
+	await face.call(t.center(target))
+	told.clear()
+	await _tap("punch")
+	await _until(func(): return not t.alive[drum], 4)
+	_check("throw: a drum blows up where it lands, for the thrower (%.1f m away, %d broken)" % [t.pos[drum].distance_to(p.position), told.size()], [drum, p] in told and t.pos[drum].distance_to(p.position) > 3)
+	_check("throw: the prompt has done its work after three", Game.throws == Carry.LESSONS)
+	await _until(func(): return t.blasts.burning.is_empty(), 6)
+	i = free.call(3)
+	put.call(i, p.position + Vector3(0, 0, -1.4))
+	await face.call(t.center(i))
+	_check("throw: but the button still works", main.hud._hint == "" and p.interact.best.get("priority", 0) == Carry.PRIORITY)
+	c.lift(i)
+	await _frames(3)
+	t._remove(i)
+	await _frames(3)
+	_check("throw: an item that is swept away leaves the hands", not c.holding() and t.held.is_empty())
+	i = free.call(3)
+	c.lift(i)
+	await _frames(3)
+	c.drop()
+	_check("throw: a dropped item is nobody's blow", t.bodies._item[i].by == null and not t.held.has(i))
+	_check("throw: everything is still drawn once", _draw_slots_ok(t))
+	t.item_broken.disconnect(hear)
+	Game.third_person = third
+	p.cam.third = third
+	Game.tutorial = tutorial
+	p.battery = Game.stat.battery
+	p.spawn_at(spot, 0)
+	await _until(func(): return t.bodies.awake() == 0 and t.bodies._queue.is_empty() and t.blasts.burning.is_empty(), 15)
+
+
 ## Volatile trash hisses, blows up and takes its neighbours along, but only after a real blow.
 func _blasts_ok(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -1239,8 +1393,10 @@ func _milestones() -> void:
 	_check("milestones: the bloom is on cleared ground", w._mass[w._cell(at.x, at.y)] < w._mass0[w._cell(at.x, at.y)] * .5)
 	var healed := w.heal_at(at.x, at.y)
 	await _frames(3)
-	_check("milestones: a quarter gives Watts and a line (%s)" % ms.news.get("gift", ""), past[Z].size() == 1 and Game.watts >= had + 1 and
-		ms.news.get("name") == "Old Town" and ms.news.text == "25% cleared")
+	# The checks before this one can bring another district to a quarter as well, and then its line shows first.
+	var told := ([ms.news] + ms._waiting).filter(func(n): return n.get("zone", -1) == Z)
+	_check("milestones: a quarter gives Watts and a line %s" % [told], past[Z].size() == 1 and Game.watts >= had + 1 and
+		told.size() == 1 and told[0].name == "Old Town" and told[0].text == "25% cleared")
 	var line: ReadyLine = main.hud._ready_line
 	line._left = ReadyLine.SHOW
 	await get_tree().create_timer(.5).timeout
@@ -1319,6 +1475,17 @@ func _opening_whole() -> void:
 	_check("opening: costs no power and leaves the robot up", left >= had and not p.rig.asleep and not p.locked() and main.hud._cards.is_empty())
 
 
+## Is the ground level where the robot will stand to try something on an item? At the foot of a pile it would be pushed away.
+func _level(at: Vector3, dir: Vector3) -> bool:
+	var tf: TrashField = main.world.trash
+	for back in 13:
+		for side: float in [-1.2, 0.0, 1.2]:
+			var q := at - dir * (back * .5) + dir.cross(Vector3.UP) * side
+			if absf(tf.floor_height(q.x, q.z) - at.y) > .4:
+				return false
+	return true
+
+
 ## A small thing alone on open ground, one step out of reach.
 func _aim_help(p: Player, who := "aim help") -> void:
 	var w: CityWorld = main.world
@@ -1333,7 +1500,7 @@ func _aim_help(p: Player, who := "aim help") -> void:
 				var d := Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8))
 				var from := tf.pos[i] - d * 5.0
 				p.spawn_at(from, 0)
-				if tf.near(p.chest(), 7.0).size() < 30 and absf(p.position.y - tf.pos[i].y) < .2 and absf(tf.floor_height(tf.pos[i].x, tf.pos[i].z) - p.position.y) < .2 and not w.is_water(from.x, from.z) and not p.test_move(p.global_transform, d * 5.0):
+				if tf.near(p.chest(), 7.0).size() < 30 and absf(p.position.y - tf.pos[i].y) < .2 and absf(tf.floor_height(tf.pos[i].x, tf.pos[i].z) - p.position.y) < .2 and not w.is_water(from.x, from.z) and not p.test_move(p.global_transform, d * 5.0) and _level(tf.pos[i], d):
 					pick = i
 					dir = d
 					break
@@ -1369,11 +1536,16 @@ func _aim_help(p: Player, who := "aim help") -> void:
 		for i in tf.near(tf.pos[pick], 10.0, true):      # pieces of the piles around can roll in
 			if i != pick and i != other:
 				tf._remove(i)
-		p.spawn_at(away.call(extra), atan2(-dir.x, -dir.z))
-		p._vy = 0
+		for q in 8:      # a pile that comes down beside it can push the robot off, or lift it out of reach
+			var to: Vector3 = away.call(extra)
+			if to.is_finite():
+				p.spawn_at(to, atan2(-dir.x, -dir.z))
+				p._vy = 0
+				await _until(func(): return not p._air, 3)
+			await get_tree().create_timer(.4).timeout
+			if to.is_finite() and absf(help._gap(pick) - extra) < .08:
+				break
 		p.battery = Game.stat.battery
-		await _until(func(): return not p._air, 3)
-		await get_tree().create_timer(.4).timeout
 		tf.hp[pick] = 1e6
 	var aim := func() -> void:
 		for q in 6:      # the camera swings round the robot, so it takes a few times
@@ -1384,6 +1556,9 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	var was_third := p.cam.third
 	p.cam.third = true
 	Controls.pad = true
+	var lost := [false]
+	var see := func(): lost[0] = lost[0] or not p.position.is_finite()
+	get_tree().physics_frame.connect(see)
 	await place.call(FAR)
 	var from := p.position
 	_check(who + ": offers what is one step away", p.aim_item < 0 and help.item == pick)
@@ -1450,6 +1625,8 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	await get_tree().create_timer(.4).timeout
 	_check(who + ": the stick slows down over a small thing only (%.2f, %.2f)" % [slow, help.slow(.5)], slow < .75 and help.slow(.5) > .95)
 	_check(who + ": a full push still turns fast", help.slow(1.0) == 1.0)
+	get_tree().physics_frame.disconnect(see)
+	_check(who + ": the robot never leaves the world", not lost[0])
 	p.cam.third = was_third
 	tf._remove(pick)
 	tf._remove(other)
@@ -1868,7 +2045,7 @@ func _run() -> void:
 	_check("draw slots after pile collapse", _draw_slots_ok(w.trash))
 	var bodies := w.trash.bodies
 	_check("wake pool accounts for every state", bodies.starts > 0 and
-		bodies.awake() + bodies._available == TrashBodies.MAX_AWAKE)
+		bodies.awake() + bodies._available == TrashBodies.MAX_AWAKE + TrashBodies.HANDS)
 	_check("shard pool retains its capacity", w.shards._live.size() + w.shards._pool.size() == Shards.POOL)
 	var image_ok := true
 	for idx in w.trash._shown.size():
@@ -2077,6 +2254,7 @@ func _run() -> void:
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
 	await _way_home()
+	await _throwing(main.player)
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()

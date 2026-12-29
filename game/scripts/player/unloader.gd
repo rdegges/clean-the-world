@@ -63,7 +63,7 @@ func fights() -> bool:
 
 func _process(dt: float) -> void:
 	var at := spot()
-	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0
+	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	_listen(dt, at)
 	match mode:

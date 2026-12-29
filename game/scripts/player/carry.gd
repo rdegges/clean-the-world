@@ -1,0 +1,236 @@
+class_name Carry
+extends Node
+## Interact picks up a piece of trash of tier 2 or 3. HOD-7 holds it overhead, and punch or interact throws it where the
+## reticle points. It is the item itself, not a copy: TrashBodies keeps its body aside meanwhile and lets it fly again.
+
+const PRIORITY := 1             ## the least of all: trash lies everywhere
+const LIFT := .34               ## seconds from the ground to overhead
+const SPEED := [16.0, 13.5]     ## m/s, tier 2 and 3
+const COST := 1.0               ## battery for a throw. A punch costs .3, a full Ground Slam 3
+const POWER := [3.0, 5.0]       ## a direct hit, times the damage of a punch. A full Ground Slam does 5 to everything around it
+const SLOW := .85               ## walking speed with a load
+const LESSONS := 3              ## throws after which the prompt stays away
+const WATCH := 1.3              ## seconds in which HOD-7 keeps looking at what it threw
+const RANGE := 40.0
+const SEEN := 1 | TrashBodies.BIG | TrashBodies.LITTER | TrashBodies.LAND
+
+var player: Player
+var item := -1
+var _t := 0.0
+var _from := Transform3D()
+var grip := 0.0                 ## 1 = narrow: the fists close on its sides. 0 = wide: it lies on top of them
+var _now := false               ## throw was pressed while the item was still on its way up
+var _gone := -1                ## the item thrown last
+var _since := WATCH            ## seconds since then
+var _ids := PackedInt32Array()
+
+
+func holding() -> bool:
+	return item >= 0
+
+
+## Does the robot face where the player looks?
+func facing() -> bool:
+	return holding() or _since < WATCH
+
+
+## How far the item is on its way up, 0 to 1.
+func lifted() -> float:
+	return smoothstep(0, LIFT, _t) if holding() else 0.0
+
+
+func can_lift(i: int) -> bool:
+	var tf := player.world.trash
+	if i == _gone and _since < WATCH and tf.moving[i]:      # it is just leaving the hands
+		return false
+	return i >= 0 and tf.alive[i] and Data.trash[tf.type[i]].tier in [2, 3] and not tf.slab[i] and not tf.wreck.has(i) and not tf.held.has(i)
+
+
+## Source for Interact.
+func offer() -> Dictionary:
+	var quiet: bool = Game.throws >= LESSONS or player.seat.pressed("punch")
+	if holding():
+		return {"text": "" if quiet else "Throw", "priority": PRIORITY, "at": player.position, "run": toss}
+	var i := player.aim_item
+	if not can_lift(i) or player.slam_charge >= 0 or player.unloader.busy():
+		return {}
+	return {"text": "" if quiet else "Pick up", "priority": PRIORITY, "at": player.world.trash.center(i), "run": lift.bind(i)}
+
+
+func lift(i: int) -> void:
+	var tf := player.world.trash
+	if holding() or not can_lift(i) or not tf.bodies.grab(i):
+		return
+	item = i
+	player._punch_hit = -1      # a swing on its way does not land any more
+	player.aim_help._goal = -1
+	player.slam_charge = -1
+	_t = 0
+	_now = false
+	_from = tf.bodies._at(i)
+	var half := tf.box_half(i)
+	grip = 1.0 - smoothstep(.32, .5, maxf(half.x, half.z))
+	Sfx.play("haul_grab", -4, 1.1)
+	player.seat.rumble(.2, .4, .1)
+	player.world.fx._fire("dust", tf.pos[i], .5 + tf.rad[i])
+
+
+func toss() -> void:
+	_now = holding()
+
+
+## Out of the hands without a throw.
+func drop() -> void:
+	if holding():
+		_clear(item)
+		player.world.trash.bodies.launch(item, Vector3.ZERO)
+		item = -1
+
+
+func _exit_tree() -> void:      # the city can outlive its robots, see "Loading" in ARCHITECTURE.md
+	var tf := player.world.trash
+	if holding() and is_instance_valid(tf) and tf.bodies.is_inside_tree():
+		drop()
+
+
+# Runs after Rig and CamRig, so that the item stays in the hands. Punch is read here: while something is held it throws,
+# also in the air and on the plate.
+func _process(dt: float) -> void:
+	_since += dt
+	if not holding():
+		return
+	var tf := player.world.trash
+	if not tf.alive[item]:      # it blew up, or its district was restored
+		item = -1
+		return
+	if player.dead:
+		drop()
+		return
+	player._punch_cd = .4      # no fist is free. This keeps up while the item is held and a moment after
+	if player.awake():
+		if player.seat.just("punch"):
+			toss()
+		elif ["slam", "wave", "magnet"].any(func(a): return player.seat.just(a)):
+			player.denied.emit("Hands full. Throw it first")
+	_t += dt
+	var goal := _overhead(tf.box_half(item))
+	var k := lifted()
+	var x := Transform3D(Basis(_from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k)), _from.origin.lerp(goal.origin, k))
+	tf.place(item, x)
+	tf._push(item)
+	if _now and _t >= LIFT:
+		_throw()
+
+
+## Where the middle of the item belongs. The long side lies across both hands.
+func _overhead(half: Vector3) -> Transform3D:
+	var rig := player.rig
+	var turn := PI / 2 if half.z > half.x else 0.0
+	if rig.fp:
+		var eye := player.cam.cam.global_transform
+		return Transform3D(eye.basis.orthonormalized() * Basis(Vector3.UP, turn), eye * Vector3(0, .62 + half.y, -1.25 - minf(half.x, half.z)))
+	var hands: Vector3 = (rig.parts.HandL.global_position + rig.parts.HandR.global_position) * .5
+	return Transform3D(Basis(Vector3.UP, rig.body_yaw + turn), hands + Vector3(0, lerpf(half.y + .10 * rig.size, half.y * .35, grip), 0))
+
+
+## Hands reach through walls, in first person far. Bring the item back to this side before its body is solid again.
+func _clear(i: int) -> void:
+	var tf := player.world.trash
+	var x := tf.bodies._at(i)
+	var chest := player.chest()
+	var room := maxf(tf.rad[i], .3)
+	var to := x.origin - chest
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, x.origin + to.normalized() * room, 1))
+	if hit:
+		x.origin = chest + to.normalized() * maxf(0, chest.distance_to(hit.position) - room)
+		tf.place(i, x)
+
+
+func _throw() -> void:
+	var p := player
+	var tf := p.world.trash
+	var i := item
+	var tier: int = Data.trash[tf.type[i]].tier
+	item = -1
+	_gone = i
+	_since = 0
+	_clear(i)
+	p.battery -= COST * Game.stat.drain
+	p.rig.slam()      # both arms come down
+	tf.bodies.launch(i, aim(tf.bodies._at(i).origin, SPEED[tier - 2]), p)
+	Sfx.play("swing", -1, .75)
+	Sfx.play("jump_servo", -8, .8)
+	p.cam.kick(.05)
+	p.cam.punch_fov(1.0)
+	p.seat.rumble(.3, .6, .12)
+	Game.throws = mini(Game.throws + 1, LESSONS)
+
+
+## Velocity that takes the item from here to what the reticle is on. If that is too far: as far as it goes.
+func aim(from: Vector3, speed: float) -> Vector3:
+	var dir := player.cam.aim_dir()
+	var eye := player.cam.aim_from()
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + dir * RANGE, SEEN))
+	var flat := Vector3(dir.x, 0, dir.z).normalized()
+	var up := maxf(asin(dir.y) + .1, .6)      # radians above the horizon
+	if hit:
+		var to: Vector3 = hit.position - from
+		var far := maxf(.1, Vector2(to.x, to.z).length())
+		var g: float = TrashBodies.GRAVITY * float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+		var s := speed * speed
+		var root := s * s - g * (g * far * far + 2.0 * to.y * s)
+		flat = Vector3(to.x, 0, to.z) / far
+		up = atan((s - sqrt(root)) / (g * far)) if root >= 0 else maxf(up, atan(s / (g * far)))
+	return (flat * cos(up) + Vector3.UP * sin(up)) * speed
+
+
+## What a crash costs the thrown item itself. It grows with the player too, or throwing would beat punching for all light trash.
+func wear(i: int, lost: float) -> float:
+	var tf := player.world.trash
+	return _blow(i, lost) * tf.item_mult(i) * .5
+
+
+func _blow(i: int, lost: float) -> float:
+	return player._damage_now() * POWER[Data.trash[player.world.trash.type[i]].tier - 2] * minf(1.0, lost * TrashBodies.IMPACT)
+
+
+## A thrown item crashed into something: lost = the speed that cost it, along = where it was going.
+## What it hits takes a blow that grows with the player.
+## Lighter things that are hit directly take no less than from the fall of such an item.
+func land(i: int, lost: float, along: Vector3) -> void:
+	var tf := player.world.trash
+	var at := tf.bodies._at(i).origin
+	var from := at - along.normalized()
+	var tier: int = Data.trash[tf.type[i]].tier
+	if Data.trash[tf.type[i]].has("volatile"):      # no fuse: it goes off where it lands
+		tf.blasts.light(i, from, player, 0.0)
+		return
+	var hard := minf(1.0, lost * TrashBodies.IMPACT)
+	var reach := tf.rad[i] + .35
+	var hits := {}      # item -> the point that was struck
+	var main := -1
+	var closest := INF
+	var nose := at + along.normalized() * tf.rad[i] * .6
+	for slot in tf.near_into(_ids, at, reach + 1.5):
+		var j := _ids[slot]
+		if j == i:
+			continue
+		var spot := tf.surface(j, at)      # the middle of a bus can be far from where it was hit
+		var gap := spot.distance_to(at)
+		if gap < reach:
+			hits[j] = spot
+			gap = spot.distance_to(nose) + (.45 if tf.slab[j] else 0.0)      # as in TrashField.pick()
+			if gap < closest and Data.trash[tf.type[j]].tier > 1:      # it flies through litter
+				closest = gap
+				main = j
+	for j in hits:
+		var dmg: float = _blow(i, lost) * tf.item_mult(j) * (1.0 if j == main else .5)
+		if j == main and Data.trash[tf.type[j]].tier < tier:
+			dmg = maxf(dmg, tf.hp0[j] * lost * TrashBodies.IMPACT)
+		if j == main:
+			player.world.fx.number(hits[j], Game.fmt(dmg), Color(.95, .9, .82), hard > .8)
+		tf.damage(j, dmg, from, player, 5.0 * hard, hits[j])
+	player.world.fx.hit(at if main < 0 else hits[main], Data.trash[tf.type[i]].sound, 1.6)
+	var near := 1.0 - smoothstep(4.0, 16.0, player.position.distance_to(at))
+	player.cam.kick(.10 * hard * near)
+	player.seat.rumble(.3 * near, .7 * hard * near, .12)

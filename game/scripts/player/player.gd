@@ -58,6 +58,7 @@ var travel: PadTravel
 var streak: BreakStreak
 var way_home: WayHome
 var impact := Impact.new()
+var carry := Carry.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -106,6 +107,9 @@ func _ready() -> void:
 	cam = CamRig.new()
 	cam.player = self
 	add_child(cam)
+	carry.player = self
+	add_child(carry)      # after the rig and the camera, which it follows
+	interact.add(carry.offer)
 	Game.stats_changed.connect(func(): battery = minf(battery, Game.stat.battery))
 
 
@@ -173,6 +177,8 @@ func _physics_process(dt: float) -> void:
 	var top: float = Game.stat.speed * (Game.stat.sprint if sprinting else 1.0) * _slope
 	if slam_charge >= 0:
 		top *= .45
+	if carry.holding():
+		top *= Carry.SLOW
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	hv = hv.lerp(dir * top, 1.0 - exp(-(RUN_ACCEL if amt > 0 else 9.0) * dt * (.3 if _air else 1.0)))
 	if _dash_t > 0:
@@ -344,7 +350,7 @@ func _collect(_dt: float) -> void:
 	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
 		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
-	if Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0:
+	if Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding():
 		pulling = true
 		battery -= _dt * 1.6 * Game.stat.drain
 		var d := cam.aim_dir()
@@ -416,6 +422,8 @@ func _land_punch() -> void:
 
 
 func _do_slam(dt: float) -> void:
+	if carry.holding():
+		return
 	if Game.stat.slam <= 0:
 		if seat.just("slam"):
 			denied.emit("Unlock Ground Slam in Upgrades")
@@ -454,6 +462,8 @@ func _do_slam(dt: float) -> void:
 
 
 func _do_wave() -> void:
+	if carry.holding():
+		return
 	if Game.stat.wave <= 0 or wave_cd > 0 or battery < 6:
 		if Game.stat.wave <= 0:
 			denied.emit("Unlock Kinetic Wave in Upgrades")

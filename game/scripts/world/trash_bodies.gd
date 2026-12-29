@@ -19,12 +19,15 @@ const RESPONSE := {
 	"soft": Vector4(.74, .02, .65, 1.75),
 }
 const MAX_AWAKE := 150
+const HANDS := 2                     ## places on top of that for what the players hold, so that a pile that comes down cannot block a grip
 const REST := .22                    ## m/s below which something is lying still
 const HARD := 4.5                    ## m/s lost at once that counts as a crash
+const IMPACT := .07                  ## share of its toughness that a lighter thing under it loses, per m/s
+const GRAVITY := 1.5                 ## times the gravity of the project
 
 const MASS := [1.0, 8.0, 40.0, 160.0, 900.0, 3000.0]
 var _states: Array[Dictionary] = []
-var _available := MAX_AWAKE
+var _available := MAX_AWAKE + HANDS
 var _work := PackedInt32Array()
 var _above := PackedInt32Array()
 var _impact := PackedInt32Array()
@@ -33,7 +36,7 @@ var _exclude: Array[RID] = [RID()]
 var starts := 0
 var tf: TrashField
 var _body: Array[RID] = []
-var _item := {}                      ## awake item -> {"t", "still", "v", "from", "told", "dry"}
+var _item := {}                      ## awake item -> {"t", "still", "v", "from", "told", "dry", "held", "by"}
 var _queue := {}                     ## items to wake, with the speed they start with
 var _shapes := {}
 var _doubt := {}                     ## items that may have lost their hold -> time to look, ms
@@ -46,8 +49,8 @@ func setup() -> void:
 	_above.resize(tf.count)
 	_impact.resize(tf.count)
 	_hold_query.collision_mask = 1 | BIG | LAND
-	for slot in MAX_AWAKE:
-		_states.append({"t": 0.0, "still": 0.0, "v": Vector3.ZERO, "from": Vector3.ZERO, "told": false, "dry": Vector3.ZERO})
+	for slot in MAX_AWAKE + HANDS:
+		_states.append({"t": 0.0, "still": 0.0, "v": Vector3.ZERO, "from": Vector3.ZERO, "told": false, "dry": Vector3.ZERO, "held": false, "by": null})
 	var space := get_world_3d().space
 	for i in tf.count:
 		if not tf.alive[i] or tf.wreck.has(i):
@@ -119,6 +122,47 @@ func _release(i: int) -> void:
 		_states[_available] = _item[i]
 		_available += 1
 		_item.erase(i)
+		tf.held.erase(i)
+
+
+## Someone takes item i in their hands and moves it with TrashField.place(). It keeps its place among the awake ones,
+## so that it can always fly on. False when none is free.
+func grab(i: int) -> bool:
+	if not _item.has(i):
+		if _available == 0:
+			return false
+		_queue.erase(i)
+		_start(i, Vector3.ZERO)
+	wake_above(i)
+	tf.unfade(i)
+	tf.held[i] = true
+	_item[i].held = true
+	PhysicsServer3D.body_set_mode(_body[i], PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_collision_layer(_body[i], 0)
+	PhysicsServer3D.body_set_collision_mask(_body[i], 0)
+	return true
+
+
+## Lets go of an item. by = the player who threw it and gets the credit for what it hits, until it lies still.
+func launch(i: int, v: Vector3, by: Player = null) -> void:
+	var b := _body[i]
+	var s: Dictionary = _item[i]
+	tf.held.erase(i)
+	s.held = false
+	s.by = by
+	s.t = 0.0
+	s.still = 0.0
+	s.v = v
+	s.told = true
+	s.dry = by.position if by else tf.pos[i]
+	PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_collision_layer(b, BIG)
+	PhysicsServer3D.body_set_collision_mask(b, 1 | BIG | LAND)
+	PhysicsServer3D.body_set_enable_continuous_collision_detection(b, true)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, 0.0)      # or soft things fall short
+	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
+	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
+	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3(v.z, 0, -v.x) * .3)
 
 
 func free_body(i: int) -> void:
@@ -166,7 +210,7 @@ func _start(i: int, v: Vector3) -> void:
 	tf.moving[i] = 1
 	PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_MASS, MASS[tier - 1] * (4.0 if tf.slab[i] else 1.0))
-	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.5)
+	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, GRAVITY)
 	var response: Vector4 = RESPONSE.get(Data.trash[tf.type[i]].sound, RESPONSE.metal)
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_FRICTION, response.x)
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_BOUNCE, response.y)
@@ -182,12 +226,19 @@ func _start(i: int, v: Vector3) -> void:
 	state.from = tf.pos[i]
 	state.told = false
 	state.dry = tf.pos[i]
+	state.held = false
+	state.by = null
 	_item[i] = state
 	starts += 1
 
 
 func _rest(i: int) -> void:
+	var thrown: bool = is_instance_valid(_item[i].by)
+	if thrown and tf.pos[i].y > tf.floor_height(tf.pos[i].x, tf.pos[i].z) + 4.0:      # on a roof, out of reach for good
+		tf._break(i, tf.center(i), _item[i].by, false, tf.center(i))
+		return
 	_release(i)
+	PhysicsServer3D.body_set_enable_continuous_collision_detection(_body[i], false)
 	tf.moving[i] = 0
 	PhysicsServer3D.body_set_mode(_body[i], PhysicsServer3D.BODY_MODE_STATIC)
 	PhysicsServer3D.body_set_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
@@ -199,7 +250,7 @@ func _physics_process(dt: float) -> void:
 	# Delay mutation until iteration ends. A crash can free a later awake item.
 	var n := 0
 	for i in _queue:
-		if n == _available:
+		if n >= _available - HANDS:
 			break
 		_work[n] = i
 		n += 1
@@ -222,6 +273,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _move(i: int, s: Dictionary, dt: float) -> void:
+	if s.held:
+		return
 	var x: Transform3D = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM)
 	var v: Vector3 = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
 	s.t += dt
@@ -241,12 +294,14 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 		return
 	if not tf.world.is_water(p.x, p.z):
 		s.dry = p
-	var lost: float = (s.v as Vector3).length() - v.length()
+	var was: Vector3 = s.v
+	# What falls slides and settles, so only lost speed counts. What was thrown also hits when it glances off.
+	var lost := was.distance_to(v) if is_instance_valid(s.by) else was.length() - v.length()
 	s.v = v
 	if lost > 1.6 and s.t > .1:
 		tf.world.fx.thud(p, tf.rad[i], Data.trash[tf.type[i]].sound, lost * 1.4)
 	if lost > HARD:
-		_crash(i, lost)
+		_crash(i, lost, was)
 		if not _item.has(i):
 			return
 	var spin: Vector3 = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
@@ -256,18 +311,23 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 
 
 ## A hard landing damages the thing that fell and whatever it fell on. No player gets the credit: a heap that comes down
-## would otherwise count as dozens of blows, also when a bot dug it loose.
-func _crash(i: int, lost: float) -> void:
+## would otherwise count as dozens of blows, also when a bot dug it loose. Only what a player threw is that player's blow.
+func _crash(i: int, lost: float, was := Vector3.ZERO) -> void:
 	var tier: int = Data.trash[tf.type[i]].tier
-	for slot in tf.near_into(_impact, tf.pos[i], tf.rad[i] * .6):
-		var j := _impact[slot]
-		if j != i and Data.trash[tf.type[j]].tier < tier:
-			tf.damage(j, tf.hp0[j] * lost * .07, tf.center(i))
+	var by: Player = null
+	if _item.has(i) and is_instance_valid(_item[i].by):
+		by = _item[i].by
+		by.carry.land(i, lost, was)
+	else:
+		for slot in tf.near_into(_impact, tf.pos[i], tf.rad[i] * .6):
+			var j := _impact[slot]
+			if j != i and Data.trash[tf.type[j]].tier < tier:
+				tf.damage(j, tf.hp0[j] * lost * IMPACT, tf.center(i))
 	if tier >= 4:
 		for p in tf.world.players:
 			if p.position.distance_to(tf.pos[i]) < 14:
 				p.cam.kick(.02 * tier)
-	tf.damage(i, tf.hp0[i] * lost * .055, tf.center(i) - Vector3(0, 1, 0))
+	tf.damage(i, by.carry.wear(i, lost) if by else tf.hp0[i] * lost * .055, tf.center(i) - Vector3(0, 1, 0), by)
 
 
 ## Fell into the river: gone, but what it was made of washes up where it left the bank.

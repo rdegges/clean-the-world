@@ -133,7 +133,7 @@ func _process(dt: float) -> void:
 		_hauled = _hauled or player.carried >= player.capacity() * .8
 		_hint = _tutorial()
 		var un := player.unloader
-		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() and not player.locked() else 0.0
+		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() and not player.locked() and not player.carry.holding() else 0.0
 		if _idle > 1.0:
 			_hint = "Stand still to unload" if un.spot() != Vector3.INF else "Step onto the steel plate to unload"
 		var ask: String = player.interact.best.get("text", "")

@@ -305,7 +305,7 @@ class Bot extends Node3D:
 
 	func _breaker(dt: float) -> void:
 		_think -= dt
-		if item >= 0 and world.trash.alive[item] == 0:
+		if item >= 0 and (world.trash.alive[item] == 0 or world.trash.held.has(item)):
 			item = -1
 		if item < 0:
 			if _think > 0:
