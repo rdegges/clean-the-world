@@ -2505,6 +2505,7 @@ func _run() -> void:
 	for c in caps.all:
 		places[c.id] = c.position
 	_check("every time capsule is buried", places.size() == main.world.def.zones.size() * Capsules.PER_ZONE and caps.all.all(func(c): return c.buried and not c.visible))
+	_check("the map keeps buried capsules secret", CityMap._uncovered(main.world).is_empty())
 	_survey_ok(main.world, caps.all[0])
 	var cut_off := _capsules_reachable()
 	_check("every time capsule can be reached on foot %s" % [cut_off], cut_off.is_empty())
@@ -2845,12 +2846,14 @@ func _run() -> void:
 	await _until(func(): return not cap.buried, 8)
 	await _frames(80)
 	_check("a time capsule comes free and waits", not cap.buried and cap.visible and Capsules.found(w.key).is_empty())
+	_check("the map shows a free time capsule", cap in CityMap._uncovered(w))
 	var rich := Game.watts
 	p.battery = Game.stat.battery
 	p.spawn_at(cap.position + Vector3(0, 0, 1.5), 0)
 	await _until(func(): return not Game.city_state().capsules.is_empty(), 5)
 	_check("the robot opens it for a line and watts", Capsules.found(w.key).map(func(f): return f.line) == [w.def.zones[1].capsules[0]] and Game.watts >= rich + Game.power_cell(5) and not cap in caps.all)
 	_check("a time capsule is no memory", Game.total_memories() == 0)
+	_check("the map drops an opened time capsule", not cap in CityMap._uncovered(w))
 	await _milestones()
 
 
