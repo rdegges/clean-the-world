@@ -23,6 +23,7 @@ var carried := 0.0
 var facing := 0.0
 var input_locked := false
 var dead := false
+var flight: CamFlight                 ## while the camera is away the robot is locked and uses no power
 var speed_now := 0.0
 var sprinting := false
 var near_base := false
@@ -117,7 +118,7 @@ func capacity() -> float:
 
 
 func locked() -> bool:
-	return input_locked or dead or travel.open or get_tree().paused
+	return input_locked or dead or travel.open or flight != null or get_tree().paused
 
 
 func shown_pos() -> Vector3:
@@ -251,6 +252,8 @@ func _power(dt: float, moving: float) -> void:
 		battery = minf(Game.stat.battery, battery + dt * Game.stat.battery * .42)
 	var h := world.heal_at(position.x, position.z)
 	var use: float = (Data.DRAIN_IDLE + moving * (Data.DRAIN_SPRINT if sprinting else Data.DRAIN_WALK)) * Game.stat.drain * (1.0 - minf(.85, Game.stat.heal_drain * h))
+	if flight:
+		use = 0.0
 	if not (near_base or near_pad):
 		battery += (Game.stat.solar * (.3 + .7 * world.heal) - use) * dt
 	battery = minf(battery, Game.stat.battery)
@@ -263,7 +266,7 @@ func _power(dt: float, moving: float) -> void:
 		if _low_told <= 4:
 			told.emit("Battery low. Get back to the charging ring.", "warn")
 	_low_warn = low
-	if battery <= 0:
+	if battery <= 0 and not flight:
 		_shutdown()
 
 
@@ -481,6 +484,8 @@ func beam_to(at: Vector3) -> void:
 	await get_tree().create_timer(.7, false).timeout
 	if not is_inside_tree():
 		return
+	if flight:      # a district came back in this moment: go when the camera is here again
+		await flight.finished
 	spawn_at(at, cam.yaw)
 	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
 	input_locked = false

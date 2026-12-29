@@ -73,7 +73,7 @@ func _process(_dt: float) -> void:
 	if not open or now == _opened or now == player._resumed:
 		return
 	var s := player.seat
-	if player.dead or Game.stat.relay <= 0 or s.just("ui_cancel") or s.just("pause"):
+	if player.dead or player.flight or Game.stat.relay <= 0 or s.just("ui_cancel") or s.just("pause"):
 		open = false
 		Sfx.play("ui_close", -10)
 	elif s.just("ui_accept") or s.just("interact"):

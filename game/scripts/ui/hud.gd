@@ -2,6 +2,7 @@ class_name Hud
 extends Control
 ## In-game overlay, drawn in code. Shows only what the player needs right now.
 
+const CARD_Y := .74            ## lower third, clear of what the player looks at
 const HALF_W := 1200.0         ## least width of the virtual area in split screen
 
 var world: CityWorld
@@ -103,7 +104,8 @@ func _process(dt: float) -> void:
 	_fade = move_toward(_fade, _fade_goal, dt * .9)
 	_zone_t += dt
 	for t in _toasts.duplicate():
-		t.t += dt
+		if player == null or player.flight == null:      # they wait until the camera is back
+			t.t += dt
 		if t.t > 4.2:
 			_toasts.erase(t)
 	if _card.is_empty() and _cards.size():
@@ -190,9 +192,19 @@ func _draw() -> void:
 	if player == null:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(0, 0, 0, _fade))
 		return
-	if bare:
-		if _fade > .004:
-			draw_rect(Rect2(Vector2.ZERO, area), Color(0, 0, 0, _fade))
+	if bare or player.flight:
+		if _flash > 0 and not bare:
+			draw_rect(Rect2(Vector2.ZERO, area), Color(.8, .95, .6, _flash * _flash * .22))
+		var black := _fade
+		if player.flight:
+			black = maxf(black, player.flight.dark)
+		if black > .004:
+			draw_rect(Rect2(Vector2.ZERO, area), Color(0, 0, 0, black))
+		if player.flight and not bare:
+			if not _card.is_empty():
+				_draw_card(area * .5)
+			if player.flight.can_skip():
+				_text(area - Vector2(48, 40), "Any button to skip", 22, UiKit.DIM, 2, _fm)
 		return
 	var W := area.x
 	var H := area.y
@@ -308,11 +320,12 @@ func _draw() -> void:
 		var tw := minf(area.x - 104, _f.get_string_size(_hint, 0, -1, int(28 * Game.settings.text_scale)).x)
 		draw_style_box(UiKit.box(Color(.03, .03, .03, .72), Color(.4, .33, .22, .7), 1, 0), Rect2(c.x - tw / 2 - 28, H - 178, tw + 56, 52))
 		_text(Vector2(c.x, H - 143), _hint, 28, UiKit.TEXT, 1)
+	var toast_y := H - 210 if _card.is_empty() else H * CARD_Y - 108      # above the card
 	for k in _toasts.size():
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
 		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER}.get(t.kind, UiKit.TEXT)
-		_text(Vector2(c.x, H - 210 - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
+		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
 	if not _card.is_empty():
 		_draw_card(c)
 	if player.travel.open:
@@ -341,7 +354,7 @@ func _scrim(r: Rect2, corner: int) -> void:
 func _draw_card(c: Vector2) -> void:
 	var life := 8.0 if _card.body != "" else 4.5
 	var a := smoothstep(0, .7, _card.t) * smoothstep(life, life - 1.0, _card.t)
-	var y := area.y * .27
+	var y := area.y * CARD_Y
 	var g := 520.0 * smoothstep(0, 1.1, _card.t)
 	draw_rect(Rect2(0, y - 92, area.x, 210 if _card.body != "" else 150), Color(0, 0, 0, .42 * a))
 	draw_rect(Rect2(c.x - g / 2, y + 18, g, 2), Color(_card.color, a))

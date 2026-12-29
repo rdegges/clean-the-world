@@ -253,6 +253,9 @@ func _coop() -> void:
 			hidden += 1
 			seen_ok = seen_ok and not seen
 	_check("co-op: debris in either view is drawn (%d cells hidden)" % hidden, hidden > 0 and seen_ok and _draw_slots_ok(field))
+	Game.zone_restored.emit(main.world.key, 0)
+	await _frames(3)
+	_check("co-op: a restored district shows only the card", a.flight == null and b.flight == null and not main.hud._card.is_empty())
 	# Player 2 collects and unloads on their own; the watts are shared.
 	b.spawn_at(main.world.reclaimer.to_global(Unloader.PLATE), 0)
 	b.hopper[2] = 5
@@ -390,6 +393,30 @@ func _travel() -> void:
 	p.spawn_at(w.def.spawn + Vector3(0, 0, -20), 0)
 	await _frames(20)
 	_check("no travel away from a pad", p.interact.best.get("text") != "Travel")
+	# A bot restores a district while the list is open: the button that skips the flight must not also travel.
+	p.spawn_at(p.base_spot(), 0)
+	await _frames(20)
+	await _press(JOY_BUTTON_X)
+	var was_open := list.open
+	main._fly_over(w.key, 0)
+	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
+	await _press(JOY_BUTTON_A)
+	await _until(func(): return p.flight == null, 3)
+	await get_tree().create_timer(1.0).timeout
+	_check("flight: closes the travel list", was_open and not list.open and p.near_base and not p.locked())
+	# Sent home in the moment a district comes back: the trip waits for the camera.
+	p.spawn_at(w.def.spawn + Vector3(0, 0, -20), 0)
+	var start := p.position
+	p.beam_to(p.base_spot())
+	main._fly_over(w.key, 0)
+	await get_tree().create_timer(1.5).timeout
+	_check("flight: a trip home waits for the camera", p.flight != null and p.position.distance_to(start) < 1)
+	p.flight.skip()
+	await _until(func(): return p.flight == null, 3)
+	await _frames(5)
+	_check("flight: and then goes on", p.position.distance_to(p.base_spot()) < 2 and not p.locked())
+	p.spawn_at(start, 0)
+	await _frames(20)
 	# The arbiter: priority first, then distance.
 	var used := []
 	var sources := p.interact._sources.size()
@@ -400,6 +427,69 @@ func _travel() -> void:
 	p.interact._sources.resize(sources)
 	Game.tutorial = lesson
 	Game.recompute()
+
+
+## The camera flight over a restored district: when it can be skipped, and that the robot is safe meanwhile.
+func _flight() -> void:
+	var p: Player = main.player
+	if p.flight:      # the district above may have started one
+		p.flight.skip()
+		await _until(func(): return p.flight == null, 3)
+	p.spawn_at(Vector3(24, 0, -6), 0)
+	p.battery = 1.0
+	p.cam.third = false
+	await _until(func(): return p.rig.fp, 3)
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	trigger.axis_value = 1.0
+	Input.parse_input_event(trigger)      # still punching when the district comes back
+	await _frames(2)
+	main._fly_over(main.world.key, 0)
+	var had := p.battery
+	await _frames(3)
+	_check("flight: starts and takes the controls", p.flight != null and p.locked())
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_START)
+	_check("flight: ignores buttons in the first second", p.flight != null and not p.flight._legs.has("back") and not main.menus.is_open())
+	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
+	trigger = trigger.duplicate()
+	trigger.axis_value = .9
+	Input.parse_input_event(trigger)
+	await _frames(3)
+	_check("flight: a trigger held since before does not skip", p.flight != null and p.flight.can_skip())
+	await _until(func(): return p.flight == null or p.flight._t > 1.8, 3)
+	_check("flight: the camera is away and the robot can be seen", p.cam.cam.global_position.distance_to(p.position) > 8 and not p.rig.fp)
+	trigger = trigger.duplicate()
+	trigger.axis_value = 0
+	Input.parse_input_event(trigger)
+	await _frames(2)
+	_check("flight: costs no power (%.2f, was %.2f)" % [p.battery, had], p.battery >= had and not p.dead)
+	await _press(JOY_BUTTON_START)
+	_check("flight: a fresh press skips and opens nothing", p.flight != null and p.flight._legs.has("back") and not main.menus.is_open())
+	await _until(func(): return p.flight == null, 3)
+	await _frames(2)
+	_check("flight: ends at the player's own view", not p.locked() and p.cam.cam.global_position.distance_to(p.position) < 4 and p.rig.fp)
+	var t0 := Time.get_ticks_msec()
+	main._fly_over(main.world.key, 3)      # far away and behind houses: a cut
+	var darkest := 0.0
+	while p.flight and Time.get_ticks_msec() - t0 < 9000:
+		darkest = maxf(darkest, p.flight.dark)
+		await get_tree().process_frame
+	var took := (Time.get_ticks_msec() - t0) / 1000.0
+	_check("flight: ends by itself (%.1f s) and cuts where it cannot glide" % took, p.flight == null and took > 5.5 and took < 7 and darkest > .9)
+	p.battery = Game.stat.battery
+	p.cam.third = true
+	# Most piles still stand here, which is the worst case for a camera.
+	var blocked := []
+	var space := main.world.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	for z in main.world.def.zones:
+		var up: Vector3 = main.world.trash.lift_over(z.shot[0], z.shot[1])
+		for k in 20:
+			var from: Vector3 = z.shot[0].lerp(z.shot[1], k / 20.0) + up
+			var to: Vector3 = z.shot[0].lerp(z.shot[1], (k + 1) / 20.0) + up
+			if main.world.trash.floor_height(to.x, to.z) > to.y - 1.0 or space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1)):
+				blocked.append([z.name, k])
+	_check("flight: no path goes through a pile or a house %s" % [blocked], blocked.is_empty())
 
 
 func _run() -> void:
@@ -768,6 +858,7 @@ func _run() -> void:
 	await _until(func(): return w.trash.zone_progress(0) > .97, 40)
 	Game.restore_zone(w.key, 0)
 	_check("district restores and pays a core", Game.city_state().restored[0] and Game.cores >= 1)
+	await _flight()
 	await _frames(20)
 	await _travel()
 

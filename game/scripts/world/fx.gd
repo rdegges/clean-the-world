@@ -59,7 +59,7 @@ func _ready() -> void:
 	for kind in ["wood", "metal", "glass", "soft", "plastic", "rubber", "stone"]:
 		_pool(kind, 5, _debris.bind(kind))
 	_pool("spray", 8, func(): return _particles(18, .48, dot_texture(), Color(.64, .78, .88, .62), .045, 4.5, Vector3(0, -13, 0), .2, false, false))
-	_pool("life", 10, func(): return _particles(12, 1.7, dot_texture(), Color(.75, 1, .5, .9), .05, 1.0, Vector3(0, 1.3, 0), 1.0, true, false))
+	_pool("life", 28, func(): return _particles(12, 1.7, dot_texture(), Color(.75, 1, .5, .9), .05, 1.0, Vector3(0, 1.3, 0), 1.0, true, false))
 	_pool("ripple", 8, _ring)
 	_pool("ring", 4, func(): return _ring())
 	for i in 24:
