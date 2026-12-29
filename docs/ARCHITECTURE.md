@@ -112,6 +112,14 @@ ground from what the city already has: the control texture of the terrain, `heal
 (`CityMap.measure()`, only items that count towards a district). Houses, pads, bundles and players are drawn on top. A new city needs
 nothing extra, except its bridges in `CityDef.bridges`. Do not mark hidden things on this map before the player finds them.
 
+## Journal
+
+"Journal" in the pause menu opens `ui/journal.gd`: memories, time capsules and returned species of the city you are in, and the trash
+broken in all cities. `Game.kinds` counts that per trash id: everything that breaks, also by bots, falls and the sweep of a restored
+district. A save from before the journal gets its counts once, from the dead trash of each city as it loads (`TrashField._load_dead()`).
+Street wreckage is left out there, because its dead bit may also mean that it sank into healed ground.
+The journal must never name something that the player has not found.
+
 ## Photo mode
 
 `ui/photo_mode.gd` is a screen of the pause menu with its own camera, so `CamRig` and the player's view stay as they are. The city is

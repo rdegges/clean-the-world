@@ -201,6 +201,8 @@ func _step(k: String, v: String) -> void:
 						break
 					if w.trash.alive[i] and w.trash.zone[i] == z:
 						w.trash._remove(i)
+						if w.trash.has_method("_count"):      # as if it was broken
+							w.trash._count(i)
 				if w.trash.zone_progress(z) >= .99:
 					w.trash.zone_mass[z] = 0
 					Game.restore_zone(w.key, z)
