@@ -5,7 +5,7 @@ extends Control
 signal play_new
 signal play_continue
 signal play_coop(devices: Array[int])
-signal travel(city: String)
+signal travel(city: String, shift: int)
 signal resume
 signal to_title
 
@@ -16,6 +16,7 @@ var _last_focus := {}   # screen: index of the button that led to a deeper scree
 var _foot: Label
 var _held := 0.0
 var _in_game := false
+var _shift_city := ""          ## asked about on the screen "confirm_shift"
 var _joined: Array[int] = []   # split screen: the device of each player so far
 
 
@@ -124,6 +125,7 @@ func _show() -> void:
 		"journal": _journal()
 		"world": _world()
 		"confirm_new": _confirm_new()
+		"confirm_shift": _confirm_shift()
 		"controls": _controls()
 		"coop": _coop()
 		"photo": _root.add_child(PhotoMode.new(world))
@@ -157,6 +159,8 @@ func _btn(parent: Control, text: String, cb: Callable, disabled := false) -> But
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
+	if disabled:      # down goes on to the next one that works
+		b.focus_mode = Control.FOCUS_NONE
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(380, 0)
 	b.pressed.connect(func():
@@ -418,7 +422,7 @@ func _map() -> void:
 	v.add_theme_constant_override("separation", 12)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(v)
-	var l := UiKit.label(Data.CITIES[world.key].title, 44)
+	var l := UiKit.label(Game.city_title(), 44)
 	l.add_theme_font_override("font", UiKit.spaced("Bold", 8))
 	v.add_child(l)
 	v.add_child(UiKit.label("%d%% alive     %d / %d districts" % [int(world.heal * 100), Game.zones_restored(world.key), world.def.zones.size()], 26, UiKit.LIFE))
@@ -457,13 +461,47 @@ func _world() -> void:
 		var built := ResourceLoader.exists("res://scripts/world/cities/%s.gd" % c)
 		var heal: float = Game.cities[c].heal if Game.cities.has(c) else 0.0
 		var t := "%s     %s" % [d.title, d.place]
-		if not built:
+		var next := Game.shift_open(c)
+		if next:
+			t = "%s, RESTORED     %s     %d%% alive" % [d.title, d.place, int(heal * 100)]
+		elif not built:
 			t += "     (still being rebuilt)"
 		elif not open_:
 			t += "     Restore %d districts in %s first" % [Data.ZONES_TO_UNLOCK, Data.CITIES[Data.CITY_ORDER[Data.CITY_ORDER.find(c) - 1]].title.capitalize()]
 		else:
 			t += "     %d%% alive     %d / 5 districts" % [int(heal * 100), Game.zones_restored(c)]
-		if c == Game.city:
+		var here: bool = c == Game.city and Game.shift == 1
+		if here:
 			t += "     You are here"
-		_btn(v, t, func(): travel.emit(c), not open_ or not built or c == Game.city)
+		_btn(v, t, func(): travel.emit(c, 1), not open_ or not built or here)
+		if next:
+			_later_shift(v, c, next)
 	_btn(v, "Back", back)
+
+
+## A restored city can be cleaned again, next to the one that stays.
+func _later_shift(v: Control, c: String, n: int) -> void:
+	if Game.shifts.has(c):      # under way, or finished and not yet replaced
+		var st: Dictionary = Game.shifts[c]
+		var here: bool = c == Game.city and Game.shift == st.shift
+		var t := "%s     %d%% alive     %d / 5 districts" % [Game.city_title(c, st.shift), int(st.heal * 100), st.restored.count(true)]
+		_btn(v, t + ("     You are here" if here else ""), func(): travel.emit(c, st.shift), here)
+	if not Game.shift_begun(c):
+		_btn(v, Game.city_title(c, n) + "     Buried again, tougher and richer", func():
+			_shift_city = c
+			open("confirm_shift", true))
+
+
+func _confirm_shift() -> void:
+	var n := Game.shift_open(_shift_city)
+	var place: String = Data.CITIES[_shift_city].title.capitalize()
+	var v := _panel("START SHIFT %d?" % n, 900)
+	for line in ["%s is buried again, in new piles. The trash is %s times as tough as at first and pays %s times as much." % [place, Game.fmt(Game.shift_mult(Data.SHIFT_HP, n)), Game.fmt(Game.shift_mult(Data.SHIFT_VALUE, n))],
+			"The %s you restored stays as it is and keeps earning. You can go back to it at any time." % place if n == 2 else
+			"The first %s you restored stays as it is and keeps earning. Shift %d is cleared away to make room, with any scrap you left there." % [place, n - 1],
+			"You keep your Watts, Cores, upgrades and journal."]:
+		var l := UiKit.label(line, 26, UiKit.DIM, "Medium")
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	_btn(v, "Not now", back)
+	_btn(v, "Start shift %d" % n, func(): travel.emit(_shift_city, n))

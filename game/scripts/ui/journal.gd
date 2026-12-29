@@ -73,7 +73,7 @@ func _heading(to: Control, text: String, first := false) -> void:
 
 # ---- the memory of each district and the lines of its time capsules ---------------------------
 func _memories(v: Control) -> void:
-	var st := Game.city_state(world.key)
+	var st := Game.record(world.key)
 	var zones := world.def.zones
 	var lines := Capsules.found(world.key)
 	var all := 0
@@ -96,7 +96,7 @@ func _memories(v: Control) -> void:
 
 # ---- animals that came back -------------------------------------------------------------------
 func _wildlife(v: Control) -> void:
-	var back: Array = Game.city_state(world.key).species
+	var back: Array = Game.record(world.key).species
 	var all: Array[String] = world.fauna.returning()
 	for n: String in back:
 		if not n in all:      # an older version had it

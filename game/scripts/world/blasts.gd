@@ -27,9 +27,9 @@ func _ready() -> void:
 		_lights.append(l)
 
 
-## m. The toughness of a city's trash grows a lot from city to city, but a drum stays a drum.
+## m. The toughness of a city's trash grows a lot from city to city and from shift to shift, but a drum stays a drum.
 func radius(i: int) -> float:
-	return 1.6 * pow(tf.hp0[i] / Data.CITIES[tf.world.key].hp, .3)
+	return 1.6 * pow(tf.hp0[i] / Game.city_hp(), .3)
 
 
 ## by = the player who gets the credit for everything this fuse leads to (null: nobody).

@@ -42,15 +42,18 @@ func _ready() -> void:
 	menus.play_new.connect(func():
 		_drop_world()   # its cleared trash belongs to the old game
 		Game.new_game()
-		start("portland", true))
-	menus.play_continue.connect(func(): start(Game.city))
+		start("portland", 1, true))
+	menus.play_continue.connect(func(): start(Game.city, Game.shift))
 	menus.play_coop.connect(func(devices: Array[int]):
 		Controls.seat_players(devices)
 		if not Game.has_save:
 			_drop_world()
 			Game.new_game()
-		start(Game.city))
-	menus.travel.connect(start)
+		start(Game.city, Game.shift))
+	menus.travel.connect(func(city: String, shift: int):
+		if not _busy:
+			world.pack_up()
+			start(city, shift))
 	menus.to_title.connect(to_title)
 	Controls.pad_lost.connect(func(_id):
 		_pad_gone = _busy
@@ -72,13 +75,13 @@ func _ready() -> void:
 	await to_title()
 
 
-func _load_city(city: String) -> void:
+func _load_city(city: String, shift := 1) -> void:
 	store()
 	_busy = true
-	loading.open(city)
+	loading.open(city, shift)
 	_drop_world()
 	await get_tree().process_frame
-	Game.city = city
+	Game.enter(city, shift)
 	world = CityWorld.new()
 	world.name = "City"
 	world.process_mode = PROCESS_MODE_PAUSABLE
@@ -168,7 +171,7 @@ func to_title() -> void:
 	Controls.seat_players([])
 	_share_screen()
 	hud._fade = 1
-	await _load_city(Game.city)
+	await _load_city(Game.city, Game.shift)
 	state = "title"
 	get_tree().paused = false
 	player.input_locked = true
@@ -184,7 +187,7 @@ func to_title() -> void:
 
 
 ## fresh: a new game for one player, which begins with the city's opening.
-func start(city: String, fresh := false) -> void:
+func start(city: String, shift := 1, fresh := false) -> void:
 	if _busy:
 		return
 	_pad_gone = false
@@ -198,13 +201,13 @@ func start(city: String, fresh := false) -> void:
 		h._fade = 1
 		h._fade_goal = 1
 	get_tree().paused = false
-	if state == "title" and world and world.key == city:
+	if state == "title" and world and world.key == city and Game.shift == shift:
 		# The title screen shows the saved city already. Only the robot starts afresh.
 		await get_tree().create_timer(.1).timeout
 		_add_players()
 		_busy = false
 	else:
-		await _load_city(city)
+		await _load_city(city, shift)
 	state = "play"
 	for i in players.size():
 		_huds()[i].bind(world, players[i])
@@ -212,9 +215,10 @@ func start(city: String, fresh := false) -> void:
 	Sfx.set_mood(world.heal)
 	Sfx.music_city(city)
 	var d: Dictionary = Data.CITIES[city]
+	var idle := Game.shift_open(city) > 0 and not Game.shift_begun(city)      # all is restored and nothing else was begun
 	var card := func():
 		for h in _huds():
-			h.card(d.title, d.place.to_upper(), "", UiKit.AMBER)
+			h.card(Game.city_title(), d.place.to_upper(), "Nothing is left to clean here. The world map has another shift for you." if idle else "", UiKit.AMBER)
 	store()
 	if loading.visible:
 		loading.close()

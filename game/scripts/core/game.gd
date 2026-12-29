@@ -25,6 +25,8 @@ var stat := {}
 var city := "portland"
 var unlocked := ["portland"]
 var cities := {}          ## key -> {"zones": [0..1], "restored": [bool], "dead": PackedInt32Array, "heal": float, "species": [], "memories": [int], "capsules": [int], "counted": its dead trash is in `kinds`}
+var shift := 1            ## of the loaded city. 1 is the first, which stays restored for good; see "shifts" below
+var shifts := {}          ## key -> the state of the latest later shift, as in `cities`, with its number as "shift"
 var play_time := 0.0
 var broken_total := 0
 var kinds := {}           ## trash id -> how many were broken, in all cities
@@ -50,7 +52,7 @@ func _process(dt: float) -> void:
 
 
 func new_game() -> void:
-	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}
+	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0
 	recompute()
 
@@ -159,7 +161,13 @@ func recompute() -> void:
 
 
 # ---- world-dependent multipliers ---------------------------------------------
+## The state of a city as it is now: of the later shift while you work on one.
 func city_state(key := city) -> Dictionary:
+	return shifts[key] if shift > 1 and key == city else record(key)
+
+
+## What the first shift left, which no later one can take away. Memories, time capsules and species are kept only here.
+func record(key := city) -> Dictionary:
 	if not cities.has(key):
 		cities[key] = {"zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "memories": [], "capsules": [], "counted": true}
 	return cities[key]
@@ -169,11 +177,60 @@ func zones_restored(key: String) -> int:
 	return city_state(key).restored.count(true) if cities.has(key) else 0
 
 
+## Every district restored so far, in all shifts.
 func total_restored() -> int:
 	var n := 0
 	for k in cities:
-		n += zones_restored(k)
+		n += cities[k].restored.count(true)
+	for k in shifts:
+		n += (shifts[k].shift - 2) * cities[k].restored.size() + shifts[k].restored.count(true)
 	return n
+
+
+# ---- shifts --------------------------------------------------------------------
+static func _finished(st: Dictionary) -> bool:
+	return not st.restored.is_empty() and not false in st.restored
+
+
+## The later shift that this city offers: the one that was begun, else the next. 0 until the city is restored.
+func shift_open(key: String) -> int:
+	if not cities.has(key) or not _finished(cities[key]):
+		return 0
+	if not shifts.has(key):
+		return 2
+	return shifts[key].shift + int(_finished(shifts[key]))
+
+
+func shift_begun(key: String) -> bool:
+	return shifts.has(key) and shifts[key].shift == shift_open(key)      # else that one is finished
+
+
+## Which city, and which shift of it, is loaded next. A new later shift starts here, and replaces the finished one before it.
+func enter(key: String, n := 1) -> void:
+	city = key
+	shift = n
+	if n > 1 and (not shifts.has(key) or shifts[key].shift != n):
+		shifts[key] = {"shift": n, "zones": [], "restored": [], "dead": [], "heal": 0.0, "species": [], "counted": true}
+		cities[key].heal = 1.0      # its last blooms open while you are away
+
+
+func city_title(key := city, n := shift) -> String:
+	return Data.CITIES[key].title + (", SHIFT %d" % n if n > 1 else "")
+
+
+## step = Data.SHIFT_HP or Data.SHIFT_VALUE.
+static func shift_mult(step: Array, n: int) -> float:
+	return step[0] * pow(step[1], n - 2) if n > 1 else 1.0
+
+
+## How tough the trash of the loaded city is.
+func city_hp() -> float:
+	return Data.CITIES[city].hp * shift_mult(Data.SHIFT_HP, shift)
+
+
+## What its scrap is worth.
+func city_value() -> float:
+	return Data.CITIES[city].value * shift_mult(Data.SHIFT_VALUE, shift)
 
 
 func total_memories() -> int:
@@ -200,23 +257,23 @@ func value_mult(heal: float) -> float:
 
 ## Watts one unit of a material brings in the current city.
 func unit_value(mat: String, heal: float) -> float:
-	return Data.MAT_VALUE[mat] * stat["v_" + mat] * value_mult(heal) * Data.CITIES[city].value
+	return Data.MAT_VALUE[mat] * stat["v_" + mat] * value_mult(heal) * city_value()
 
 
 ## Watts in a power cell that lies in trash of this tier.
 func power_cell(tier: int) -> float:
-	return Data.TIER_UNITS[tier - 1] * 12 * Data.CITIES[city].value * stat.value
+	return Data.TIER_UNITS[tier - 1] * 12 * city_value() * stat.value
 
 
-## Watts per second from living land in every city, plus bots left behind.
+## Watts per second from living land in every city, plus bots left behind. During a later shift the restored city goes on earning.
 func passive_income() -> float:
 	var w := 0.0
 	for k in cities:
 		var c: Dictionary = cities[k]
 		var v: float = Data.CITIES[k].value
 		w += c.heal * v * (.4 + stat.photo * 1.2) * stat.life_income
-		if k != city:
-			w += zones_restored(k) * v * stat.bot_away * (stat.pickers + stat.breakers) * .8
+		if k != city or shift > 1:
+			w += c.restored.count(true) * v * stat.bot_away * (stat.pickers + stat.breakers) * .8
 	return w * (1.0 + stat.species * total_species())
 
 
@@ -226,8 +283,8 @@ func restore_zone(key: String, zone: int) -> void:
 		return
 	st.restored[zone] = true
 	add_cores(1)
-	if not zone in st.memories:
-		st.memories.append(zone)
+	if not zone in record(key).memories:
+		record(key).memories.append(zone)
 	if st.restored.count(false) == 0:
 		add_cores(2)
 	zone_restored.emit(key, zone)
@@ -245,7 +302,7 @@ func save() -> void:
 	if not save_enabled:
 		return
 	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
-		"cities": cities, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
+		"cities": cities, "shift": shift, "shifts": shifts, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
 		"at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -282,6 +339,13 @@ func load_game() -> bool:
 			if not d.has("kinds"):      # from before the journal, or saved again by such a version
 				c.erase("counted")
 			cities[k] = c
+	var later: Dictionary = d.get("shifts", {})
+	for k in later:
+		if cities.has(k):
+			later[k].shift = int(later[k].shift)
+			shifts[k] = later[k]
+	if shifts.has(city) and int(d.get("shift", 1)) == shifts[city].shift:
+		shift = shifts[city].shift
 	recompute()
 	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)
 	var earned := passive_income() * away * .5
