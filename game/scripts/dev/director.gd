@@ -6,11 +6,11 @@ extends Node
 ##         cam:x,y,z,yaw,pitch[,fov]   free camera      free     back to the player camera
 ##         shot:name        save a PNG                  wait:s   let the game run
 ##         play:s           the autopilot cleans, hauls and buys upgrades
-##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
+##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch  pan:yaw,pitch,s
 ##         launch as first step: start on the title screen, as with a saved game.  tap:action   press and release
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
-##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  stats  quit is implied
+##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  bright:1.5  stats  quit is implied
 
 var main: Node
 var out := ""
@@ -316,6 +316,11 @@ func _step(k: String, v: String) -> void:
 			var n := v.split_floats(",")
 			p.cam.yaw = deg_to_rad(n[0])
 			p.cam.pitch = deg_to_rad(n[1])
+		"pan":   # yaw,pitch,seconds: turn there smoothly, without waiting for it, so it combines with walk and punch
+			var n := v.split_floats(",")
+			var t := create_tween().set_trans(Tween.TRANS_SINE).set_parallel()
+			t.tween_property(p.cam, "yaw", p.cam.yaw + angle_difference(p.cam.yaw, deg_to_rad(n[0])), n[2])
+			t.tween_property(p.cam, "pitch", deg_to_rad(n[1]), n[2])
 		"burst":   # id,x,z,collect(0/1): show one kind of trash breaking
 			var n := v.split(",")
 			for t in Data.trash.size():
@@ -398,6 +403,9 @@ func _step(k: String, v: String) -> void:
 			Game.settings.quality = int(v)
 			main.menus.apply_video()
 			await _wait(1.0)
+		"bright":   # the Brightness setting
+			Game.settings.brightness = float(v)
+			w.apply_brightness()
 		"scale": get_viewport().scaling_3d_scale = float(v)
 		"prims":   # triangles in the world per group, at full detail, ignoring what the camera sees
 			var sum := {}

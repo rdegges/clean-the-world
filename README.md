@@ -30,7 +30,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
    - **Windows:** run `clean-the-world.exe`. The file is not signed, so SmartScreen shows a warning.
    - **macOS:** open `Clean the World.app`. The app is not notarized. If macOS blocks it, go to System Settings, Privacy & Security, and select Open Anyway.
 
-You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low.
+You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
 Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it.
 

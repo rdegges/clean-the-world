@@ -942,6 +942,11 @@ func apply_quality() -> void:
 		get_viewport().mesh_lod_threshold = [7.0, 5.0, 3.0, 1.5][q]
 
 
+## The player's Brightness setting scales the exposure, so highlights still roll off softly.
+func apply_brightness() -> void:
+	_env.tonemap_exposure = lerpf(def.air.exposure[0], def.air.exposure[1], maxf(_air_mix, 0)) * Game.settings.brightness
+
+
 func _weather(kind: String) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	var m := ParticleProcessMaterial.new()
@@ -1054,7 +1059,7 @@ func _apply_air(snap := false) -> void:
 	_sun.light_color = L.call("sun_color")
 	_sun.light_energy = L.call("sun_energy")
 	_env.ambient_light_energy = L.call("ambient")
-	_env.tonemap_exposure = lerpf(def.air.exposure[0], def.air.exposure[1], h)
+	apply_brightness()
 	_env.fog_light_color = L.call("fog_color")
 	_env.fog_light_energy = .55 + .35 * h
 	_env.fog_density = L.call("fog_density")

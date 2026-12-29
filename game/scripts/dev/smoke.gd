@@ -458,6 +458,16 @@ func _run() -> void:
 	await _press(JOY_BUTTON_DPAD_LEFT)
 	_check("controller: D-pad moves a slider", slider.value < volume)
 	slider.value = volume
+	var bright: HSlider = main.menus._root.find_child("brightness", true, false)
+	bright.grab_focus()
+	var exposure: float = main.world._env.tonemap_exposure
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("controller: Brightness lights the world behind the menu", main.world._env.tonemap_exposure > exposure and Game.settings.brightness > 1)
+	main.world._apply_air(true)
+	_check("the air keeps the Brightness setting", main.world._env.tonemap_exposure > exposure)
+	bright.value = 1.0
+	_check("Brightness 1 is the original look", is_equal_approx(main.world._env.tonemap_exposure, exposure))
+	slider.grab_focus()
 	var e := InputEventJoypadButton.new()
 	e.device = 1
 	e.button_index = JOY_BUTTON_DPAD_DOWN
@@ -499,6 +509,18 @@ func _run() -> void:
 	# Break the nearest small piece of trash.
 	var w: CityWorld = main.world
 	var p: Player = main.player
+	# The headlamp follows the ground under the robot, not the city average.
+	var cell := w._cell(p.position.x, p.position.z)
+	var ruin := w._heal[cell]
+	await _until(func(): return p.rig._lamp.light_energy > 5 and p.rig._fill.light_energy > 0, 3)
+	_check("headlamp is on in ruin", p.rig._lamp.visible and p.rig._lamp.light_energy > 5 and p.rig._fill.light_energy > 0)
+	await _until(func():
+		w._heal[cell] = 1.0
+		return not p.rig._lamp.visible, 3)
+	_check("headlamp goes off on healed ground", not p.rig._lamp.visible and p.rig._fill.light_energy == 0 and w.heal < .1)
+	w._heal[cell] = ruin
+	await _until(func(): return p.rig._dark == 1.0, 3)
+	_check("headlamp comes back in the next ruin", p.rig._lamp.visible)
 	var field := w.trash
 	if field._render_cells.is_empty():
 		field._build_visibility()

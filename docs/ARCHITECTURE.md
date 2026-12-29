@@ -33,6 +33,7 @@ add new robots.
 `heal_map` is a global shader texture that covers the 256 m world square (`world_rect`). 0 is ruin and 1 is healed.
 All shaders sample it at their world XZ position, so grass, leaves, water, walls and dust react locally to what the
 player cleaned. `CityWorld.heal_at(x, z)` is the same value for scripts, and `CityWorld.heal` is the city average.
+HOD-7's headlamp (`player/rig.gd`) reads `heal_at()` under the robot: full in ruin, off where the street lamps come on.
 
 ## Ruins
 
