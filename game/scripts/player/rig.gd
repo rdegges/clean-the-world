@@ -417,7 +417,7 @@ func _process(dt: float) -> void:
 		var b := "R" if a == "L" else "L"
 		pu[b] = pu[b].lerp(Vector3(.15, 0, 0), _knee)
 		fo[b] = fo[b].lerp(Vector3(.75, 0, 0), _knee)
-		pu[a] = pu[a].lerp(Vector3(lerpf(1.0, 1.45, _high) + sin(_breath * 3.0) * .04, 0, .1 if a == "L" else -.1), _hand)
+		pu[a] = pu[a].lerp(Vector3(lerpf(1.0, 1.3, _high) + sin(_breath * 3.0) * .04, 0, .1 if a == "L" else -.1), _hand)
 		fo[a] = fo[a].lerp(Vector3(.30, 0, 0), _hand)
 		action_lean += .16 * _knee
 		hip += .36 * _knee

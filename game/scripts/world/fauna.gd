@@ -294,7 +294,7 @@ func _attend(s: Species, a: Animal, dt: float) -> void:
 	a.t = 1.0
 	var small := float(LOOK[s.d.model].body_len) < .6
 	var glad := a.host.touching()
-	a.want_look = (-.5 if small else .38 + .10 * sin(_time * 3.0)) if glad else -.15
+	a.want_look = (-.5 if small else .20 + .08 * sin(_time * 3.0)) if glad else -.15
 	if glad and small:
 		a.amp = .75
 		a.phase += dt * 11.0
