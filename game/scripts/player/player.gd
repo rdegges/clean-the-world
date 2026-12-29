@@ -11,6 +11,7 @@ signal told(text: String, kind: String)      ## a message for this player only
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
 const PAD_R := 3.0             ## of the charging ring around a Relay Pad
+const LOW := .3                ## share of the battery at which it calls for help
 
 var world: CityWorld
 var seat := Seat.new()
@@ -55,6 +56,7 @@ var unloader: Unloader
 var interact := Interact.new()
 var travel: PadTravel
 var streak: BreakStreak
+var way_home: WayHome
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -91,6 +93,9 @@ func _ready() -> void:
 	streak = BreakStreak.new()
 	streak.player = self
 	add_child(streak)
+	way_home = WayHome.new()
+	way_home.player = self
+	add_child(way_home)
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
@@ -284,12 +289,12 @@ func _power(dt: float, moving: float) -> void:
 	battery = minf(battery, Game.stat.battery)
 	if Game.settings.assist_battery:
 		battery = maxf(battery, Game.stat.battery * .5)
-	var low: bool = battery < Game.stat.battery * .3
+	var low: bool = battery < Game.stat.battery * LOW
 	if low and not _low_warn:
 		Sfx.play("battery_low", -6)
 		_low_told += 1
 		if _low_told <= 4:
-			told.emit("Battery low. Get back to the charging ring.", "warn")
+			told.emit("Battery low. Follow the light to a charging ring.", "warn")
 	_low_warn = low
 	if battery <= 0 and not flight:
 		_shutdown()

@@ -767,6 +767,7 @@ func _coop() -> void:
 	var b: Player = main.players[1]
 	_check("co-op: each camera draws in its own half", a.cam.cam.get_viewport() == main.split.views[0] and b.cam.cam.get_viewport() == main.split.views[1] and a.cam.cam.current and b.cam.cam.current)
 	_check("co-op: only the other camera leaves out a player's arms", a.cam.cam.cull_mask & a.cam.hands.layer and not b.cam.cam.cull_mask & a.cam.hands.layer and b.cam.cam.cull_mask & b.cam.hands.layer and not a.cam.cam.cull_mask & b.cam.hands.layer)
+	_check("co-op: only its owner sees a trail home", [a, b].all(func(q): return q.way_home._lights.all(func(d): return d.layers & q.cam.cam.cull_mask and not d.layers & (b if q == a else a).cam.cam.cull_mask)))
 	await _frames(10)
 	var from := [a.position, b.position, a.cam.yaw, b.cam.yaw]
 	_stick(JOY_AXIS_LEFT_Y, -1, 2)
@@ -820,6 +821,9 @@ func _coop() -> void:
 		if main.world.reclaimer.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.reclaimer.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
 			far = z
 	b.spawn_at(Vector3(far.pos.x, 0, far.pos.y), 0)
+	b.battery = Game.stat.battery * .29
+	await _until(func(): return not b.way_home.way.is_empty(), 5)
+	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
@@ -1359,6 +1363,115 @@ func _streaks(p: Player) -> void:
 	s.set_process(true)
 
 
+## The trail of light that shows the way to a charging ring, and that a robot can really walk it.
+func _way_home() -> void:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var trail := p.way_home
+	var relay: float = Game.stat.relay
+	Game.stat.relay = 0
+	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)      # the parkway, behind a pile
+	p.battery = Game.stat.battery * .5
+	await _frames(10)
+	_check("no trail while the battery is fine, but all is ready for it", not trail.on and trail.way.is_empty() and trail._finder != null)
+	p.battery = Game.stat.battery * .29
+	var t0 := Time.get_ticks_msec()
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("low battery: a trail home (%d ms)" % (Time.get_ticks_msec() - t0), trail.on and not trail.way.is_empty() and trail._finder.clear)
+	if trail.way.is_empty():
+		return
+	var ring := Vector2(w.charge.middle.x, w.charge.middle.z)
+	_check("the trail goes from the robot to the ring (%.1f m and %.1f m off)" % [trail.way[0].distance_to(Vector2(p.position.x, p.position.z)), trail.way[-1].distance_to(ring)], trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2 and trail.way[-1].distance_to(ring) < Data.CHARGE_R - 1)
+	await _until(func(): return trail._glow[4] > .5, 3)
+	_check("its arrows light up", trail._lights.any(func(d): return d.visible))
+	var first := trail.way.duplicate()
+	var dark := func() -> bool: return not trail._lights.any(func(d): return d.visible)
+	main._fly_over(w.key, 0)
+	await _until(dark, 3)
+	_check("the trail is dark during a camera flight", p.flight != null and dark.call())
+	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
+	p.flight.skip()
+	await _until(func(): return p.flight == null and not dark.call(), 5)
+	_check("and the same trail comes back", p.flight == null and not dark.call() and trail.way == first)
+	var lost := false
+	var stay := get_tree().create_timer(30)
+	while not p.near_base and stay.time_left > 0:      # no punch and no jump
+		p.battery = Game.stat.battery * .29
+		if not trail.way.is_empty():
+			lost = lost or trail.way != first
+			var to := first[mini(trail.nearest() + 6, first.size() - 1)] - Vector2(p.position.x, p.position.z)
+			p.cam.yaw = atan2(-to.x, -to.y)
+		Input.action_press("move_forward")
+		await get_tree().process_frame
+	Input.action_release("move_forward")
+	_check("a robot can walk along it, and it is worked out only once", p.near_base and not lost)
+	await _until(func(): return not trail._lights.any(func(d): return d.visible), 3)
+	_check("the trail fades in the ring", not trail.on and not trail._lights.any(func(d): return d.visible))
+	# Next to a Relay Pad that works, the pad is nearer. Away from the way, it is worked out again.
+	Game.stat.relay = 1
+	var pad: Vector3 = w.pads[0]
+	p.spawn_at(pad + Vector3(6, 0, 0), 0)
+	p.battery = Game.stat.battery * .29
+	await _until(func(): return not trail.way.is_empty(), 5)
+	_check("a Relay Pad counts as a charging place", not trail.way.is_empty() and trail.way[-1].distance_to(Vector2(pad.x, pad.z)) < 2)
+	var old := trail.way.duplicate()
+	p.spawn_at(pad + Vector3(-7, 0, 0), 0)
+	p.battery = Game.stat.battery * .29
+	await _until(func(): return trail.way != old, 5)
+	_check("leaving the trail finds a new one", trail.way != old and trail.way[0].distance_to(Vector2(p.position.x, p.position.z)) < 2)
+	Game.stat.relay = relay
+	# Wreckage closes the way only while it is there.
+	p.battery = Game.stat.battery
+	await _until(func(): return not trail.on and not trail._finder.busy(), 5)
+	var f := trail._finder
+	var big: Array = []
+	for path in w._wreckage:
+		for q in w._wreckage[path]:
+			for s in f._scenery:
+				if q.body and s[0] == q.body and q.gone == 0 and (big.is_empty() or s[1].size() > big[1].size()):
+					big = s
+	var shut := func() -> int:
+		f.find(w.trash, p.position, trail.places())
+		f.finish()
+		return Array(big[1]).filter(func(k): return f.is_point_solid(Vector2i(k % f._w, k / f._w))).size()
+	var there: int = shut.call()
+	big[0].process_mode = Node.PROCESS_MODE_DISABLED      # what the city does when it sinks
+	var gone: int = shut.call()
+	big[0].process_mode = Node.PROCESS_MODE_INHERIT
+	_check("wreckage that sank does not close the way (%d cells, then %d)" % [there, gone], there == big[1].size() and gone < there * .5)
+	var broken := StaticBody3D.new()      # a body that is freed, as when the player breaks a wreck
+	var spot := WayFinder.new(w)._open(w.charge.middle)
+	f._scenery.append([broken, PackedInt32Array([spot.y * f._w + spot.x])])
+	shut.call()
+	var closed := f.is_point_solid(spot)
+	broken.free()
+	shut.call()
+	_check("nor does wreckage that broke", closed and not f.is_point_solid(spot))
+	# From the middle of closed ground the way starts at the robot, and is not worked out again and again.
+	var mid := -1
+	var deep := 0.0
+	for s in f._scenery:
+		for k: int in s[1]:
+			var c := Vector2i(k % f._w, k / f._w)
+			if big[0] != s[0] and s[1].size() > 60 and f.is_point_solid(c) and w.def.bounds.grow(-8).has_point(f._t0 + Vector2(c)):
+				var d := Vector2(f._open(Vector3(f._t0.x + c.x, 0, f._t0.y + c.y)) - c).length()
+				if d > deep:
+					deep = d
+					mid = k
+	p.spawn_at(Vector3(f._t0.x + mid % f._w, 0, f._t0.y + mid / f._w), 0)
+	p.set_physics_process(false)
+	p.battery = Game.stat.battery * .29
+	await _until(func(): return not trail.way.is_empty(), 5)
+	var searches := 0
+	var end := Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < end:
+		searches += int(trail._asked)
+		await get_tree().process_frame
+	_check("standing still %.1f m deep in closed ground does not search again" % deep, deep > WayHome.STRAY and not trail.way.is_empty() and searches == 0)
+	p.set_physics_process(true)
+	p.battery = Game.stat.battery
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -1809,6 +1922,7 @@ func _run() -> void:
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
+	await _way_home()
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()

@@ -540,6 +540,24 @@ func _step(k: String, v: String) -> void:
 			print("WHERE volatile ", Data.trash[w.trash.type[_target]].id, " ", w.trash.pos[_target], " from ", _drift, " score ", most)
 			var f := w.trash.pos[_target] - _drift
 			await _step("at", "%f,%f,%f,-14,%s" % [_drift.x, _drift.z, rad_to_deg(atan2(-f.x, -f.z)), a[1] if a.size() > 1 else "4.6"])
+		"follow":   # seconds: walk along the trail of light home. x,z,s: walk there in a straight line
+			var n := v.split_floats(",")
+			var t := 0.0
+			var trail: Node = p.get("way_home")
+			while t < n[-1] and not p.near_base:
+				var here := Vector2(p.position.x, p.position.z)
+				var to := Vector2(n[0], n[1]) if n.size() > 1 else here
+				if n.size() < 2 and trail and not trail.way.is_empty():
+					to = trail.way[mini(trail.nearest() + 8, trail.way.size() - 1)]
+				var d := to - here
+				if n.size() > 1 and d.length() < .8:
+					break
+				if d.length() > .5:
+					p.cam.yaw = lerp_angle(p.cam.yaw, atan2(-d.x, -d.y), minf(1, get_process_delta_time() * 4))
+				_press("move_forward", d.length() > .5)
+				await get_tree().process_frame
+				t += get_process_delta_time()
+			_press("move_forward", false)
 		"top":   # x,z: height of the pile there
 			var n := v.split_floats(",")
 			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])
@@ -557,6 +575,7 @@ func _step(k: String, v: String) -> void:
 			await _wait(.2)
 		"stat":   # name,value: until the next purchase
 			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
+		"battery": p.battery = Game.stat.battery * float(v)      # share that is left
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
 		"time": Engine.time_scale = float(v)

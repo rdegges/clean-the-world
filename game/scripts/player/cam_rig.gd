@@ -31,6 +31,7 @@ var override := false     ## the title screen drives the camera itself. A CamFli
 
 
 ## Render layers in split screen. Each camera leaves out its own body in first person and the arms of the other player.
+## The layer of the arms also carries the owner's trail home (WayHome).
 static func hands_layer(seat: int) -> int:
 	return Hands.LAYER << 2 * maxi(seat, 0)
 

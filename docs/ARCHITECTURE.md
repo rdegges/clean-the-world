@@ -102,6 +102,13 @@ stick slows down over a small item, and `AimHelp.item` is a piece just out of re
 reach comes first, unless the aim clearly misses it and the reticle is on a small piece behind it. `AimHelp.target()` is what the next punch
 goes for. `Player.aim_item` stays separate and is always within reach.
 
+## Way home
+
+When the battery is low, `player/way_home.gd` lays decals of light along the way to the nearest charging ring. `player/way_finder.gd`
+finds that way in a thread, on the 1 m height field of `TrashField`: once, and again only when the player leaves it. Its rules copy what
+`TrashField.collide()` lets a robot do (`CLIFF`, big items), so change both together. If trash closes every way, it leads through the
+fewest obstacles.
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,
