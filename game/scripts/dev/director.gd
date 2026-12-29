@@ -455,6 +455,37 @@ func _step(k: String, v: String) -> void:
 				elif c.id == int(n[0]):
 					p.spawn_at(c.position + Vector3(0, 0, n[1] if n.size() > 1 else 4.0), 0)
 					await _wait(.3)
+		"volatile":   # distance[,cam distance]: like item, at the fuel, gas or drum with the most others close to it, on open ground
+			var ids := ["jerry_can", "gas_cylinder", "oil_barrel", "toxic_drum"]
+			var a := v.split(",")
+			var all := range(w.trash.count).filter(func(i): return w.trash.alive[i] and not w.trash.hid[i] and Data.trash[w.trash.type[i]].id in ids)
+			var most := -INF
+			for i in all:
+				var c := w.trash.pos[i]
+				var n: float = all.filter(func(j): return w.trash.pos[j].distance_to(c) < 3.5).size()
+				for q in 16:
+					var side := Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 16)
+					var from := c - side * (w.trash.rad[i] + float(a[0]))
+					var s := n - absf(w.trash.floor_height(from.x, from.z) - c.y) * 2 - (99 if w.is_water(from.x, from.z) else 0)
+					if s <= most:
+						continue
+					var body := from + Vector3(0, 1.25, 0)
+					var eye := from - side * 5.0 + Vector3(0, 2.6, 0)
+					if w.trash.pick(eye, eye.direction_to(w.trash.center(i)), body, p.reach()) != i:
+						continue
+					for m in 6:      # nothing between the camera and the robot
+						var at := from.lerp(eye, m / 5.0)
+						s -= maxf(0, w.trash.floor_height(at.x, at.z) - from.y - .3) * 3
+						s -= w.trash.near(at + Vector3(0, 1.2, 0), .8).size() * .7
+					if not get_viewport().world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(body, eye, 1)).is_empty():
+						continue
+					if s > most:
+						most = s
+						_target = i
+						_drift = from
+			print("WHERE volatile ", Data.trash[w.trash.type[_target]].id, " ", w.trash.pos[_target], " from ", _drift, " score ", most)
+			var f := w.trash.pos[_target] - _drift
+			await _step("at", "%f,%f,%f,-14,%s" % [_drift.x, _drift.z, rad_to_deg(atan2(-f.x, -f.z)), a[1] if a.size() > 1 else "4.6"])
 		"top":   # x,z: height of the pile there
 			var n := v.split_floats(",")
 			print("WHERE top at %s = %.1f, awake=%d alive=%d" % [n, w.trash.heap_height(n[0], n[1]), w.trash.bodies.awake(), w.trash.alive_total])

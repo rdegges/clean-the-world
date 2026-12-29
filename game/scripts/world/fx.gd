@@ -55,6 +55,9 @@ func _ready() -> void:
 	var smoke := smoke_texture()
 	_pool("dust", 14, func(): return _particles(16, 1.5, smoke, Color(.42, .36, .29, .34), .9, 2.0, Vector3(0, .25, 0), 1.0, false, true))
 	_pool("spark", 12, func(): return _particles(14, .5, dot_texture(), Color(1, .62, .22), .035, 6.5, Vector3(0, -14, 0), .6, true, false))
+	_pool("fire", 6, func(): return _particles(22, .55, smoke, Color(1, .42, .1, .9), 1.5, 3.4, Vector3(0, 2.5, 0), 2.0, true, true))
+	_pool("smoke", 6, func(): return _particles(14, 2.4, smoke, Color(.09, .08, .075, .6), 1.5, 1.6, Vector3(0, 1.3, 0), .8, false, true))
+	_pool("fuse", 8, func(): return _particles(10, .4, dot_texture(), Color(1, .75, .35), .1, 4.5, Vector3(0, -6, 0), .4, true, false))
 	_pool("debris", 5, _debris.bind("mixed"))
 	for kind in ["wood", "metal", "glass", "soft", "plastic", "rubber", "stone"]:
 		_pool(kind, 5, _debris.bind(kind))

@@ -282,6 +282,72 @@ func _photo_mode() -> void:
 	await _until(func(): return not p.rig.fp, 5)
 
 
+## Volatile trash hisses, blows up and takes its neighbours along, but only after a real blow.
+func _blasts_ok(p: Player) -> void:
+	var t: TrashField = main.world.trash
+	var b := t.blasts
+	var spot := p.position
+	_check("gas, fuel, oil and toxic waste are volatile", Data.trash.filter(func(d): return d.has("volatile")).map(func(d): return d.id) ==
+		["jerry_can", "gas_cylinder", "oil_barrel", "toxic_drum"])
+	var is_volatile := func(i: int) -> bool: return t.alive[i] and not t.hid[i] and Data.trash[t.type[i]].has("volatile")
+	var all := range(t.count).filter(is_volatile)
+	var a := -1
+	var next := -1
+	var plain := -1
+	for i in all:      # one with another volatile item and some light trash well inside its blast
+		next = -1
+		plain = -1
+		for j in t.near(t.center(i), b.radius(i) * .8):
+			if j != i and is_volatile.call(j):
+				next = j
+			elif Data.trash[t.type[j]].tier <= 2 and not is_volatile.call(j):
+				plain = j
+		if next >= 0 and plain >= 0:
+			a = i
+			break
+	_check("a chain of volatile items exists (%d volatile)" % all.size(), a >= 0)
+	if a < 0:
+		return
+	await _until(func(): return b.burning.is_empty(), 6)      # what fell in the checks before this one
+	var far := all.filter(func(i): return t.alive[i] and t.pos[i].distance_to(t.pos[a]) > 30)
+	var kept := t._sweep
+	t._sweep = [far[0]]
+	t._sweep_wait = 9.0
+	t._process(.01)
+	t.bodies._crash(far[1], 1000.0)      # a sweep makes piles fall
+	t._sweep_wait = 0.0
+	t._process(.01)
+	_check("a sweep lights no fuse", b.burning.is_empty() and not t.alive[far[0]] and not t.alive[far[1]])
+	t._sweep = kept
+	t._hush = 0.0
+	var told := {}
+	var order := []
+	var hear := func(i: int, _tier: int, by: Player):
+		told[i] = by
+		order.append([i, Engine.get_process_frames()])
+	t.item_broken.connect(hear)
+	p.spawn_at(t.pos[a] + Vector3(2, 0, 0), 0)
+	var power := p.battery
+	var broke := t.damage(a, 1e6, p.position)
+	t.damage(a, 1e6, p.position, p)
+	_check("a blow on a hissing item only claims it", t.hp[a] > 0 and b.burning[a].by == p)
+	await _frames(3)
+	_check("a volatile item hisses first", not broke and t.alive[a] and b.burning.has(a) and told.is_empty())
+	var pushed := [0.0]
+	await _until(func():
+		pushed[0] = maxf(pushed[0], p.velocity.length())
+		return b.burning.is_empty(), 6)
+	t.item_broken.disconnect(hear)
+	_check("the blast breaks what is around it, for the same player (%d items)" % told.size(), not t.alive[a] and told.get(a) == p and told.get(plain) == p)
+	var frame := {}
+	for e in order:
+		frame[e[0]] = e[1]
+	_check("the next volatile item follows a moment later", told.get(next) == p and frame[next] > frame[a])
+	_check("a blast pushes the player and takes no power", pushed[0] > 1.0 and p.battery > power - 3 and not p.dead)
+	await _until(func(): return not p._air, 3)
+	p.spawn_at(spot, 0)
+
+
 # The visible prefix must be a bijection after removal, exposure and reload.
 func _draw_slots_ok(t: TrashField) -> bool:
 	var expected := 0
@@ -1179,7 +1245,7 @@ func _run() -> void:
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:
-		if w.trash.slab[i] and not w.trash.hid[i] and w.trash.heap_height(w.trash.pos[i].x, w.trash.pos[i].z) > w.trash.pos[i].y + 3.0 and (sl < 0 or w.trash.pos[i].y < w.trash.pos[sl].y):
+		if w.trash.slab[i] and not w.trash.hid[i] and w.trash.heap_height(w.trash.pos[i].x, w.trash.pos[i].z) > w.trash.pos[i].y + 3.0 and (sl < 0 or w.trash.pos[i].y < w.trash.pos[sl].y) and w.trash._top_owner.has(i):
 			sl = i
 	if sl < 0:
 		sl = w.trash.slab.find(1)
@@ -1224,6 +1290,7 @@ func _run() -> void:
 		var member: Dictionary = w._wreckage[piece.path][batch.get_meta("ids")[j]]
 		slots_ok = slots_ok and member.slot == j and member.batch == batch
 	_check("street wreckage keeps stable gameplay IDs after compaction", slots_ok)
+	await _blasts_ok(p)
 	# With a full hopper, broken trash waits in a bundle, and none of it gets lost.
 	p.hopper[2] = p.capacity()
 	p.carried = p.capacity()
@@ -1413,6 +1480,7 @@ func _run() -> void:
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("draw slots after reload", _draw_slots_ok(main.world.trash))
+	_check("loading lights no fuse", main.world.trash.blasts.burning.is_empty())
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
 	caps = main.world.capsules
 	_check("time capsules survive in their places", Game.city_state().capsules == opened and caps.all.size() == hidden_left and

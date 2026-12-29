@@ -26,7 +26,7 @@ BROWN, TAN, MOLD, SLIME = rgb("#5a3d29"), rgb("#b08d5f"), rgb("#6f8a70"), rgb("#
 
 
 # ---- helpers -------------------------------------------------------------
-def item(tier, name, sound, mix, cities=(), up=1.0):
+def item(tier, name, sound, mix, cities=(), up=1.0, volatile=False):
     """Register a builder. up enlarges very small litter a little so it still reads from the game camera."""
     def deco(fn):
         n = fn.__name__
@@ -39,7 +39,7 @@ def item(tier, name, sound, mix, cities=(), up=1.0):
             return finish(m, **o)
         REG[n] = build
         INFO[n] = dict(id=n, name=name, tier=tier, sound=sound,
-                       mix={MIX[x[0]]: float(x[1:]) for x in mix.split()}, cities=list(cities))
+                       mix={MIX[x[0]]: float(x[1:]) for x in mix.split()}, cities=list(cities), **({"volatile": True} if volatile else {}))
         assert abs(sum(INFO[n]["mix"].values()) - 1) < 1e-6, n
         return fn
     return deco
@@ -1004,7 +1004,7 @@ def plastic_bucket(m):
     return dict(lay=(0, 66, -40), crush=1.3, crush_scale=.05, stain=.45, angle=45)
 
 
-@item(2, "Fuel can", "metal", "m.9 p.1")
+@item(2, "Fuel can", "metal", "m.9 p.1", volatile=True)
 def jerry_can(m):
     C = rgb("#5a6341")
     m.box((34, 15, 42), (0, 0, 21), mat="paint", color=C, bevel=2.6, cuts=1, dent=1.6, dent_scale=.09)
@@ -1235,7 +1235,7 @@ def wooden_crate(m):
     return dict(lay=(-5, 4, 14), crush=1.2, crush_scale=.03, stain=.4)
 
 
-@item(2, "Gas cylinder", "metal", "m1")
+@item(2, "Gas cylinder", "metal", "m1", volatile=True)
 def gas_cylinder(m):
     C = rgb("#5e8394")
     m.lathe([(10, 0), (13, .2), (13, 5), (12, 5)], mat="rust", color=RUST, seg=12, cap=False)
@@ -1523,7 +1523,7 @@ def _drum(m, mat, color, dent):
     return v
 
 
-@item(3, "Dented oil drum", "metal", "m.95 o.05")
+@item(3, "Dented oil drum", "metal", "m.95 o.05", volatile=True)
 def oil_barrel(m):
     C = rgb("#2e4a72")
     v = _drum(m, "paint", C, [((26, 14, 44), 34, 17), ((-8, 28, 80), 24, 11), ((-28, -4, 20), 20, 8)])
@@ -1536,7 +1536,7 @@ def oil_barrel(m):
     return dict(lay=(-90, 0, 48), crush=1.6, crush_scale=.03, stain=.6, stain_col=(.36, .15, .06), angle=40)
 
 
-@item(3, "Toxic waste drum", "metal", "m.7 o.2 c.1", up=.98)
+@item(3, "Toxic waste drum", "metal", "m.7 o.2 c.1", up=.98, volatile=True)
 def toxic_drum(m):
     Y = rgb("#c49a22")
     v = _drum(m, "paint", Y, [((22, 18, 30), 26, 10), ((-26, 12, 66), 24, 9)])

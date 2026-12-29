@@ -289,6 +289,25 @@ def _(r, i):
     return room(soft(y, 2.0), .2, .9)
 
 
+@sfx("fuse", 2, peak=-9.0)
+def _(r, i):
+    # gas escapes through a crack that opens
+    d = .85
+    t = tt(d)
+    y = bp(r.standard_normal(len(t)), 2200 + 500 * i, 9000) * (.35 + .65 * t / d) + .3 * tone(1250 + 170 * i, d, 5) * (t / d) ** 2
+    return y * np.minimum(1, t / .003) * np.minimum(1, (d - t) / .06) + .5 * mix(d, (0, 1, crunch(r, .7, 1500, 7000, 90, .6)))
+
+
+@sfx("explosion", 3)
+def _(r, i):
+    d = 2.6
+    t = tt(d)
+    roar = lp(r.standard_normal(len(t)), 260 + 40 * i) * 2.2 + bp(r.standard_normal(len(t)), 260, 1800) * np.exp(-t / .16)
+    y = mix(d, (0, 1.3, thump(125 - 10 * i, 28, .45, 1.6, .06, 3)), (0, .9, norm(roar * np.exp(-t / .38) * np.minimum(1, t / .003))),
+            (0, .7, click(r, 250, 6000, .025)), (.05, .4, crunch(r, 1.6, 200, 3000, 170, .4)), (.12, .3, scatter(r, 2.2, 34, g_metal, .4)))
+    return room(soft(y, 2.4), .22, 1.0)
+
+
 @sfx("shockwave")
 def _(r, i):
     t = tt(1.8)
@@ -657,7 +676,7 @@ def _(r, i):
 
 # Loudness of everything above 220 Hz against the body blow below it (dB). Keeps the weight, but lets each
 # material speak, also on small speakers.
-VOICE = {"hit_glass": 1, "break_glass": 2, "hit_metal": 0, "break_metal": 0, "slam": -5, "shockwave": -4, "break_huge": -3, "land": -4,
+VOICE = {"hit_glass": 1, "break_glass": 2, "hit_metal": 0, "break_metal": 0, "slam": -5, "shockwave": -4, "explosion": -4, "fuse": 3, "break_huge": -3, "land": -4,
          "step_robot": -3, "step_grass": -4, "hit_rubber": -4, "break_rubber": -3, "hit_soft": -2, "bale_done": -3, "press_loop": -3, "haul_drop": -4, "haul_grab": -1}
 
 
