@@ -12,6 +12,10 @@ The robot grows with your upgrades:
 
 ![Five stages of the robot, from a small salvage unit to a horned giant](docs/img/robot.jpg)
 
+Every upgrade adds a part you can see, on your robot and on the helper bots. The upgrade screen shows the robot before and after each purchase:
+
+![The robot before and after a Wider Hopper upgrade, with the new parts marked](docs/img/upgrade.jpg)
+
 ## Status
 
 **Early preview (v0.6).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.

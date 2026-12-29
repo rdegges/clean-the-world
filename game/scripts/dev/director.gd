@@ -8,7 +8,7 @@ extends Node
 ##         play:s           the autopilot cleans, hauls and buys upgrades
 ##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
-##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id  hud:0/1  ui:pause  stats  quit is implied
+##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  stats  quit is implied
 
 var main: Node
 var out := ""
@@ -278,6 +278,13 @@ func _step(k: String, v: String) -> void:
 				Game.skills[q[0]] = mini(Game.rank(q[0]) + 1, Data.SKILLS[q[0]][3])
 			Game.recompute()
 			p.battery = Game.stat.battery
+		"fits":   # yaw, share of the ranks[, upgrade prefix]: contact sheet of all robots with fittings
+			var n := v.split(",")
+			await load("res://scripts/dev/fit_sheet.gd").shoot(main, float(n[0]), float(n[1]), "%s/fits_%s.png" % [out, v.replace(",", "_")], n[2] if n.size() > 2 else "")
+		"install":   # id: buy one rank in the open upgrade web, as the player would. Needs watts and cores
+			main.tree.cur = v
+			main.tree._goal = main.tree.pos[v]
+			main.tree.buy()
 		"tiers":   # arms,body,hopper[,extra+extra]: robot tiers without buying upgrades
 			var n := v.split(",")
 			Evolution.force.merge({"arms": int(n[0]), "body": int(n[1]), "hopper": int(n[2]), "extras": Array(n[3].split("+")) if n.size() > 3 else []}, true)
@@ -346,9 +353,10 @@ func _step(k: String, v: String) -> void:
 		"cores": Game.add_cores(int(v))
 		"time": Engine.time_scale = float(v)
 		"tree":
-			main.tree.cur = v if v != "" else "d_pow"
+			var n := v.split(",")   # id[,2]: the second player opens it
+			main.tree.cur = n[0] if n[0] != "" else "d_pow"
 			get_tree().paused = true
-			main.tree.open()
+			main.tree.open(main.players[1].seat if n.size() > 1 else main.player.seat)
 			await _wait(.5)
 		"ui":
 			if v == "":

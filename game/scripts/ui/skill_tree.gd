@@ -20,6 +20,7 @@ var _hold := 0.0
 var _drag := false
 var _moved := 0.0
 var _confirm := 0.0
+var show_: UpgradeShow
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -38,6 +39,8 @@ func _ready() -> void:
 		var side := Vector2(-out.y, out.x)
 		var d: Array = s[9]
 		pos[id] = out * (70 + d[0] * STEP) + side * d[1] * STEP * .72
+	show_ = UpgradeShow.new()
+	add_child(show_)
 	visible = false
 
 
@@ -54,6 +57,7 @@ func open(who := Seat.new()) -> void:
 
 func close() -> void:
 	visible = false
+	show_.hide_now()
 	Sfx.play("ui_close", -8)
 	Game.save()
 	closed.emit()
@@ -65,6 +69,11 @@ func _canvas_center() -> Vector2:
 
 func _to_screen(p: Vector2) -> Vector2:
 	return (p - view) * zoom + _canvas_center()
+
+
+## Where an upgrade is on the screen once the view has stopped moving.
+func node_goal(id: String) -> Vector2:
+	return (pos[id] - _goal) * zoom + _canvas_center()
 
 
 func _at(m: Vector2) -> String:
@@ -104,13 +113,19 @@ func _gui_input(e: InputEvent) -> void:
 func _input(e: InputEvent) -> void:
 	if not visible:
 		return
+	if e.is_action_pressed(seat.act("ui_cancel")) and show_.visible:
+		get_viewport().set_input_as_handled()
+		show_.dismiss()
+		return
 	if e.is_action_pressed(seat.act("ui_cancel")) or e.is_action_pressed("upgrades") or e.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
 
 
 func buy() -> void:
+	var before := Game.skills.duplicate()
 	if Game.buy(cur):
+		show_.present(cur, before, Game.skills)
 		var major: bool = Data.SKILLS[cur][6] > 0
 		Sfx.play("upgrade_major" if major else "upgrade", -3)
 		seat.rumble(.3, .5 if major else .25, .12)
@@ -152,6 +167,7 @@ func _process(dt: float) -> void:
 		if _confirm > 1.2:
 			_confirm = -99
 			Game.respec()
+			show_.dismiss()
 			Sfx.play("reboot", -4)
 	elif not seat.pressed("wave"):
 		_confirm = 0
@@ -176,6 +192,7 @@ func _move(d: Vector2) -> void:
 	if best != "":
 		cur = best
 		_goal = pos[cur]
+		show_.dismiss()
 		Sfx.play("ui_move", -14)
 
 

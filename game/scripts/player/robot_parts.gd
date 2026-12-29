@@ -11,21 +11,31 @@ const EXTRA_SOCKET := {
 
 
 ## Builds the robot under root. Returns every named part (Hips, Torso, UpperArmL, Load ...).
-static func build(root: Node3D, mat: Material, body: int, arms: int, hopper: int, extras: Array = []) -> Dictionary:
+## `ranks` adds the fittings of those upgrades. For `fresh` and `fresh_mat` see Fittings.mount(); new_ collects what is fresh.
+static func build(root: Node3D, mat: Material, body: int, arms: int, hopper: int, extras: Array = [], ranks := {},
+		fresh := {}, fresh_mat: Material = null, new_: Array[MeshInstance3D] = []) -> Dictionary:
 	var parts := {}
 	var b := _load("hod_body_%d" % body, mat, parts)
 	_hang(_load("hod_arms_%d" % arms, mat, parts), {"UpperArmL": "SockArmL", "UpperArmR": "SockArmR"}, parts)
 	_hang(_load("hod_hopper_%d" % hopper, mat, parts), {"Hopper": "SockHopper"}, parts)
 	root.add_child(b)
+	for S in ["L", "R"]:   # Long Arms
+		parts["Hand" + S].position.y *= 1.0 + Fittings.REACH * ranks.get("d_reach", 0)
+	for f in ["fit_body_%d" % body, "fit_arms_%d" % arms, "fit_hopper_%d" % hopper]:
+		new_.append_array(Fittings.mount(f, parts, ranks, mat, fresh, fresh_mat))
 	for x in extras:
+		var is_new: bool = fresh_mat and fresh.has(Evolution.DOCTRINES.find_key(x))
 		var sock: String = EXTRA_SOCKET[x]
 		var on := ["SockFistL", "SockFistR"] if sock == "SockFist" else [sock]
 		for s in on:
-			var n := Mats.model(DIR + x + ".glb", mat)
+			var n := Mats.model(DIR + x + ".glb", fresh_mat if is_new else mat)
 			n.name = x
 			if sock == "SockFist":
 				n.scale = Vector3.ONE * FIST_WIDTH[arms]
 			parts[s].add_child(n)
+			if is_new:
+				for m in n.find_children("*", "MeshInstance3D", true, false):
+					new_.append(m)
 	return parts
 
 

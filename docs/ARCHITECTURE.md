@@ -43,6 +43,13 @@ HOD-7 is put together from three modules (body, arms, hopper; tiers 0 to 4) by `
 works out each tier from the upgrades bought; the thresholds are `EVOLVE` and `BOT_EVOLVE` in `core/data.gd`. Bots have
 tiers 0 to 3, one model each.
 
+Every rank of every upgrade also bolts a part onto a robot. `tools/blender/fits.py` makes these fittings: one `fit_*.glb` for each
+module or bot at each tier, with parts named `<upgrade>__<rank>`. `player/fittings.gd` merges the bought ones into one mesh per robot
+part. A new upgrade, or a higher maximum rank, needs a fitting too: `tools/smoke` fails when a rank changes nothing.
+
+`ui/upgrade_show.gd` is the popup in the upgrade screen: the old robot turns once, then the upgraded one, with the new parts lit.
+To see all fittings at once: `tools/direct build/fits portland fits:20,1` (yaw, share of the ranks).
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,
