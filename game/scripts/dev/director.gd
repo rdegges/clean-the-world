@@ -300,6 +300,12 @@ func _step(k: String, v: String) -> void:
 				await get_tree().process_frame
 				t += get_process_delta_time()
 		"melt": _melt(v.split_floats(","))   # x,z,seconds: clears the whole city outwards from a point, does not wait
+		"newgame":   # New game, as from the title screen, with its opening. Waits until play begins
+			Game.tutorial = 0
+			main.menus.play_new.emit()
+			await get_tree().process_frame
+			while main.state != "play" or main._busy:
+				await get_tree().process_frame
 		"view": Game.third_person = v == "3"
 		"free":
 			p.cam.override = false

@@ -4,6 +4,7 @@ extends Node
 ## Meanwhile the robot stands still, takes no input and uses no power (Player.locked() and Player._power() look at Player.flight).
 ## CamRig keeps running underneath, so there is always a fresh view to return to.
 
+signal returning              ## the camera leaves the path, at the end or on a skip
 signal finished
 
 const DEAF := 1.0             ## seconds in which a press does nothing: the player is still smashing
@@ -17,6 +18,8 @@ var seconds := 6.0
 var path: Callable            ## 0..1 -> Transform3D of the camera
 var fov := 60.0
 var dark := 0.0               ## the HUD draws this much black, for the cuts
+var caption := ""             ## a line of text that the HUD shows, and how visible it is
+var caption_a := 0.0
 var away := false             ## the camera has left the robot, so a first-person player must see the body
 var _t := 0.0
 var _legs := {}               ## out and back: {start, time, from (weight), cut}
@@ -103,6 +106,8 @@ static func _between(home: Vector3, to: Vector3, w: float) -> Vector3:
 
 func _leg(which: String, time: float, from: float) -> void:
 	_legs[which] = {"start": _t, "time": time, "from": from, "cut": from in [0.0, 1.0] and not _clear()}
+	if which == "back":
+		returning.emit()
 
 
 ## 0 = the player's view, 1 = the path. Also sets how dark a cut is.

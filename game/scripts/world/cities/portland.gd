@@ -32,6 +32,25 @@ func _init() -> void:
 		# the landing below the bridge
 		[17, -80, 14, 17], [35, -64, 9, 10], [6, -94, 10, 12],
 	]
+	opening = {
+		"seconds": 15.0,
+		"path": [
+			[0.0, Vector3(4, 42, 104), Vector3(12, 20, -20)],
+			[4.2, Vector3(62, 24, 70), Vector3(26, 9, -30)],
+			[7.4, Vector3(60, 11, 28), Vector3(26, 4, -4)],
+			[9.1, Vector3(33, 8.5, 12.2), Vector3(17, 1.0, 11)],
+			[10.6, Vector3(20.9, 1.6, 8.8), Vector3(18, 1.3, 13)],
+			[12.6, Vector3(21.3, 1.5, 9.9), Vector3(18, 1.3, 13)],
+			[13.8, Vector3(22.8, 2.0, 13.6), Vector3(18, 1.4, 12.6)],
+			[15.0, Vector3(20.6, 2.2, 17.4), Vector3(18.6, 1.5, 11)],
+		],
+		"lines": [
+			[1.3, 4.4, "Everyone left. The trash stayed."],
+			[4.9, 8.1, "The river kept moving, under all of it."],
+			[8.9, 12.6, "And HOD-7 still has a job to do."],
+		],
+		"wake": 10.9,
+	}
 	zones = [
 		{"name": "The Cherry Walk", "pos": Vector2(24, -14), "radius": 21.0, "mounds": 11, "bias": .08,
 			"shot": [Vector3(23, 16, 16), Vector3(19, 9, 5), Vector3(25, 0, -8), Vector3(25, 0, -15)],
