@@ -10,6 +10,7 @@ signal told(text: String, kind: String)      ## a message for this player only
 
 const RUN_ACCEL := 11.0
 const GRAVITY := 21.0
+const PAD_R := 3.0             ## of the charging ring around a Relay Pad
 
 var world: CityWorld
 var seat := Seat.new()
@@ -49,6 +50,8 @@ var _take_t := 0.0
 var _low_warn := false
 var _low_told := 0
 var unloader: Unloader
+var interact := Interact.new()
+var travel: PadTravel
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
 var _body: CollisionShape3D
@@ -76,6 +79,11 @@ func _ready() -> void:
 	unloader = Unloader.new()
 	unloader.player = self
 	add_child(unloader)
+	interact.player = self
+	travel = PadTravel.new()
+	travel.player = self
+	add_child(travel)
+	interact.add(travel.offer)
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
@@ -109,7 +117,7 @@ func capacity() -> float:
 
 
 func locked() -> bool:
-	return input_locked or dead or get_tree().paused
+	return input_locked or dead or travel.open or get_tree().paused
 
 
 func shown_pos() -> Vector3:
@@ -183,6 +191,7 @@ func _process(dt: float) -> void:
 	scan_cd = maxf(0, scan_cd - dt)
 	_full_warn -= dt
 	combo = maxf(0, combo - dt * .35)
+	interact.poll()
 	if _punch_hit >= 0:
 		_punch_hit -= dt
 		if _punch_hit < 0:
@@ -212,6 +221,8 @@ func _process(dt: float) -> void:
 			told.emit("No trash in range", "info")
 	if seat.just("recall"):
 		_do_recall()
+	if seat.just("interact"):
+		interact.use()
 	_collect(dt)
 
 
@@ -234,7 +245,7 @@ func _power(dt: float, moving: float) -> void:
 	near_pad = false
 	if Game.stat.relay > 0:
 		for p in world.pads:
-			if position.distance_to(p) < 3.0:
+			if position.distance_to(p) < PAD_R:
 				near_pad = true
 	if near_base or near_pad:
 		battery = minf(Game.stat.battery, battery + dt * Game.stat.battery * .42)
@@ -459,20 +470,25 @@ func _do_recall() -> void:
 		return
 	if near_base:
 		return
+	beam_to(base_spot())
+
+
+## Vanish here and stand there a moment later.
+func beam_to(at: Vector3) -> void:
 	input_locked = true
 	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
 	Sfx.play("scan", -2, .7)
 	await get_tree().create_timer(.7, false).timeout
 	if not is_inside_tree():
 		return
-	_to_base()
+	spawn_at(at, cam.yaw)
 	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
 	input_locked = false
 
 
-func _to_base() -> void:
-	var p := world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 if seat.index < 1 else .7, 0, -4.2)
-	spawn_at(p, cam.yaw)
+## In front of the Reclaimer, with room for both players.
+func base_spot() -> Vector3:
+	return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 if seat.index < 1 else .7, 0, -4.2)
 
 
 func _shutdown() -> void:
@@ -494,7 +510,7 @@ func _shutdown() -> void:
 	await get_tree().create_timer(3.2, false).timeout
 	if not is_inside_tree():
 		return
-	_to_base()
+	spawn_at(base_spot(), cam.yaw)
 	battery = Game.stat.battery * .5
 	dead = false
 	load_changed.emit()

@@ -251,6 +251,22 @@ func _coop() -> void:
 	_stick(JOY_AXIS_LEFT_X, 0, 2)
 	await _press(JOY_BUTTON_DPAD_RIGHT, 1)
 	_check("co-op: player 1 moves in the upgrades", main.tree.cur != cursor)
+	await _press(JOY_BUTTON_B, 1)
+	# Each player travels alone, and the other one keeps playing.
+	main.world.add_pad(0)
+	Game.stat.relay = 1
+	a.spawn_at(a.base_spot(), 0)
+	b.spawn_at(b.base_spot(), 0)
+	await _frames(20)
+	await _press(JOY_BUTTON_X, 2)
+	_check("co-op: only the player who asks gets the list", b.travel.open and not a.travel.open and b.locked() and not a.locked() and not get_tree().paused)
+	await _press(JOY_BUTTON_X, 1)
+	await _press(JOY_BUTTON_A, 1)
+	await _press(JOY_BUTTON_A, 2)
+	await _until(func(): return a.near_pad and b.near_pad, 5)
+	_check("co-op: both stand side by side on one pad", a.near_pad and b.near_pad and a.position.distance_to(b.position) > 1.2)
+	Game.recompute()
+	await _press(JOY_BUTTON_BACK, 1)
 	Input.joy_connection_changed.emit(2, false)
 	await _press(JOY_BUTTON_B, 1)
 	_check("co-op: a controller lost during upgrades pauses afterwards", not main.tree.visible and menus.stack == ["pause"] and get_tree().paused)
@@ -273,6 +289,76 @@ func _coop() -> void:
 	await _key(KEY_SPACE)
 	_check("co-op: overlays stay in their own half", main._huds().all(func(h): return h.clip_contents) and absf(main.hud.size.x - main.hud_2.size.x) < 1 and absf(main.hud_2.position.x - main.hud.size.x) < 1)
 	_check("co-op: keyboard and controller play together", main.players[1]._air and not main.players[0]._air)
+
+
+## The interact button, and travel between the Reclaimer and the Relay Pads.
+func _travel() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var list := p.travel
+	w.add_pad(4)
+	w.add_pad(1)      # restored out of order
+	var end := w.pads[w.pad_of.find(4)]
+	for i in w.trash.count:      # a restored district has no trash left on its pad
+		if w.trash.alive[i] and Vector2(w.trash.pos[i].x - end.x, w.trash.pos[i].z - end.z).length() < 9:
+			w.trash._remove(i)
+	var lesson := Game.tutorial
+	Game.tutorial = 7
+	Game.stat.relay = 0
+	p.spawn_at(p.base_spot(), 0)
+	await _frames(20)
+	await _tap("interact")
+	_check("no travel without the Relay Pads upgrade", p.interact.best.get("text") != "Travel" and not list.open)
+	Game.stat.relay = 1
+	await _frames(3)
+	_check("the overlay shows what the interact button does", main.hud._hint.ends_with("]  Travel"))
+	await _press(JOY_BUTTON_X)
+	_check("travel lists the other places in order", list.open and p.locked() and main.hud._hint == "" and
+		list.rows.map(func(r): return r.name) == [w.def.zones[0].name, w.def.zones[1].name, w.def.zones[4].name])
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("controller: the D-pad moves in the list and leaves the map closed", list.cur == 1 and not main.menus.is_open())
+	await _press(JOY_BUTTON_START)
+	_check("the pause button closes the list first", not list.open and not main.menus.is_open() and not get_tree().paused)
+	await _press(JOY_BUTTON_X)
+	p.dash_cd = 0
+	Game.stat.dash = 1
+	await _press(JOY_BUTTON_B)
+	_check("controller: B closes the list without a dash", not list.open and p.dash_cd <= 0)
+	await _key(KEY_E)
+	await _key(KEY_S)
+	await _key(KEY_S)
+	_check("keyboard: W and S move in the list", list.open and list.cur == 2)
+	await _key(KEY_E)
+	await _until(func(): return p.near_pad, 5)
+	_check("travel ends on the chosen pad", p.near_pad and not p.locked() and p.position.distance_to(end) < 1)
+	await _press(JOY_BUTTON_X)
+	_check("a pad leads home first, and not to itself", list.rows.size() == 3 and list.rows[0].name == "Reclaimer" and list.rows.all(func(r): return r.name != w.def.zones[4].name))
+	await _press(JOY_BUTTON_A)
+	await _until(func(): return p.near_base, 5)
+	_check("and home, without a jump", p.near_base and not p._air)
+	p.hopper[2] = 5
+	p.carried = 5
+	await _press(JOY_BUTTON_X)
+	Game.tutorial = 3
+	await get_tree().create_timer(1.6).timeout
+	_check("no hint shows under the list", list.open and p.carried > 0 and main.hud._hint == "")
+	Game.tutorial = 7
+	await _press(JOY_BUTTON_B)
+	p.hopper.fill(0)
+	p.carried = 0
+	p.spawn_at(w.def.spawn + Vector3(0, 0, -20), 0)
+	await _frames(20)
+	_check("no travel away from a pad", p.interact.best.get("text") != "Travel")
+	# The arbiter: priority first, then distance.
+	var used := []
+	var sources := p.interact._sources.size()
+	for o in [["far", 5, 9.0], ["near", 5, 2.0], ["low", 1, 0.0]]:
+		p.interact.add(func(): return {"text": o[0], "priority": o[1], "at": p.position + Vector3(o[2], 0, 0), "run": func(): used.append(o[0])})
+	await _press(JOY_BUTTON_X)
+	_check("interact runs the best offer once", used == ["near"])
+	p.interact._sources.resize(sources)
+	Game.tutorial = lesson
+	Game.recompute()
 
 
 func _run() -> void:
@@ -580,6 +666,7 @@ func _run() -> void:
 	Game.restore_zone(w.key, 0)
 	_check("district restores and pays a core", Game.city_state().restored[0] and Game.cores >= 1)
 	await _frames(20)
+	await _travel()
 
 	# Save, go to the title, continue: nothing may change.
 	main.store()

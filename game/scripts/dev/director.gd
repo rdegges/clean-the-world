@@ -8,7 +8,7 @@ extends Node
 ##         play:s           the autopilot cleans, hauls and buys upgrades
 ##         tiers:arms,body,hopper[,x_sledge+x_garden_3]   bots:tier[,count]   look:yaw,pitch
 ##         coop anywhere: split screen, the steps drive player 1.  p2:x,z,yaw,pitch[,d]   places player 2
-##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  stats  quit is implied
+##         tap:action  walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  ui:pause  stats  quit is implied
 
 var main: Node
 var out := ""
@@ -256,6 +256,13 @@ func _step(k: String, v: String) -> void:
 			_press("punch", true)
 			await _wait(float(v))
 			_press("punch", false)
+		"tap":
+			for on in [true, false]:      # an event, because a press from a timer comes too late for "just pressed"
+				var e := InputEventAction.new()
+				e.action = p.seat.act(v)
+				e.pressed = on
+				Input.parse_input_event(e)
+				await _wait(.1)
 		"slam":
 			_press("slam", true)
 			await _wait(1.0)

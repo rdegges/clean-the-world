@@ -302,7 +302,7 @@ func _controls() -> void:
 		g.add_child(UiKit.label(h, 22, UiKit.DIM))
 	var was := Controls.pad
 	var rows := [["Move", "Left stick", "W A S D"], ["Look", "Right stick", "Mouse"]]
-	for a in ["punch", "slam", "magnet", "scan", "wave", "jump", "dash", "sprint", "view", "zoom_in", "recall", "map", "upgrades", "pause"]:
+	for a in ["punch", "slam", "magnet", "scan", "wave", "interact", "jump", "dash", "sprint", "view", "zoom_in", "recall", "map", "upgrades", "pause"]:
 		Controls.pad = true
 		var p := Controls.glyph(a)
 		Controls.pad = false

@@ -50,6 +50,21 @@ part. A new upgrade, or a higher maximum rank, needs a fitting too: `tools/smoke
 `ui/upgrade_show.gd` is the popup in the upgrade screen: the old robot turns once, then the upgraded one, with the new parts lit.
 To see all fittings at once: `tools/direct build/fits portland fits:20,1` (yaw, share of the ranks).
 
+## Interact button
+
+`player/interact.gd` decides what the interact button (E / X) does. A feature adds a source once, for example in `Player._ready()`:
+
+```gdscript
+interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Travel", "priority": 20, "at": position, "run": do_it})
+```
+
+* The source is asked every frame, so it must be cheap. It returns `{}` while it has nothing to offer. There is nothing to unregister.
+* The highest `priority` wins, then the nearest `at`. In use: travel 20. Use less for things that the player only walks past.
+* The HUD shows the winner as `[E]  text`. An empty text still works but shows nothing. `interact.best` is the winner, or `{}`.
+* Nothing is offered while `Player.locked()` is true.
+
+`player/pad_travel.gd` is the first user: the list of Relay Pads. `Player.beam_to()` moves a robot there, and Recall uses it too.
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,
