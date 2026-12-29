@@ -12,7 +12,7 @@ class RingMotion:
 	var water := false
 
 var _motions: Array[RingMotion] = []
-var _number_motion := PackedVector3Array() # elapsed, starting height, starting alpha
+var _number_motion := PackedVector4Array() # elapsed, starting height, starting alpha, duration
 var raining := false
 var _pools := {}
 var _numbers: Array[Label3D] = []
@@ -78,7 +78,7 @@ func _ready() -> void:
 		l.visible = false
 		add_child(l)
 		_numbers.append(l)
-		_number_motion.append(Vector3.ZERO)
+		_number_motion.append(Vector4.ZERO)
 
 
 func warm_effects(camera: Camera3D) -> void:
@@ -300,7 +300,7 @@ func _animate_ring(m: MeshInstance3D, radius: float, duration: float) -> void:
 	motion.alpha = m.material_override.albedo_color.a
 
 
-func number(at: Vector3, text: String, col := Color(1, .9, .75), big := false) -> void:
+func number(at: Vector3, text: String, col := Color(1, .9, .75), big := false, duration := .6) -> void:
 	if not Game.settings.damage_numbers:
 		return
 	_num_i = (_num_i + 1) % _numbers.size()
@@ -310,7 +310,7 @@ func number(at: Vector3, text: String, col := Color(1, .9, .75), big := false) -
 	l.font_size = 56 if big else 36
 	l.position = at + Vector3(randf_range(-.25, .25), .3, randf_range(-.25, .25))
 	l.visible = true
-	_number_motion[_num_i] = Vector3(0, l.position.y, col.a)
+	_number_motion[_num_i] = Vector4(0, l.position.y, col.a, duration)
 
 
 func _process(dt: float) -> void:
@@ -335,7 +335,7 @@ func _process(dt: float) -> void:
 		var motion := _number_motion[i]
 		motion.x += dt
 		_number_motion[i] = motion
-		var f := minf(motion.x / .6, 1.0)
+		var f := minf(motion.x / motion.w, 1.0)
 		label.position.y = motion.y + .7 * (1.0 - pow(1.0 - f, 3))
 		label.modulate.a = motion.z * (1.0 - f)
 		label.visible = f < 1.0

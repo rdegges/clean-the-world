@@ -57,19 +57,37 @@ func draw(h: Hud, c: Vector2) -> void:
 		_mark(h, w.rally.at + Vector3(0, top, 0), w.rally.left / Rally.TIME, minf(1, w.rally.left * 2))
 
 
-## An arrow that points down at a place in the city, under a ring that runs out with the time left.
+## Keep the countdown in the player's view. Only a confirmed call gets an edge arrow.
 func _mark(h: Hud, at: Vector3, share: float, a: float) -> void:
 	var cam := player.cam.cam
+	var half := h.area * .5
+	var dir := Vector2.DOWN
+	var p: Vector2
 	if cam.is_position_behind(at):
-		return
-	var p := cam.unproject_position(at) * h.area / cam.get_viewport().get_visible_rect().size
-	p.y -= 4.0 + 4.0 * absf(sin(Time.get_ticks_msec() * .005))
+		if share <= 0:
+			return
+		# Projection would reverse left and right behind the camera.
+		dir = Vector2.LEFT if cam.to_local(at).x < 0 else Vector2.RIGHT
+		p = half + dir * (half.x - 18)
+	else:
+		p = cam.unproject_position(at) * h.area / cam.get_viewport().get_visible_rect().size
+		if share > 0 and (p.x < 24 or p.x > h.area.x - 24 or p.y < 72 or p.y > h.area.y):
+			# Intersect the line from the reticle with the inset screen edge.
+			var delta := p - half
+			var ratio := delta.abs() / (half - Vector2(18, 18))
+			dir = delta.normalized()
+			p = half + delta / maxf(ratio.x, ratio.y)
+		else:
+			p.y -= 4.0 + 4.0 * absf(sin(Time.get_ticks_msec() * .005))
 	var col := Color(COLOR, a)
-	h.draw_colored_polygon(PackedVector2Array([p + Vector2(0, 2), p + Vector2(-13, -16), p + Vector2(13, -16)]), Color(0, 0, 0, .5 * a))
-	h.draw_colored_polygon(PackedVector2Array([p, p + Vector2(-10, -14), p + Vector2(10, -14)]), col)
+	var side := dir.orthogonal()
+	var base := p - dir * 16
+	h.draw_colored_polygon(PackedVector2Array([p + dir * 2, base - side * 13, base + side * 13]), Color(0, 0, 0, .5 * a))
+	base = p - dir * 14
+	h.draw_colored_polygon(PackedVector2Array([p, base - side * 10, base + side * 10]), col)
 	if share <= 0:
 		return
-	var c := p - Vector2(0, 40)
+	var c := p - dir * 40
 	h.draw_circle(c, 21, Color(.03, .05, .05, .7 * a))
 	h.draw_texture_rect(UiKit.icon("bot", COLOR), Rect2(c - Vector2(13, 13), Vector2(26, 26)), false, Color(1, 1, 1, a))
 	h.draw_arc(c, 21, -PI / 2, -PI / 2 + TAU * share, 40, col, 4, true)
