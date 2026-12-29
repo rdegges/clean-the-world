@@ -54,6 +54,8 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring around
 | Pause | Menu | Esc |
 | Menus: move, select, back | D-pad or left stick, A, B | Arrow keys, Enter, Esc |
 
+Interact picks up a piece of trash in front of you, up to the size of a television or a drum. Interact or punch throws it where the reticle points. It hurts what it hits, and fuel, gas, oil and toxic drums blow up where they land.
+
 Some actions need an upgrade first.
 
 The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.

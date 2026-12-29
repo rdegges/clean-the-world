@@ -132,6 +132,11 @@ func _process(dt: float) -> void:
 			q = q.lerp(Vector3(.27, -.52, d0 * 1.25), h)
 			aim = aim.lerp(Vector3(-.1, -.55, -.8), h)
 			fast = 34.0
+		if p.carry.holding():
+			var c := p.carry.lifted()
+			q = q.lerp(Vector3(.40, lerpf(-.35, .52, c), d0 * 1.1), minf(1.0, c * 4.0))
+			aim = aim.lerp(Vector3(-.1, .95, -.35), c)
+			fast = 24.0
 		var un := p.unloader
 		if un.busy():
 			var ph := un.phase3()

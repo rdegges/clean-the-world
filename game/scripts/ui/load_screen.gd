@@ -22,6 +22,7 @@ const TIPS := [
 	"Circuits are worth the most. Look for old electronics.",
 	"Wrecked signs, barriers and rubble in the streets pay too.",
 	"Healed land earns Watts every second.",
+	"Pick up a crate or a drum and throw it. Fuel, gas and toxic drums blow up where they land.",
 	"Zoom the camera all the way in to see through the robot's eyes.",
 ]
 

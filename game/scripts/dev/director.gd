@@ -501,6 +501,20 @@ func _step(k: String, v: String) -> void:
 						_target = i
 			print("WHERE item ", a[0], " from ", stand, " score ", best)
 			await _step("at", "%f,%f,%f,-14,%s" % [stand.x, stand.z, rad_to_deg(atan2(-face.x, -face.z)), a[2] if a.size() > 2 else "4.6"])
+		"bring":   # id,ahead,side[,yaw]: take one such item from the far end of the city and put it down near the player
+			var n := v.split(",")
+			var best := -1
+			for i in w.trash.count:
+				if w.trash.alive[i] and not w.trash.hid[i] and Data.trash[w.trash.type[i]].id == n[0]:
+					if best < 0 or w.trash.pos[i].distance_to(p.position) > w.trash.pos[best].distance_to(p.position):
+						best = i
+			var to := p.position + Vector3(float(n[2]), 0, -float(n[1])).rotated(Vector3.UP, p.cam.yaw)
+			to.y = w.trash.floor_height(to.x, to.z) + w.trash.box_half(best).y
+			w.trash.place(best, Transform3D(Basis(Vector3.UP, p.cam.yaw + deg_to_rad(float(n[3]) if n.size() > 3 else 0.0)), to))
+			PhysicsServer3D.body_set_state(w.trash.bodies._body[best], PhysicsServer3D.BODY_STATE_TRANSFORM, w.trash.bodies._at(best))
+			w.trash._batches.map(func(b): b.visibility_range_end = 0)      # it is far from where its batch was made
+			_target = best
+			print("WHERE brought ", n[0], " to ", w.trash.pos[best])
 		"capsules", "capsule":
 			var n := v.split_floats(",")
 			for c in main.world.capsules.all:   # untyped, so that this file also runs in older versions

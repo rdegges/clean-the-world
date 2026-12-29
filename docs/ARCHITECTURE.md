@@ -101,11 +101,26 @@ interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Trav
 ```
 
 * The source is asked every frame, so it must be cheap. It returns `{}` while it has nothing to offer. There is nothing to unregister.
-* The highest `priority` wins, then the nearest `at`. In use: travel 20. Use less for things that the player only walks past.
+* The highest `priority` wins, then the nearest `at`. In use: travel 20, picking up and throwing 1. Use something between for things that the player only walks past.
 * The HUD shows the winner as `[E]  text`. An empty text still works but shows nothing. `interact.best` is the winner, or `{}`.
 * Nothing is offered while `Player.locked()` is true.
 
 `player/pad_travel.gd` is the first user: the list of Relay Pads. `Player.beam_to()` moves a robot there, and Recall uses it too.
+
+### Throwing
+
+`player/carry.gd` picks up an item of tier 2 or 3 that is no packed scrap and no street wreckage, and throws it. It is the item itself:
+`TrashBodies.grab()` sets its body aside, `Carry` moves it with `TrashField.place()`, and `TrashBodies.launch()` lets it fly for a player.
+Until it lies still, its crashes go to `Carry.land()` and count for that player. A volatile item blows up at its first crash.
+
+* Damage is counted in punches (`Carry.POWER`): 3 or 5 to the direct hit, half of that to the rest in reach and to the thrown item itself.
+  Only a lighter item that is hit directly takes at least what a fall on it would do.
+
+* While something is held, both hands are taken. `Carry` reads the punch button, and punch, slam, wave, magnet, aim help and unloading wait. A new
+  attack must check `carry.holding()`.
+* `TrashField.held` keeps a held item out of every query, so nothing hits it, aims at it or bumps into it.
+* Positions are not saved. An item that was moved lies in its old place after loading, and it always counts for its own district.
+* The prompt goes away after three throws (`Game.throws`, in the save).
 
 ## Aiming
 

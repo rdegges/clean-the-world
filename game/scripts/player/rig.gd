@@ -269,7 +269,7 @@ func _process(dt: float) -> void:
 	position = p.shown_pos()
 	var hv := Vector2(p.velocity.x, p.velocity.z)
 	var spd := hv.length()
-	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or player.seat.pressed("punch") and not p.locked()
+	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.pulling or p.carry.facing() or player.seat.pressed("punch") and not p.locked()
 	var un := p.unloader
 	var want := body_yaw
 	if un.busy() and not fp:      # face the press
@@ -360,6 +360,14 @@ func _process(dt: float) -> void:
 		action_lean = d * .34
 		k = 1.0 - exp(-32.0 * dt)
 	var hip := 0.0
+	if p.carry.holding():
+		var c := p.carry.lifted()
+		for q in [["L", 1.0], ["R", -1.0]]:
+			pu[q[0]] = Vector3(lerpf(.75, 2.72, c), 0, q[1] * lerpf(.02, .30, p.carry.grip) * c)
+			fo[q[0]] = Vector3(lerpf(.35, .42, c), 0, 0)
+		action_lean = .42 * (1.0 - c) - .05
+		hip += .16 * (1.0 - c)
+		k = 1.0 - exp(-26.0 * dt)
 	var ph := Vector3.ZERO
 	if un.busy():
 		ph = un.phase3()

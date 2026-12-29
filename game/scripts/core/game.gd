@@ -31,6 +31,7 @@ var play_time := 0.0
 var broken_total := 0
 var kinds := {}           ## trash id -> how many were broken, in all cities
 var tutorial := 0
+var throws := 0           ## items thrown, up to Carry.LESSONS
 var settings := DEFAULT_SETTINGS.duplicate()
 var third_person := true
 var cam_dist := 4.6
@@ -53,7 +54,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}
-	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0
+	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0
 	recompute()
 
 
@@ -302,7 +303,7 @@ func save() -> void:
 	if not save_enabled:
 		return
 	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
-		"cities": cities, "shift": shift, "shifts": shifts, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "third": third_person, "cam": cam_dist,
+		"cities": cities, "shift": shift, "shifts": shifts, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
 		"at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -323,7 +324,7 @@ func load_game() -> bool:
 		return false
 	new_game()
 	watts = d.watts; total_watts = d.total; cores = int(d.cores); city = d.city
-	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99))
+	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99)); throws = int(d.get("throws", 0))
 	third_person = d.get("third", true); cam_dist = d.get("cam", 4.6)
 	var had: Dictionary = d.get("kinds", {})
 	for id in had:

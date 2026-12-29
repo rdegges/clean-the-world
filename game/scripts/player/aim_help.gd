@@ -81,7 +81,7 @@ func _toward(i: int) -> Vector3:
 ## The piece to step up to, or -1. Never through a wall, into the water, or off an edge.
 func _find() -> int:
 	var w := player.world
-	if not w.trash.ready_ or player.locked() or player._air or player.battery <= 0 or player.slam_charge >= 0:
+	if not w.trash.ready_ or player.locked() or player._air or player.battery <= 0 or player.slam_charge >= 0 or player.carry.holding():
 		return -1
 	var i := w.trash.pick(player.cam.aim_from(), player.cam.aim_dir(), player.chest(), player.reach() + LUNGE)
 	if i < 0 or i == player.aim_item:

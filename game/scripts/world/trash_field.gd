@@ -32,6 +32,7 @@ var slab := PackedByteArray()        ## 1 = packed scrap, part of a pile
 var hid := PackedByteArray()         ## 1 = buried: not drawn and out of reach until the pile above it is gone
 var wreck := {}                      ## item -> its entry in CityWorld._wreckage
 var moving := PackedByteArray()      ## 1 = its body is falling or rolling
+var held := {}                       ## items in the hands of a player: no query finds them, so nothing hits or aims at them
 var rot: Array[Quaternion] = []
 var off := PackedVector3Array()      ## from pos to the origin of the model
 var home := PackedVector2Array()     ## where it lay at first; healing counts it there
@@ -964,6 +965,14 @@ func apply_quality(q: int) -> void:
 		batch.visibility_range_end_margin = 3.0 if batch.visibility_range_end > 0 else 0.0
 
 
+## Item i leaves the place where its batch was made, and the batch fades with the distance from there. So this one never fades.
+func unfade(i: int) -> void:
+	var batch: MultiMeshInstance3D = slot_mm[i].get_meta("batch")
+	batch.set_meta("range", 0.0)
+	batch.visibility_range_end = 0
+	batch.visibility_range_end_margin = 0
+
+
 func _push(i: int, shake := Vector3.ZERO) -> void:
 	if not alive[i] or hid[i] or _outside[i] or _veiled.has(i):
 		return
@@ -1062,7 +1071,7 @@ func near_into(out: PackedInt32Array, p: Vector3, r: float, buried := false) -> 
 						continue
 					var d := pos[i] + Vector3(0, hgt[i] * .4, 0) - p
 					var rr := r + rad[i]
-					if d.length_squared() < rr * rr:
+					if d.length_squared() < rr * rr and not held.has(i):
 						if found == out.size():
 							out.append(i)
 						else:
