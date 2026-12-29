@@ -10,7 +10,9 @@ signal to_title
 
 var stack: Array[String] = []
 var _root: Control
-var _last_focus := {}
+var _last_focus := {}   # screen: index of the button that led to a deeper screen
+var _foot: Label
+var _held := 0.0
 var _in_game := false
 
 
@@ -19,6 +21,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = UiKit.theme()
+	Controls.device_changed.connect(func(_pad): _prompts())
 
 
 func is_open() -> bool:
@@ -27,6 +30,9 @@ func is_open() -> bool:
 
 func open(screen: String, in_game := false) -> void:
 	_in_game = in_game
+	if _root and not stack.is_empty():
+		_last_focus[stack[-1]] = _buttons().find(get_viewport().gui_get_focus_owner())
+	_last_focus.erase(screen)
 	stack.append(screen)
 	_show()
 	Sfx.play("ui_open", -10)
@@ -63,6 +69,31 @@ func _input(e: InputEvent) -> void:
 		back()
 
 
+## Godot repeats a held direction for sliders and lists, but not for moving between controls.
+func _process(dt: float) -> void:
+	var y := Input.get_axis("ui_up", "ui_down") if is_open() and Controls.pad else 0.0
+	if absf(y) < .5 or not get_viewport().get_embedded_subwindows().is_empty():
+		_held = 0
+		return
+	_held += dt
+	if _held > .45:
+		_held -= .11
+		var e := InputEventAction.new()
+		e.action = "ui_down" if y > 0 else "ui_up"
+		e.pressed = true
+		get_viewport().push_input(e)
+
+
+func _buttons() -> Array:
+	return _root.find_children("*", "Button", true, false).filter(func(b): return not b.disabled)
+
+
+func _prompts() -> void:
+	if _root:
+		var back_ := "" if stack[-1] == "title" else "      [%s] Back" % ("B" if Controls.pad else "Esc")
+		_foot.text = ("[A] Select" if Controls.pad else "[Enter] Select") + back_
+
+
 func _show() -> void:
 	_clear()
 	_root = Control.new()
@@ -75,10 +106,14 @@ func _show() -> void:
 		"map": _map()
 		"confirm_new": _confirm_new()
 		"controls": _controls()
-	for b in _root.find_children("*", "Button", true, false):
-		if not b.disabled:
-			b.grab_focus.call_deferred()
-			break
+	_foot = UiKit.label("", 22, UiKit.DIM, "Medium")
+	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
+	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_root.add_child(_foot)
+	_prompts()
+	var all := _buttons()
+	if stack[-1] != "settings":   # that one starts on its first slider
+		all[clampi(_last_focus.get(stack[-1], 0), 0, all.size() - 1)].grab_focus.call_deferred()
 
 
 func _shade(a: float, left := false) -> void:
@@ -107,7 +142,7 @@ func _btn(parent: Control, text: String, cb: Callable, disabled := false) -> But
 		Sfx.play("ui_select", -8)
 		cb.call())
 	b.focus_entered.connect(func(): Sfx.play("ui_move", -16))
-	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
+	b.mouse_entered.connect(func(): if not b.disabled and not Controls.pad: b.grab_focus())   # a resting pointer must not steal pad focus
 	parent.add_child(b)
 	return b
 
@@ -236,6 +271,12 @@ func _settings() -> void:
 		sl.value_changed.connect(func(x):
 			Game.settings[k] = x
 			Sfx.apply_volumes())
+		# Godot does not draw a focus frame on sliders.
+		sl.draw.connect(func():
+			if sl.has_focus():
+				sl.draw_style_box(sl.get_theme_stylebox("focus"), Rect2(Vector2.ZERO, sl.size)))
+		sl.focus_entered.connect(sl.queue_redraw)
+		sl.focus_exited.connect(sl.queue_redraw)
 		g.add_child(sl)
 		if first == null:
 			first = sl

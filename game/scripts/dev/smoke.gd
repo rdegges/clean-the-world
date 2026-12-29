@@ -121,6 +121,17 @@ func _tap(a: String) -> void:
 		await _frames(3)
 
 
+## A real pad button, not an action. Steam Input can present the pad as any device number.
+func _press(button: JoyButton) -> void:
+	for on in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.device = 1
+		e.button_index = button
+		e.pressed = on
+		Input.parse_input_event(e)
+		await _frames(3)
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -133,8 +144,55 @@ func _run() -> void:
 	await main.to_title()
 	_check("title opens", main.menus.stack == ["title"])
 	_check("title does not write a save", not FileAccess.file_exists(Game.save_path))
-	main.menus.play_new.emit()
-	await _until(func(): return main.state == "play" and not main._busy)
+	# Work the title screen with a controller only: New game, Settings, Controls, Quit.
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check("controller: A opens settings", main.menus.stack == ["title", "settings"])
+	await _press(JOY_BUTTON_B)
+	_check("controller: B goes back", main.menus.stack == ["title"])
+	var focus := func() -> Control: return get_viewport().gui_get_focus_owner()
+	_check("controller: focus returns to Settings", focus.call() is Button and focus.call().text == "Settings")
+	_check("controller: prompts name the pad buttons", Controls.pad and main.menus._foot.text.contains("[A]"))
+	await _press(JOY_BUTTON_A)
+	# The graphics list is a popup: A opens it, B closes only the popup.
+	var list: OptionButton = main.menus._root.find_children("*", "OptionButton", true, false)[0]
+	var was: int = Game.settings.quality
+	list.grab_focus()
+	await _press(JOY_BUTTON_A)
+	_check("controller: A opens a list", list.get_popup().visible)
+	await _press(JOY_BUTTON_B)
+	_check("controller: B closes only the list", not list.get_popup().visible and main.menus.stack == ["title", "settings"])
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_DPAD_UP)
+	await _press(JOY_BUTTON_A)
+	_check("controller: a list entry can be chosen", not list.get_popup().visible and Game.settings.quality == posmod(was - 1, 4))
+	Game.settings.quality = was
+	var slider: HSlider = main.menus._root.find_children("*", "HSlider", true, false)[0]
+	slider.grab_focus()
+	var volume := slider.value
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	_check("controller: D-pad moves a slider", slider.value < volume)
+	slider.value = volume
+	var e := InputEventJoypadButton.new()
+	e.device = 1
+	e.button_index = JOY_BUTTON_DPAD_DOWN
+	e.pressed = true
+	Input.parse_input_event(e)
+	await get_tree().create_timer(.9).timeout
+	e = e.duplicate()
+	e.pressed = false
+	Input.parse_input_event(e)
+	await _frames(3)
+	var sliders: Array = main.menus._root.find_children("*", "HSlider", true, false)
+	_check("controller: a held direction keeps moving", sliders.find(focus.call()) > 1)
+	await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_DPAD_UP)
+	await _press(JOY_BUTTON_A)
+	await _until(func(): return main.state == "play" and not main._busy, 20)
+	_check("controller: A starts a new game", main.state == "play")
+	if main.state != "play":
+		main.menus.play_new.emit()
+		await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
 
@@ -313,6 +371,22 @@ func _run() -> void:
 	await _tap("ui_cancel")
 	await _frames(5)
 	_check("pause menu closes", not main.menus.is_open() and not get_tree().paused)
+	var dash: float = Game.stat.dash
+	Game.stat.dash = 1
+	p.dash_cd = 0
+	await _press(JOY_BUTTON_START)
+	await _press(JOY_BUTTON_B)
+	_check("controller: B closes the pause menu without a dash", not main.menus.is_open() and not get_tree().paused and p.dash_cd <= 0)
+	await _press(JOY_BUTTON_B)
+	_check("controller: B dashes in play", p.dash_cd > 0)
+	Game.stat.dash = dash
+	await _press(JOY_BUTTON_START)
+	await _press(JOY_BUTTON_A)
+	_check("controller: A resumes without a jump", not main.menus.is_open() and not get_tree().paused and not p._air)
+	Input.joy_connection_changed.emit(Controls.pad_id, false)
+	await _frames(3)
+	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
+	await _press(JOY_BUTTON_START)
 	var third := Game.third_person
 	await _tap("view")
 	_check("view switches", Game.third_person != third)
