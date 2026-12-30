@@ -214,6 +214,7 @@ func _step(k: String, v: String) -> void:
 			if p.get("flight"):
 				p.flight.free()
 				p.flight = null
+			main.bots.skip_cheer()
 			main.hud._cards.clear()
 			main.hud._card = {}
 			main.hud._toasts.clear()

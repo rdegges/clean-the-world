@@ -4,6 +4,8 @@ extends Node
 ## already, and a small gift of Watts comes with it. Each of these is paid once.
 ## Kept in the save as "milestones": for each district the places that bloomed, [x, z], or [] for one passed unseen.
 
+signal reached
+
 const MARKS := [.25, .50, .75]       ## share of the district's trash that is gone
 const GIFT := .02                    ## of what all scrap of the district is worth now
 const RADIUS := 10.0                 ## of a bloom, m
@@ -94,6 +96,7 @@ func _reach(z: int, n: int) -> void:
 	_feed(at)
 	_blooms.append({"at": at, "t": 0.0, "pop": 0.0})
 	Sfx.play("memory_found", -5, [1.0, 1.122, 1.26][n])
+	reached.emit()
 
 
 ## Full bloom in the middle, less at the edge.

@@ -65,6 +65,7 @@ func _ready() -> void:
 		_pool(kind, 5, _debris.bind(kind))
 	_pool("spray", 8, func(): return _particles(18, .48, dot_texture(), Color(.64, .78, .88, .62), .045, 4.5, Vector3(0, -13, 0), .2, false, false))
 	_pool("life", 28, func(): return _particles(12, 1.7, dot_texture(), Color(.75, 1, .5, .9), .05, 1.0, Vector3(0, 1.3, 0), 1.0, true, false))
+	_pool("petals", 12, _petals)
 	_pool("chips", 3, func(): return _particles(26, 1.1, dot_texture(), UiKit.CHIP, .12, 4.0, Vector3(0, -5, 0), .8, true, false))
 	_pool("ripple", 8, _ring)
 	_pool("ring", 4, func(): return _ring())
@@ -178,6 +179,12 @@ static func _particles(n: int, life: float, tex: Texture2D, col: Color, size: fl
 	return g
 
 
+func _petals() -> GPUParticles3D:
+	var g := _particles(22, 2.4, dot_texture(), Color(1, .66, .74, .95), .1, 3.2, Vector3(.3, -1.5, .15), .7, false, false)
+	(g.draw_pass_1 as QuadMesh).size = Vector2(.13, .08)
+	return g
+
+
 func _debris(kind: String) -> GPUParticles3D:
 	var g := _particles(16, 1.1, null, Color.WHITE, .08, 4.8, Vector3(0, -13, 0), .1, false, false)
 	var b := BoxMesh.new()
@@ -275,6 +282,11 @@ func dissolve(at: Vector3, r: float) -> void:
 
 func life(at: Vector3) -> void:
 	_fire("life", at, 1.0)
+
+
+## A sower lets petals go.
+func petals(at: Vector3) -> void:
+	_fire("petals", at, 1.0)
 
 
 ## Chips lay in what broke here.

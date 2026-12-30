@@ -103,6 +103,10 @@ view and above the lens, ground robots turn aside, and breakers at work walk aro
 25% for that camera only: `Bot._ghost` holds a share per player, and `shaders/surf_ghost.gdshader` tells the cameras apart by the render
 layers of `CamRig`. A new camera or render layer must fit that test. There is no zone while a flight or the title screen has the camera.
 
+`bots/cheer.gd` is the party when a district comes back, and its short version at each milestone (`Milestones.reached`). `BotManager._cheer()`
+starts it for all robots near a player once no camera flight runs. A `Cheer` poses only the model of its bot and never its position, item or load,
+so a new move must do the same. A rally call ends it.
+
 `Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
 first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Drop-off machine or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
