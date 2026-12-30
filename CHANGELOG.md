@@ -2,6 +2,22 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.39.0
+
+The base is now one line: a new Drop-off machine at one end, the Reclaimer at the other, and a conveyor between them.
+
+- **Added:** the Drop-off machine, where you now unload. It has the steel plate, the charging ring and the timed presses that the Reclaimer had. Helper robots deliver to a tray beside it.
+- **Changed:** scrap rides a conveyor past the sorting stations and the machines into the Reclaimer. It becomes Watts only there, so the first payout of a delivery comes about 5 seconds later. Prices are the same, and leaving the city pays for what is still on the belt.
+- **Changed:** blocks burn at the two lit hearths beside the Reclaimer, and no longer on the steel plate.
+- **Added:** three free bays along the conveyor, for machines to come.
+- **Added:** every third punch that lands in a row is an overhand haymaker, in third and first person. It looks, sounds and feels heavier, but has the same damage, timing and battery cost.
+- **Changed:** when you look down in third person, the camera moves aside and slightly up, so HOD-7 does not cover the target or its name. Where a wall or a tall pile leaves no room, it stays closer to its usual place.
+- **Changed:** helper robots keep out of the view. Haulers wait beside and above the camera, robots on the ground steer around the line between it and HOD-7, and what is still in the way fades to 25%. In split screen, it fades only for the player whose view it blocks.
+- **Added:** a card after Continue shows the Watts your city gathered while you were away, and how much of the city is restored. The amount is the same as before.
+- **Changed:** the save format is the same, and older saves load as before. Scrap on the belt is saved too. A bundle of scrap that would lie inside a machine is moved beside the base.
+
+![The new base: the Drop-off machine, the conveyor and the Reclaimer at the end](docs/img/yard.jpg)
+
 ## v0.38.0
 
 The last step of the Recycling Compound: Cores now also buy a better OS for HOD-7, which runs the sorting line and the helper robots.
