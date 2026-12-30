@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.36).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.37).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -62,11 +62,15 @@ Some actions need an upgrade first.
 
 The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.
 
+**Chips** build helper robots and most machines of the compound, together with Watts. Now and then you find one in what you break: every 60 units of circuits hold one, and the first comes after 20. Look for phones, computers, televisions and wrecks. The Disassembler makes more of them from sorted e-waste (see [The Compound](#the-compound)).
+
+![A Chip found in a broken computer](docs/img/chips.jpg)
+
 To call your bots, aim at a piece of trash and hold the survey button. Breaker and Picker Bots run there and work on it, and on what lies around it, for 20 seconds. A marker shows the place.
 
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 
-When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
+When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores, Chips and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
 
@@ -95,12 +99,14 @@ What a station misses, and what a machine has no room for, burns for full Watts.
 | Machine | Price | Takes | Makes |
 |---|---|---|---|
 | Composter | 400 W | 20 organics, 20 s | a compost brick, and biogas |
-| Foundry | 800 W | 20 steel or non-ferrous metal, 30 s | a metal ingot |
-| Shredder | 1,400 W | 20 polymers, 15 s | a polymer bale |
-| Glass Furnace | 2,200 W | 20 glass, 30 s | a glass block |
-| Disassembler | 3,200 W | 10 e-waste, 25 s | a crate of parts |
+| Foundry | 800 W, 4 Chips | 20 steel or non-ferrous metal, 30 s | a metal ingot |
+| Shredder | 1,400 W, 6 Chips | 20 polymers, 15 s | a polymer bale |
+| Glass Furnace | 2,200 W, 8 Chips | 20 glass, 30 s | a glass block |
+| Disassembler | 3,200 W, 3 Chips | 10 e-waste, 25 s | a crate of parts, and 1 Chip |
 
 ![The five machines beside the sorting line, with blocks on their racks](docs/img/machines.jpg)
+
+The Disassembler is the steady source of Chips. Set the lane of the e-waste to **Machine** to get the most, and burn its crates to keep the rack free.
 
 **Burn a block** when you need the Watts. Look at a rack and press Interact to take one. Carry it to the steel plate and press Interact or punch to throw it into the Reclaimer. Anywhere else, the same buttons send it back to its rack. A block pays exactly what its scrap was worth when it entered the machine, however long you wait. The Composter pays a quarter of that at once, as biogas, and its brick keeps the rest.
 
@@ -119,7 +125,7 @@ Pause and select **Photo mode**. The city stands still, and you fly a camera aro
 Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. The device that opens it belongs to player 1. Player 2 presses A on another controller, or Enter on the keyboard. Press A or Enter again to start.
 
 - Co-op continues your saved city, or starts a new one if there is no save. You can go on alone later.
-- Watts, Cores and upgrades are shared. Each robot has its own battery, hopper and camera.
+- Watts, Cores, Chips and upgrades are shared. Each robot has its own battery, hopper and camera.
 - Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
 - If a controller disconnects, the game pauses. Reconnect it, or press A on another one to take over.
 - In co-op, controllers aim with the right stick. The game cannot tell whose trackpad moved the mouse, so trackpad motion turns the keyboard player's camera, or nothing if both players use controllers.

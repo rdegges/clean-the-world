@@ -17,7 +17,7 @@ extends Node
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
 ##         litter:n,dist[,yaw off]   put the reticle on the n-th small thing from dist m away, with nothing else in reach
-##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
+##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  chips:n  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
 
 var main: Node
 var out := ""
@@ -614,6 +614,7 @@ func _step(k: String, v: String) -> void:
 		"battery": p.battery = Game.stat.battery * float(v)      # share that is left
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
+		"chips": Game.add_chips(int(v))
 		"time": Engine.time_scale = float(v)
 		"tree":
 			var n := v.split(",")   # id[,2]: the second player opens it

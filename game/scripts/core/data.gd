@@ -24,6 +24,11 @@ const BLOCKS := {
 	"compost": ["compost brick", "Compost bricks"], "ingot": ["metal ingot", "Metal ingots"], "flakes": ["polymer bale", "Polymer bales"],
 	"glass_block": ["glass block", "Glass blocks"], "parts": ["crate of parts", "Crates of parts"]}
 
+## Chips, the rare salvage that robots and machines are built from. The Disassembler makes more of them, see machines.json.
+const CHIP_SALVAGE := 60.0      ## circuits that must be broken in the city for each Chip
+const CHIP_FIRST := 20.0        ## the same for the first one of a new game
+const CHIP_COST := {"s_pick": 1, "s_break": 2, "s_haul": 4, "s_sow": 2, "s_hive": 10}      ## upgrades that build robots: Chips, times the rank
+
 ## Index 0 = tier 1.
 const TIER_HP := [2.0, 6.0, 20.0, 70.0, 260.0, 900.0]
 const TIER_UNITS := [1.0, 2.0, 4.0, 10.0, 26.0, 70.0]
@@ -280,6 +285,8 @@ static func compound_problems(stations: Array, plant: Dictionary) -> Array[Strin
 			out.append("%s cannot run a batch" % id)
 		if plant[id].has("cost") and (plant[id].cost <= 0 or plant[id].storage < 1 or plant[id].biogas < 0 or plant[id].biogas > 1):
 			out.append("%s cannot be built" % id)
+		if plant[id].get("chip_cost", 0) < 0 or plant[id].get("chips", 0) < 0:
+			out.append("%s has a wrong number of Chips" % id)
 	return out
 
 

@@ -13,12 +13,20 @@ var _cells := {}                     ## stream -> [setting, machine, watts]
 var plants := {}                     ## id of a machine that can be built -> {"build": its Button, "text": Label on it, "info": Label}
 var _sum := UiKit.label("", 26)
 var _plan := UiKit.label("", 23, UiKit.DIM, "Medium")
+var _watts := UiKit.label("", 28, UiKit.AMBER)
+var _chips := UiKit.label("", 28, UiKit.CHIP)
 
 
 func _init(w: CityWorld) -> void:
 	world = w
 	add_theme_constant_override("separation", 6)
-	add_child(UiKit.label("Choose what each station does with the scrap it catches. All the rest burns in the Reclaimer for full Watts.", 24, UiKit.DIM, "Medium"))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 28)
+	var intro := UiKit.label("Choose what each station does with the scrap it catches. All the rest burns in the Reclaimer for full Watts.", 24, UiKit.DIM, "Medium")
+	intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for l in [intro, _watts, _chips]:
+		top.add_child(l)
+	add_child(top)
 	var head := _line(HEADS, 21, UiKit.DIM)
 	add_child(head)
 	for s in Data.lanes:
@@ -127,6 +135,8 @@ func refresh() -> void:
 	var now := roundi(c.routed(world.heal) * 100)
 	_sum.text = "Your scrap now:  %d%% of its Watts routed to machines, %d%% burned" % [now, 100 - now]
 	_plan.text = "With every machine built and ready, these settings would route %d%%." % roundi(c.routed(world.heal, true) * 100)
+	_watts.text = Game.fmt(Game.watts) + " W"
+	_chips.text = Game.chips_text(Game.chips)
 	for id in plants:
 		_refresh_plant(id)
 
@@ -136,17 +146,20 @@ func _refresh_plant(id: String) -> void:
 	var names: Array = Data.BLOCKS[spec.product]
 	var b: Button = plants[id].build
 	var reason := Game.build_reason(id)
+	var chip_price := int(spec.get("chip_cost", 0))
+	var makes := Game.chips_text(int(spec.chips)) if spec.has("chips") else ""
 	b.disabled = reason != ""
 	b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
 	b.visible = not Game.compound.machines.has(id)
 	plants[id].info.visible = not b.visible
 	if b.visible:
 		plants[id].text.add_theme_color_override("font_color", UiKit.DIM.darkened(.3) if b.disabled else UiKit.TEXT)
-		plants[id].text.text = "Build the %s for %s W      %d units become a %s in %d s%s" % [spec.name, Game.fmt(spec.cost), spec.batch, names[0], spec.seconds,
+		plants[id].text.text = "Build the %s for %s W%s      %d units become a %s%s in %d s%s" % [spec.name, Game.fmt(spec.cost), " and " + Game.chips_text(chip_price) if chip_price else "",
+			spec.batch, names[0], " and " + makes if makes else "", spec.seconds,
 			"" if reason == "" else "      " + reason]
 		return
 	var it: Dictionary = Game.compound.machines[id]
 	var c := world.compound
 	var batch := "%d of %d s" % [int(it.batch), spec.seconds] if it.load > 0 else "rack full" if c.stocked(id) else "waits for %d units" % spec.batch
-	plants[id].info.text = "%s:   Input %d / %d      Batch: %s      %s %d / %d, worth %s W" % [spec.name, int(c.held(id) + .001), spec.capacity, batch,
-		names[1], it.blocks.size(), spec.storage, Game.fmt(c.stock(id))]
+	plants[id].info.text = "%s:   Input %d / %d      Batch: %s      %s %d / %d, worth %s W%s" % [spec.name, int(c.held(id) + .001), spec.capacity, batch,
+		names[1], it.blocks.size(), spec.storage, Game.fmt(c.stock(id)), "      %s per batch" % makes if makes else ""]

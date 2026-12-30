@@ -3,6 +3,7 @@ extends Node
 
 signal watts_changed(value: float, delta: float)
 signal cores_changed(value: int)
+signal chips_changed(value: int, delta: int)      ## delta: how many were earned, 0 when they are spent or refunded
 signal stats_changed
 signal upgraded(id: String)
 signal zone_restored(city: String, zone: int)
@@ -23,6 +24,9 @@ var watts := 0.0
 var first_haul_paid := false
 var total_watts := 0.0
 var cores := 0
+var chips := 0
+var total_chips := 0      ## ever earned
+var salvage := 0.0        ## circuits broken since the last Chip that lay in the trash
 var skills := {}
 var stat := {}
 var city := "portland"
@@ -59,7 +63,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	first_haul_paid = false
-	watts = 0; total_watts = 0; cores = 0; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
+	watts = 0; total_watts = 0; cores = 0; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0
 	recompute()
 
@@ -89,6 +93,28 @@ func add_cores(n: int) -> void:
 	cores_changed.emit(cores)
 
 
+func add_chips(n: int) -> void:
+	chips += n
+	total_chips += n
+	Sfx.play("streak", -8, 1.5)
+	chips_changed.emit(chips, n)
+
+
+## Something with this many units of circuits was broken in the city. Returns how many Chips lay in it.
+func break_circuits(units: float) -> int:
+	salvage += units
+	var found := int(salvage / Data.CHIP_SALVAGE)
+	if found > 0:
+		salvage -= found * Data.CHIP_SALVAGE
+		add_chips(found)
+		toast.emit("Rare salvage  +" + chips_text(found), "chips")
+	return found
+
+
+static func chips_text(n: int) -> String:
+	return "%d Chip%s" % [n, "" if n == 1 else "s"]
+
+
 # ---- skills -----------------------------------------------------------------
 func rank(id: String) -> int:
 	return skills.get(id, 0)
@@ -104,6 +130,22 @@ func core_cost(id: String) -> int:
 	return Data.SKILLS[id][6] if rank(id) == 0 else 0
 
 
+func chip_cost(id: String, r := -1) -> int:
+	return Data.CHIP_COST.get(id, 0) * ((rank(id) if r < 0 else r) + 1)
+
+
+## Everything that is missing for a price, or "".
+func _short(price: float, chip_price: int, core_price := 0) -> String:
+	var out: Array[String] = []
+	if cores < core_price:
+		out.append("%d Core%s" % [core_price, "s" if core_price > 1 else ""])
+	if chips < chip_price:
+		out.append(chips_text(chip_price))
+	if watts < price:
+		out.append("%s W" % fmt(price))
+	return "Needs " + " and ".join(out) if out else ""
+
+
 ## "" when it can be bought, else the reason.
 func locked_reason(id: String) -> String:
 	var s: Array = Data.SKILLS[id]
@@ -115,11 +157,7 @@ func locked_reason(id: String) -> String:
 	var other := Data.fork_partner(id)
 	if other != "" and rank(other) > 0:
 		return "%s is chosen. Rewire to switch." % Data.SKILLS[other][1]
-	if cores < core_cost(id):
-		return "Needs %d Core%s" % [core_cost(id), "s" if core_cost(id) > 1 else ""]
-	if watts < cost(id):
-		return "Needs %s W" % fmt(cost(id))
-	return ""
+	return _short(cost(id), chip_cost(id), core_cost(id))
 
 
 ## Every upgrade that can be bought right now, the cheapest first.
@@ -136,11 +174,15 @@ func buy(id: String) -> bool:
 	if locked_reason(id) != "":
 		return false
 	var cc := core_cost(id)
+	var chip_price := chip_cost(id)
 	watts -= cost(id)
+	chips -= chip_price
 	skills[id] = rank(id) + 1
 	if cc:
 		cores -= cc
 		cores_changed.emit(cores)
+	if chip_price:
+		chips_changed.emit(chips, 0)
 	recompute()
 	watts_changed.emit(watts, 0)
 	upgraded.emit(id)
@@ -153,15 +195,17 @@ func build_reason(id: String) -> String:
 		return "BUILT"
 	if not Data.machines[id].has("cost"):
 		return "Always there"
-	return "" if watts >= Data.machines[id].cost else "Needs %s W" % fmt(Data.machines[id].cost)
+	return _short(Data.machines[id].cost, int(Data.machines[id].get("chip_cost", 0)))
 
 
 func build(id: String) -> bool:
 	if build_reason(id) != "":
 		return false
 	watts -= Data.machines[id].cost
+	chips -= int(Data.machines[id].get("chip_cost", 0))
 	compound.machines[id] = new_machine()
 	watts_changed.emit(watts, 0)
+	chips_changed.emit(chips, 0)
 	return true
 
 
@@ -170,12 +214,14 @@ func respec() -> void:
 	for id in skills:
 		for r in skills[id]:
 			back += cost(id, r)
+			chips += chip_cost(id, r)
 		cores += Data.SKILLS[id][6]
 	skills = {}
 	watts += back * Data.RESPEC_REFUND
 	recompute()
 	watts_changed.emit(watts, 0)
 	cores_changed.emit(cores)
+	chips_changed.emit(chips, 0)
 
 
 static func derive(ranks: Dictionary) -> Dictionary:
@@ -338,7 +384,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "skills": skills, "city": city, "unlocked": unlocked,
+	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -412,6 +458,9 @@ func load_game() -> bool:
 	watts = d.watts; total_watts = d.total; cores = int(d.cores); city = d.city
 	first_haul_paid = d.get("first_haul_paid", true)      # older saves have no delivery history
 	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99)); throws = int(d.get("throws", 0))
+	chips = int(_amount(d.get("chips"))); total_chips = maxi(chips, int(_amount(d.get("total_chips"))))      # older saves have none
+	if d.has("salvage"):
+		salvage = _amount(d.salvage)
 	third_person = d.get("third", true); cam_dist = d.get("cam", 4.6)
 	var had: Dictionary = d.get("kinds", {})
 	for id in had:

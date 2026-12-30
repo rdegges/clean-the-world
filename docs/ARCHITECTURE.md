@@ -270,7 +270,7 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 Each stream has a lane. Its station catches a share of it (`capture`), and the setting of the lane in `Game.compound.lanes` says how much of that
 goes to the machine: `burn` none, `half` half, `machine` all (`Data.LANE_SHARE`). The machine takes it as far as it has room. The rest, with
 all that was missed, goes to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`, which
-`Game.build()` adds for its price. All but the Reclaimer have one. All that burns is pressed at `Game.unit_value()`.
+`Game.build()` adds for its price in Watts and Chips. All but the Reclaimer have one. All that burns is pressed at `Game.unit_value()`.
 
 `Compound.work()` runs the machines. When `batch` units wait and there is a place for the block, they move from the `buffer` to the `load`. After
 `seconds`, the load becomes a block. `route()` locks the Watts of scrap as it enters, and they move along with the units: the `biogas` share
@@ -285,6 +285,7 @@ Blocks are compared with `is_same()`, as two of them can hold the same numbers. 
   Exactly one gate takes each stream. The last station sends the `residue` of every material to the Reclaimer.
 * `machines.json`: `{"id", "name", "accepts": [streams], "capacity": units that can wait, "batch": units per batch, "seconds": per batch, "product"}`.
   One that can be built also has a name for its product in `Data.BLOCKS`, and `"cost"` in Watts, `"storage"` for that many blocks, and `"biogas"`, the share of the Watts paid at once (0..1).
+  Optional: `"chip_cost"`, its price in Chips, and `"chips"`, how many it makes per batch.
   The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
 * `Data.compound_problems()` checks both when the game starts. The save key `compound` is described at `Game.clean_compound()`.
 
@@ -306,6 +307,19 @@ The Composter stands in the pocket between the line and the Reclaimer. The other
 
 `ui/compound_screen.gd` is a screen of `Menus` with a row for each lane, and below them the machines that can be built. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
 the pause menu. `Compound.routed()` estimates the share of the Watts that goes to machines, from what was delivered since the city was loaded.
+
+### Chips
+
+`Game.chips` is the currency for robots and machines. There are two sources, and both end in `Game.add_chips()`:
+
+* `TrashField._break()` passes the circuits in everything that breaks to `Game.break_circuits()`, except what a restored district sweeps away. `Game.salvage` counts them,
+  and each `Data.CHIP_SALVAGE` units give a Chip. A new game starts with part of that done, so that the first takes only `Data.CHIP_FIRST`.
+* `Compound.work()` adds the `chips` of a machine when its batch is done.
+
+`Data.CHIP_COST` holds the upgrades that build robots, and `Game.chip_cost()` multiplies it with the rank. An upgrade that adds a robot must be in there. `Game.locked_reason()` and
+`Game.build_reason()` name all that is missing. The save keys are `chips`, `total_chips` (ever earned: the overlay shows Chips once it is above 0) and `salvage`.
+
+### Leaving a city
 
 `CityWorld.pack_up()` runs before the robots leave, to another city or to the title: the press pays what it holds, and what robots and bots carry
 becomes bundles. `store_scrap()` writes the same into the save without changing the city, so an autosave loses nothing either.

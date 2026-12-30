@@ -6,7 +6,7 @@ Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](doc
 
 **One drop-off, and a sorter that does the rest.** You unload at the same steel plate as always, and a belt splits the load by material. Nobody has to sort a hopper by hand or walk from machine to machine. The idea comes from the game SCRAPSCRAP, together with the loop it leads to: machines turn sorted scrap into solid blocks that you can see and move.
 
-**The compound comes in steps.** v0.33 has the sorter, the data and the save entry. v0.34 adds the stations and the settings of the lanes. v0.35 adds the first machine, the Composter, and its bricks. v0.36 adds the other four machines, and burning blocks in the Reclaimer.
+**The compound comes in steps.** v0.33 has the sorter, the data and the save entry. v0.34 adds the stations and the settings of the lanes. v0.35 adds the first machine, the Composter, and its bricks. v0.36 adds the other four machines, and burning blocks in the Reclaimer. v0.37 adds Chips.
 
 **Five materials outside, six streams on the belt.** Metals become 80% steel and 20% non-ferrous at the sorter, and circuits become e-waste. The trash catalogue cannot tell steel from aluminium, and hoppers, bots, bundles and saves all count five materials. Splitting at the sorter leaves them, and the trash in old saves, as they are.
 
@@ -35,6 +35,22 @@ Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](doc
 **A block belongs to its rack until it burns.** `Compound` only notes which blocks are in the hands of a robot, and the save does not know about it. Quitting, travelling, a shutdown or a crash on the way to the fire puts the block back, and the save format stays that of v0.35. The place on the rack stays taken meanwhile, so a block can always go back.
 
 **Prices of the machines rise from 400 to 3,200 W.** Each costs at most twice as much as the one before. They are a first draft, like the rest of the balance.
+
+**Chips are for things that work on their own.** Helper robots and machines cost Chips besides Watts, and nothing else does. This gives e-waste a purpose of its own, like the floppy disks in SCRAPSCRAP. Chips cannot be sold or bought, so they are no way around `Game.unit_value()`.
+
+**Chips in the city come from a counter, not from luck.** Every 60 units of circuits that break hold one. A find is still a surprise, because the counter is not shown, but nobody can have bad luck, and loading a save changes nothing. Bots and explosions count too, or a Breaker Bot would use up Chips that its owner could have found.
+
+**Chips can never lock a save.** All that follows from these rules, and `tools/smoke` checks it:
+
+- Packed scrap holds circuits too, so cleaning anywhere brings Chips in the end. The first is due after 20 units, which lie within about 50 pieces of the Reclaimer.
+- The first Picker Bot costs 1 Chip. The Composter and all upgrades that build no robot cost none.
+- Whoever spends all Chips finds more. Portland holds about 80, and every shift buries it again.
+
+**The Disassembler costs the most Watts and the fewest Chips.** It is the way to more Chips, so its price must not stand in its way. All robots and machines together cost 154 Chips, about twice what Portland holds, so the line has to make the rest.
+
+**A Chip comes on top of the crate.** The crate keeps all its Watts. What limits Chips is the e-waste, 25 seconds a batch, and the rack: 12 crates that nobody burns stop the machine.
+
+**Old saves pay nothing later.** Robots and machines from before v0.37 stay, without a debt and without a gift of Chips. Rewire pays Chips back for old robots too, so that they can be bought again.
 
 **The line is built after the trash.** Trash is placed from a seed and avoids what already stands there. Anything built earlier would move it, and old saves would clear the wrong items.
 

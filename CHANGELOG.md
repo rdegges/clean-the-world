@@ -2,6 +2,20 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.37.0
+
+Chips: a second currency, found in electronics, that builds helper robots and machines.
+
+- **Added:** Chips lie in the circuits you break. The first comes after 20 units of circuits, and then one after every 60, whoever breaks them. What sinks into the ground of a restored district gives none.
+- **Added:** the Disassembler makes 1 Chip with each crate of parts, on top of the Watts in the crate. Crates that were made before this version give none.
+- **Balance:** helper robots now cost Chips besides Watts. Each rank of Picker Bots costs 1 Chip times the rank, Breaker Bots and Sower Bots 2, and Hauler Drones 4. Doctrine: Hive costs 10. All other upgrades cost the same as before.
+- **Balance:** four machines now cost Chips besides Watts: the Disassembler 3, the Foundry 4, the Shredder 6 and the Glass Furnace 8. The Composter still costs only Watts. The price of scrap and what blocks pay are unchanged.
+- **Added:** the overlay, the upgrade screen and the Compound screen show your Chips. Prices show what is missing: Watts, Chips or both. A find has its own sound, light and message, and the first one is explained.
+- **Changed:** Rewire gives back all Chips of the robots, as it does with Cores.
+- **Changed:** the save holds your Chips. Older saves start with none, and keep every robot and machine they have.
+
+![A Chip found in a broken computer](docs/img/chips.jpg)
+
 ## v0.36.0
 
 Blocks burn, and the other four machines of the Recycling Compound arrive.

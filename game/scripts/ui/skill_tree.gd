@@ -299,14 +299,16 @@ func _draw() -> void:
 	draw_texture_rect(UiKit.icon("coin", UiKit.AMBER), Rect2(300, 28, 40, 40), false)
 	var w := _txt(Vector2(350, 62), Game.fmt(Game.watts) + " W", 38, UiKit.AMBER, 0, _fb)
 	draw_texture_rect(UiKit.icon("core", UiKit.CORE), Rect2(390 + w, 32, 34, 34), false)
-	_txt(Vector2(434 + w, 60), str(Game.cores), 34, UiKit.CORE, 0, _fb)
+	w += _txt(Vector2(434 + w, 60), str(Game.cores), 34, UiKit.CORE, 0, _fb)
+	draw_texture_rect(UiKit.icon("chip", UiKit.CHIP), Rect2(474 + w, 32, 34, 34), false)
+	_txt(Vector2(518 + w, 60), Game.chips_text(Game.chips), 34, UiKit.CHIP, 0, _fb)
 	var keys := "[LB] [RB]" if seat.pad() else "[Q] [E]"
 	var hint := "%s  Cycle ready upgrades (%d)" % [keys, ready.size()] if ready else "No upgrades ready"
 	_txt(Vector2(size.x - 568, 58), hint, 26, UiKit.AMBER if ready else UiKit.DIM, 2, _fm)
 	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if _confirm > 0:
-		_txt(Vector2(48, size.y - 70), "Rewiring: refunds all Cores and %d%% of Watts" % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
+		_txt(Vector2(48, size.y - 70), "Rewiring: refunds all Cores and Chips, and %d%% of Watts" % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf(_confirm / 1.2, 0, 1), 5), UiKit.WARN)
 
 
@@ -318,7 +320,7 @@ func _node(id: String) -> void:
 	var col: Color = Data.BRANCHES[s[0]].color
 	var r := Game.rank(id)
 	var why := Game.locked_reason(id)
-	var open_: bool = not why.begins_with("Needs ") or why.contains(" W") or why.contains("Core")
+	var open_: bool = not why.begins_with("Needs ") or why.contains(" W") or why.contains("Core") or why.contains("Chip")
 	var rr := R * zoom * (1.12 if s[6] > 0 else 1.0)
 	if id == cur:
 		rr *= 1.15
@@ -421,7 +423,11 @@ func _panel() -> void:
 	if Game.core_cost(cur) > 0:
 		var okc := Game.cores >= Game.core_cost(cur)
 		draw_texture_rect(UiKit.icon("core", UiKit.CORE if okc else UiKit.WARN), Rect2(X + 76 + cw, by - 8, 34, 34), false)
-		_txt(Vector2(X + 118 + cw, by + 22), str(Game.core_cost(cur)), 36, UiKit.CORE if okc else UiKit.WARN, 0, _fb)
+		cw += 70 + _txt(Vector2(X + 118 + cw, by + 22), str(Game.core_cost(cur)), 36, UiKit.CORE if okc else UiKit.WARN, 0, _fb)
+	if Game.chip_cost(cur) > 0:
+		var ink := UiKit.CHIP if Game.chips >= Game.chip_cost(cur) else UiKit.WARN
+		draw_texture_rect(UiKit.icon("chip", ink), Rect2(X + 76 + cw, by - 8, 34, 34), false)
+		_txt(Vector2(X + 118 + cw, by + 22), Game.chips_text(Game.chip_cost(cur)), 36, ink, 0, _fb)
 	if why == "":
 		var b := Rect2(X, by + 48, W, 62)
 		draw_rect(b, B.color.darkened(.25))

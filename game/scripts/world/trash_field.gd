@@ -1279,6 +1279,10 @@ func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vec
 		var w := Game.power_cell(tier)
 		Game.add_watts(w)
 		Game.toast.emit("Power cell found  +%s W" % Game.fmt(w), "watts")
+	if not silent:      # whoever broke it, so bots do not use up what the player could find
+		var chips := Game.break_circuits(Data.TIER_UNITS[tier - 1] * d.mix.get("circuits", 0.0))
+		if chips > 0:
+			world.fx.chips(center(i), chips)
 	if Game.stat.quake > 0 and tier >= 4 and not silent:
 		for j in near(center(i), rad[i] + 1.5):
 			damage.call_deferred(j, hp0[i] * Game.stat.quake, center(i), by)

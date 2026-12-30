@@ -509,7 +509,7 @@ func _confirm_shift() -> void:
 	for line in ["%s is buried again, in new piles. The trash is %s times as tough as at first and pays %s times as much." % [place, Game.fmt(Game.shift_mult(Data.SHIFT_HP, n)), Game.fmt(Game.shift_mult(Data.SHIFT_VALUE, n))],
 			"The %s you restored stays as it is and keeps earning. You can go back to it at any time." % place if n == 2 else
 			"The first %s you restored stays as it is and keeps earning. Shift %d is cleared away to make room, with any scrap you left there." % [place, n - 1],
-			"You keep your Watts, Cores, upgrades and journal."]:
+			"You keep your Watts, Cores, Chips, upgrades and journal."]:
 		var l := UiKit.label(line, 26, UiKit.DIM, "Medium")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)

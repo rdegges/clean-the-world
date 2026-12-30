@@ -2730,6 +2730,7 @@ func _compound() -> void:
 	_lanes(load_, worth)
 	_composter()
 	_machines()
+	_chips()
 
 	# The line itself.
 	var w: CityWorld = main.world
@@ -2823,6 +2824,8 @@ func _compound() -> void:
 			for m in 5:
 				pays[m] += a.units[m]
 		var due: float = Game.watts + w.compound._paid + worth.call(pays) + (0 if p.streak.count == 0 else p.streak.worth())
+		Game.chips = 17
+		Game.salvage = 3.5
 		if how == "quit":
 			main.to_title()      # both save before their first pause, so nothing can move in between
 		else:
@@ -2844,6 +2847,7 @@ func _compound() -> void:
 			main.menus.play_continue.emit()
 			await _until(playing)
 		_check("%s: the lane settings stay" % how, Game.compound.lanes == lanes)
+		_check("%s: and the Chips" % how, Game.chips >= 17 and Game.salvage >= 3.5 and Game.chips * Data.CHIP_SALVAGE + Game.salvage < 18 * Data.CHIP_SALVAGE)
 		var after: Dictionary = Game.compound.machines.composter
 		_check("%s: the batch goes on where it was, and the bricks lie on the rack" % how, after.load == 20 and is_equal_approx(after.load_value, plant.load_value) and after.batch >= plant.batch - .001 and after.batch < 19
 			and is_equal_approx(main.world.compound.stock("composter"), 27.5) and main.world.sort_belt.plants.composter.visible and _on_rack(main.world.sort_belt) == 2)
@@ -3041,7 +3045,7 @@ func _composter() -> void:
 ## What holds for every machine: the books balance, waiting never pays, and burning its blocks never beats burning the scrap.
 func _machines() -> void:
 	var heal: float = main.world.heal
-	var had := [Game.watts, Game.shift]
+	var had := [Game.watts, Game.shift, Game.chips]
 	var last := 0.0
 	for id: String in Data.BLOCKS.keys().map(func(b): return Data.machines.keys().filter(func(k): return Data.machines[k].product == b)[0]):
 		var spec: Dictionary = Data.machines[id]
@@ -3069,6 +3073,7 @@ func _machines() -> void:
 
 		Game.compound = Game.clean_compound({})
 		Game.watts = spec.cost - 1
+		Game.chips = int(spec.get("chip_cost", 0))
 		var broke := Game.build(id)
 		Game.watts = spec.cost + 5
 		_check("%s: is built for %d W, more than the one before" % [id, spec.cost], not broke and Game.build(id) and Game.watts == 5 and not Game.build(id) and spec.cost > last)
@@ -3131,7 +3136,164 @@ func _machines() -> void:
 			and is_equal_approx(Game.watts, units_done * price) and is_equal_approx(it.value, c.held(id) * price))
 		Game.shift = had[1]
 	Game.watts = had[0]
+	Game.chips = had[2]
 	Game.compound = Game.clean_compound({})
+
+
+## Chips: found in the city, made by the Disassembler, and spent on robots and machines.
+func _chips() -> void:
+	var tf: TrashField = main.world.trash
+	var before := {}
+	for k in ["watts", "total_watts", "cores", "chips", "total_chips", "salvage", "skills", "compound", "broken_total"]:
+		before[k] = Game.get(k)
+	var told := []
+	var hear := func(v, d): told.append([v, d])
+	var reset := func(ranks := {}):
+		Game.watts = 0.0
+		Game.cores = 0
+		Game.chips = 0
+		Game.total_chips = 0
+		Game.salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST
+		Game.skills = ranks
+		Game.compound = Game.clean_compound({})
+		Game.recompute()
+	Game.chips_changed.connect(hear)
+
+	# In the city: things with circuits in them, whoever breaks them.
+	reset.call()
+	var find := func(circuits: bool) -> int:
+		for i in tf.count:
+			var d: Dictionary = Data.trash[tf.type[i]]
+			if tf.alive[i] and not tf.hid[i] and not tf.slab[i] and not tf.wreck.has(i) and not d.has("volatile") and (d.mix.get("circuits", 0.0) > 0) == circuits:
+				return i
+		return -1
+	var plain: int = find.call(false)
+	Game.salvage = Data.CHIP_SALVAGE - .001
+	tf.damage(plain, 1e6, tf.center(plain) + Vector3.ONE)
+	_check("chips: trash without circuits has none", tf.alive[plain] == 0 and Game.chips == 0 and told.is_empty())
+	var device: int = find.call(true)
+	tf.damage(device, 1e6, tf.center(device) + Vector3.ONE)
+	_check("chips: breaking electronics finds one, and says so", tf.alive[device] == 0 and Game.chips == 1 and Game.total_chips == 1 and told == [[1, 1]] and Game.salvage < Data.CHIP_SALVAGE
+		and main.hud._chip_pulse == 1 and main.hud._toasts.any(func(t): return t.text == "Rare salvage  +1 Chip"))
+	_check("chips: the first one is explained", main.hud._cards.any(func(c): return c.title == "RARE SALVAGE"))
+	var swept: int = find.call(true)
+	Game.salvage = Data.CHIP_SALVAGE - .001
+	tf._break(swept, tf.center(swept), null, true)
+	_check("chips: what sinks into a restored district gives none", tf.alive[swept] == 0 and Game.chips == 1)
+	reset.call()
+	var units := 0.0
+	while Game.chips == 0 and units < 1000:
+		Game.break_circuits(.5)
+		units += .5
+	Game.break_circuits(Data.CHIP_SALVAGE * 2.5)
+	_check("chips: the first comes early, and no circuits get lost", units == Data.CHIP_FIRST and Game.chips == 3 and is_equal_approx(Game.salvage, Data.CHIP_SALVAGE * .5))
+
+	# No dead end from a new save: the trash around the Reclaimer has the first Chip, and the city more than the way to the Disassembler takes.
+	reset.call()
+	var order := range(tf.count).filter(func(i): return not tf.wreck.has(i))
+	var base := Vector2(main.world.reclaimer.position.x, main.world.reclaimer.position.z)
+	order.sort_custom(func(a, b): return tf.home[a].distance_squared_to(base) < tf.home[b].distance_squared_to(base))
+	var first_at := -1
+	for k in order.size():
+		var d: Dictionary = Data.trash[tf.type[order[k]]]
+		Game.break_circuits(Data.TIER_UNITS[d.tier - 1] * d.mix.get("circuits", 0.0))
+		if first_at < 0 and Game.chips > 0:
+			first_at = k + 1
+	var city := Game.chips
+	_check("chips: the first lies within %d pieces of trash, and the city has %d" % [first_at, city], first_at > 0 and first_at <= 300 and city * .5 > Data.machines.disassembler.chip_cost + 10)
+	_check("chips: the first robot and the Disassembler are the cheapest of their kind, and the Composter needs none", Data.CHIP_COST.s_pick == 1 and Data.CHIP_COST.values().min() == 1 and not Data.machines.composter.has("chip_cost")
+		and Data.machines.values().all(func(m): return m.get("chip_cost", 99) >= Data.machines.disassembler.chip_cost))
+
+	# The Disassembler. Its Chips come on top of the Watts that the block keeps.
+	reset.call()
+	told.clear()
+	var heal: float = main.world.heal
+	var price: float = Game.unit_value("circuits", heal)
+	Game.compound = Game.clean_compound({"machines": {"disassembler": {}, "shredder": {}}, "lanes": {"ewaste": "machine", "polymers": "machine"}})
+	var c := Compound.new()
+	c.route(4, 40.0, heal)      # 60% are caught: 2 batches of 10, and 4 units that wait
+	c.route(1, 40.0, heal)
+	c.work(Data.machines.disassembler.seconds - .1)
+	_check("chips: none before a batch of e-waste is done, and none from other machines", Game.chips == 0 and Game.compound.machines.shredder.blocks.size() == 1)
+	for i in 100:
+		c.work(1.0)
+	_check("chips: the Disassembler makes one per batch", Game.chips == 2 and Game.total_chips == 2 and told == [[1, 1], [2, 1]] and Game.compound.machines.disassembler.blocks.size() == 2)
+	_check("chips: and they cost no Watts", Game.watts == 0 and is_equal_approx(c.stock("disassembler"), 20 * price) and is_equal_approx(Game.unit_value("circuits", heal), price))
+	var block := c.lift("disassembler")
+	c.burn(block)
+	_check("chips: burning the crate pays its Watts and no second Chip", is_equal_approx(Game.watts, 10 * price) and Game.chips == 2)
+	for i in 30:
+		c.route(4, 1000.0, heal)
+		c.work(1000.0)
+	_check("chips: a full rack stops them", Game.compound.machines.disassembler.blocks.size() == 12 and Game.chips == 13)
+
+	# Robots.
+	reset.call({"s_pick": 1})
+	Game.watts = 1e6
+	_check("chips: robots cannot be bought without them", not Game.buy("s_pick") and Game.rank("s_pick") == 1 and Game.watts == 1e6 and Game.locked_reason("s_pick") == "Needs 2 Chips" and not "s_pick" in Game.ready_upgrades())
+	_check("chips: other upgrades need none", Game.buy("s_bin") and Game.chips == 0)
+	Game.chips = 5
+	Game.watts = 0
+	_check("chips: nor with Chips but no Watts", not Game.buy("s_pick") and Game.chips == 5 and Game.locked_reason("s_pick") == "Needs %s W" % Game.fmt(Game.cost("s_pick")))
+	Game.chips = 1
+	_check("chips: all that is missing is named", Game.locked_reason("s_pick") == "Needs 2 Chips and %s W" % Game.fmt(Game.cost("s_pick")))
+	Game.watts = 1e6
+	Game.chips = 5
+	var pay := Game.cost("s_pick")
+	_check("chips: with both, a robot is bought for both", Game.buy("s_pick") and Game.chips == 3 and Game.watts == 1e6 - pay and Game.stat.pickers == 2 and Game.chip_cost("s_pick") == 3)
+	_check("chips: every upgrade that adds a robot needs them", Data.SKILLS.keys().all(func(id): return (Game.chip_cost(id, 0) > 0) == ["pickers", "breakers", "haulers", "sowers"].any(func(b): return Data.SKILLS[id][8].has(b))))
+	Game.respec()
+	_check("chips: Rewire gives them back", Game.chips == 6 and Game.skills.is_empty())      # 1 + 2 for the pickers, and 3 were left
+
+	# Machines.
+	for id in Data.machines:
+		var need := int(Data.machines[id].get("chip_cost", 0))
+		if need == 0:
+			continue
+		reset.call()
+		Game.watts = 1e6
+		Game.chips = need - 1
+		var refused: bool = not Game.build(id) and Game.watts == 1e6 and Game.chips == need - 1 and Game.build_reason(id) == "Needs %s" % Game.chips_text(need)
+		Game.chips = need + 1
+		_check("chips: the %s takes %d, and is refused for less" % [id, need], refused and Game.build(id) and Game.chips == 1 and Game.watts == 1e6 - Data.machines[id].cost)
+
+	# Saves, now and before there were Chips.
+	reset.call({"s_pick": 3, "s_break": 1, "s_hive": 1})
+	Game.chips = 7
+	Game.total_chips = 9
+	Game.salvage = 12.25
+	Game.compound.machines.foundry = Game.new_machine()
+	Game.compound.machines.disassembler = _some_compost("ewaste")
+	var path := Game.save_path
+	Game.save_path = "user://smoke_chips.json"
+	Game.save()
+	var states := {}
+	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "throws", "first_haul_paid", "third_person", "cam_dist"]:
+		states[k] = Game.get(k)
+	Game.new_game()
+	_check("chips: a new game has none", Game.chips == 0 and Game.total_chips == 0 and Game.salvage == Data.CHIP_SALVAGE - Data.CHIP_FIRST)
+	_check("chips: a save keeps them", Game.load_game() and Game.chips == 7 and Game.total_chips == 9 and Game.salvage == 12.25)
+	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	for old in [{}, {"chips": "x", "total_chips": -4, "salvage": null}]:
+		for k in ["chips", "total_chips", "salvage"]:
+			past.erase(k)
+		past.merge(old)
+		var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(past))
+		file.close()
+		_check("chips: a save %s starts with none, and keeps its robots and machines" % ["from v0.36" if old.is_empty() else "with broken Chips"], Game.load_game() and Game.chips == 0 and Game.total_chips == 0
+			and Game.skills == {"s_pick": 3, "s_break": 1, "s_hive": 1} and Game.stat.pickers == 5 and Game.stat.breakers == 3 and Game.compound.machines.size() == 2 and Game.compound.machines.has("foundry")
+			and _same_plant(Game.compound.machines.disassembler, _some_compost("ewaste")))
+	DirAccess.remove_absolute(Game.save_path)
+	Game.save_path = path
+	Game.chips_changed.disconnect(hear)
+	for h in main._huds():
+		h._cards = h._cards.filter(func(card): return card.title != "RARE SALVAGE")
+	for k in states:
+		Game.set(k, states[k])
+	for k in before:
+		Game.set(k, before[k])
+	Game.recompute()
 
 
 ## All five machines beside the line: hidden, waiting, at work and full.
@@ -3341,6 +3503,7 @@ func _compound_screen() -> void:
 	# Building the Composter.
 	var plant: Dictionary = screen.plants.composter
 	var watts := Game.watts
+	var chips := Game.chips
 	Game.watts = 10
 	screen.refresh()
 	_check("compound screen: without the Watts the Composter cannot be built", plant.build.visible and plant.build.disabled and "Needs 400 W" in plant.text.text and not plant.info.visible)
@@ -3359,6 +3522,11 @@ func _compound_screen() -> void:
 	Game.compound.machines.erase("composter")
 	# The other machines, in the order of their price.
 	Game.watts = 1e4
+	Game.chips = 2
+	screen.refresh()
+	_check("compound screen: shows the Chips, and what is short", screen._chips.text == "2 Chips" and screen.plants.foundry.build.disabled and screen.plants.foundry.text.text.ends_with("Needs 4 Chips")
+		and "for 3.20K W and 3 Chips" in screen.plants.disassembler.text.text and "a crate of parts and 1 Chip in 25 s" in screen.plants.disassembler.text.text and not screen.plants.composter.build.disabled)
+	Game.chips = 21
 	screen.refresh()
 	screen.rows.ewaste.grab_focus()
 	var costs := 0.0
@@ -3368,9 +3536,11 @@ func _compound_screen() -> void:
 		costs += Data.machines[id].cost
 		_check("compound screen: builds the %s, and leads to its lane" % id, Game.compound.machines.has(id) and is_equal_approx(Game.watts, 1e4 - costs) and screen.plants[id].info.visible
 			and on.call(Data.lanes.keys().filter(func(s): return Data.lanes[s].machine == id)[0]))
+	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
 	_check("compound screen: lists all five machines, and every lane has one", screen.plants.size() == 5 and Data.lanes.keys().all(func(s): return shown.call(s)[1].ends_with(": ready")))
 	Game.compound.machines.clear()
 	Game.watts = watts
+	Game.chips = chips
 	p.dash_cd = 0
 	await _press(JOY_BUTTON_B)
 	_check("compound screen: B closes it", not menus.is_open() and not get_tree().paused and p.dash_cd <= 0)
@@ -3948,7 +4118,7 @@ func _run() -> void:
 	main.menus.play_new.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts with all trash back (%d)" % main.world.trash.alive_total, main.world.trash.alive_total == full)
-	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0)
+	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0 and Game.chips == 0)
 	await _opening_whole()
 	await main.to_title()
 	await _press(JOY_BUTTON_DPAD_DOWN)
