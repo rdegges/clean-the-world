@@ -2,6 +2,20 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## [0.42.0] - 2026-12-30
+
+The base shows what your work brings: the furnace heats up as you unload, Watts fly to your counter, and new machines are put together in front of you. A line on the HUD names the upgrade you work toward.
+
+- **Added:** unloading on the beat heats up the Reclaimer. Each press in a row brings more fire, more sparks and a faster ram, and the throat of the Drop-off machine glows along. A whole load on the beat ends in a flame from the chimney. A miss lets out steam, and the heat is gone. The bonus and the unloading speed are the same as before.
+- **Added:** a new machine is put together in its bay. The Compound screen closes after a purchase, and the parts drop in with dust and sparks until the light turns green. With one player, the camera flies there and back, and any button skips it after the first second. In split screen, the camera stays with the players. The machine takes scrap from the moment you pay.
+- **Added:** a line under your Watts names the upgrade you work toward, with a bar that fills as you earn. It reads "Ready" when you can buy the upgrade. Pin the one you want in the upgrade web with Y or P, or the game picks the cheapest. It replaces the count of ready upgrades. In split screen, both players share one pin.
+- **Changed:** on a controller, hold Y in the upgrade web for Rewire as before. A short tap now pins.
+- **Changed:** the Compound screen has one row per machine, with larger text. Before you build a machine, its row shows the price, in red if you are short of something. Afterwards it shows the input, the batch, the rack and the lanes that feed the machine. The setting of a lane is hidden until its machine is built. Prices and rules are the same as before.
+- **Added:** Watts fly from the Reclaimer to your counter as amber sparks, and "+N W" adds up beside the total. The counter pops when you reach 10, 100, 1000 and so on. You see the sparks within 30 m of the Reclaimer. The amounts, and the moment they are paid, are the same as before.
+- **Changed:** the save holds the pinned upgrade. Older saves load as before.
+
+![The Foundry is put together in its bay: the parts fall in, sparks fly, and the light turns green](docs/img/machine_arrival.jpg)
+
 ## [0.41.0] - 2026-12-30
 
 HOD-7 and the world around it react more: the robot shows a full hopper, its thrusters burn, a songbird may visit, and helper robots celebrate a restored district.
