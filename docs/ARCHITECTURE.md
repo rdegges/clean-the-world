@@ -240,6 +240,13 @@ district. A save from before the journal gets its counts once, from the dead tra
 Street wreckage is left out there, because its dead bit may also mean that it sank into healed ground.
 The journal must never name something that the player has not found.
 
+## Settings
+
+`ui/settings_tabs.gd` shows the settings on four tabs, which LB and RB switch. A new setting needs an entry in `SettingsTabs.TABS`, with a
+line of help, and a default in `Game.DEFAULT_SETTINGS`. A tab has room for five without scrolling at 1080p. All text there is at least 26 px.
+
+![The settings as one long list, and on tabs](img/settings_tabs.jpg)
+
 ## Photo mode
 
 `ui/photo_mode.gd` is a screen of the pause menu with its own camera, so `CamRig` and the player's view stay as they are. The city is

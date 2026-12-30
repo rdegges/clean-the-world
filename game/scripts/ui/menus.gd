@@ -135,13 +135,13 @@ func _show() -> void:
 		"controls": _controls()
 		"coop": _coop()
 		"photo": _root.add_child(PhotoMode.new(world))
-	_foot = UiKit.label("", CompoundScreen.SMALL if stack[-1] == "compound" else 22, UiKit.DIM, "Medium")
+	_foot = UiKit.label("", {"compound": CompoundScreen.SMALL, "settings": SettingsTabs.SMALL}.get(stack[-1], 22), UiKit.DIM, "Medium")
 	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(_foot)
 	_prompts()
 	var all := _buttons()
-	if not stack[-1] in ["settings", "coop", "photo"]:   # the first starts on its first slider, in the others A means something else
+	if not stack[-1] in ["settings", "coop", "photo"]:   # the first starts on its first setting, in the others A means something else
 		all[clampi(_last_focus.get(stack[-1], 0), 0, all.size() - 1)].grab_focus.call_deferred()
 
 
@@ -339,64 +339,19 @@ func _controls() -> void:
 
 
 func _settings() -> void:
-	var v := _panel("SETTINGS", 820)
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 40)
-	g.add_theme_constant_override("v_separation", 7)
-	v.add_child(g)
-	var first: Control = null
-	for s in [["master", "Master volume", 0, 1], ["music", "Music", 0, 1], ["sfx", "Sound effects", 0, 1], ["ambience", "Ambience", 0, 1],
-			["mouse_sens", "Mouse sensitivity", .2, 3], ["pad_sens", "Stick sensitivity", .3, 2.5], ["fov", "Field of view", 55, 100], ["shake", "Camera shake", 0, 1.5], ["text_scale", "HUD text size", .8, 1.5], ["brightness", "Brightness", .6, 2.2]]:
-		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
-		var sl := HSlider.new()
-		sl.name = s[0]
-		sl.min_value = s[2]
-		sl.max_value = s[3]
-		sl.step = (s[3] - s[2]) / 20.0
-		sl.value = Game.settings[s[0]]
-		sl.custom_minimum_size = Vector2(380, 34)
-		var k: String = s[0]
-		sl.value_changed.connect(func(x):
-			Game.settings[k] = x
-			Sfx.apply_volumes()
-			get_tree().call_group("city", "apply_brightness"))      # the world is paused behind the menu
-		# Godot does not draw a focus frame on sliders.
-		sl.draw.connect(func():
-			if sl.has_focus():
-				sl.draw_style_box(sl.get_theme_stylebox("focus"), Rect2(Vector2.ZERO, sl.size)))
-		sl.focus_entered.connect(sl.queue_redraw)
-		sl.focus_exited.connect(sl.queue_redraw)
-		if k == "brightness":      # you have to see the world to judge it
-			var shade: ColorRect = _root.get_child(0)
-			sl.focus_entered.connect(shade.set.bind("color", Color(0, 0, 0, .05)))
-			sl.focus_exited.connect(shade.set.bind("color", shade.color))
-		g.add_child(sl)
-		if first == null:
-			first = sl
-	g.add_child(UiKit.label("Graphics", 24, UiKit.TEXT, "Medium"))
-	var o := OptionButton.new()
-	for q in ["Low", "Medium", "High", "Ultra"]:
-		o.add_item(q)
-	o.selected = Game.settings.quality
-	o.item_selected.connect(func(i):
-		Game.settings.quality = i
-		apply_video())
-	g.add_child(o)
-	for s in [["fullscreen", "Full screen"], ["vsync", "Vertical sync"], ["taa", "Temporal anti-aliasing"], ["invert_y", "Invert look"], ["aim_help", "Aim help (controller)"], ["rumble", "Rumble"], ["damage_numbers", "Damage numbers"], ["assist_battery", "Assist: battery never runs out"]]:
-		g.add_child(UiKit.label(s[1], 24, UiKit.TEXT, "Medium"))
-		var c := CheckButton.new()
-		c.button_pressed = Game.settings[s[0]]
-		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		var k: String = s[0]
-		c.toggled.connect(func(x):
-			Game.settings[k] = x
-			apply_video())
-		g.add_child(c)
-	_btn(v, "Done", func():
+	var v := _panel("SETTINGS")
+	var t := SettingsTabs.new(_root.get_child(0))
+	t.video_changed.connect(apply_video)
+	v.add_child(t)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	_btn(row, "Reset this tab", t.reset).focus_entered.connect(t.tell.bind("Puts everything on this tab back to how the game came."))
+	_btn(row, "Done", func():
 		Game.save_settings()
-		back())
-	first.grab_focus.call_deferred()
+		back()).focus_entered.connect(t.tell.bind("Saves the settings and goes back."))
+	for b: Button in row.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func apply_video() -> void:

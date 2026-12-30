@@ -5334,6 +5334,72 @@ func _compound_screen() -> void:
 	Game.stat.press = 0.0
 
 
+## The settings are open, with a controller in use.
+func _settings_tabs() -> void:
+	var t: SettingsTabs = main.menus._root.find_children("*", "SettingsTabs", true, false)[0]
+	var user: Dictionary = Game.settings.duplicate()
+	var known := {}
+	var small: Array[String] = []
+	var silent: Array[String] = []
+	var sizes := {}
+	t.turn_to(SettingsTabs.TABS.size() - 1)
+	for i in SettingsTabs.TABS.size():
+		await _press(JOY_BUTTON_RIGHT_SHOULDER)
+		_check("settings: RB opens tab %d on its first setting" % i, t.tab == i and get_viewport().gui_get_focus_owner() == t._page.get_child(1))
+		for s in t._rows():
+			known[s[0]] = true
+			t._page.find_child(s[0], true, false).grab_focus()
+			await _frames(1)
+			if t._help.text != s[2] or t._help.text == "":
+				silent.append(s[0])
+			var panel: Control = t.get_parent().get_parent()
+			sizes[panel.size] = true      # a line of help that is too long would widen it
+		for c in main.menus._root.find_children("*", "Control", true, false):
+			if (c is Label or c is Button) and c.text != "" and c.get_theme_font_size("font_size") < 26:
+				small.append(c.text)
+	_check("settings: every setting has its help %s" % [silent], silent.is_empty())
+	_check("settings: all text is at least 26 px %s" % [small], small.is_empty())
+	_check("settings: the panel fits the screen and keeps its size %s" % [sizes.keys()], sizes.size() == 1 and sizes.keys()[0].y < 1000)
+	var lost := Game.DEFAULT_SETTINGS.keys().filter(func(k): return not known.has(k) and k != "scale")
+	_check("settings: every saved setting is on a tab %s" % [lost], lost.is_empty() and known.keys().all(func(k): return Game.DEFAULT_SETTINGS.has(k)))
+
+	t.turn_to(0)
+	var i2: int = Sfx._i2
+	t._page.find_child("music", true, false).value = .5
+	_check("settings: music plays no sample", Sfx._i2 == i2)
+	t._page.find_child("sfx", true, false).value = .5
+	_check("settings: sound effects play one as they change", Sfx._i2 != i2 and Sfx._p2[Sfx._i2].stream in Sfx._banks.hit_metal and _volumes_kept())
+
+	t.turn_to(2)
+	var rumble: CheckButton = t._page.find_child("rumble", true, false)
+	rumble.button_pressed = false
+	Input.stop_joy_vibration(Controls.pad_id)
+	rumble.button_pressed = true
+	_check("settings: Rumble shakes the controller when turned on", Input.get_joy_vibration_strength(Controls.pad_id).length() > 0)
+	Input.stop_joy_vibration(Controls.pad_id)
+	rumble.button_pressed = false
+	_check("settings: and not when turned off", Input.get_joy_vibration_strength(Controls.pad_id) == Vector2.ZERO)
+
+	for b: Button in main.menus._buttons():
+		if b.text == "Reset this tab":
+			b.grab_focus()
+	await _press(JOY_BUTTON_A)
+	_check("settings: Reset puts back this tab only", Game.settings.rumble and t._page.find_child("rumble", true, false).button_pressed and Game.settings.sfx == .5)
+	_check("settings: and keeps the focus", get_viewport().gui_get_focus_owner().text == "Reset this tab")
+
+	# An older file still holds two settings that did nothing.
+	var had := FileAccess.get_file_as_string(Game.SETTINGS) if FileAccess.file_exists(Game.SETTINGS) else ""
+	FileAccess.open(Game.SETTINGS, FileAccess.WRITE).store_string('{"gyro": true, "hold_punch": false, "shake": 0.3}')
+	Game.load_settings()
+	_check("settings: an old file loads without the dead ones", Game.settings.shake == .3 and not Game.settings.has("gyro") and not Game.settings.has("hold_punch"))
+	if had != "":
+		FileAccess.open(Game.SETTINGS, FileAccess.WRITE).store_string(had)
+	else:
+		DirAccess.remove_absolute(Game.SETTINGS)
+	Game.settings = user
+	t._apply()
+
+
 func _run() -> void:
 	# Data sanity: every upgrade and trash type points at something real.
 	for id in Data.SKILLS:
@@ -5373,11 +5439,14 @@ func _run() -> void:
 	_check("controller: prompts name the pad buttons", Controls.pad and main.menus._foot.text.contains("[A]"))
 	await _press(JOY_BUTTON_A)
 	# The graphics list is a popup: A opens it, B closes only the popup.
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	var list: OptionButton = main.menus._root.find_children("*", "OptionButton", true, false)[0]
 	var was: int = Game.settings.quality
 	list.grab_focus()
 	await _press(JOY_BUTTON_A)
 	_check("controller: A opens a list", list.get_popup().visible)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	_check("controller: the tabs wait for an open list", list.get_popup().visible and list.is_inside_tree())
 	await _press(JOY_BUTTON_B)
 	_check("controller: B closes only the list", not list.get_popup().visible and main.menus.stack == ["title", "settings"])
 	await _press(JOY_BUTTON_A)
@@ -5385,12 +5454,6 @@ func _run() -> void:
 	await _press(JOY_BUTTON_A)
 	_check("controller: a list entry can be chosen", not list.get_popup().visible and Game.settings.quality == posmod(was - 1, 4))
 	Game.settings.quality = was
-	var slider: HSlider = main.menus._root.find_children("*", "HSlider", true, false)[0]
-	slider.grab_focus()
-	var volume := slider.value
-	await _press(JOY_BUTTON_DPAD_LEFT)
-	_check("controller: D-pad moves a slider", slider.value < volume)
-	slider.value = volume
 	var bright: HSlider = main.menus._root.find_child("brightness", true, false)
 	bright.grab_focus()
 	var exposure: float = main.world._env.tonemap_exposure
@@ -5400,7 +5463,13 @@ func _run() -> void:
 	_check("the air keeps the Brightness setting", main.world._env.tonemap_exposure > exposure)
 	bright.value = 1.0
 	_check("Brightness 1 is the original look", is_equal_approx(main.world._env.tonemap_exposure, exposure))
-	slider.grab_focus()
+	await _press(JOY_BUTTON_LEFT_SHOULDER)
+	var slider: HSlider = main.menus._root.find_child("master", true, false)
+	_check("controller: LB goes back a tab, to its first setting", focus.call() == slider)
+	var volume := slider.value
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	_check("controller: D-pad moves a slider", slider.value < volume)
+	slider.value = volume
 	var e := InputEventJoypadButton.new()
 	e.device = 1
 	e.button_index = JOY_BUTTON_DPAD_DOWN
@@ -5411,8 +5480,8 @@ func _run() -> void:
 	e.pressed = false
 	Input.parse_input_event(e)
 	await _frames(3)
-	var sliders: Array = main.menus._root.find_children("*", "HSlider", true, false)
-	_check("controller: a held direction keeps moving", sliders.find(focus.call()) > 1)
+	_check("controller: a held direction keeps moving", focus.call() is Button and focus.call().text in ["Reset this tab", "Done"])
+	await _settings_tabs()
 	await _press(JOY_BUTTON_B)
 	await _press(JOY_BUTTON_DPAD_UP)
 	await _press(JOY_BUTTON_DPAD_UP)
