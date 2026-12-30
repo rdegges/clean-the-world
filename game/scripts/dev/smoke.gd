@@ -822,6 +822,7 @@ func _weight_ok(p: Player) -> void:
 	t.hp[target] = .0001
 	p._land_punch()
 	_check("weight: the punch broke it", not t.alive[target])
+	_check("mix: a tier 6 break ducks the score", Sfx._dip() > Sfx.DUCK_LEAST)
 	await _frames(1)      # one frame: a slow machine may be past the stop after two
 	_check("weight: a tier 6 break stops time and throws the camera", Engine.time_scale < .1 and im._throw.length() > .3)
 	await _until(func(): return Engine.time_scale > .2, 1)
@@ -933,6 +934,7 @@ func _weight_ok(p: Player) -> void:
 	_check("slam: footprint grows to the equipped diameter", footprint.size.x > start and is_equal_approx(footprint.size.x, 2.0 * Game.stat.slam_radius))
 	Input.action_release("slam")
 	await _until(func(): return Engine.time_scale < .1, 1)
+	_check("slam: a full one ducks the score", Sfx._duck_db == Sfx.DUCK_MOST and Sfx._dip() > 0)
 	_check("slam: release clears the footprint", not footprint.visible)
 	_check("weight: a slam that hits stops time", Engine.time_scale < .1)
 	await _until(func(): return Engine.time_scale == 1.0, 2)
@@ -1260,6 +1262,86 @@ func _pad_fight() -> void:
 	w.trash.hp[i] = w.trash.hp0[i]
 	p.spawn_at(home, 0)
 	await _until(func(): return p.near_base, 3)
+
+
+## True when nothing holds the music or the ambience down, and every bus has the volume of the settings.
+func _mix_rests() -> bool:
+	return Sfx._duck.volume_db == 0 and Sfx._hush.volume_db == 0 and Sfx._muffle.cutoff_hz == Sfx.MUFFLE_OPEN \
+		and not AudioServer.is_bus_effect_enabled(AudioServer.get_bus_index("Music"), 0) and _volumes_kept()
+
+
+func _volumes_kept() -> bool:
+	return AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Score")) == 0 and \
+		[["Master", "master"], ["Music", "music"], ["SFX", "sfx"], ["Ambience", "ambience"]].all(func(b):
+			var v: float = Game.settings[b[1]]
+			return is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(b[0])), linear_to_db(maxf(v * v, .0001))))
+
+
+## The music gives way to big moments and to menus, and pickups play a tune.
+func _living_mix(p: Player) -> void:
+	var w: CityWorld = main.world
+	var user: float = Game.settings.music
+	Game.settings.music = .5
+	Sfx.apply_volumes()
+	await _until(_mix_rests, 5)
+	_check("mix: at rest while nothing happens", _mix_rests())
+
+	Sfx.duck(4)
+	Sfx.duck(7)
+	Sfx.duck(4)
+	Sfx._mix(0)
+	_check("mix: the deepest dip counts", is_equal_approx(Sfx._duck.volume_db, -7) and _volumes_kept())
+	Sfx._mix(.4)
+	_check("mix: the dip is half over after half its time", is_equal_approx(Sfx._duck.volume_db, -3.5))
+	Sfx._mix(.41)
+	_check("mix: the score is back after .8 s", _mix_rests())
+	var dip := func(what: Callable) -> float:      # depth in dB of what one event does
+		Sfx._duck_t = 0
+		what.call()
+		return Sfx._dip()
+	var near := p.position + Vector3(3, 0, 0)
+	_check("mix: an explosion ducks the score", is_equal_approx(dip.call(func(): w.trash.blasts._show(near, 2.0)), 7))
+	_check("mix: a far explosion does not", dip.call(func(): w.trash.blasts._show(p.position + Vector3(60, 0, 0), 2.0)) == 0)
+	_check("mix: a restored district ducks the score", is_equal_approx(dip.call(func(): main.hud._on_zone(w.key, 0)), 7))
+	main.hud._cards.clear()
+	Engine.time_scale = .03
+	Sfx.duck(7)
+	await get_tree().create_timer(1.2, true, false, true).timeout
+	_check("mix: a stop in time does not hold the dip", Sfx._dip() == 0)
+	Engine.time_scale = 1.0
+
+	await _tap("pause")
+	await _until(func(): return Sfx._menu == 1, 3)
+	_check("mix: a menu muffles the music and lowers the ambience", get_tree().paused and is_equal_approx(Sfx._muffle.cutoff_hz, 900) and \
+		AudioServer.is_bus_effect_enabled(AudioServer.get_bus_index("Music"), 0) and Sfx._hush.volume_db == Sfx.MUFFLE_AMB and _volumes_kept())
+	main.menus.open("settings", true)
+	await _until(func(): return Sfx._menu == 0, 3)
+	_check("mix: the settings let you hear the volumes", get_tree().paused and _mix_rests())
+	main.menus.back()
+	await _until(func(): return Sfx._menu == 1, 3)
+	_check("mix: muffled again behind the settings", Sfx._menu == 1)
+	main.menus.back()
+	await _until(_mix_rests, 3)
+	_check("mix: opens again after the menu", not get_tree().paused and _mix_rests())
+	Game.settings.music = user
+	Sfx.apply_volumes()
+	_check("mix: all buses return to rest", _mix_rests())
+
+	var steps := range(18).map(func(i): return Sfx.tune_step(i))
+	_check("pickups: climb the scale first", steps == [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])
+	var tune := range(18, 48).map(func(i): return Sfx.tune_step(i))
+	_check("pickups: then a phrase that repeats", tune == range(48, 78).map(func(i): return Sfx.tune_step(i)) and \
+		range(5).all(func(s): return s in tune))
+	_check("pickups: a chord every 15", range(80).filter(func(i): return not Sfx.tune_chord(i).is_empty()) == [18, 33, 48, 63, 78])
+	Sfx._chain_t = 0
+	var played := true
+	for i in 20:
+		Sfx.pickup()
+		if i < 18:      # the chord comes after
+			var a: AudioStreamPlayer = Sfx._p2[Sfx._i2]
+			played = played and a.stream.resource_path.ends_with("pickup_%d.ogg" % (steps[i] % 5)) and a.pitch_scale == (2.0 if steps[i] == 5 else 1.0)
+	_check("pickups: each step sounds as its own note", played)
+	Sfx._chain_t = 0
 
 
 func _frames(n: int) -> void:
@@ -4477,6 +4559,7 @@ func _run() -> void:
 
 	await _check_ready(p)
 	await _weight_ok(p)
+	await _living_mix(p)
 	Game.add_watts(5000)
 	main.tree.cur = "b_mem"
 	var cheap := Game.ready_upgrades()

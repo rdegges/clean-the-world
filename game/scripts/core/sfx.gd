@@ -4,6 +4,9 @@ extends Node
 ## Score: a city has four pieces, one per mood, and only one piece ever plays. A change waits for the start of a phrase,
 ## stops the old piece so that only its reverb rings, covers the gap with a short bridge, then starts the new piece
 ## from its beginning.
+##
+## Mix: the score dips for a moment under something big, and a menu muffles the music and turns the ambience down.
+## Both work on effects of the buses, never on bus volumes, which belong to the player's settings.
 
 const DIR := "res://assets/audio/"
 const PENTA := [1.0, 1.122, 1.26, 1.498, 1.682, 2.0]
@@ -16,6 +19,17 @@ const CUT := .6                     ## fade of the old piece, over before the ne
 const GAP_MOOD := 4.4               ## from leaving a piece to starting the next, with the bridge
 const GAP_TRACK := 3.0              ## the same between title and city
 const RING := 1.4                   ## level of the ringing reverb
+const DUCK_LEAST := 4.0             ## dB that the score gives way for something big ...
+const DUCK_MOST := 7.0              ## ... and for the biggest
+const DUCK_TIME := .8               ## until it is back
+const MUFFLE_HZ := 900.0            ## low-pass on the music in a menu
+const MUFFLE_OPEN := 20000.0        ## where that filter starts, which nobody hears
+const MUFFLE_TIME := .25
+const MUFFLE_AMB := -8.0            ## dB on the ambience in a menu
+const PICKUPS := 3                  ## pickups for each step of the tune
+const TUNE_UP := [0, 1, 2, 3, 4, 5]                 ## steps of PENTA while the tune climbs, once
+const TUNE := [4, 3, 2, 3, 1, 2, 4, 3, 1, 0]        ## then this repeats: two halves of 5 steps, each 15 pickups long
+const CHORDS := [[0, 2, 4], [0, 2, 3]]              ## the chord at the start of each half
 
 var _banks := {}
 var _p2: Array[AudioStreamPlayer] = []
@@ -41,6 +55,13 @@ var _gap := 0.0
 var _pos := 0.0
 var _chain := 0
 var _chain_t := 0.0
+var clear := false      ## a menu that needs the mix as it is, to set the volumes
+var _duck: AudioEffectAmplify
+var _duck_db := 0.0     # depth of the dip
+var _duck_t := 0.0      # seconds until it is over
+var _muffle: AudioEffectLowPassFilter
+var _hush: AudioEffectAmplify
+var _menu := 0.0        # 0 = in the game, 1 = in a menu
 
 
 func _ready() -> void:
@@ -87,6 +108,13 @@ func _ready() -> void:
 	_ring.hipass = .12
 	_ring.wet = 0
 	AudioServer.add_bus_effect(AudioServer.bus_count - 1, _ring)
+	_duck = AudioEffectAmplify.new()
+	AudioServer.add_bus_effect(AudioServer.bus_count - 1, _duck)
+	_muffle = AudioEffectLowPassFilter.new()
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"), _muffle)
+	_hush = AudioEffectAmplify.new()
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Ambience"), _hush)
+	_mix(0)
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Score"
 	add_child(_music)
@@ -107,13 +135,35 @@ func apply_volumes() -> void:
 		AudioServer.set_bus_mute(i, v <= .001)
 
 
-func _pick(n: String) -> AudioStream:
+## Lets the score dip by this many dB, to make room for something big. A smaller dip never cuts a deeper one short.
+func duck(db: float) -> void:
+	if db > _dip():
+		_duck_db = db
+		_duck_t = DUCK_TIME
+
+
+func _dip() -> float:
+	return _duck_db * smoothstep(0, 1, _duck_t / DUCK_TIME)
+
+
+## dt in real seconds.
+func _mix(dt: float) -> void:
+	_duck_t = maxf(0, _duck_t - dt)
+	_duck.volume_db = -_dip()      # this effect glides to a new volume, so a sudden dip does not click
+	_menu = move_toward(_menu, 1.0 if get_tree().paused and not clear else 0.0, dt / MUFFLE_TIME)
+	_muffle.cutoff_hz = MUFFLE_OPEN * pow(MUFFLE_HZ / MUFFLE_OPEN, _menu)
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Music"), 0, _menu > 0)
+	_hush.volume_db = MUFFLE_AMB * _menu
+
+
+## take: which of the variants, -1 = any.
+func _pick(n: String, take := -1) -> AudioStream:
 	var b: Array = _banks.get(n, [])
-	return b[randi() % b.size()] if b.size() else null
+	return b[(take if take >= 0 else randi()) % b.size()] if b.size() else null
 
 
-func play(n: String, db := 0.0, pitch := 1.0) -> void:
-	var s := _pick(n)
+func play(n: String, db := 0.0, pitch := 1.0, take := -1) -> void:
+	var s := _pick(n, take)
 	if s:
 		_i2 = (_i2 + 1) % _p2.size()
 		_p2[_i2].stream = s
@@ -133,11 +183,27 @@ func play_at(n: String, at: Vector3, db := 0.0, pitch := 1.0) -> void:
 		_p3[_i3].play()
 
 
-## Quick pickups climb a pentatonic scale.
+## Quick pickups climb a pentatonic scale, then play a short tune with a soft chord every 15.
 func pickup() -> void:
 	_chain = _chain + 1 if _chain_t > 0 else 0
 	_chain_t = .9
-	play("pickup", -13, PENTA[mini(_chain / 3, 5)])
+	var step := tune_step(_chain)
+	play("pickup", -13, 1 << step / 5, step % 5)      # the five variants are the five notes of the scale
+	for s in tune_chord(_chain):
+		play("streak", -21, PENTA[s])
+
+
+## The step of PENTA for a pickup, counted from 0 within its chain.
+static func tune_step(chain: int) -> int:
+	var i := chain / PICKUPS
+	return TUNE_UP[i] if i < TUNE_UP.size() else TUNE[(i - TUNE_UP.size()) % TUNE.size()]
+
+
+## The steps of the chord that sounds with this pickup, mostly none.
+static func tune_chord(chain: int) -> Array:
+	var i := chain - TUNE_UP.size() * PICKUPS
+	var half := TUNE.size() / CHORDS.size() * PICKUPS
+	return CHORDS[i / half % CHORDS.size()] if i >= 0 and i % half == 0 else []
 
 
 func loop(n: String, on: bool, db := 0.0) -> void:
@@ -288,6 +354,7 @@ func _score(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_chain_t -= dt
+	_mix(dt / maxf(Engine.time_scale, .001))      # a heavy blow stops time, and the dip must not wait for it
 	_score(dt)
 	for n in _loops:
 		var l: Dictionary = _loops[n]

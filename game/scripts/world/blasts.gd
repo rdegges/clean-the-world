@@ -102,6 +102,7 @@ func _show(at: Vector3, r: float) -> void:
 	fx._fire("spark", at, r)
 	fx.ring(at, r, .35, Color(1, .7, .35, .9))
 	Sfx.play_at("explosion", at, 5, 1.25 - r * .1)
+	tf.world.duck_music(at, Sfx.DUCK_MOST)
 	_next = (_next + 1) % LIGHTS
 	var l := _lights[_next]
 	l.global_position = at + Vector3(0, .8, 0)
