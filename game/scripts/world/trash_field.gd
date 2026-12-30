@@ -1353,6 +1353,11 @@ func sweep_zone(z: int) -> void:
 	_sweep = fresh + _sweep      # a sweep that already runs ends first
 
 
+## Does trash of a restored district still go?
+func sweeping() -> bool:
+	return not _sweep.is_empty()
+
+
 func _process(dt: float) -> void:
 	if not ready_:
 		return

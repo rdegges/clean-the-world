@@ -30,6 +30,7 @@ var charge: ChargeZone                ## in front of the Drop-off machine
 var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var bundles: ScrapBundles
+var harvest: Harvest
 var capsules: Capsules
 var compound: Compound
 var sort_belt: SortBelt
@@ -117,6 +118,9 @@ func setup(city: String) -> void:
 	bundles = ScrapBundles.new()
 	bundles.world = self
 	add_child(bundles)
+	harvest = Harvest.new()
+	harvest.world = self
+	add_child(harvest)
 	shards = Shards.new()
 	shards.world = self
 	add_child(shards)
@@ -208,6 +212,7 @@ func _press(dt: float) -> void:
 ## Before the robots leave, to another city or to the title: what the press and the belt still hold is paid now, and what they and the
 ## bots carry waits here in a bundle.
 func pack_up() -> void:
+	harvest.settle()
 	for p in players:
 		p.unloader.finish()
 		for m in 5:
@@ -1078,6 +1083,7 @@ func _celebrate(city: String, zone: int) -> void:
 		return
 	var at: Vector2 = def.zones[zone].pos
 	_blooms[zone] = 0.0
+	harvest.begin(zone)
 	var light := OmniLight3D.new()
 	light.position = Vector3(at.x, 8, at.y + 16)
 	light.omni_range = 24

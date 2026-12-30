@@ -245,11 +245,12 @@ func press(dt: float, heal: float) -> float:
 	if there > .001:
 		n = minf(there, Game.stat.press * dt)
 		var share := n / there
+		queued = 0.0      # added up again, or rounding lets it drift away from the queue while a large load is pressed
 		for m in 5:
 			var u := maxf(0, queue[m] - _riding[m]) * share
 			queue[m] -= u
+			queued += queue[m]
 			_paid += u * Game.unit_value(Data.MATERIALS[m], heal)
-		queued = maxf(0, queued - n)
 	_paid_t = _paid_t + dt if _paid > 0 else 0.0
 	return n
 

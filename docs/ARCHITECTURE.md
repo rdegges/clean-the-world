@@ -271,6 +271,9 @@ Six steps. `CityWorld` and `Player` keep the real amounts; the pictures of steps
 2. **Collect:** the same shader bends the pieces into `Player.collect_point()`. Real scrap pieces fly in through `ScrapSim`.
    Scrap that nobody takes gathers into a glowing bundle (`world/scrap_bundles.gd`), which is saved with the city and can be
    picked up in parts by the player or a picker bot.
+   When a district is restored, `world/harvest.gd` waits until the rest of its trash is gone, then delivers all bundles and loose
+   scrap there with one `press_add_all()`. The bundles that fly to the Drop-off machine afterwards are only for show. What a player lost in
+   their last shutdown stays (`Player.recovery`).
 3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
 4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Drop-off machine (`world/dropoff.gd`), or tips
    the whole hopper after the Tipping Frame upgrade. An armful counts when it lands. Each landing is a beat

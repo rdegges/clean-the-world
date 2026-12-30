@@ -151,6 +151,11 @@ func remove(i: int) -> void:
 	live -= 1
 
 
+## Is this piece part of what a player lost in a shutdown?
+func is_lost(i: int) -> bool:
+	return _drops.has(i)
+
+
 func pull_to(i: int, who: Object, cannon := false) -> void:
 	_cannon[i] = int(cannon)
 	state[i] = 3
