@@ -15,6 +15,8 @@ const GRAVITY := 21.0
 const COYOTE_TIME := .10       ## seconds to jump after walking off a heap
 const JUMP_BUFFER := .12       ## seconds to remember a press before landing
 const PAD_R := 3.0             ## of the charging ring around a Relay Pad
+const HAYMAKER := 3            ## every so many punches that land in a row, one is an overhand
+const HAYMAKER_GAP := .9       ## seconds between two hits that still count as in a row
 const LOW := .3                ## share of the battery at which it calls for help
 
 var world: CityWorld
@@ -54,6 +56,9 @@ var _coyote := 0.0
 var _jump_buffer := 0.0
 var _punch_cd := 0.0
 var _punch_hit := -1.0
+var _haymaker := false       ## the swing on its way is an overhand. Only looks and feel: time and damage are those of any punch
+var _landed := 0             ## punches in a row
+var _since_landed := INF
 var _side := 1
 var _dash_t := 0.0
 var _resumed := -1   # frame in which the last menu closed
@@ -268,6 +273,7 @@ func _process(dt: float) -> void:
 	aim_weak = aim_item >= 0 and world.trash.weak.aimed(cam.aim_from(), cam.aim_dir(), chest(), reach()) == aim_item
 	aim_help.look(dt)
 	_punch_cd -= dt
+	_since_landed += dt
 	wave_cd = maxf(0, wave_cd - dt)
 	dash_cd = maxf(0, dash_cd - dt)
 	scan_cd = maxf(0, scan_cd - dt)
@@ -456,10 +462,11 @@ func _start_punch() -> void:
 	_punch_cd = t
 	_side = -_side
 	battery -= .30 * Game.stat.drain
-	rig.punch(_side, t)
 	_punch_hit = minf(t * .38, .2)
+	_haymaker = _landed >= HAYMAKER - 1 and _since_landed + _punch_hit <= HAYMAKER_GAP
+	rig.punch(_side, t, _haymaker)
 	aim_help.start(_punch_hit)
-	Sfx.play("swing", -12, randf_range(.92, 1.08))
+	Sfx.play("swing", -8 if _haymaker else -12, randf_range(.92, 1.08) * (.68 if _haymaker else 1.0))
 
 
 func _damage_now() -> float:
@@ -468,6 +475,10 @@ func _damage_now() -> float:
 
 func _land_punch() -> void:
 	var tf := world.trash
+	var big := _haymaker
+	_haymaker = false
+	if big:      # the count starts again, also after a miss
+		_landed = 0
 	var i := aim_help.landed()
 	if i < 0:
 		i = tf.pick(cam.aim_from(), cam.aim_dir(), chest(), reach())
@@ -500,12 +511,18 @@ func _land_punch() -> void:
 			top = maxi(top, Data.trash[tf.type[j]].tier)
 	if hits > 0:
 		punch_landed.emit(crit)
+		if not big:
+			_landed = _landed + 1 if _since_landed <= HAYMAKER_GAP else 1
+		_since_landed = 0.0
 	impact.strike(top, toward)
-	world.fx.hit(spot, sound, 2.0 if weak else 1.0)
+	world.fx.hit(spot, sound, (2.0 if weak else 1.0) + (3.0 if big else 0.0))
 	world.fx.number(spot, Game.fmt(dmg * (tf.item_mult(i) if tf.alive[i] else 1.0)), Color(1, .55, .2) if crit else Color(.95, .9, .82), crit)
 	cam.kick(.035 if not broke else .06)
-	cam.punch_fov(1.2 if broke else .6)
-	seat.rumble(.25, .35 if not broke else .7, .09)
+	cam.punch_fov(3.0 if big else 1.2 if broke else .6)
+	if big:
+		seat.rumble(.6, 1.0, .16)
+	else:
+		seat.rumble(.25, .35 if not broke else .7, .09)
 
 
 func slam_center() -> Vector3:
