@@ -66,6 +66,7 @@ func _ready() -> void:
 	_pool("spray", 8, func(): return _particles(18, .48, dot_texture(), Color(.64, .78, .88, .62), .045, 4.5, Vector3(0, -13, 0), .2, false, false))
 	_pool("life", 28, func(): return _particles(12, 1.7, dot_texture(), Color(.75, 1, .5, .9), .05, 1.0, Vector3(0, 1.3, 0), 1.0, true, false))
 	_pool("chips", 3, func(): return _particles(26, 1.1, dot_texture(), UiKit.CHIP, .12, 4.0, Vector3(0, -5, 0), .8, true, false))
+	_pool("feather", 2, _feathers)
 	_pool("ripple", 8, _ring)
 	_pool("ring", 4, func(): return _ring())
 	for i in 24:
@@ -210,6 +211,21 @@ func _debris(kind: String) -> GPUParticles3D:
 	g.process_material.angular_velocity_min = -500
 	g.process_material.angular_velocity_max = 500
 	return g
+
+
+## A few small ones that float down.
+func _feathers() -> GPUParticles3D:
+	var g := _particles(9, 2.2, dot_texture(), Color.WHITE, .05, 1.3, Vector3(.25, -.7, .1), 1.2, false, false)
+	g.process_material.emission_sphere_radius = .06
+	g.process_material.angular_velocity_min = -160
+	g.process_material.angular_velocity_max = 160
+	g.draw_pass_1.size = Vector2(.035, .085)
+	return g
+
+
+func feathers(at: Vector3, color: Color) -> void:
+	_fire("feather", at)
+	_pools.feather.n[_pools.feather.i].draw_pass_1.material.albedo_color = color
 
 
 func _ring() -> MeshInstance3D:

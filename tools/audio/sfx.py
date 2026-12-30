@@ -636,6 +636,23 @@ def _(r, i):
     return room(mix(.36, *segs, (0, .4, thump(230, 120, .03, .15)), (0, .12, click(r, 900, 4000, .003))), .12, .3)
 
 
+@sfx("birdsong", 3, peak=-9.0)
+def _(r, i):
+    """Short whistled phrases, like a robin's. Perch.SONG in the game is their length."""
+    parts, t0 = [], 0.0
+    while t0 < 1.75:
+        k = r.uniform(2300, 3100)
+        for _ in range(r.integers(2, 4)):
+            d = r.uniform(.09, .15)
+            u = np.linspace(0, 1, int(d * SR))
+            f = np.interp(u, [0, .45, 1], k * np.array([1, r.uniform(1.12, 1.35), r.uniform(.82, 1)]))
+            p = 2 * np.pi * np.cumsum(f) / SR
+            parts.append((t0, r.uniform(.6, 1), (np.sin(p) + .1 * np.sin(2 * p)) * np.sin(np.pi * u ** .7) ** 1.2))
+            t0 += d + r.uniform(.03, .06)
+        t0 += r.uniform(.16, .3)
+    return room(mix(2.2, *parts), .15, .7)
+
+
 @sfx("bot_hit", 2)
 def _(r, i):
     return room(soft(mix(.5, (0, .8, thump(170, 80, .05)), (0, .6, plate(r, 260 + 60 * i, 4600, 18, .3, .45, .6, .6)), (0, .3, click(r, 900, 6000, .003)),
