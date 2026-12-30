@@ -93,6 +93,11 @@ held survey button and draws the marker, and `Rally.pick()` finds the target, be
 runs, breakers and pickers look for work around `rally.at` instead of around themselves. Their hits still have no `by`.
 `BotManager._lead()` asks `WayFinder.find_all()` for a way around houses, water and piles for each bot that runs there.
 
+`bots/clear_lens.gd` keeps bots out of the players' view. The line from each lens to its robot has a zone around it. Haulers wait beside the
+view and above the lens, ground robots turn aside, and breakers at work walk around their item. A bot still inside after 0.3 s fades to
+25% for that camera only: `Bot._ghost` holds a share per player, and `shaders/surf_ghost.gdshader` tells the cameras apart by the render
+layers of `CamRig`. A new camera or render layer must fit that test. There is no zone while a flight or the title screen has the camera.
+
 `Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
 first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Drop-off machine or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
