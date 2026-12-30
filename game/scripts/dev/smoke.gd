@@ -1732,6 +1732,7 @@ func _coop() -> void:
 	_check("co-op: both stand side by side on one pad", a.near_pad and b.near_pad and a.position.distance_to(b.position) > 1.2)
 	Game.recompute()
 	# The compound belongs to both, so its screen stops both.
+	Game.compound.machines.composter = Game.new_machine()
 	b.spawn_at(main.world.sort_belt.to_global(SortBelt.DESK), 0)
 	await _frames(20)
 	await _press(JOY_BUTTON_X, 2)
@@ -1748,7 +1749,7 @@ func _coop() -> void:
 	Game.chips = 20
 	main._open_screen("compound")
 	await _frames(3)
-	menus._root.find_children("*", "CompoundScreen", true, false)[0].plants.shredder.build.grab_focus()
+	menus._root.find_children("*", "CompoundScreen", true, false)[0].rows.shredder.button.grab_focus()
 	await _press(JOY_BUTTON_A, 1)
 	_check("co-op: a new machine arrives, and both play on", not menus.is_open() and not get_tree().paused and main.world.sort_belt.plants.shredder.arrival != null and [a, b].all(func(q): return q.flight == null and not q.locked() and not q._air))
 	Game.watts = had_watts
@@ -4831,36 +4832,66 @@ func _compound_screen() -> void:
 		return
 	var find := func() -> CompoundScreen: return menus._root.find_children("*", "CompoundScreen", true, false)[0]
 	var screen: CompoundScreen = find.call()
-	var on := func(s: String) -> bool: return find.call().rows[s].has_focus()
-	var shown := func(s: String) -> Array: return find.call()._cells[s].map(func(l): return l.text)
-	_check("compound screen: a row for each lane, starting on the first", screen.rows.keys() == ["organics", "steel", "nonferrous", "polymers", "glass", "ewaste"] and on.call("organics"))
-	await _press(JOY_BUTTON_DPAD_DOWN)
-	_check("compound screen: down goes to the next lane, and opens no map", on.call("steel") and menus.stack == ["compound"])
-	await _press(JOY_BUTTON_DPAD_RIGHT)
-	_check("compound screen: right turns Half into Machine", Game.compound.lanes.steel == "machine" and on.call("steel") and shown.call("steel") == ["<  MACHINE  >", "Foundry: not built yet", "0% routed, 100% burned"])
-	_check("compound screen: no machine, so all Watts burn", "0% of its Watts routed to machines, 100% burned" in screen._sum.text)
-	await _press(JOY_BUTTON_DPAD_LEFT)
-	await _press(JOY_BUTTON_DPAD_LEFT)
-	_check("compound screen: left goes back, to Burn", Game.compound.lanes.steel == "burn" and Game.compound.lanes.organics == "half")
-	await _key(KEY_DOWN)
-	await _key(KEY_RIGHT)
-	_check("compound screen: the arrow keys do the same", on.call("nonferrous") and Game.compound.lanes.nonferrous == "machine")
-	Game.compound.machines.foundry = Game.new_machine()
-	screen.refresh()
-	_check("compound screen: shows what a machine gets", shown.call("nonferrous") == ["<  MACHINE  >", "Foundry: ready", "60% routed, 40% burned"] and shown.call("steel")[2] == "0% routed, 100% burned")
-	Game.compound.machines.erase("foundry")
-	# Building the Composter.
-	var plant: Dictionary = screen.plants.composter
+	var on := func(s: String) -> bool: return find.call().lanes.has(s) and find.call().lanes[s].button.has_focus()
+	var at := func(id: String) -> bool: return not find.call().rows[id].built and find.call().rows[id].button.has_focus()
+	var tags := func(it: Dictionary) -> Array: return it.tags.get_children().map(func(t): return t.get_child(0).text)
+	var short := func(it: Dictionary) -> Array: return it.tags.get_children().map(func(t): return t.get_child(0).get_theme_color("font_color") == UiKit.WARN.lightened(.2))
+	var text := func(id: String) -> Array: return ["state", "input", "batch", "rack"].map(func(k): return find.call().rows[id][k].text)
 	var watts := Game.watts
 	var chips := Game.chips
 	Game.watts = 10
+	Game.chips = 0
 	screen.refresh()
-	_check("compound screen: without the Watts the Composter cannot be built", plant.build.visible and plant.build.disabled and "Needs 400 W" in plant.text.text and not plant.info.visible)
+	_check("compound screen: a row for each machine, starting on the first", screen.rows.keys() == ["composter", "foundry", "shredder", "glass_furnace", "disassembler"] and at.call("composter"))
+	_check("compound screen: no lane settings while there is no machine", screen.lanes.is_empty() and not "Change setting" in menus._foot.text)
+	_check("compound screen: no machine, so all Watts burn", screen._sum.text.begins_with("Machines get 0% of your Watts, 100% burn"))
+	_check("compound screen: price tags turn red when short", tags.call(screen.rows.foundry) == ["800 W", "4 Chips"] and short.call(screen.rows.foundry) == [true, true])
+	_check("compound screen: the line at the bottom says what is missing", screen.detail.text == "20 units become a compost brick in 20 s.      Needs 400 W.")
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: without the Watts the Composter cannot be built", Game.compound.machines.is_empty() and Game.watts == 10 and at.call("composter"))
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down goes to the next machine, and opens no map", at.call("foundry") and menus.stack == ["compound"] and "metal ingot" in screen.detail.text)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("compound screen: right changes no hidden setting", at.call("foundry") and Game.compound.lanes.steel == "half")
+	# The settings of the lanes.
+	Game.compound.machines.foundry = Game.new_machine()
+	screen.refresh()
+	_check("compound screen: a machine shows the lanes that feed it", screen.lanes.keys() == ["steel", "nonferrous"] and screen.rows.foundry.built)
+	screen.rows.composter.button.grab_focus()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down leads into its first lane", on.call("steel") and "Change setting" in menus._foot.text
+		and screen.detail.text == "Drum magnet catches 60%: 30% to the Foundry, 70% burned.")
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("compound screen: right turns Half into Machine", Game.compound.lanes.steel == "machine" and on.call("steel") and screen.lanes.steel.text.text == "<  MACHINE  >"
+		and "60% to the Foundry, 40% burned" in screen.detail.text)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	_check("compound screen: left goes back, to Burn", Game.compound.lanes.steel == "burn" and Game.compound.lanes.organics == "half" and "0% to the Foundry, 100% burned" in screen.detail.text)
+	await _key(KEY_DOWN)
+	await _key(KEY_RIGHT)
+	_check("compound screen: the arrow keys do the same", on.call("nonferrous") and Game.compound.lanes.nonferrous == "machine")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	var below: bool = at.call("shredder")
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check("compound screen: down leaves the lanes, and up comes back", below and on.call("nonferrous"))
+	Game.compound.machines.foundry.buffer = {"steel": 60.0, "nonferrous": 60.0}
+	screen.refresh()
+	_check("compound screen: says that a full machine lets all burn", screen.detail.text == "Eddy-current separator catches 60%: the Foundry is full, so all of it burns."
+		and screen.rows.foundry.input_bar.parts.map(func(q): return q[0]) == [.5, .5])
+	Game.compound.machines.foundry = _some_compost("steel")
+	for _i in 10:
+		Game.compound.machines.foundry.blocks.append({"units": 20.0, "watts": 15.0})
+	Game.compound.machines.foundry.load = 0.0
+	screen.refresh()
+	_check("compound screen: shows a full rack", text.call("foundry") == ["Rack full", "Input 7 / 120", "Batch stopped", "Rack 12 / 12      177 W"] and screen.rows.foundry.rack_bar.filled == 12)
+	screen.install.button.grab_focus()
+	_check("compound screen: a Core takes the Disassembler first", tags.call(screen.core) == ["Disassembler", "12 Chips"] and short.call(screen.core) == [true, true])
+	Game.compound.machines.erase("foundry")
+	# Building the Composter.
 	Game.watts = 450
 	screen.refresh()
-	screen.rows.ewaste.grab_focus()
-	await _press(JOY_BUTTON_DPAD_DOWN)
-	_check("compound screen: with them, down leads to its button", plant.build.has_focus())
+	_check("compound screen: without a machine its lanes are gone again", screen.lanes.is_empty() and short.call(screen.rows.composter) == [false])
+	screen.rows.composter.button.grab_focus()
 	await _press(JOY_BUTTON_A)
 	var stands: Plant = w.sort_belt.plants.composter
 	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.watts == 50 and Game.compound.machines.has("composter") and not menus.is_open()
@@ -4873,24 +4904,25 @@ func _compound_screen() -> void:
 	main._open_screen("compound")
 	await _frames(3)
 	screen = find.call()
-	plant = screen.plants.composter
-	_check("compound screen: shows the Composter in its lane", not plant.build.visible and shown.call("organics").slice(1) == ["Composter: ready", "30% routed, 70% burned"])
-	_check("compound screen: shows an empty Composter", plant.info.text == "Composter:   Input 0 / 120      Batch: waits for 20 units      Compost bricks 0 / 12, worth 0 W")
+	_check("compound screen: opens again on the lane of the Composter", on.call("organics") and screen.detail.text == "Trommel and air knife catches 60%: 30% to the Composter, 70% burned.")
+	_check("compound screen: shows an empty Composter", text.call("composter") == ["Needs scrap", "Input 0 / 120", "Batch of 20 units", "Rack 0 / 12      0 W"] and screen.rows.composter.rack_bar.slots == 12)
 	Game.compound.machines.composter = _some_compost()
 	screen.refresh()
-	_check("compound screen: shows its input, batch and bricks", plant.info.text == "Composter:   Input 7 / 120      Batch: 1 of 20 s      Compost bricks 2 / 12, worth 27 W")
+	_check("compound screen: shows its input, batch and bricks", text.call("composter") == ["Running", "Input 7 / 120", "Batch 1 of 20 s", "Rack 2 / 12      27 W"] and screen.rows.composter.rack_bar.filled == 2
+		and is_equal_approx(screen.rows.composter.batch_bar.parts[0][0], .075) and screen.detail.text.ends_with("Burn its blocks at the Reclaimer for Watts."))
+	screen.install.button.grab_focus()
 	Game.compound.machines.erase("composter")
 	# The other machines, in the order of their price.
 	Game.watts = 1e4
 	Game.chips = 2
 	screen.refresh()
-	_check("compound screen: shows the Chips, and what is short", screen._chips.text == "2 Chips" and screen.plants.foundry.build.disabled and screen.plants.foundry.text.text.ends_with("Needs 4 Chips")
-		and "for 3.20K W and 3 Chips" in screen.plants.disassembler.text.text and "a crate of parts and 1 Chip in 25 s" in screen.plants.disassembler.text.text and not screen.plants.composter.build.disabled)
+	screen.rows.disassembler.button.grab_focus()
+	_check("compound screen: shows the Chips, and what is short", screen._chips.text == "2 Chips" and short.call(screen.rows.foundry) == [false, true] and tags.call(screen.rows.disassembler) == ["3.20K W", "3 Chips"]
+		and screen.detail.text == "10 units become a crate of parts and 1 Chip in 25 s.      Needs 3 Chips.")
 	Game.chips = 21
 	screen.refresh()
-	screen.rows.ewaste.grab_focus()
-	for id in screen.plants.keys():
-		screen.plants[id].build.grab_focus()
+	for id in screen.rows.keys():
+		screen.rows[id].button.grab_focus()
 		var due: float = Game.watts - Data.machines[id].cost
 		await _press(JOY_BUTTON_A)
 		var closed: bool = not menus.is_open() and p.flight != null
@@ -4899,40 +4931,50 @@ func _compound_screen() -> void:
 		main._open_screen("compound")
 		await _frames(3)
 		screen = find.call()
-		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and absf(Game.watts - due) < 1 and screen.plants[id].info.visible
-			and not screen.plants[id].build.visible)
+		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and absf(Game.watts - due) < 1 and screen.rows[id].built)
 	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
-	_check("compound screen: lists all five machines, and every lane has one", screen.plants.size() == 5 and Data.lanes.keys().all(func(s): return shown.call(s)[1].ends_with(": ready")))
+	var seen := []
+	screen.lanes.organics.button.grab_focus()
+	for _i in 6:
+		seen.append(screen.lane())
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down goes through all six lanes to the OS", seen == Data.lanes.keys() and screen.install.button.has_focus())
 	# The OS and the Cores.
 	var had := [Game.cores, Game.os]
 	Game.cores = 1
 	Game.os = 1
 	Game.chips = 0
 	screen.refresh()
-	_check("compound screen: shows the Cores, and what is short", screen._cores.text == "1 Core" and screen.os_.disabled and screen.os_text.text.ends_with("Needs 2 Cores") and screen.core.disabled and screen.core_text.text.ends_with("Needs %d Chips" % Data.CORE_CHIPS)
-		and "OS 1 > OS 2 for 2 Cores" in screen.os_text.text and "catch 70%" in screen.os_text.text)
+	_check("compound screen: shows the Cores, and what is short", screen._cores.text == "1 Core" and screen.install.text.text == "Install OS 2" and tags.call(screen.install) == ["2 Cores"] and short.call(screen.install) == [true]
+		and screen.detail.text == "Stations catch 70% instead of 60%, and more robot ranks.      Needs 2 Cores." and tags.call(screen.core) == ["12 Chips"] and short.call(screen.core) == [true])
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: without the Cores the OS stays", Game.os == 1 and Game.cores == 1)
 	Game.chips = Data.CORE_CHIPS
 	screen.refresh()
-	screen.rows.ewaste.grab_focus()
-	await _press(JOY_BUTTON_DPAD_DOWN)
-	_check("compound screen: down leads to the button that assembles a Core", screen.core.has_focus())
-	await _press(JOY_BUTTON_A)
-	_check("compound screen: A assembles it, and leads on to the OS", Game.cores == 2 and Game.chips == 0 and screen.core.disabled and screen.os_.has_focus() and screen._cores.text == "2 Cores")
-	await _press(JOY_BUTTON_A)
-	_check("compound screen: A installs OS 2, and every station catches more", Game.os == 2 and Game.cores == 0 and screen.os_.disabled and on.call("organics") and screen._caught.values().all(func(l): return l.text == "70%")
-		and shown.call("ewaste")[2] == "35% routed, 65% burned")
-	Game.cores = 4
-	Game.chips = Data.CORE_CHIPS
-	screen.refresh()
-	screen.os_.grab_focus()
 	await _press(JOY_BUTTON_DPAD_RIGHT)
-	var beside := screen.core.has_focus()
+	_check("compound screen: right leads to the button that assembles a Core", screen.core.button.has_focus())
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: A assembles it", Game.cores == 2 and Game.chips == 0 and short.call(screen.core) == [true] and screen._cores.text == "2 Cores")
 	await _press(JOY_BUTTON_DPAD_LEFT)
-	_check("compound screen: left and right go between the two", beside and screen.os_.has_focus())
+	_check("compound screen: left goes back to the OS", screen.install.button.has_focus())
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: A installs OS 2, and every station catches more", Game.os == 2 and Game.cores == 0 and "catch 80% instead of 70%" in screen.detail.text)
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check("compound screen: up leads back to the last lane", on.call("ewaste") and "catches 70%: 35% to the Disassembler, 65% burned" in screen.detail.text)
+	# The longest line there is, to see whether all fits.
+	Game.compound.machines.disassembler = _some_compost("ewaste")
+	screen.refresh()
 	Game.os = 4
 	screen.refresh()
-	_check("compound screen: the newest OS is the end", screen.os_.disabled and screen.os_text.text == "OS 4, the newest      Stations catch 90%")
-	_check("compound screen: fits on a 1080p screen (%d high, %d wide)" % [screen.get_combined_minimum_size().y, screen.get_combined_minimum_size().x], screen.get_combined_minimum_size().y < 900)
+	screen.install.button.grab_focus()
+	_check("compound screen: the newest OS is the end", screen.install.text.text == "OS 4, the newest" and tags.call(screen.install).is_empty() and screen.detail.text == "Stations catch 90%.")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down ends on Back", get_viewport().gui_get_focus_owner().text == "Back")
+	screen.lanes.ewaste.button.grab_focus()
+	var need := screen.get_combined_minimum_size()
+	_check("compound screen: fits on a 1080p screen (%d high, %d wide)" % [need.y, need.x], need.y < 900 and need.x <= CompoundScreen.WIDE)
+	var small := menus._root.find_children("*", "Label", true, false).filter(func(l): return l.get_theme_font_size("font_size") < 24)
+	_check("compound screen: no text under 24 px", small.is_empty())
 	Game.cores = had[0]
 	Game.os = had[1]
 	Game.compound.machines.clear()
