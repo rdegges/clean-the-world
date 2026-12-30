@@ -1,8 +1,9 @@
 class_name Plant
 extends Node3D
 ## What the machines of the compound share: a status light, a rack with a pool of blocks, and tools to build their models.
-## Only for show and without bodies: Compound keeps the books. A machine lies in the space of the SortBelt, stands still when the line
-## does, and is hidden until it is built. Each machine extends this with _build() and _work().
+## Only for show and without bodies: Compound keeps the books. A machine stands still when the line does, and is hidden until it is built.
+## Its origin is the middle of its bay (Data.yard), and +x leads away from the belt, to where the robots walk: there it has its rack.
+## Each machine extends this with _build() and _work(), and its script has the name of its id.
 
 enum {IDLE, RUNS, FULL}                    ## what the light shows
 const ROW := 4                             ## blocks side by side on the rack
@@ -190,31 +191,36 @@ func _pool() -> void:
 		add_child(blocks[i])
 
 
-# ---- machines behind the line -----------------------------------------------------------
-const BACK := -6.42                        ## x of their middle: between the belt and the kerb
-const RACK_X := SortBelt.X + .29           ## their racks stand below the belt, open to the side of the steel plate
+# ---- what the machines have in common -------------------------------------------------------
+const RACK_X := 1.05                       ## the racks stand on the outer side, open to the walkway
 
 
-## The rack between two stations, with its middle at z.
-func _rack_below(z: float) -> void:
-	size = Vector3(.40, .16, .18)
+## The rack in front of the machine, for blocks of this size.
+func _add_rack(block := Vector3(.40, .16, .18)) -> void:
+	size = block
 	across = Vector3.BACK
-	rack = Vector3(RACK_X, .34, z)      # above the screw of the Composter
+	rack = Vector3(RACK_X, .24, 0)
+	out = Vector3(.55, .60, 0)
 	var rows := ceili(float(Data.machines[id].storage) / ROW)
+	var wide := ROW * (size.z + .03) + .02
 	for r in rows:
-		_box(Vector3(RACK_X, rack.y + r * (size.y + ROWS) - size.y * .5 - .03, z), Vector3(size.x + .04, .03, .86), DARK)
-	_box(Vector3(RACK_X - .24, .56, z), Vector3(.03, .64, .86), DARK)
+		_box(Vector3(RACK_X, rack.y + r * (size.y + ROWS) - size.y * .5 - .03, 0), Vector3(size.x + .04, .03, wide), DARK)
 	for s in [-1, 1]:
-		for x in [-.2, .2]:
-			_post(Vector3(RACK_X + x, .88, z + s * .43), .04)
+		for x in [-.5, .5]:
+			_post(Vector3(RACK_X + x * size.x, rack.y + rows * (size.y + ROWS) - .08, s * wide * .5), .04)
 
 
 ## A chute from the gate of a stream down to the machine.
 func _chute(stream: String, to: Vector3, color: Color) -> void:
-	var from := Vector3(SortBelt.X - .58, SortBelt.TOP - .12, line.gate_z(stream))
+	var from := _gate(stream)
 	var way := to - from
 	var turn := Basis.looking_at(way.normalized())
 	var middle := from + way * .5
 	_bar(Transform3D(turn, middle), Vector3(.30, .03, way.length()), DARK)
 	for s in [-1, 1]:
 		_bar(Transform3D(turn, middle + turn * Vector3(s * .16, .06, 0)), Vector3(.03, .15, way.length()), color, 0)
+
+
+## Where a stream leaves the belt, as the machine sees it.
+func _gate(stream: String) -> Vector3:
+	return transform.affine_inverse() * line.gate_at(stream)

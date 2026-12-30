@@ -258,6 +258,6 @@ func _saved_at(out: Array, at: Vector3) -> Array:
 
 func restore() -> void:
 	for o in Game.city_state(world.key).get("bundles", []):
-		var b := _make(Vector3(o[0], 0, o[1]))
+		var b := _make(world.beside_yard(Vector3(o[0], 0, o[1])))
 		for m in 5:
 			b.collect(m, float(o[2 + m]))

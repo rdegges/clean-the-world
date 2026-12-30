@@ -121,7 +121,7 @@ func height(x: float, z: float) -> float:
 
 func ground(x: float, z: float) -> Color:
 	var path := absf(x - (19.0 + sin(z * .055) * 5.0)) < 1.5
-	if x > 35.5 or path or Vector2(x - 20, z - 62).length() < 10.5 or Vector2(x - base.x, z - base.z).length() < 6.0:
+	if x > 35.5 or path or Vector2(x - 20, z - 62).length() < 10.5 or in_yard(x, z):
 		return Color(0, 1, 0)
 	if x > 5.0:
 		return Color(0, 0, 0)

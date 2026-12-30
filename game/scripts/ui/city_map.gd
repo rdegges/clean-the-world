@@ -1,6 +1,6 @@
 class_name CityMap
 extends Control
-## The current city from above, north up: districts with their progress, trash, water, the Reclaimer and the players.
+## The current city from above, north up: districts with their progress, trash, water, the Drop-off machine and the players.
 ## Made fresh each time the map opens; the game is paused meanwhile. The ground itself is shaders/city_map.gdshader.
 ## It shows only the trash that counts towards a district, so nothing hidden in the city is given away.
 
@@ -161,7 +161,7 @@ func _draw() -> void:
 	if Game.stat.relay > 0:
 		for p in world.pads:
 			mark(self, "pad", at(p.x, p.z), 15)
-	var base := world.reclaimer.position
+	var base := world.dropoff.position
 	draw_arc(at(world.charge.middle.x, world.charge.middle.z), Data.CHARGE_R * m, 0, TAU, 40, Color(UiKit.AMBER, .7), 2, true)
 	mark(self, "home", at(base.x, base.z), 17)
 	for i in world.def.zones.size():
@@ -281,7 +281,7 @@ static func legend(w: CityWorld) -> Control:
 			else:
 				who += "\n" + next_goal(w.trash.zone_progress(z))
 		rows.append(["player_%d" % i, who, 11])
-	rows.append(["home", "Reclaimer", 12])
+	rows.append(["home", "Drop-off", 12])
 	if Game.stat.relay > 0 and not w.pads.is_empty():
 		rows.append(["pad", "Relay Pad", 12])
 	if not w.bundles.all.is_empty():

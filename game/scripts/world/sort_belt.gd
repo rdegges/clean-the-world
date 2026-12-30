@@ -1,18 +1,22 @@
 class_name SortBelt
 extends Node3D
-## The sorting line of the Recycling Compound, to the left of the Reclaimer: an intake, a belt under one gantry per station
-## of Data.sorters, and a duct for the residue. Only for show: Compound keeps the books. It lies in the Reclaimer's space.
+## The spine of the yard: a belt from the Drop-off machine to the Reclaimer. It runs under one gantry per station of Data.sorters
+## and between the bays of Data.yard, where the machines stand. Only for show: Compound keeps the books. It lies in the space of
+## the yard: x = 0 is its middle, and it runs towards +z.
 
-const SPEED := 1.5                   ## of the belt, m/s
-const X := -5.0                      ## its middle line, in full view from the steel plate
-const START := -5.6                  ## z of the intake
-const END := 2.4                     ## z of the end, where the residue leaves
+const SPEED := 2.2                   ## of the belt, m/s
+const START := Yard.START            ## z of its first end
+const LEVEL := Yard.LEVEL            ## z where it begins to climb
+const END := 5.35                    ## z of the other end, above the trough of the Reclaimer
 const TOP := 1.15                    ## height of the belt
+const LIP := 1.80                    ## and at the end
+const LAY := .35                     ## pieces fall on it this far from its start
+const RIDE := (END - START - LAY) / SPEED      ## seconds from the Drop-off machine to the Reclaimer
 const POOL := 48                     ## most pieces on it
 const GAP := .12                     ## seconds between two pieces. GAP * POOL is longer than the ride.
 const NEAR := 40.0                   ## stands still while every player is further away, m
 const CLEAT := .5                    ## metres of belt per repeat of its texture
-const DESK := Vector3(-3.5, 0, -5.2) ## stand here for the Compound screen: beside the intake, clear of the steel plate
+const DESK := Vector3(3.2, 0, -6.1)  ## stand here for the Compound screen: beside the Drop-off machine, clear of the steel plate
 const DESK_R := 1.1
 const PRIORITY := 30                 ## above travel: the desk stands inside the charging ring, where travel is always on offer
 enum {MISSED, CAUGHT, LEAVES}        ## what the station does with a piece
@@ -20,9 +24,10 @@ const FLAP := Vector3(.05, .26, .5)
 
 var world: CityWorld
 var running := false
-var plants := {}                     ## id -> Plant, one per machine that can be built
+var plants := {}                     ## id -> Plant, one per machine that has a bay
+var bays := {}                       ## id of a bay -> its sign, which shows while no machine stands there
 var pieces: Array[MeshInstance3D] = []
-var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z", "side": 1 to the Reclaimer, -1 away from it}
+var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z", "side": -1 west of the belt, 1 east}
 var _meshes := {}                    ## stream -> mesh of its pieces
 var _waiting := {}                   ## stream -> units that came in and are not on the belt yet
 var _taken := {}                     ## stream -> how many of them go to a machine
@@ -40,7 +45,7 @@ var _st: SurfaceTool
 
 
 func _ready() -> void:
-	transform = world.reclaimer.transform
+	transform = world.yard
 	for c in [Color("3a3a38"), Color("5fe08a"), Color("ff4a30"), Color("ffa63d")]:      # Compound.MISSING, OPEN, FULL, SHUT
 		var lamp := StandardMaterial3D.new()
 		lamp.albedo_color = c
@@ -71,13 +76,10 @@ func _ready() -> void:
 		pieces.append(n)
 	_show_gates(true, 0)
 	world.compound.fed.connect(_feed)
-	for plant: Plant in [Composter.new(), Foundry.new(), Shredder.new(), GlassFurnace.new(), Disassembler.new()]:
-		plant.line = self
-		plants[plant.id] = plant
-		add_child(plant)
-	# Two fixed walls, so that nobody walks through the line. The pieces have no bodies.
-	world.block(to_global(Vector3(X, .75, (START + END) * .5)), Vector3(1.3, 1.5, END - START), rotation_degrees.y)
-	world.block(to_global(Vector3(-3.4, .75, 1.6)), Vector3(2.0, 1.5, .6), rotation_degrees.y)
+	for bay in Data.yard.bays:
+		_lay_bay(bay)
+	# One wall, so that nobody walks through the belt. The pieces have no bodies.
+	world.block(to_global(Vector3(0, .75, (START + END) * .5)), Vector3(1.3, 1.5, END - START), rotation_degrees.y)
 
 
 ## Source for Interact, asked by each player.
@@ -93,8 +95,15 @@ func lamp(gate: int) -> Material:
 	return _lamps[gate]
 
 
-func gate_z(stream: String) -> float:
-	return _gate_of[stream].z
+## Where scrap of a stream leaves the belt.
+func gate_at(stream: String) -> Vector3:
+	var g: Dictionary = _gate_of[stream]
+	return Vector3(g.side * .58, TOP - .12, g.z)
+
+
+## Height of the belt at z.
+static func top_at(z: float) -> float:
+	return lerpf(TOP, LIP, clampf((z - LEVEL) / (END - LEVEL), 0, 1))
 
 
 func _feed(stream: String, u: float, taken: float) -> void:
@@ -109,7 +118,7 @@ func _process(dt: float) -> void:
 	_look_t -= dt
 	if _look_t <= 0:
 		_look_t = .25
-		var middle := to_global(Vector3(X, 0, (START + END) * .5))
+		var middle := to_global(Vector3(0, 0, (START + END) * .5))
 		running = world.nearest(middle).position.distance_to(middle) < NEAR
 		if not running:
 			for s in _waiting:
@@ -117,6 +126,8 @@ func _process(dt: float) -> void:
 				_taken[s] = 0.0
 	if not running:
 		return
+	for id in bays:
+		bays[id].visible = not Game.compound.machines.has(bays[id].get_meta("machine"))
 	_belt.uv1_offset.y = fposmod(_belt.uv1_offset.y - dt * SPEED / CLEAT, 1.0)
 	_show_gates(false, dt)
 	for i in POOL:
@@ -127,11 +138,12 @@ func _process(dt: float) -> void:
 		_put()
 
 
-## A piece shines in the colour of its stream once its station has caught it. It leaves through the gate, or rides on to the end.
+## A piece shines in the colour of its stream once its station has caught it. It leaves through the gate, or rides on into
+## the Reclaimer.
 func _ride(i: int, dt: float) -> void:
 	var n := pieces[i]
 	var g: Dictionary = _gate_of[_riding[i]]
-	var off: float = (n.position.x - X) * g.side
+	var off: float = n.position.x * g.side
 	if off > .3 or _fate[i] == LEAVES and n.position.z >= g.z and g.state == Compound.OPEN:
 		n.position.x += SPEED * dt * g.side
 		if off > .5:
@@ -139,7 +151,13 @@ func _ride(i: int, dt: float) -> void:
 		n.visible = n.position.y > .3
 		return
 	n.position.z += SPEED * dt
-	n.visible = n.position.z < END
+	if n.position.z >= END:      # over the end, between the drums
+		n.position.y -= SPEED * dt
+		n.visible = n.position.y > LIP - .35
+		if not n.visible:
+			world.reclaimer.chew(Data.MATERIALS.find(Data.STREAMS[_riding[i]].material))
+		return
+	n.position.y = top_at(n.position.z) + .1
 	if _fate[i] != MISSED and n.position.z >= g.z - .34:
 		n.material_overlay = _glow[_riding[i]]
 
@@ -171,7 +189,7 @@ func _put() -> void:
 	n.material_overlay = null
 	_next = (_next + 1) % POOL
 	n.mesh = _meshes[s]
-	n.position = Vector3(X + randf_range(-.2, .2), TOP + .1, START + .3)
+	n.position = Vector3(randf_range(-.2, .2), TOP + .1, START + LAY)
 	n.rotation = Vector3(randf(), randf(), randf()) * TAU
 	n.scale = Vector3.ONE * clampf(.75 + pow(u, .33) * .28, .7, 1.9)
 	n.visible = true
@@ -190,15 +208,15 @@ func _show_gates(snap: bool, dt: float) -> void:
 
 # ---- models ---------------------------------------------------------------------------
 ## A box in the look of the other models: layer as in tools/blender/kit.py, 0 paint, 2 steel, 4 rubber.
-func _box(center: Vector3, size: Vector3, color: Color, layer := 0, code := .15) -> void:
+func _box(center: Vector3, size: Vector3, color: Color, layer := 0, code := .15, at := Transform3D()) -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	var arr := box.get_mesh_arrays()
 	for i in arr[Mesh.ARRAY_INDEX]:
-		_st.set_normal(arr[Mesh.ARRAY_NORMAL][i])
+		_st.set_normal(at.basis * arr[Mesh.ARRAY_NORMAL][i])
 		_st.set_uv(Vector2((layer + .5) / 16.0, code))
 		_st.set_color(color)
-		_st.add_vertex(center + arr[Mesh.ARRAY_VERTEX][i])
+		_st.add_vertex(at * (center + arr[Mesh.ARRAY_VERTEX][i]))
 
 
 func _flap(color: Color) -> Mesh:
@@ -236,60 +254,114 @@ func _build() -> void:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_box(Vector3.ZERO, Vector3(.10, .07, .5), Color.WHITE)
 	var lamp := _take_mesh()
-	var middle := (START + END) * .5
-	var step := (END - .8 - (START + 1.2)) / (Data.sorters.size() - 1)
+	var length := LEVEL - START
+	var middle := (START + LEVEL) * .5
 	for s in [-1, 1]:
-		_box(Vector3(X + s * .5, TOP - .08, middle), Vector3(.10, .24, END - START), frame, 2)
-	_box(Vector3(X, TOP - .22, middle), Vector3(.8, .06, END - START - .1), dark, 4)
-	# The intake: a rim on three walls.
-	_box(Vector3(X, TOP + .55, START + .3), Vector3(1.35, .16, .9), paint)
+		_box(Vector3(s * .5, TOP - .08, middle), Vector3(.10, .24, length), frame, 2)
+	_box(Vector3(0, TOP - .22, middle), Vector3(.8, .06, length - .1), dark, 4)
+	# The climb to the Reclaimer.
+	var climb := Vector3(0, LIP - TOP, END - LEVEL)
+	var up := Transform3D(Basis(Vector3.RIGHT, -atan2(climb.y, climb.z)), Vector3(0, TOP, LEVEL) + climb * .5)
 	for s in [-1, 1]:
-		_box(Vector3(X + s * .58, TOP + .28, START + .3), Vector3(.10, .50, .8), frame, 2)
-	_box(Vector3(X, TOP + .28, START - .06), Vector3(1.2, .50, .08), frame, 2)
-	for i in Data.sorters.size():
-		var station: Dictionary = Data.sorters[i]
-		var z := START + 1.2 + step * i
-		var foot := world.height_at(to_global(Vector3(X, 0, z)).x, to_global(Vector3(X, 0, z)).z) - position.y - .3
+		_box(Vector3(s * .5, -.08, 0), Vector3(.10, .24, climb.length() + .06), frame, 2, .15, up)
+		_box(Vector3(s * .5, .08, 0), Vector3(.06, .10, climb.length()), paint, 0, .15, up)
+		_box(Vector3(s * .5, .72, END - .55), Vector3(.10, 1.5, .10), frame, 2)
+	_box(Vector3(0, -.22, 0), Vector3(.8, .06, climb.length() - .1), dark, 4, .15, up)
+	var before := -INF      # where the last gantry stands
+	for station: Dictionary in Data.sorters:
+		var z: float = Data.yard.stations[station.id]
+		var foot := world.height_at(to_global(Vector3(0, 0, z)).x, to_global(Vector3(0, 0, z)).z) - position.y - .3
 		for s in [-1, 1]:
-			_box(Vector3(X + s * .6, (foot + 2.1) * .5, z), Vector3(.09, 2.1 - foot, .12), frame, 2)
-		_box(Vector3(X, 2.1, z), Vector3(1.35, .22, .42), dark if station.gates.is_empty() else paint)
-		# The marker: one glowing field for each material that leaves here.
+			_box(Vector3(s * .6, (foot + 2.1) * .5, z), Vector3(.09, 2.1 - foot, .12), frame, 2)
+			if z - before > 1.2:      # legs for a long stretch without a station
+				_box(Vector3(s * .5, (foot + TOP) * .5, z - .8), Vector3(.09, TOP - foot, .09), frame, 2)
+		before = z
+		_box(Vector3(0, 2.1, z), Vector3(1.35, .22, .42), dark if station.gates.is_empty() else paint)
+		# The marker: one glowing field for each material that leaves here, on both sides.
 		var marks: Array = station.gates.map(func(g): return Data.STREAMS[g.stream].color if g.stream != "residue" else Data.MAT_COLOR[g.material])
 		for k in marks.size():
 			var wide := .40 / marks.size()
-			_box(Vector3(X + .69, 2.1, z - .20 + wide * (k + .5)), Vector3(.04, .14, wide - .02), marks[k].darkened(.35), 0, .53)
-		var streams := []
+			for s in [-1, 1]:
+				_box(Vector3(s * .69, 2.1, z - .20 + wide * (k + .5)), Vector3(.04, .14, wide - .02), marks[k].darkened(.35), 0, .53)
+		var used := {-1: 0, 1: 0}
 		for g in station.gates:
-			if not g.stream in streams:
-				streams.append(g.stream)
-		for k in streams.size():      # its gates share the space up to the next station
-			var wide := 1.0 if streams.size() == 1 else .56
-			var at := z + .34 if streams.size() == 1 else z + .36 + .30 * k
-			var side := 1 if streams[k] in ["organics", "residue"] else -1      # the other machines stand behind the line
-			var hinge := Node3D.new()
-			hinge.position = Vector3(X + side * .56, TOP + .05, at)
-			hinge.rotation.y = 0.0 if side > 0 else PI
-			add_child(hinge)
-			var plate := _show(_flap(paint if streams[k] == "residue" else Data.STREAMS[streams[k]].color.darkened(.2)))
-			plate.reparent(hinge, false)
-			plate.position.y = FLAP.y * .5
-			plate.scale.z = wide
-			var light := _show(lamp, Vector3(X + .60, TOP + .40, at))
-			light.scale.z = wide
-			gates.append({"stream": streams[k], "state": Compound.MISSING, "flap": hinge, "lamp": light, "z": at, "side": side})
-			_gate_of[streams[k]] = gates[-1]
+			if _gate_of.has(g.stream):
+				continue
+			if g.stream == "residue":      # goes on to the Reclaimer: a lamp, and no gate in its way
+				_add_gate("residue", z, 1, null, lamp)
+				continue
+			var side := int(Data.bay_of(g.machine).side)
+			_add_gate(g.stream, z + Yard.GATE + .30 * used[side], side, _flap(Data.STREAMS[g.stream].color.darkened(.2)), lamp)
+			used[side] += 1
 	# The desk: a post with a lit screen, turned to whoever stands at DESK.
-	_box(Vector3(X + .80, .5, DESK.z), Vector3(.14, 1.4, .22), frame, 2)
-	_box(Vector3(X + .82, 1.32, DESK.z), Vector3(.16, .46, .66), paint)
-	# The residue goes on to the Reclaimer.
-	_box(Vector3(X, TOP + .22, END - .15), Vector3(1.1, .60, .5), frame, 2)
-	_box(Vector3(-3.3, TOP + .05, END - .8), Vector3(2.4, .42, .42), frame, 2)
-	for x in [-4.0, -3.2, -2.5]:
-		_box(Vector3(x, TOP + .05, END - .8), Vector3(.10, .52, .52), paint)
+	_box(Vector3(DESK.x - 1.03, .5, DESK.z), Vector3(.14, 1.4, .22), frame, 2)
+	_box(Vector3(DESK.x - 1.01, 1.32, DESK.z), Vector3(.16, .46, .66), paint)
 	_show(_take_mesh())
-	_box(Vector3(X + .91, 1.34, DESK.z), Vector3(.03, .32, .52), Color.WHITE)
+	_box(Vector3(DESK.x - .92, 1.34, DESK.z), Vector3(.03, .32, .52), Color.WHITE)
 	_show(_take_mesh()).material_override = _lamps[Compound.SHUT]
 	_st = null
+
+
+func _add_gate(stream: String, z: float, side: int, flap: Mesh, lamp: Mesh) -> void:
+	var hinge := Node3D.new()
+	hinge.position = Vector3(side * .56, TOP + .05, z)
+	hinge.rotation.y = 0.0 if side > 0 else PI
+	add_child(hinge)
+	if flap:
+		var plate := _show(flap)
+		plate.reparent(hinge, false)
+		plate.position.y = FLAP.y * .5
+	var light := _show(lamp, Vector3(side * .60, TOP + .40, z))
+	gates.append({"stream": stream, "state": Compound.MISSING, "flap": hinge, "lamp": light, "z": z, "side": side})
+	_gate_of[stream] = gates[-1]
+
+
+## A place for a machine: a slab with painted corners. A bay that names a machine gets its Plant, which is the script with the same
+## name. The sign shows until that is built, and always on a bay that is still free.
+func _lay_bay(bay: Dictionary) -> void:
+	var at := Transform3D(Basis(Vector3.UP, 0.0 if bay.side > 0 else PI), Vector3(bay.side * Yard.BAY_X, 0, bay.z))      # +x leads away from the belt
+	_st = SurfaceTool.new()
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ground := to_global(at.origin)
+	var y := world.height_at(ground.x, ground.z) - position.y
+	_box(Vector3(.10, y - .06, 0), Vector3(2.30, .24, Yard.BAY - .10), Color("77736a"), 5)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			_box(Vector3(.10 + x * .85, y + .065, z * .90), Vector3(.50, .012, .08), Color("c9a227"))
+			_box(Vector3(.10 + x * 1.06, y + .065, z * .72), Vector3(.08, .012, .44), Color("c9a227"))
+	_show(_take_mesh()).transform = at
+	var sign_ := Node3D.new()
+	sign_.transform = at
+	sign_.set_meta("machine", bay.machine)
+	add_child(sign_)
+	for s in [-1, 1]:
+		_box(Vector3(1.0, y + .45, s * .62), Vector3(.06, .90, .06), Color("6a6f70"), 2)
+	_box(Vector3(1.0, y + .82, 0), Vector3(.05, .42, 1.50), Color("33383a"), 2)
+	_box(Vector3(1.03, y + 1.01, 0), Vector3(.02, .03, 1.44), Color("c9a227"))
+	var board := _show(_take_mesh())
+	board.reparent(sign_, false)
+	var text := TextMesh.new()
+	text.text = "FREE BAY" if bay.machine == "" else String(Data.machines[bay.machine].name).to_upper()
+	text.font = UiKit.font("SemiBold")
+	text.font_size = 18
+	text.pixel_size = .0125
+	text.depth = .02
+	var letters := MeshInstance3D.new()
+	letters.mesh = text
+	letters.material_override = _lamps[Compound.OPEN] if bay.machine == "" else _lamps[Compound.SHUT]
+	letters.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	letters.position = Vector3(1.035, y + .82, 0)
+	letters.rotation.y = PI / 2
+	sign_.add_child(letters)
+	bays[bay.id] = sign_
+	_st = null
+	if bay.machine == "":
+		return
+	var plant: Plant = load("res://scripts/world/%s.gd" % bay.machine).new()
+	plant.line = self
+	plant.transform = at
+	plants[plant.id] = plant
+	add_child(plant)
 
 
 func _lay_belt() -> void:
@@ -300,12 +372,22 @@ func _lay_belt() -> void:
 	_belt = StandardMaterial3D.new()
 	_belt.albedo_texture = ImageTexture.create_from_image(img)
 	_belt.roughness = .85
-	_belt.uv1_scale = Vector3(1, (END - START) / CLEAT, 1)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(.9, END - START)
+	# One strip: level, then up to the Reclaimer.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var along := 0.0
+	var was := Vector3(0, TOP, START)
+	for p: Vector3 in [was, Vector3(0, TOP, LEVEL), Vector3(0, LIP, END)]:
+		along += was.distance_to(p)
+		was = p
+		for x in [-.45, .45]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(x / .9 + .5, along / CLEAT))
+			st.add_vertex(p + Vector3(x, 0, 0))
+	for i in [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]:
+		st.add_index(i)
 	var n := MeshInstance3D.new()
-	n.mesh = plane
+	n.mesh = st.commit()
 	n.material_override = _belt
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.position = Vector3(X, TOP, (START + END) * .5)
 	add_child(n)

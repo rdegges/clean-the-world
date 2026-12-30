@@ -179,7 +179,7 @@ func _fly(i: int, dt: float) -> void:
 		var m := mat[i]
 		remove(i)
 		if _chew[i]:
-			world.reclaimer.chew(m)
+			world.dropoff.swallow(m)
 		return
 	p[i] = _arc_from[i].lerp(_arc_to[i], k) + Vector3(0, sin(k * PI) * (.35 + _arc_from[i].distance_to(_arc_to[i]) * .22), 0)
 	spin[i] += dt * 10

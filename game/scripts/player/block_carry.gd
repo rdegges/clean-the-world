@@ -1,10 +1,10 @@
 class_name BlockCarry
 extends Node
-## Interact takes a block from the rack of a machine. HOD-7 holds it overhead like a piece of trash, and on the steel plate Interact or
-## punch throws it into the Reclaimer, which pays the Watts the block kept. Anywhere else the same buttons send it back to its rack.
+## Interact takes a block from the rack of a machine. HOD-7 holds it overhead like a piece of trash, and at a hearth of the Reclaimer
+## Interact or punch throws it in, and it pays the Watts the block kept. Anywhere else the same buttons send it back to its rack.
 ## Only for show: until it burns, Compound still counts the block to its machine.
 
-const PRIORITY := 25            ## above travel, as the racks and the plate are inside the charging ring. Below the desk
+const PRIORITY := 25            ## above travel, as some racks are inside the charging ring. Below the desk
 const REACH := 1.9              ## from the robot to the middle of a rack, m
 const LIFT := .3                ## seconds from the rack to overhead
 const FLIGHT := .38             ## seconds from the hands to the drums
@@ -31,11 +31,16 @@ func lifted() -> float:
 	return smoothstep(0, LIFT, _t) if holding() else 0.0
 
 
+## Does HOD-7 stand where it can throw a block into the Reclaimer?
+func at_fire() -> bool:
+	return player.world.reclaimer.at_hearth(player.position, player.rig.size)
+
+
 ## Source for Interact.
 func offer() -> Dictionary:
 	if holding():
 		var what: String = Data.BLOCKS[Data.machines[id].product][0]
-		return {"text": "Burn the %s for %s W" % [what, Game.fmt(block.watts)] if player.unloader.on_plate() else "Put the %s back" % what,
+		return {"text": "Burn the %s for %s W" % [what, Game.fmt(block.watts)] if at_fire() else "Put the %s back" % what,
 			"priority": PRIORITY, "at": player.position, "run": let_go}
 	if player.carry.holding() or player.unloader.busy() or player.slam_charge >= 0 or player.dive.state != Dive.NONE:
 		return {}
@@ -166,7 +171,7 @@ func _process(dt: float) -> void:
 	var turn := Basis(_from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_n.global_transform = Transform3D(turn.scaled(Vector3.ONE * lerpf(1.0, BIG, k)), _from.origin.lerp(goal.origin, k))
 	if _now and _t >= LIFT:
-		_drop(player.unloader.on_plate())
+		_drop(at_fire())
 
 
 func _drop(burns := false) -> void:

@@ -64,7 +64,7 @@ const SLAB_THICK := .95
 
 const ZONE_RESTORE := 0.90      ## share of a district's trash mass that must go before it is restored
 const ZONES_TO_UNLOCK := 3      ## restored districts needed before the next city opens
-const CHARGE_R := 5.0           ## of the charging ring around the Reclaimer
+const CHARGE_R := 5.0           ## of the charging ring at the Drop-off machine
 const DRAIN_IDLE := .45         ## battery per second. The first cell lasts about half a minute outside the ring.
 const DRAIN_WALK := .40
 const DRAIN_SPRINT := 1.30
@@ -148,7 +148,7 @@ const SKILLS := {
 	"c_sprint": ["chassis", "Sprint Coupling", "Sprint 12% faster per rank.", 3, 90, 1.9, 0, [["c_legs", 2]], {"sprint": ["+", .16]}, [3, -2]],
 	"c_dash": ["chassis", "Burst Thrusters", "Dash in any direction, straight through light trash.", 1, 400, 1, 1, [["c_sprint", 1]], {"dash": ["+", 1]}, [4, -2]],
 	"c_jump": ["chassis", "Piston Jump", "Jump 25% higher per rank.", 3, 160, 1.9, 0, [["c_legs", 3]], {"jump": ["+", .25]}, [4, -3]],
-	"c_recall": ["chassis", "Homing Beacon", "Return to the Reclaimer from anywhere.", 1, 700, 1, 1, [["c_eff", 2]], {"recall": ["+", 1]}, [4, 2]],
+	"c_recall": ["chassis", "Homing Beacon", "Return to the Drop-off machine from anywhere.", 1, 700, 1, 1, [["c_eff", 2]], {"recall": ["+", 1]}, [4, 2]],
 	"c_jug": ["chassis", "Doctrine: Juggernaut", "Carry capacity x2, but walk 12% slower.", 1, 800, 1, 1, [["c_carry2", 2]], {"carry": ["x", 1.0], "speed": ["x", -.12]}, [4, -1]],
 	"c_cour": ["chassis", "Doctrine: Courier", "Move 25% faster on 30% less battery, but carry 15% less.", 1, 800, 1, 1, [["c_carry2", 2]], {"speed": ["x", .25], "drain": ["x", -.3], "carry": ["x", -.15]}, [4, 1]],
 	"c_batt2": ["chassis", "Fusion Cell", "Battery x1.3 per rank.", 6, 1200, 1.8, 0, [["c_batt", 5]], {"battery": ["x", .3]}, [5, 1]],
@@ -158,7 +158,7 @@ const SKILLS := {
 	"l_mag": ["logistics", "Magnet Coil", "+0.6 m pickup range per rank.", 8, 12, 1.5, 0, [], {"magnet": ["+", .6]}, [1, 0]],
 	"l_val": ["logistics", "Cleaner Bales", "All scrap is worth x1.12 per rank.", 16, 28, 1.52, 0, [["l_mag", 1]], {"value": ["x", .12]}, [2, 0]],
 	"l_press": ["logistics", "Press Hydraulics", "The Reclaimer works x1.3 faster per rank.", 10, 20, 1.55, 0, [["l_mag", 1]], {"press": ["x", .3]}, [2, -1]],
-	"l_hand": ["logistics", "Quick Hands", "Heave scrap into the Reclaimer 16% faster per rank.", 8, 14, 1.5, 0, [["l_mag", 1]], {"unload": ["x", .16]}, [2, -2]],
+	"l_hand": ["logistics", "Quick Hands", "Heave scrap into the Drop-off machine 16% faster per rank.", 8, 14, 1.5, 0, [["l_mag", 1]], {"unload": ["x", .16]}, [2, -2]],
 	"l_grab": ["logistics", "Wide Claws", "Pull a bigger share of the hopper out with every armful.", 5, 70, 1.75, 0, [["l_hand", 2]], {"grab": ["+", .05]}, [3, -2]],
 	"l_tip": ["logistics", "Tipping Frame", "Lift the whole hopper overhead and empty it in one go.", 1, 900, 1, 1, [["l_grab", 3]], {"tip": ["+", 1]}, [4, -3]],
 	"l_scan": ["logistics", "Survey Pulse", "+10 m scan range per rank.", 4, 36, 1.7, 0, [["l_mag", 2]], {"scan": ["+", 10]}, [2, 1]],
@@ -224,6 +224,7 @@ var slabs: Array[int] = []        ## types of packed scrap: what the big piles a
 var sorters: Array = []           ## stations of the sorting line, in the order of the belt
 var lanes := {}                   ## stream -> {"station": name, "capture": share it catches, "machine"}, in the order of the belt
 var machines := {}                ## id -> machine of the Recycling Compound
+var yard := {}                    ## where things stand along the belt, see data/yard.json: "bays" for machines, and the "stations"
 
 
 func _enter_tree() -> void:
@@ -253,7 +254,8 @@ func _enter_tree() -> void:
 		for g in s.gates:
 			if g.stream != "residue":
 				lanes[g.stream] = {"station": s.name, "capture": g.capture, "machine": g.machine}
-	for problem in compound_problems(sorters, machines):
+	yard = JSON.parse_string(FileAccess.get_file_as_string("res://data/yard.json"))
+	for problem in compound_problems(sorters, machines) + Yard.problems(yard, sorters, machines):
 		push_error("Compound data: " + problem)
 
 
@@ -297,6 +299,14 @@ static func compound_problems(stations: Array, plant: Dictionary) -> Array[Strin
 		if plant[id].get("chip_cost", 0) < 0 or plant[id].get("chips", 0) < 0:
 			out.append("%s has a wrong number of Chips" % id)
 	return out
+
+
+## The bay of a machine, or {} if it has none.
+func bay_of(machine: String) -> Dictionary:
+	for bay in yard.bays:
+		if bay.machine == machine:
+			return bay
+	return {}
 
 
 func model_path(t: int) -> String:

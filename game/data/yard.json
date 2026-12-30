@@ -1,0 +1,13 @@
+{
+ "bays": [
+  {"id": "west_1", "side": -1, "z": -3.25, "machine": "composter"},
+  {"id": "east_1", "side": 1, "z": -3.25, "machine": "foundry"},
+  {"id": "west_2", "side": -1, "z": -1.2, "machine": "shredder"},
+  {"id": "east_2", "side": 1, "z": -1.2, "machine": "glass_furnace"},
+  {"id": "west_3", "side": -1, "z": 0.85, "machine": "disassembler"},
+  {"id": "east_3", "side": 1, "z": 0.85, "machine": ""},
+  {"id": "west_4", "side": -1, "z": 2.9, "machine": ""},
+  {"id": "east_4", "side": 1, "z": 2.9, "machine": ""}
+ ],
+ "stations": {"trommel": -4.15, "magnet": -3.4, "eddy": -2.65, "optical": -1.75, "arm": 0.3, "pick": 2.3, "residue": 3.6}
+}

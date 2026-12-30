@@ -1,6 +1,6 @@
 class_name PadTravel
 extends Node
-## Travel between the Relay Pads and the Reclaimer: a short list on this player's screen. The city does not pause.
+## Travel between the Relay Pads and the Drop-off machine: a short list on this player's screen. The city does not pause.
 
 const PRIORITY := 20                 ## above throwing and animals: you stand on a pad on purpose
 const ROW := 50.0
@@ -12,24 +12,24 @@ var cur := 0
 var _opened := -1                    ## frame in which the list opened: that press must not also choose
 
 
-## The pad under this player, or the Reclaimer. INF anywhere else.
+## The pad under this player, or the Drop-off machine. INF anywhere else.
 func here() -> Vector3:
 	var w := player.world
 	if w.charge.holds(player.position):
-		return w.reclaimer.position
+		return w.dropoff.position
 	for p in w.pads:
 		if player.position.distance_to(p) < Player.PAD_R:
 			return p
 	return Vector3.INF
 
 
-## Every place to go from here: the Reclaimer first, then the districts in their usual order.
+## Every place to go from here: the Drop-off machine first, then the districts in their usual order.
 func places() -> Array[Dictionary]:
 	var w := player.world
 	var out: Array[Dictionary] = []
 	var from := here()
-	if from != w.reclaimer.position:
-		out.append({"name": "Reclaimer", "at": w.reclaimer.position, "icon": "home"})
+	if from != w.dropoff.position:
+		out.append({"name": "Drop-off", "at": w.dropoff.position, "icon": "home"})
 	for z in w.def.zones.size():
 		var i := w.pad_of.find(z)
 		if i >= 0 and w.pads[i] != from:

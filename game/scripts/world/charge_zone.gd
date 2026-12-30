@@ -67,8 +67,8 @@ func _ready() -> void:
 		for k in 8:
 			var a := TAU * (k + .5) / 8
 			var at := middle + Vector3(cos(a), 0, sin(a)) * (radius + .12)
-			var local := world.reclaimer.to_local(at)
-			if local.z > -2.2 or absf(local.x - SortBelt.X) < .8:      # the machine itself stands here, or the sorting line
+			var local := world.dropoff.to_local(at)
+			if local.z > -.5 and absf(local.x) < 3.4:      # the machine itself stands here, or the line
 				continue
 			at.y = world.height_at(at.x, at.z)
 			var n := Mats.model("res://assets/models/robots/charge_post.glb")

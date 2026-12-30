@@ -1,8 +1,8 @@
 class_name Unloader
 extends Node3D
-## Emptying the hopper is work: reach back, get a grip, heave the armful over, shove it into the press. Again.
+## Emptying the hopper is work: reach back, get a grip, heave the armful over, shove it into the Drop-off machine. Again.
 ## Player, Rig and Hands read `mode`, `u` and `side` from here. The units leave the hopper with the armful and count
-## when it drops between the drums.
+## when it lands in the machine. From there it rides the belt to the Reclaimer, see Compound.
 
 enum {IDLE, ARMFUL, TIP}
 
@@ -11,8 +11,7 @@ const TIP_TIME := 3.4                ## seconds to lift the whole hopper overhea
 const TIP_POUR := .40                ## the moment in it when the first scrap falls
 const GRIP := .38                    ## moments in the cycle, 0..1
 const LET_GO := .76
-const PLATE := Vector3(-.6, 0, -3.3) ## where to stand, in the Reclaimer's space
-const PLATE_R := 1.9
+const PLATE_R := 1.9                 ## around the middle of the steel plate, Dropoff.PLATE
 
 var player: Player
 var mode := IDLE
@@ -44,7 +43,7 @@ func _ready() -> void:
 	_guide.visible = false
 	_guide.top_level = true
 	add_child(_guide)
-	_guide.global_transform = player.world.reclaimer.global_transform.translated_local(PLATE + Vector3.UP * .16)
+	_guide.global_transform = player.world.dropoff.global_transform.translated_local(Dropoff.PLATE + Vector3.UP * .16)
 
 
 func _guide_plate(dt: float, at: Vector3) -> void:
@@ -63,17 +62,16 @@ func busy() -> bool:
 	return mode != IDLE
 
 
-## Does the robot stand on the steel plate in front of the Reclaimer?
+## Does the robot stand on the steel plate in front of the Drop-off machine?
 func on_plate() -> bool:
-	var plate := player.world.reclaimer.to_global(PLATE)
-	return Vector2(player.position.x - plate.x, player.position.z - plate.z).length() < PLATE_R + (player.rig.size - 1.0) * .6
+	return player.world.dropoff.on_plate(player.position, player.rig.size)
 
 
 ## Where the load goes, or INF when the robot does not stand at a drop-off.
 func spot() -> Vector3:
 	var w := player.world
 	if on_plate():
-		return w.reclaimer.to_global(Reclaimer.MOUTH)
+		return w.dropoff.to_global(Dropoff.MOUTH)
 	if player.near_pad:
 		for p in w.pads:
 			if player.position.distance_to(p) < 3.0:
@@ -86,7 +84,7 @@ func cycle() -> float:
 	return rhythm.cycle(CYCLE / Game.stat.unload)
 
 
-## While HOD-7 unloads, punch is the beat of the press and not a punch.
+## While HOD-7 unloads, punch is the beat of the machine and not a punch.
 func owns_punch() -> bool:
 	return not fights() and (busy() or (_air > 0 and _still > 0))
 
@@ -124,10 +122,10 @@ func _listen(dt: float, at: Vector3) -> void:
 	if not player.seat.just("punch") or at == Vector3.INF or not owns_punch() or not player.awake():
 		return
 	if rhythm.press(PressRhythm.TIP_HITS if mode == TIP else 1):
-		if mode == TIP:      # what is already in the drums counts too
+		if mode == TIP:      # what is already in the machine counts too
 			_pay(_tipped, rhythm.bonus())
 		if player.near_base:
-			player.world.reclaimer.stamp()
+			player.world.dropoff.stamp()
 		player.world.fx._fire("spark", at, 1.6)
 		Sfx.play("pickup", -3, Sfx.PENTA[mini(rhythm.chain, 5)])
 		player.cam.kick(.06)
@@ -225,7 +223,7 @@ func _armful(dt: float, at: Vector3) -> void:
 func _let_go(at: Vector3) -> void:
 	var w := player.world
 	var units := _units.duplicate()
-	var press: bool = player.near_base
+	var home: bool = player.near_base
 	armful.units = units
 	flying.append(armful)
 	armful.fly(at, func(a: Armful):
@@ -234,8 +232,8 @@ func _let_go(at: Vector3) -> void:
 		if fights():      # no beat, so nothing to keep the bonus going
 			rhythm.chain = 0
 		var near := player.position.distance_to(at) < 12
-		if press:
-			w.reclaimer.feed(a)
+		if home:
+			w.dropoff.feed(a)
 		else:
 			w.fx._fire("spark", at, 1.0)
 			a.queue_free()
@@ -305,7 +303,7 @@ func phase3() -> Vector3:
 		smoothstep(.62, LET_GO, u) * (1.0 - smoothstep(.84, 1.0, u)))
 
 
-## A bundle of scrap: in the hands, in the air, or between the drums.
+## A bundle of scrap: in the hands, in the air, or in the machine.
 class Armful extends Node3D:
 	var held := true
 	var units := PackedFloat32Array([0, 0, 0, 0, 0])
@@ -358,7 +356,7 @@ class Armful extends Node3D:
 		_dur = flight(to)
 		_land = land
 
-	## Seconds from the hands to the drums.
+	## Seconds from the hands to the machine.
 	func flight(to: Vector3) -> float:
 		return .26 + global_position.distance_to(to) * .055
 

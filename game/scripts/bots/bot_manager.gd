@@ -105,7 +105,7 @@ func _add(kind: String, n: int) -> void:
 	b.world = world
 	b.index = n
 	var a := n * 1.3 + kind.length()
-	var o := world.reclaimer.position + world.reclaimer.basis * Vector3(2.5, 0, -3.5)
+	var o := world.dropoff.to_global(Vector3(-4.2, 0, -1.5))
 	b.position = o + Vector3(cos(a), 0, sin(a)) * 1.6
 	add_child(b)
 	bots.append(b)
@@ -236,13 +236,14 @@ class Bot extends Node3D:
 				return m
 		return 0
 
+	## Beside the Drop-off machine, so that the steel plate stays free for the player.
 	func home() -> Vector3:
-		return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 + (index % 3 - 1) * .8, 0, -2.6)
+		return world.dropoff.tray(index)
 
 	## Pickers hand their scrap over piece by piece.
 	func _unload(dt: float) -> void:
 		_hit_t -= dt * Game.stat.bot_speed * eff()
-		var to := world.reclaimer.position - position
+		var to := world.dropoff.position - position
 		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
 		_ground(dt)
 		_swing = minf(1, _swing + dt * 3)
@@ -258,7 +259,7 @@ class Bot extends Node3D:
 			load_[k] -= part
 			world.press_add(k, part)
 		amount -= g
-		world.toss(position + Vector3(0, 1.0, 0), world.reclaimer.mouth(), m, true)
+		world.toss(position + Vector3(0, 1.0, 0), world.dropoff.mouth(), m, true)
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
 		if amount < .05:
@@ -272,7 +273,7 @@ class Bot extends Node3D:
 	func _deliver() -> void:
 		world.press_add_all(load_)
 		for n in 7:
-			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), world.reclaimer.mouth(), _main_material(), true)
+			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), world.dropoff.mouth(), _main_material(), true)
 		load_ = PackedFloat32Array([0, 0, 0, 0, 0])
 		amount = 0
 		if player and position.distance_to(player.position) < 25:
@@ -427,7 +428,7 @@ class Bot extends Node3D:
 			item = _find()
 			_sent = world.rally.on()
 			if item < 0:
-				_drive(home() + Vector3(4 + index, 0, -2), 1.5, dt)
+				_drive(world.dropoff.to_global(Vector3(4 + index, 0, -4)), 1.5, dt)
 				return
 		var tf := world.trash
 		var reach := tf.rad[item] + 1.3 + tier * .28

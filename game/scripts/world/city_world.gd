@@ -23,8 +23,10 @@ var flora: Node3D
 var fauna: Node3D
 var player: Node3D
 var players: Array[Player] = []       ## more than one in split screen
-var reclaimer: Reclaimer
-var charge: ChargeZone                ## around the Reclaimer
+var yard := Transform3D()             ## the space of the base: x = 0 is the belt, and it runs towards +z
+var dropoff: Dropoff                  ## where all scrap comes in
+var reclaimer: Reclaimer              ## at the other end of the belt
+var charge: ChargeZone                ## in front of the Drop-off machine
 var pad_zones: Array[ChargeZone] = []
 var shards: Shards
 var bundles: ScrapBundles
@@ -106,28 +108,7 @@ func setup(city: String) -> void:
 	await pace(.10)
 	_flush_many()
 	_flush_wreckage()
-	reclaimer = Reclaimer.new()
-	reclaimer.world = self
-	reclaimer.burned.connect(func(text: String):
-		if player and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 30:
-			fx.number(reclaimer.to_global(Vector3(2.0, 2.3, -1.0)), text, Color(1, .78, .35), true))
-	reclaimer.position = Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z)
-	reclaimer.rotation_degrees.y = def.base_yaw
-	add_child(reclaimer)
-	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
-		block(reclaimer.position + reclaimer.basis * b[0], b[1], def.base_yaw)      # body, furnace, chute
-	charge = ChargeZone.make(self, reclaimer.to_global(Vector3(-.6, 0, -2.7)), Data.CHARGE_R, true)
-	_plate()
-	for s in [-1, 1]:
-		var spot := SpotLight3D.new()
-		spot.position = reclaimer.position + reclaimer.basis * Vector3(-.6 + s * 1.6, 2.8, -1.1)
-		spot.rotation_degrees = Vector3(-35, def.base_yaw + s * -14, 0)
-		spot.light_color = Color(1, .72, .42)
-		spot.light_energy = 9
-		spot.spot_range = 17
-		spot.spot_angle = 46
-		spot.light_volumetric_fog_energy = 1.5
-		add_child(spot)
+	yard = Transform3D(Basis(Vector3.UP, deg_to_rad(def.base_yaw)), Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z))
 	fx = Fx.new()
 	add_child(fx)
 	scrap = ScrapSim.new()
@@ -145,6 +126,7 @@ func setup(city: String) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await trash.generate()
+	_build_yard()
 	await pace(.81)
 	bundles.restore()
 	flora.call("scatter_grass", Rect2(def.bounds.position - Vector2(10, 10), def.bounds.size + Vector2(20, 20)), .42, natural_at)
@@ -180,10 +162,6 @@ func setup(city: String) -> void:
 					Game.record(key).species.append(n)
 				species_arrived.emit(n))
 	Game.zone_restored.connect(_celebrate)
-	# After the trash, which is placed around what stands there already.
-	sort_belt = SortBelt.new()
-	sort_belt.world = self
-	add_child(sort_belt)
 	await pace(.96)
 	_apply_air(true)
 	# World edge: invisible walls.
@@ -215,8 +193,8 @@ func _press(dt: float) -> void:
 		var w := Game.passive_income()
 		if w > 0:
 			Game.add_watts(w)
-	Sfx.loop("press_loop", compound.queued > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
-	reclaimer.busy = compound.queued > .01
+	Sfx.loop("press_loop", compound.waiting() > .01 and player != null and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 26, -14)
+	reclaimer.busy = compound.waiting() > .01
 	compound.work(dt)
 	var n := compound.press(dt, heal)
 	if n > 0 and Game.stat.charge_on_deposit > 0:
@@ -227,7 +205,7 @@ func _press(dt: float) -> void:
 		reclaimer.bale(bale.m, clampf(log(1.0 + bale.units) / 5.0, 0, 1), "+%s W" % Game.fmt(bale.watts))
 
 
-## Before the robots leave, to another city or to the title: what the press still holds is paid now, and what they and the
+## Before the robots leave, to another city or to the title: what the press and the belt still hold is paid now, and what they and the
 ## bots carry waits here in a bundle.
 func pack_up() -> void:
 	for p in players:
@@ -263,17 +241,56 @@ func store_scrap() -> void:
 	compound.store(landing)
 
 
-## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the press.
+## Cosmetic: a piece of scrap of material m arcs from a to b. chew: it falls into the Drop-off machine.
 func toss(a: Vector3, b: Vector3, m := -1, chew := false, big := 1.0) -> void:
 	scrap.toss(a, b, m if m >= 0 else randi() % 5, chew, big)
 
 
-## The steel plate in front of the press: stand here to unload.
-func _plate() -> void:
-	var n := Mats.model("res://assets/models/robots/unload_plate.glb")
-	n.position = reclaimer.to_global(Unloader.PLATE + Vector3(0, .05, 0))
-	n.rotation.y = reclaimer.rotation.y
-	add_child(n)
+## The base: the Drop-off machine, the belt with the bays, and the Reclaimer at its end. It is built after the trash, which is placed
+## around what stands there already: anything built earlier would move it, and old saves would clear the wrong items.
+func _build_yard() -> void:
+	dropoff = Dropoff.new()
+	dropoff.world = self
+	reclaimer = Reclaimer.new()
+	reclaimer.world = self
+	for part in [[dropoff, Dropoff.AT], [reclaimer, Reclaimer.AT]]:
+		var at: Vector3 = yard * part[1]
+		part[0].position = Vector3(at.x, height_at(at.x, at.z), at.z)
+		part[0].rotation_degrees.y = def.base_yaw
+		add_child(part[0])
+	reclaimer.burned.connect(func(text: String):
+		if player and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 30:
+			fx.number(reclaimer.to_global(Vector3(2.0, 2.3, -1.0)), text, Color(1, .78, .35), true))
+	block(dropoff.to_global(Vector3(0, 1.1, -.05)), Vector3(2.7, 2.2, 1.6), def.base_yaw)
+	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
+		block(reclaimer.to_global(b[0]), b[1], def.base_yaw)      # body, furnace, chute
+	charge = ChargeZone.make(self, dropoff.to_global(Dropoff.RING), Data.CHARGE_R, true)
+	var plate := Mats.model("res://assets/models/robots/unload_plate.glb")
+	plate.position = dropoff.to_global(Dropoff.PLATE + Vector3(0, .05, 0))
+	plate.rotation.y = dropoff.rotation.y
+	add_child(plate)
+	# Two lamps at the Drop-off machine, and one at the Reclaimer that shines along the belt.
+	for lamp in [[dropoff, Vector3(-1.0, 3.4, -.1), -14.0], [dropoff, Vector3(1.0, 3.4, -.1), 14.0], [reclaimer, Vector3(-.6, 3.6, -1.6), 0.0]]:
+		var spot := SpotLight3D.new()
+		spot.position = lamp[0].to_global(lamp[1])
+		spot.rotation_degrees = Vector3(-35, def.base_yaw - lamp[2], 0)
+		spot.light_color = Color(1, .72, .42)
+		spot.light_energy = 9
+		spot.spot_range = 17
+		spot.spot_angle = 46
+		spot.light_volumetric_fog_energy = 1.5
+		add_child(spot)
+	sort_belt = SortBelt.new()
+	sort_belt.world = self
+	add_child(sort_belt)
+
+
+## The nearest place where nothing of the base stands. Saves from before the Drop-off machine can hold scrap where something stands now.
+func beside_yard(at: Vector3) -> Vector3:
+	var p := yard.affine_inverse() * at
+	if absf(p.x) > 3.6 or p.z < Dropoff.AT.z - 1.0 or p.z > Reclaimer.AT.z + 2.4:
+		return at
+	return yard * Vector3(3.8 if p.x > 0 else -3.8, p.y, p.z)
 
 
 func add_pad(zi: int) -> void:
@@ -757,6 +774,8 @@ func tree(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0, trunk_ra
 
 
 func plant(kind: String, x: float, z: float, scale_ := 1.0, yaw := -1.0) -> void:
+	if def.in_yard(x, z):
+		return
 	flora.call("add_plant", kind, Vector3(x, height_at(x, z), z), deg_to_rad(yaw if yaw >= 0 else fmod(absf(x * 57.1 + z * 31.7), 360.0)), scale_)
 
 

@@ -1158,9 +1158,7 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 ## WayFinder copies these rules: change both together.
 func collide(p: Vector3, body_r: float, step: float) -> Vector3:
 	var y := floor_height(p.x, p.z)
-	var on := world.reclaimer.to_local(p) - Unloader.PLATE
-	if absf(on.x) < 1.75 and absf(on.z) < 1.35:      # the steel plate
-		y = maxf(y, world.reclaimer.position.y + .12)
+	y = maxf(y, world.dropoff.plate_top(p))
 	var push := Vector3.ZERO
 	for o in CARDINAL:   # the broken face of a pile is a wall
 		var d: Vector2 = o * (body_r + .35)
