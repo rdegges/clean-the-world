@@ -11,6 +11,7 @@ var _ranks := {}       ## swarm upgrades the bots show
 var _finder: WayFinder
 var _asked := false                 ## the bots need a way to the rally
 var _runners: Array[Bot] = []       ## whose ways the finder works out now
+var _party := 0.0                   ## s of the party that waits until the players can see it, see Cheer
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 	Game.stats_changed.connect(sync)
 	sync.call_deferred()
 	world.rally.called.connect(_answer)
+	Game.zone_restored.connect(_celebrate)
+	world.milestones.reached.connect(func(): _party = maxf(_party, Cheer.SHORT))
 	_finder = WayFinder.new(world)      # now, because it takes a few frames' time
 
 
@@ -40,6 +43,7 @@ func _exit_tree() -> void:
 func _process(dt: float) -> void:
 	world.rally.tick(world.trash, dt)
 	_lead()
+	_cheer()
 	var ranks := Evolution.bought(false)
 	var refit := ranks != _ranks
 	_ranks = ranks
@@ -59,6 +63,23 @@ func _process(dt: float) -> void:
 		if better and mine.size():
 			_clank(player.position)
 			Game.toast.emit("%s rebuilt: %s" % [Data.BOT_EVOLVE[k].title, Evolution.mark(t)], "watts")
+
+
+func _celebrate(city: String, _zone: int) -> void:
+	if city == world.key:
+		_party = Cheer.FULL
+
+
+## The party begins once the camera is back from its flight, and never behind the title screen.
+func _cheer() -> void:
+	if _party > 0 and not world.players.any(func(p: Player): return p.flight != null or p.input_locked):
+		Cheer.party(world, bots, _party)
+		_party = 0
+
+
+## Forgets a party that has not begun yet.
+func skip_cheer() -> void:
+	_party = 0
 
 
 ## Every bot that comes hops and chirps, one shortly after the other. A picker with a full bin takes it home first.
@@ -161,6 +182,7 @@ class Bot extends Node3D:
 	var _along := 0                     ## the point of it that comes next
 	var _sent := false                  ## a breaker that a rally gave its item
 	var waits := false                  ## stands still until it knows the way, a fraction of a second
+	var cheer: Cheer                    ## while it celebrates or waits for its turn, else null
 	var _reply := -1.0                  ## s until it answers the call
 	var _middle := 0.0                  ## height of its middle, m
 	var _radius := .5                   ## m, seen from above
@@ -213,7 +235,7 @@ class Bot extends Node3D:
 		_radius = maxf(box.size.x, box.size.z) * .5
 
 	func middle() -> Vector3:
-		return position + Vector3(0, _middle, 0)
+		return position + Vector3(0, _middle, 0) + (basis * cheer.off if cheer else Vector3.ZERO)
 
 	## A bot that stays in front of a lens fades, for that camera only.
 	func _fade(dt: float) -> void:
@@ -234,7 +256,27 @@ class Bot extends Node3D:
 			if _ghost:
 				m.set_instance_shader_parameter("ghost", _ghost)
 
+	func stop_cheer() -> void:
+		if cheer:
+			cheer.end(self)
+			cheer = null
+
+	## True while it celebrates instead of working.
+	func _cheers(dt: float) -> bool:
+		if cheer == null or not cheer.step(self, dt):
+			return false
+		if kind == "hauler":
+			_spin(dt)
+		else:
+			_ground(dt)
+		if kind == "sower":
+			_walk()
+		if cheer.done():
+			stop_cheer()
+		return true
+
 	func answer(wait: float) -> void:
+		stop_cheer()      # the player comes first
 		_rush = world.rally.rush(position)
 		_way.clear()
 		_reply = wait if kind == "breaker" or amount < Game.stat.bot_bin * .95 else -1.0
@@ -347,6 +389,8 @@ class Bot extends Node3D:
 			if _reply < 0:
 				_pop = minf(_pop, .3)
 				Sfx.play_at("bot_chirp", position, -4, .95 + .05 * (index % 4))
+		if _cheers(dt):
+			return
 		if waits:
 			_vel = 0
 			_ground(dt)
@@ -596,12 +640,15 @@ class Bot extends Node3D:
 		if Vector2(d.x, d.z).length() > .6:
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-4.0 * dt))
 		rotation = Vector3(-minf(.35, _vel * .03), yaw, sin(_t * 1.7) * .04)
-		for i in 8:
-			if _parts.has("Rotor%d" % i):
-				_parts["Rotor%d" % i].rotation.y += dt * 38 * (1 if i % 2 else -1)
+		_spin(dt)
 		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:
 			if _parts.has(q[0]):
 				_parts[q[0]].rotation = Vector3(sin(_t * 1.4 + q[1]) * .12 - (.35 if state == "home" else 0.0), 0, 0)
+
+	func _spin(dt: float) -> void:
+		for i in 8:
+			if _parts.has("Rotor%d" % i):
+				_parts["Rotor%d" % i].rotation.y += dt * 38 * (1 if i % 2 else -1)
 
 	func _sower(dt: float) -> void:
 		_think -= dt
@@ -626,6 +673,9 @@ class Bot extends Node3D:
 			world.boost_heal(position.x, position.z, 7.0, .05 * eff())
 			if player and position.distance_to(player.position) < 45:
 				world.fx.life(position + Vector3(0, .4, 0))
+		_walk()
+
+	func _walk() -> void:
 		for i in 6:
 			if _parts.has("Leg%d" % i):
 				_parts["Leg%d" % i].rotation = Vector3(sin(_t * 5 + i * PI * .5) * .12, 0, cos(_t * 5 + i * PI * .5) * .08)

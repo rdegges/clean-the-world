@@ -173,13 +173,22 @@ func play(n: String, db := 0.0, pitch := 1.0, take := -1) -> void:
 
 
 func play_at(n: String, at: Vector3, db := 0.0, pitch := 1.0) -> void:
-	var s := _pick(n)
+	_play3(_pick(n), at, db, pitch * randf_range(.93, 1.07))
+
+
+## The step-th note of the pentatonic scale, which starts over after an octave. In tune: always the first variant, without a random pitch.
+func play_note(n: String, at: Vector3, step: int, db := 0.0) -> void:
+	if _banks.has(n):
+		_play3(_banks[n][0], at, db, PENTA[step % PENTA.size()])
+
+
+func _play3(s: AudioStream, at: Vector3, db: float, pitch: float) -> void:
 	if s:
 		_i3 = (_i3 + 1) % _p3.size()
 		_p3[_i3].stream = s
 		_p3[_i3].global_position = at
 		_p3[_i3].volume_db = db + 2
-		_p3[_i3].pitch_scale = pitch * randf_range(.93, 1.07)
+		_p3[_i3].pitch_scale = pitch
 		_p3[_i3].play()
 
 

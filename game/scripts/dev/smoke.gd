@@ -2194,6 +2194,9 @@ func _milestones() -> void:
 	var past: Array = Game.city_state().milestones
 	_check("milestones: nothing yet in an untouched district", past.size() == w.def.zones.size() and past[Z].is_empty())
 	var had := Game.watts
+	var heard := []
+	var hear := func(): heard.append(1)
+	ms.reached.connect(hear)
 	clear.call(.25)
 	var us := Time.get_ticks_usec()
 	var at := ms._best_ground(Z)
@@ -2222,6 +2225,8 @@ func _milestones() -> void:
 	main.player.input_locked = false
 	await _frames(5)
 	_check("milestones: three quarters is the last one, and its line waits its turn", past[Z].size() == 3 and ms.news.text != "75% cleared" and ms._waiting[-1].text == "75% cleared")
+	ms.reached.disconnect(hear)
+	_check("milestones: each one tells the robots (%d)" % heard.size(), heard.size() >= 3)
 	ms.news.clear()
 	ms._waiting.clear()
 
@@ -3453,6 +3458,90 @@ func _clear_lens(p: Player) -> void:
 	p.battery = Game.stat.battery
 	p.cam.third = third
 	p.cam.blend = 1.0 if third else 0.0
+	await _frames(2)
+
+
+## The robots celebrate the district that has just come back, and go on with their work after that.
+func _crew_cheers(p: Player) -> void:
+	var w: CityWorld = main.world
+	var bots: BotManager = main.bots
+	var kinds := ["picker", "breaker", "hauler", "sower"]
+	var crew: Array[BotManager.Bot] = []
+	for i in 5:      # one of each kind near the player, and one too far away
+		bots._add(kinds[i % 4], i)
+		var b: BotManager.Bot = bots.bots[-1]
+		b.set_process(false)      # stepped by hand
+		b.rebuild(3, false)
+		b.position = p.position + Vector3(3.0 + i * 3, 0, 0)
+		b.position.y = w.trash.floor_height(b.position.x, b.position.z) + (4.0 if b.kind == "hauler" else 0.0)
+		crew.append(b)
+	var far: BotManager.Bot = crew.pop_back()
+	far.position = p.position + Vector3(Cheer.NEAR + 5, 0, 0)
+	p.battery = Game.stat.battery
+	if p.flight:      # the one of the restoration may still run, or be over with its party
+		p.flight.skip()
+		await _until(func(): return p.flight == null, 3)
+	for b in bots.bots:
+		b.stop_cheer()
+	main._fly_over(w.key, 0)
+	bots._celebrate(w.key, 0)
+	await _frames(5)
+	_check("cheer: waits for the camera to come back", p.flight != null and bots._party == Cheer.FULL and bots.bots.all(func(b): return b.cheer == null))
+	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
+	if p.flight:
+		p.flight.skip()
+	await _until(func(): return p.flight == null, 3)
+	await _frames(3)
+	_check("cheer: then robots within 40 m join in, and no others", bots._party == 0 and crew.all(func(b): return b.cheer != null and b.cheer.seconds == Cheer.FULL) and far.cheer == null)
+	for b in bots.bots:
+		b.stop_cheer()
+
+	# Each kind on its own, in the middle of its work.
+	for time: float in [Cheer.FULL, Cheer.SHORT]:
+		_check("cheer: all four take part", Cheer.party(w, crew, time) == 4)
+		var waits := crew.map(func(b): return b.cheer._wait)
+		var notes := crew.map(func(b): return b.cheer._note)
+		_check("cheer: one after the other, the closest first, each with its own note", waits[0] == 0 and waits[1] > 0 and waits[2] > waits[1] and waits[3] > waits[2] and
+			waits[3] <= Cheer.SPREAD * time / Cheer.FULL + .001 and notes == [0, 1, 2, 3])
+		for b in crew:
+			b.cheer._wait = 0
+			b.item = 7
+			b.state = "home" if b.kind == "hauler" else "seek"
+			b.amount = 1.5
+			var at := b.position
+			var arm: float = b._parts.Arm.rotation.x if b.kind == "breaker" else 0.0
+			var high := 0.0
+			var turned := 0.0
+			var raised := 0.0
+			var steps := 0
+			while b.cheer and steps < 200:
+				b._process(1 / 60.0)
+				steps += 1
+				high = maxf(high, b.cheer.off.y if b.cheer else 0.0)
+				turned += b._model.basis.get_rotation_quaternion().get_angle()
+				if b.kind == "breaker":
+					raised = maxf(raised, b._parts.Arm.rotation.x)
+			var moved := raised > 1.0 if b.kind == "breaker" else high > (.05 if b.kind == "sower" else .3)
+			if b.kind in ["picker", "hauler"]:
+				moved = moved and turned > 1
+			_check("cheer: %s moves for %.1f s" % [b.kind, time], moved and absf(steps / 60.0 - time) < .05)
+			_check("cheer: %s goes on where it stopped" % b.kind, Vector2(b.position.x, b.position.z).is_equal_approx(Vector2(at.x, at.z)) and b.item == 7 and b.amount == 1.5 and
+				b.state == ("home" if b.kind == "hauler" else "seek") and b._model.transform.is_equal_approx(Transform3D.IDENTITY) and
+				(b.kind != "breaker" or b._parts.Arm.rotation.x == arm))
+	Cheer.party(w, crew, Cheer.FULL)
+	var party: Cheer = crew[0].cheer
+	_check("cheer: a milestone does not cut a big party short", Cheer.party(w, crew, Cheer.SHORT) == 0 and crew[0].cheer == party)
+	crew[0]._process(.3)
+	crew[0].answer(0)
+	_check("cheer: a call from the player ends it", crew[0].cheer == null and crew[0]._model.transform.is_equal_approx(Transform3D.IDENTITY))
+	for b in bots.bots:
+		b.stop_cheer()
+	w.milestones.reached.emit()
+	await _frames(2)
+	_check("cheer: a milestone starts the short one", crew.all(func(b): return b.cheer != null and b.cheer.seconds == Cheer.SHORT))
+	for b in crew + [far]:
+		bots.bots.erase(b)
+		b.queue_free()
 	await _frames(2)
 
 
@@ -5169,7 +5258,9 @@ func _run() -> void:
 	await _until(func(): return w.trash.zone_progress(0) > .97, 40)
 	Game.restore_zone(w.key, 0)
 	_check("district restores and pays a core", Game.city_state().restored[0] and Game.cores >= 1)
+	_check("cheer: a restored district calls a party", main.bots._party == Cheer.FULL)
 	await _harvest_home()
+	await _crew_cheers(p)
 	await _flight()
 	await _frames(20)
 	await _until(func(): return caps.all.all(func(c): return not c.buried or c.id >= Capsules.PER_ZONE), 5)
