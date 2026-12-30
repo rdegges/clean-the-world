@@ -19,6 +19,7 @@ var _at := {-1: Vector3.ZERO, 1: Vector3.ZERO}
 var _dir := {-1: Vector3.FORWARD, 1: Vector3.FORWARD}
 var _punch := 1.0
 var _punch_len := .5
+var _haymaker := false
 var _side := 1
 var _slam := 1.0
 var _t := 0.0
@@ -42,8 +43,9 @@ func _ready() -> void:
 	_copy()
 
 
-func punch(side: int, time: float) -> void:
+func punch(side: int, time: float, haymaker := false) -> void:
 	_side = side
+	_haymaker = haymaker
 	_punch = 0
 	_punch_len = time
 
@@ -165,14 +167,20 @@ func _process(dt: float) -> void:
 		if _punch < 1 and s == _side:
 			var w := smoothstep(0, .22, _punch) * (1.0 - smoothstep(.22, .38, _punch))
 			var h := smoothstep(.20, .38, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
-			q = q.lerp(Vector3(home.x + .10, home.y - .06, d0 * .78), w).lerp(Vector3(.15, -.33, d0 * PUNCH[_tier]), h)
+			if _haymaker:      # up past the top of the view, then down through the middle
+				q = q.lerp(Vector3(home.x - .04, .80, d0 * .90), w).lerp(Vector3(.06, -.36, d0 * PUNCH[_tier] * 1.06), h)
+				aim = aim.lerp(Vector3(-.2, .9, -.35), w).lerp(Vector3(-.10, -.50, -.9), h)
+			else:
+				q = q.lerp(Vector3(home.x + .10, home.y - .06, d0 * .78), w).lerp(Vector3(.15, -.33, d0 * PUNCH[_tier]), h)
 			var recoil := smoothstep(.39, .49, _punch) * (1.0 - smoothstep(.49, .69, _punch))
 			q.z -= d0 * .15 * recoil
-			aim = aim.lerp(Vector3(-.10, .10 + .18 * recoil, -1), h)
+			if not _haymaker:
+				aim = aim.lerp(Vector3(-.10, .10 + .18 * recoil, -1), h)
 			fast = 60.0
 		elif _punch < 1:   # the other fist pulls back a little, like a boxer
-			q.z -= .10 * sin(_punch * PI)
-			q.y -= .03 * sin(_punch * PI)
+			var far := 2.5 if _haymaker else 1.0
+			q.z -= .10 * far * sin(_punch * PI)
+			q.y -= .03 * far * sin(_punch * PI)
 		q.x *= s
 		aim.x *= s
 		q.x += _lag.x * .012

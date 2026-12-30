@@ -719,6 +719,73 @@ func _blasts_ok(p: Player) -> void:
 	p.spawn_at(spot, 0)
 
 
+## Every third punch that lands in a row is an overhand, with the time and damage of any other.
+func _haymaker_ok(p: Player, target: int) -> void:
+	var t: TrashField = main.world.trash
+	var crit: float = Game.stat.crit
+	Game.stat.crit = 0.0
+	p.cam.set_process(false)      # the kick must not move the aim, and fov_kick stays readable
+	var swings := []
+	var dealt := []
+	var waits := []
+	var fov := []
+	var swing := func(gap: float, land := true) -> void:
+		p._since_landed = gap
+		p._start_punch()
+		waits.append([p._punch_cd, p._punch_hit])
+		swings.append(p._haymaker and p.rig._haymaker and p.cam.hands._haymaker)
+		p._punch_hit = -1      # lands by hand, so that a slow machine changes nothing
+		p.combo = 0
+		p.cam._fov_kick = 0
+		var hp := t.hp[target]
+		var from := p.cam.cam.global_basis
+		if not land:
+			p.cam.cam.global_basis = Basis.looking_at(Vector3.UP, Vector3.RIGHT)
+		p._land_punch()
+		p.cam.cam.global_basis = from
+		dealt.append(hp - t.hp[target])
+		fov.append(p.cam._fov_kick)
+	p._landed = 0
+	for i in 7:
+		swing.call(INF if i == 0 else .5)
+	_check("haymaker: every third punch in a row %s" % [swings], swings == [false, false, true, false, false, true, false])
+	_check("haymaker: the same damage as any punch", dealt.all(func(d): return d > 0 and is_equal_approx(d, dealt[0])))
+	_check("haymaker: the same timing as any punch", waits.all(func(w): return w == waits[0]))
+	_check("haymaker: it kicks the view harder", fov[2] == 3.0 and fov[5] == 3.0 and fov[0] < 1 and fov[3] < 1)
+	_check("haymaker: leaves time alone", Engine.time_scale == 1.0 and p.impact._throw == Vector3.ZERO)
+	swings.clear()
+	p._landed = 2
+	for gap in [1.0, .5, .5]:
+		swing.call(gap)
+	_check("haymaker: a pause starts the count again %s" % [swings], swings == [false, false, true])
+	swings.clear()
+	p._landed = 2
+	swing.call(.5, false)
+	for i in 3:
+		swing.call(.5)
+	_check("haymaker: a miss uses it up %s" % [swings], swings == [true, false, false, true] and dealt[-4] == 0)
+	# Drawn: the fist goes up over the shoulder in both views, and only for a haymaker.
+	var high := []
+	p.set_process(false)
+	for big in [false, true]:
+		p.rig._punch = 1
+		await _until(func(): return p.cam.hands._punch >= 1, 2)
+		p.rig.punch(1, .5, big)
+		var top := -INF
+		while p.rig._punch < 1:
+			await get_tree().process_frame
+			top = maxf(top, p.rig._pose.UpperArmR.x)
+		high.append(top)
+	p.set_process(true)
+	_check("haymaker: the arm swings over the top (%.2f, %.2f)" % high, high[1] > high[0] + .3)
+	t.hp[target] = t.hp0[target]
+	p._landed = 0
+	p.combo = 0
+	Game.stat.crit = crit
+	p.cam.set_process(true)
+	await _frames(3)
+
+
 ## Heavy blows stop time for a moment, and always give it back.
 func _weight_ok(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -748,6 +815,7 @@ func _weight_ok(p: Player) -> void:
 		return
 	var power: float = Game.stat.power
 	Game.stat.power = .001
+	await _haymaker_ok(p, target)
 	p._land_punch()
 	await _frames(1)
 	_check("weight: a punch that breaks nothing leaves time alone", t.alive[target] and t.hp[target] < t.hp0[target] and Engine.time_scale == 1.0 and im._throw == Vector3.ZERO)

@@ -221,6 +221,12 @@ Street wreckage in `Data.WRECKS` can be broken like trash, but it does not count
 call it, so chain collapses, bots and falls have none. It is the only game code that sets `Engine.time_scale`, and it does so only
 with one player. Code that must run on the player's clock, such as stick aim, uses `Player.impact.real` instead of `dt`.
 
+Every third punch that lands within 0.9 s of the one before is a haymaker (`Player._haymaker`): an overhand pose in `Rig` and `Hands`, a
+lower swing sound, bigger sparks, and a stronger view kick and rumble. It is only feel: its timing and damage are those of any punch, and
+only `impact.gd` touches time. A pause or a missed haymaker starts the count again.
+
+![A normal third punch, then the haymaker in third and first person](img/haymaker.jpg)
+
 ### Weak points
 
 `world/weak_spots.gd` (`TrashField.weak`) gives each item of tier 5 and up one glowing point while a player is near. A punch on it is a critical

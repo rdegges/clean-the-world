@@ -27,6 +27,7 @@ var _pops := {}           ## module -> 0..1 progress of its rebuild moment
 var _scales := {}
 var _punch := 1.0
 var _punch_len := .5
+var _haymaker := false
 var _side := 1
 var _slam := 1.0
 var _footprint := Decal.new()
@@ -223,11 +224,13 @@ func hopper_mouth() -> Vector3:
 	return _pile.to_global(_pile.top)
 
 
-func punch(side: int, time: float) -> void:
+## A haymaker is an overhand: the fist goes up behind the head, then comes down over the front. It strikes when any punch does.
+func punch(side: int, time: float, haymaker := false) -> void:
 	_side = side
+	_haymaker = haymaker
 	_punch = 0
 	_punch_len = clampf(time * .95, .09, .55)
-	player.cam.hands.punch(side, _punch_len)
+	player.cam.hands.punch(side, _punch_len, haymaker)
 
 
 ## A steady amber rim with a soft wash inside. The decal projects it onto slopes and piles.
@@ -378,11 +381,18 @@ func _process(dt: float) -> void:
 		var S := "R" if _side > 0 else "L"
 		var w := smoothstep(0, .22, _punch) * (1.0 - smoothstep(.22, .38, _punch))
 		var hit := smoothstep(.22, .40, _punch) * (1.0 - smoothstep(.55, 1.0, _punch))
-		pu[S] = pu[S].lerp(Vector3(-.75, 0, 0), w).lerp(Vector3(1.62, 0, -_side * .20), hit)
-		fo[S] = fo[S].lerp(Vector3(1.9, 0, 0), w).lerp(Vector3(.06, 0, 0), hit)
+		if _haymaker:
+			var O := "L" if _side > 0 else "R"
+			pu[S] = pu[S].lerp(Vector3(3.0, 0, _side * .22), w).lerp(Vector3(1.30, 0, -_side * .24), hit)
+			fo[S] = fo[S].lerp(Vector3(1.1, 0, 0), w).lerp(Vector3(.05, 0, 0), hit)
+			pu[O] = pu[O].lerp(Vector3(1.35, 0, 0), w).lerp(Vector3(-.65, 0, _side * .35), hit)
+			action_lean = hit * .40 - w * .20
+		else:
+			pu[S] = pu[S].lerp(Vector3(-.75, 0, 0), w).lerp(Vector3(1.62, 0, -_side * .20), hit)
+			fo[S] = fo[S].lerp(Vector3(1.9, 0, 0), w).lerp(Vector3(.06, 0, 0), hit)
 		var recoil := smoothstep(.40, .5, _punch) * (1.0 - smoothstep(.5, .72, _punch))
 		fo[S].x += recoil * .28
-		twist = _side * (hit * .55 - w * .38 - recoil * .11)
+		twist = _side * (hit * .55 - w * .38 - recoil * .11) * (1.6 if _haymaker else 1.0)
 		k = 1.0 - exp(-38.0 * dt)
 	if p.slam_charge >= 0:
 		var c := p.slam_charge
