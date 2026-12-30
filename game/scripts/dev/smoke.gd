@@ -1307,6 +1307,15 @@ func _coop() -> void:
 		field._build_visibility()
 	b.cam.yaw = a.cam.yaw + PI
 	await _frames(5)
+	main.bots._add("hauler", 0)
+	var drone: BotManager.Bot = main.bots.bots[-1]
+	drone.set_process(false)
+	drone.position = a.cam.cam.global_position
+	for q in 6:
+		drone._fade(.1)
+	_check("co-op: a drone in front of one lens fades for that player only", is_equal_approx(drone._ghost.x, .75) and drone._ghost.y == 0)
+	main.bots.bots.erase(drone)
+	drone.queue_free()
 	field._cull_groups()
 	var hidden := 0
 	var seen_ok := true
@@ -2666,6 +2675,97 @@ func _rally(p: Player) -> void:
 	Game.stats_changed.emit()
 	p.cam.third = third
 	p.cam.blend = 1.0 if third else 0.0
+
+
+## Helpers stay out of the line between lens and robot, and carry as much as before.
+func _clear_lens(p: Player) -> void:
+	var bots: BotManager = main.bots
+	var lens := bots.lens
+	var third: bool = p.cam.third
+	var had := [p.hopper.duplicate(), p.carried]
+	p.cam.third = true
+	p.cam.tight = false
+	p.cam.blend = 1.0
+	await _frames(30)
+	var add := func(kind: String, n: int) -> BotManager.Bot:
+		bots._add(kind, n)
+		var b: BotManager.Bot = bots.bots[-1]
+		b.set_process(false)      # stepped by hand
+		b.rebuild(3, false)
+		return b
+	var crew: Array = range(4).map(func(n): return add.call("hauler", n))
+	var inside := func(b) -> bool: return lens.depth(p, b.middle(), b._radius, b.kind != "hauler") > 0
+	# All around the player, looking level and down. They get 6 s to move after each turn.
+	var blocked := 0
+	var seen := 0
+	p.carried = 0
+	for look in 8:
+		p.battery = Game.stat.battery
+		p.cam.yaw = look * TAU / 8
+		p.cam.pitch = -.12 if look % 2 else -.7
+		await _frames(4)
+		for step in 540:
+			for b in crew:
+				b._process(1 / 30.0)
+				if step >= 180:
+					seen += 1
+					blocked += int(inside.call(b))
+	_check("lens: waiting haulers stay out of the shot (%d of %d)" % [blocked, seen], ClearLens.watches(p) and seen > 0 and blocked == 0)
+	# Away from the Reclaimer with a full hopper. An overridden camera has no zone, so that is how haulers fly without all this.
+	p.cam.pitch = -.12
+	await _frames(4)
+	var trips := []
+	for free in [true, false]:
+		p.cam.override = free
+		var n := 0
+		for b in crew:
+			b._t = 0
+			b.state = "seek"
+			b.position = p.position + Vector3(0, 6, 0)
+			for step in 9000:
+				p.carried = p.capacity()
+				var was: String = b.state
+				b._process(1 / 30.0)
+				b.load_.fill(0)      # nothing gets paid
+				n += int(was == "home" and b.state == "seek")
+		trips.append(n)
+	p.cam.override = false
+	_check("lens: haulers deliver as often as without a camera in the way (%d and %d trips)" % [trips[1], trips[0]], not p.near_base and trips[0] > 20 and absf(trips[1] - trips[0]) <= trips[0] * .05)
+	# A robot on the ground that has to cross the line of sight, and one that cannot leave.
+	await _frames(4)
+	var b: BotManager.Bot = add.call("breaker", 0)
+	var eye := p.cam.cam.global_position
+	var right := p.cam.cam.global_basis.x
+	var under := Vector3(eye.x, p.position.y, eye.z)
+	b.position = under + right * .3
+	var went: float = lens.steer(-right, b.middle(), b._radius, true).dot(-right)
+	var out: float = lens.steer(right, b.middle(), b._radius, true).dot(right)
+	var back := p.cam.cam.global_basis.z
+	_check("lens: a robot on the ground turns aside and still gets closer to its goal", went > 0 and out > .99 and lens.steer(-back, b.middle(), b._radius, true).dot(right) > .3
+		and lens.steer(-back, under + right * 8, b._radius, true) == -back)
+	b._fade(.2)
+	var early := b._ghost
+	for q in 4:
+		b._fade(.1)
+	var mat: Material = b._meshes[0].material_override
+	_check("lens: after 0.3 s in the way it fades to 25%", early == Vector2.ZERO and is_equal_approx(b._ghost.x, .75) and b._ghost.y == 0 and mat == BotManager.Bot.faded_material())
+	b.position = under + right * 8
+	for q in 10:
+		b._fade(.1)
+	_check("lens: and comes back once it is out", b._ghost == Vector2.ZERO and b._meshes[0].material_override != mat)
+	# At work it goes around its item, never away from it.
+	var item := under + right * 2.0
+	b.position = under + back.slide(Vector3.UP).normalized() * .5
+	_check("lens: at work it walks around its item", absf(lens.swing(b.middle(), item, b._radius)) > 0 and lens.swing(under + right * 9, item, b._radius) == 0)
+	for q in crew + [b]:
+		bots.bots.erase(q)
+		q.queue_free()
+	p.hopper = had[0]
+	p.carried = had[1]
+	p.battery = Game.stat.battery
+	p.cam.third = third
+	p.cam.blend = 1.0 if third else 0.0
+	await _frames(2)
 
 
 ## The stations and machines, and that a mistake in them would be found.
@@ -4247,6 +4347,7 @@ func _run() -> void:
 
 	await _aim_help(p)
 	await _rally(p)
+	await _clear_lens(p)
 
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)

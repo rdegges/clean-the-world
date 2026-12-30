@@ -5,6 +5,7 @@ extends Node3D
 var world: CityWorld
 var player: Player
 var bots: Array[Bot] = []
+var lens: ClearLens
 var _tiers := {}
 var _ranks := {}       ## swarm upgrades the bots show
 var _finder: WayFinder
@@ -14,6 +15,7 @@ var _runners: Array[Bot] = []       ## whose ways the finder works out now
 
 func _ready() -> void:
 	world.bots = self
+	lens = ClearLens.new(world.players)
 	for k in Data.BOT_EVOLVE:
 		_tiers[k] = Evolution.bot_tier(k)
 	_ranks = Evolution.bought(false)
@@ -21,6 +23,13 @@ func _ready() -> void:
 	sync.call_deferred()
 	world.rally.called.connect(_answer)
 	_finder = WayFinder.new(world)      # now, because it takes a few frames' time
+
+
+## Draw a faded bot once behind the loading screen, or the first one in play would cost a long frame.
+static func warm(camera: Camera3D) -> void:
+	var m := Mats.model("res://assets/models/robots/picker_0.glb", Bot.faded_material())
+	m.position = Vector3(0, 0, -3)
+	camera.add_child(m)
 
 
 func _exit_tree() -> void:
@@ -153,6 +162,11 @@ class Bot extends Node3D:
 	var _sent := false                  ## a breaker that a rally gave its item
 	var waits := false                  ## stands still until it knows the way, a fraction of a second
 	var _reply := -1.0                  ## s until it answers the call
+	var _middle := 0.0                  ## height of its middle, m
+	var _radius := .5                   ## m, seen from above
+	var _meshes: Array[MeshInstance3D] = []
+	var _in_view := PackedFloat32Array([0, 0])      ## s in the zone of each player's lens, see ClearLens
+	var _ghost := Vector2.ZERO          ## share of it that each player's camera leaves out
 
 	func _ready() -> void:
 		_scrap_ids.resize(8)
@@ -164,18 +178,61 @@ class Bot extends Node3D:
 		if _model:
 			_model.queue_free()
 		_parts = {}
-		var mat := Mats.surf("bot", {"grime": .2, "tex_scale": 1.6})
+		var mat := Mats.surf("bot", LOOK)
 		_model = Mats.model("res://assets/models/robots/%s_%d.glb" % [kind, tier], mat)
 		add_child(_model)
 		for n in _model.find_children("*", "MeshInstance3D", true, false):
 			_parts[String(n.name)] = n
 		Fittings.mount("fit_%s_%d" % [kind, tier], _parts, Game.skills, mat)
+		_measure()
+		_meshes.assign(_model.find_children("*", "MeshInstance3D", true, false))
+		_show_ghost()
 		if _parts.has("ArmC"):
 			_ram_z = _parts.ArmC.position.z
 		if show:
 			_pop = 0
 			world.fx._fire("spark", global_position + Vector3(0, .6, 0), 1.2)
 			world.fx._fire("dust", global_position, .8)
+
+	const LOOK := {"grime": .2, "tex_scale": 1.6}
+
+	static func faded_material() -> ShaderMaterial:
+		return Mats.surf("bot_ghost", LOOK.merged({"ghostly": true}))
+
+	func _measure() -> void:
+		var box := AABB()
+		for n: String in _parts:
+			var x := Transform3D()
+			var q: Node3D = _parts[n]
+			while q != _model:
+				x = q.transform * x
+				q = q.get_parent()
+			var part: AABB = x * _parts[n].mesh.get_aabb()
+			box = box.merge(part) if box.size else part
+		_middle = box.get_center().y
+		_radius = maxf(box.size.x, box.size.z) * .5
+
+	func middle() -> Vector3:
+		return position + Vector3(0, _middle, 0)
+
+	## A bot that stays in front of a lens fades, for that camera only.
+	func _fade(dt: float) -> void:
+		var want := _ghost
+		for i in world.players.size():
+			var inside := world.bots.lens.depth(world.players[i], middle(), _radius, kind != "hauler") > 0
+			_in_view[i] = clampf(_in_view[i] + (dt if inside else -dt), 0, ClearLens.PATIENCE * 1.5)
+			var hide_ := _in_view[i] >= ClearLens.PATIENCE or inside and _ghost[i] > 0
+			want[i] = move_toward(_ghost[i], ClearLens.FADED if hide_ else 0.0, dt * ClearLens.FADED / ClearLens.FADE_TIME)
+		if want != _ghost:
+			_ghost = want
+			_show_ghost()
+
+	func _show_ghost() -> void:
+		var mat := faded_material() if _ghost else Mats.surf("bot", LOOK)
+		for m in _meshes:
+			m.material_override = mat
+			if _ghost:
+				m.set_instance_shader_parameter("ghost", _ghost)
 
 	func answer(wait: float) -> void:
 		_rush = world.rally.rush(position)
@@ -280,6 +337,7 @@ class Bot extends Node3D:
 
 	func _process(dt: float) -> void:
 		_t += dt
+		_fade(dt)
 		if _pop < 1:   # spring from small to full size
 			_pop = minf(1, _pop + dt / .8)
 			_model.scale = Vector3.ONE * (1.0 - exp(-5.0 * _pop) * cos(_pop * 13.0) * .5 * (1.0 - _pop))
@@ -319,6 +377,8 @@ class Bot extends Node3D:
 					_goal = -_goal
 		if _dodge > 0:
 			dir = (_goal + dir * .15).normalized()
+		else:
+			dir = world.bots.lens.steer(dir, middle(), _radius, true)
 		var want := atan2(-dir.x, -dir.z)
 		yaw += angle_difference(yaw, want) * (1.0 - exp(-7.0 * dt))
 		_vel = lerpf(_vel, speed, 1.0 - exp(-4.0 * dt))
@@ -445,6 +505,12 @@ class Bot extends Node3D:
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-8.0 * dt))
 			if called:
 				world.rally.spread(self, get_parent().bots, tf.pos[item], dt)
+			var turn := world.bots.lens.swing(middle(), tf.pos[item], _radius)
+			if turn:      # around the item, so it stays within reach
+				var to := tf.pos[item] - d.rotated(Vector3.UP, turn * 1.6 * dt / maxf(1, Vector2(d.x, d.z).length()))
+				if not world.is_water(to.x, to.z):
+					position.x = to.x
+					position.z = to.z
 			_ground(dt)
 			_hit_t -= dt
 			if _hit_t <= 0:
@@ -510,9 +576,9 @@ class Bot extends Node3D:
 				_deliver()
 				state = "seek"
 		else:
-			var a := _t * .5 + index * TAU / 4
 			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other
-			to = who.position + Vector3(cos(a) * orbit, 2.6 + who.rig.size + tier * .35 + index * .4, sin(a) * orbit)
+			var n := index / world.players.size()
+			to = world.bots.lens.station(who, n, _t, orbit, 2.6 + who.rig.size + tier * .35 + index * .4, _radius)
 			if position.distance_to(to) < 2.6 and loaded.call(who):
 				load_ = who.take_from_hopper(cap)
 				amount = cap
@@ -524,7 +590,7 @@ class Bot extends Node3D:
 		var dist := d.length()
 		_vel = lerpf(_vel, minf(sp, dist * 2.5), 1.0 - exp(-3.0 * dt))
 		if dist > .05:
-			position += d / dist * minf(_vel * dt, dist)
+			position += world.bots.lens.steer(d / dist, middle(), _radius, false) * minf(_vel * dt, dist)
 		position.y = maxf(position.y, world.trash.floor_height(position.x, position.z) + 2.4)
 		if Vector2(d.x, d.z).length() > .6:
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-4.0 * dt))

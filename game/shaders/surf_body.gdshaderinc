@@ -20,6 +20,11 @@ varying vec3 v_wp;
 varying flat vec2 v_code;
 varying flat vec4 v_inst;
 
+#ifdef GHOST
+instance uniform vec2 ghost = vec2(0.0);       // share left out for the camera of each player. See clear_lens.gd
+varying flat float v_ghost;
+#endif
+
 #ifdef REBUILD
 instance uniform float built = 0.0;    // 0 = ruin, 1 = whole again
 instance uniform float foot = 0.0;     // ground height
@@ -44,6 +49,13 @@ vec3 turn(vec3 v, vec3 axis, float a) {
 #endif
 
 void vertex() {
+#ifdef GHOST
+	{	// Whose camera is this? They differ in the layers of CamRig: arms 2 and body 4 of the first player, arms 8 and body 16 of the
+		// second. A split-screen camera leaves out its own body and the other's arms. The photo camera is neither, and sees all of the bot.
+		bvec4 sees = notEqual(uvec4(CAMERA_VISIBLE_LAYERS) & uvec4(2u, 4u, 8u, 16u), uvec4(0u));
+		v_ghost = sees.x ? (sees.y == sees.z ? ghost.x : 0.) : (sees.w ? 0. : ghost.y);
+	}
+#endif
 #ifdef SHARD
 	vec3 whole_v = VERTEX;
 	{
@@ -333,6 +345,9 @@ void fragment() {
 		em += mix(vec3(.42, .66, .92), vec3(1., .72, .4), smoothstep(-.4, .7, wn.y)) * edge_light * rim * ao;
 	}
 	EMISSION = em;
+#ifdef GHOST
+	if (!IN_SHADOW_PASS && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715)))) < v_ghost) discard;
+#endif
 #ifdef NEAR_FADE   // last: a dropped neighbour ruins the mip level of texture reads
 	if (!IN_SHADOW_PASS) {
 		float dith = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))));
