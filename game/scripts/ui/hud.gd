@@ -31,6 +31,8 @@ var _ready_line := ReadyLine.new()
 var _district := DistrictPanel.new()
 var _lessons: Lessons
 var _taught := false           ## the line on the screen is that of _lessons
+var _flow := WattsFlow.new()
+var _pop := 0.0                ## the total just reached 10, 100, 1000 ...
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -44,8 +46,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_to_group("hud")
 	_watts = Game.watts
-	Game.watts_changed.connect(func(_v, d):
-		if d > 0: _pulse = 1.0)
+	Game.watts_changed.connect(func(v, d):
+		if d > 0:
+			_pulse = 1.0
+			if WattsFlow.tenfold(v - d, v):
+				_pop = 1.0)
 	Game.cores_changed.connect(func(_v, d):
 		if d > 0: _core_pulse = 1.0)
 	Game.os_installed.connect(func(tier):
@@ -69,6 +74,9 @@ func bind(w: CityWorld, p: Player) -> void:
 	_district = DistrictPanel.new()
 	_lessons = Lessons.new(p)
 	_taught = false
+	_flow = WattsFlow.new()
+	if not w.reclaimer.burned.is_connected(_on_burned):
+		w.reclaimer.burned.connect(_on_burned)
 	for o in w.players:
 		if o != p:
 			partner = o
@@ -114,6 +122,11 @@ func welcome(gain: float) -> void:
 	card("WELCOME BACK", "+%s W" % Game.fmt(gain), "%s is %d%% alive" % [Data.CITIES[world.key].title.capitalize(), int(world.heal * 100)], UiKit.LIFE)
 
 
+func _on_burned(watts: float, at: Vector3) -> void:
+	if is_instance_valid(player) and player.position.distance_to(at) < WattsFlow.REACH:
+		_flow.pay(watts, WattsFlow.seen(player.cam.cam, at))
+
+
 func _on_zone(key: String, z: int) -> void:
 	var zn: Dictionary = world.def.zones[z]
 	var full: bool = Game.zones_restored(key) == world.def.zones.size()
@@ -134,6 +147,9 @@ func _process(dt: float) -> void:
 	if absf(_watts - Game.watts) < 1:
 		_watts = Game.watts
 	_pulse = maxf(0, _pulse - dt * 2.5)
+	_pop = maxf(0, _pop - dt * 1.6)
+	if not get_tree().paused:
+		_flow.tick(dt)
 	_core_pulse = maxf(0, _core_pulse - dt * .8)
 	_chip_pulse = maxf(0, _chip_pulse - dt * .8)
 	_flash = maxf(0, _flash - dt * .7)
@@ -257,10 +273,15 @@ func _draw() -> void:
 	_scrim(Rect2(0, H - 220, 640, 220), 2)
 	# --- top left: currencies
 	var wc := UiKit.AMBER.lerp(Color(1, .95, .8), _pulse)
-	draw_texture_rect(UiKit.icon("coin", wc), Rect2(M, M - 6, 44, 44), false)
-	_text(Vector2(M + 56, M + 32), Game.fmt(_watts), 46, wc, 0, _fb)
-	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(46 * Game.settings.text_scale)).x
+	var coin := Rect2(M, M - 6, 44, 44)
+	draw_texture_rect(UiKit.icon("coin", wc), coin.grow(4 * _flow.bump + 6 * _pop), false)
+	var ws := int(46 * (1.0 + .4 * _pop * _pop))
+	_text(Vector2(M + 56, M + 32), Game.fmt(_watts), ws, wc, 0, _fb)
+	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(ws * Game.settings.text_scale)).x
 	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
+	var sx := M + 80 + ww + _f.get_string_size("W", 0, -1, int(26 * Game.settings.text_scale)).x
+	_flow.draw_sum(self, Vector2(sx, M + 32), (W - _compass_width()) * .5 - 20 - sx)
+	_flow.draw_sparks(self, coin.get_center())
 	var ly := M + 76
 	var cx := M      # Cores and Chips share a line
 	if Game.cores > 0 or Game.os > 1 or Game.total_restored() > 0:
@@ -507,9 +528,13 @@ func _richest(i: int) -> void:
 	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18 + side * 12, tip - dir * 18 - side * 12]), col)
 
 
+func _compass_width() -> float:
+	return 340.0 if partner else 560.0
+
+
 ## Thin bearing strip: the Drop-off machine, districts, relay pads.
 func _compass(W: float, M: float) -> void:
-	var cw := 340.0 if partner else 560.0
+	var cw := _compass_width()
 	var cx := W * .5
 	var y := M + 8
 	draw_rect(Rect2(cx - cw / 2, y + 14, cw, 1.5), Color(1, 1, 1, .16))

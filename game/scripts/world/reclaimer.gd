@@ -4,7 +4,7 @@ extends Node3D
 ## become power. Robots bring blocks to one of its two hearths. A chain of presses on the beat at the Drop-off machine heats it up.
 ## Only for show. CityWorld keeps the books.
 
-signal burned(text: String)
+signal burned(watts: float, at: Vector3)      ## scrap or a block became power here
 
 const DOOR := Vector3(.78, .86, -.62)        ## bale inside the body
 const CHUTE := Vector3(1.30, .72, -.9)
@@ -162,10 +162,10 @@ func vent() -> void:
 	Sfx.play_at("fuse", to_global(STACK), -4, .7)
 
 
-## Press a bale of material m. value is the text shown when it burns, amount 0..1 is its size.
-func bale(m: int, amount: float, value: String) -> void:
+## Press a bale of material m, which pays `watts` when it burns. amount 0..1 is its size.
+func bale(m: int, amount: float, watts: float) -> void:
 	if _bales.size() > 5:
-		burned.emit(value)
+		burned.emit(watts, to_global(FIRE))
 		return
 	var n := MeshInstance3D.new()
 	n.mesh = Mats.mesh("res://assets/models/robots/bale_%s.glb" % Data.MATERIALS[m])
@@ -176,7 +176,7 @@ func bale(m: int, amount: float, value: String) -> void:
 	add_child(n)
 	_ram = 0.0
 	_stamp = true
-	_bales.append({"n": n, "t": -.30, "value": value})
+	_bales.append({"n": n, "t": -.30, "watts": watts})
 
 
 func _process(dt: float) -> void:
@@ -259,7 +259,7 @@ func _process(dt: float) -> void:
 				b.lit = true
 				world.fx._fire("spark", to_global(FIRE + Vector3(-.35, .4, 0)), 2.0)
 				Sfx.play_at("slam", to_global(FIRE), -16, 1.7)
-				burned.emit(b.value)
+				burned.emit(b.watts, to_global(FIRE))
 			if u >= 1.0:
 				n.queue_free()
 				_bales.remove_at(i)
