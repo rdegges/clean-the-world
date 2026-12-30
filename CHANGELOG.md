@@ -2,6 +2,22 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## [0.43.0] - 2026-12-30
+
+HOD-7 shows more of itself: a winch drags it home when the battery dies, Ground Slam builds up power as you hold it, and it fidgets when you leave it alone. The compass names the districts, a nearly full rack glows, and the settings are on four tabs.
+
+- **Added:** you see how HOD-7 gets home when its battery dies. It slumps, a cable takes its foot, and it is dragged away on its back with sparks and dust. Then it drops onto the steel plate of the Drop-off machine and reboots. The time it takes, the load you lose and the battery you wake up with are the same as before.
+- **Added:** you can see, hear and feel Ground Slam charge. A hum rises, dust and sparks fly to the fists, and the controller rumbles. When the charge is full, a ping plays, the rings flash white, and the camera and the arms tremble until you let go. The slam leaves a glowing crack for about two seconds. "Camera shake" scales the tremble of the camera. Battery cost, timing and damage are the same as before.
+- **Added:** Kinetic Wave answers when it is not ready, or when the battery cannot power it. You hear a dull click, and its icon shakes with a red border.
+- **Added:** HOD-7 fidgets when you leave the controls alone. After 7 seconds it wipes its lens, looks at its fists, taps a foot, shakes out the hopper or follows a bird. In rain it may hold out a palm, and on healed land it may look at the sky. Any input ends the act at once. It happens only in third person, and does not change battery use or charging.
+- **Changed:** the compass shows each district as a ring that fills as you clear it, and as a leaf when it is restored. The unrestored district nearest the centre of your view has its name and distance.
+- **Added:** a rack with 9 or more blocks glows at the edges in the colour of its material, brightest when it is full at 12. Within 12 m, a label shows what waits there and what it pays, for example "12 metal ingots, 180 W". You do not see the labels while you carry a block. Two soft notes play when a machine fills its rack.
+- **Changed:** the settings are on four tabs: Sound, Picture, Controls and Comfort. Switch with LB and RB, or Q and E. The text is larger, and one line explains the setting in focus. Sound effects plays a punch at each step, and Rumble shakes the controller when you turn it on.
+- **Added:** "Reset this tab" puts the settings of the open tab back to their defaults. On Picture, that includes full screen.
+- **Changed:** two settings that did nothing, `gyro` and `hold_punch`, are gone from the settings file. Older settings files load as before.
+
+![HOD-7 left alone: before, then with a palm out in the rain, and shaking out its hopper](docs/img/idle_acts.jpg)
+
 ## [0.42.0] - 2026-12-30
 
 The base shows what your work brings: the furnace heats up as you unload, Watts fly to your counter, and new machines are put together in front of you. A line on the HUD names the upgrade you work toward.
