@@ -2476,6 +2476,13 @@ func _rally(p: Player) -> void:
 	p.denied.connect(hear)
 	var goal := -1
 	var stand := Vector3.ZERO
+	p.cam.third = false
+	p.cam.blend = 0
+	var aim := func(i: int) -> void:
+		var to := t.center(i) - p.cam.cam.global_position
+		p.cam.yaw = atan2(-to.x, -to.z)
+		p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	var finder := WayFinder.new(w)
 	for i in t.count:      # a wreck in plain view, out of reach of a punch
 		if goal >= 0:
 			break
@@ -2485,27 +2492,39 @@ func _rally(p: Player) -> void:
 			var from := t.pos[i] + Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 8) * (t.rad[i] + 12.0)
 			from.y = t.floor_height(from.x, from.z)
 			var eye := from + Vector3(0, 1.6, 0)
-			if not w.is_water(from.x, from.z) and absf(from.y - t.pos[i].y) < 1.0 and Rally.pick(w, eye, eye.direction_to(t.center(i)), 30) == i:
-				goal = i
-				stand = from
-				break
+			var back := from + (from - t.pos[i]).normalized() * 6.0      # where the bots will wait
+			# An open place: what lies close by would push the robot aside, or hang between it and the sky.
+			if w.is_water(from.x, from.z) or w.is_water(back.x, back.z) or not w.def.bounds.grow(-10).has_point(Vector2(back.x, back.z)) or not t.near(from, 3.5).is_empty() or absf(from.y - t.pos[i].y) >= 1.0 or Rally.pick(w, eye, eye.direction_to(t.center(i)), 30) != i:
+				continue
+			# The robot has grown with its upgrades, so what counts is the view from its own eyes.
+			p.battery = Game.stat.battery
+			p.spawn_at(from, 0)
+			for k in 40:
+				aim.call(i)
+				await _frames(1)
+			if not t.alive[i] or Vector2(p.position.x - from.x, p.position.z - from.z).length() > .1 or Rally.pick(w, p.cam.aim_from(), p.cam.aim_dir(), 40) != i:
+				continue
+			var mid := t.center(i)
+			finder.find_all(t, [back, mid + (from - t.pos[i]).normalized() * (Rally.AREA + 6.0)] as Array[Vector3], mid)      # the pickers start further out
+			await _until(func(): return not finder.busy(), 5)
+			if finder.busy() or finder.ways.any(func(way): return way.is_empty() or way.size() * WayFinder.STEP > 40):      # walled in
+				continue
+			goal = i
+			stand = from
+			break
+	finder.finish()
 	_check("rally: finds a wreck far out of reach of a punch", goal >= 0)
 	if goal < 0:
 		return
 	var eyes := stand + Vector3(0, 1.6, 0)
 	_check("rally: not beyond its range, and never the sky", Rally.pick(w, eyes, eyes.direction_to(t.center(goal)), 4) != goal and Rally.pick(w, eyes, Vector3.UP, 60) == -1)
-	p.cam.third = false
-	p.cam.blend = 0
-	p.spawn_at(stand, 0)
 	p.battery = Game.stat.battery
 	var hold := func(s: float) -> void:
 		for on in [false, true]:
 			_hold_button(JOY_BUTTON_LEFT_SHOULDER, on)
 			var from := Time.get_ticks_msec()
 			while Time.get_ticks_msec() - from < (s * 1000 if on else 100.0):
-				var to := t.center(goal) - p.cam.cam.global_position
-				p.cam.yaw = atan2(-to.x, -to.z)
-				p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+				aim.call(goal)
 				await _frames(1)
 		_hold_button(JOY_BUTTON_LEFT_SHOULDER, false)
 		await _frames(3)
@@ -2519,8 +2538,13 @@ func _rally(p: Player) -> void:
 	Game.stat.scan = 40.0
 	Game.stats_changed.emit()
 	var crew: Array = main.bots.bots.filter(func(b): return b.kind in ["breaker", "picker"])
+	var bin: float = Game.stat.bot_bin
+	Game.stat.bot_bin = 1e6      # a picker that fills its bin before the call would go home first
 	for b in crew:      # some way off, busy with their own things
 		b.position = stand + (stand - t.pos[goal]).normalized() * 6.0
+		b.amount = 0
+		b.load_.fill(0)
+		b.state = "seek"
 	t._marked.clear()
 	p.scan_cd = 0
 	await hold.call(.2)
@@ -2534,7 +2558,9 @@ func _rally(p: Player) -> void:
 		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
 	t.hp[goal] = 1e5      # it must outlast this check
 	await _until(func(): return crew.all(func(b): return b._rush == 0), 12)
-	_check("rally: they run there (%.1f s left)" % r.left, r.left > Rally.TIME - 9 and crew.all(func(b): return r.reached(b.position)))
+	# The first ones there may already be after scrap that lies around it.
+	_check("rally: they run there (%.1f s left)" % r.left, r.left > Rally.TIME - 9 and crew.all(func(b): return b._rush == 0 and b.position.distance_to(r.at) < r.size + Rally.AREA + 4))
+	Game.stat.bot_bin = bin
 	var breakers := crew.filter(func(b): return b.kind == "breaker")
 	var pickers := crew.filter(func(b): return b.kind == "picker")
 	await _until(func(): return r.left < Rally.TIME - 10, 10)
