@@ -185,6 +185,13 @@ fewest obstacles.
 the headlamp that `Rig` reads from `lamp()`. One phase drives all three, from 1 to 2.5 beats per second. Keep it below 3 flashes per second.
 "Camera shake" scales the dips, and the battery assist turns everything off.
 
+## Shutdown
+
+`Player._shutdown()` decides what a flat battery costs and how long it takes (3.2 s). `player/winch.gd` only shows it: HOD-7 slumps, a
+cable from the Drop-off machine takes its foot and drags it off on its back, and at `Winch.CUT` the HUD goes black. The slide is worked out once,
+in `Winch._plan()`, and `Player._physics_process()` stands still meanwhile. The camera of that player alone moves, so nothing changes for
+the other one in split screen.
+
 ## Meeting animals
 
 `world/fauna.gd` steers every animal. Each has a distance (`flee`) at which it runs from a robot. `player/greeting.gd` measures how calm its robot is:

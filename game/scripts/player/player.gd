@@ -75,6 +75,7 @@ var way_home: WayHome
 var low_power: LowPower
 var hopper_full: HopperFull
 var impact := Impact.new()
+var winch := Winch.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
 var dive := Dive.new()
@@ -146,6 +147,8 @@ func _ready() -> void:
 	add_child(cam)
 	perch.player = self
 	add_child(perch)
+	winch.player = self
+	add_child(winch)
 	carry.player = self
 	add_child(carry)      # after the rig and the camera, which it follows
 	interact.add(carry.offer)
@@ -211,6 +214,8 @@ func _notification(what: int) -> void:
 
 func _physics_process(dt: float) -> void:
 	prev_pos = position
+	if winch.pulls():
+		return
 	_fit_body()
 	var wish := Vector2.ZERO if locked() else seat.move()
 	var dir := Vector3(wish.x, 0, wish.y).rotated(Vector3.UP, cam.yaw)
@@ -692,6 +697,7 @@ func _shutdown() -> void:
 	dive.stop()
 	Sfx.play("shutdown", 0)
 	seat.rumble(.5, .2, .8)
+	winch.start()
 	shutdown_started.emit()
 	if Game.stat.blackbox <= 0:
 		var drop := ScrapSim.Recovery.new()
@@ -705,7 +711,12 @@ func _shutdown() -> void:
 	await get_tree().create_timer(3.2, false).timeout
 	if not is_inside_tree():
 		return
+	winch.stop()
 	spawn_at(base_spot(), cam.yaw)
+	position.y += Winch.DROP      # the winch lets go above the plate
+	prev_pos = position
+	_vy = 0
+	_air = true
 	battery = Game.stat.battery * .5
 	dead = false
 	load_changed.emit()
