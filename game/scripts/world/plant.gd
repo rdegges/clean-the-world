@@ -22,8 +22,14 @@ var top := Vector3.ZERO                    ## where the number for the biogas or
 var tone := 1.2                            ## pitch of the sound of a new block
 var blocks: Array[MeshInstance3D] = []     ## a pool, one for each place on the rack
 var state := -1
+var arrival: PlantArrival                  ## while its parts drop in and are put together
 var _shown := -1                           ## how many blocks the rack was last set to
+var _stood := false                        ## it was built when the books were last looked at
+var _green := false                        ## the light is green for the first turns, whatever the state
 var _light: MeshInstance3D
+var _frame: MeshInstance3D                 ## the mesh with the most shapes, all that stands still
+var _frame_shapes: Array[Array] = []       ## what it was made of: arguments of _add()
+var _shapes: Array[Array] = []             ## since the last _show()
 var _slide := 0.0                          ## seconds until the newest block lies still
 var _st: SurfaceTool
 
@@ -32,7 +38,9 @@ func _ready() -> void:
 	_start()
 	_build()
 	_st = null
+	_on_state()      # nothing glows yet
 	line.world.compound.finished.connect(_on_finished)
+	_stood = Game.compound.machines.has(id)      # a machine from the save is just there
 	refresh()
 
 
@@ -61,16 +69,42 @@ func _on_finished(which: String, gas: float) -> void:
 		line.world.fx.chips(to_global(top), int(Data.machines[id].chips))
 
 
+## Puts the machine together in front of the player, after `wait` seconds. refresh() calls this for every machine that is new in the books.
+func arrive(wait := 0.0) -> void:
+	_stood = true
+	if arrival:
+		return
+	arrival = PlantArrival.new(self, wait)
+	line.add_child(arrival)
+	line.running = true
+	refresh()
+
+
+## Ends the show, if it still runs.
+func settle() -> void:
+	if arrival:
+		arrival.finish()
+
+
 ## Shows what the books say.
 func refresh() -> void:
-	visible = Game.compound.machines.has(id)
-	if not visible:
+	var stands: bool = Game.compound.machines.has(id)
+	if stands and not _stood:
+		arrive()
+	elif not stands and arrival:
+		arrival.queue_free()
+		arrival = null
+	_stood = stands
+	visible = stands and (arrival == null or arrival.done)
+	if not stands:
 		return
 	var compound := line.world.compound
 	var now := RUNS if Game.compound.machines[id].load > 0 else FULL if compound.stocked(id) else IDLE
+	if now != state or _green != (arrival != null):
+		_green = arrival != null
+		_light.material_override = line.lamp(Compound.OPEN if _green else [Compound.SHUT, Compound.OPEN, Compound.FULL][now])
 	if now != state:
 		state = now
-		_light.material_override = line.lamp([Compound.SHUT, Compound.OPEN, Compound.FULL][now])
 		_on_state()
 	var there := compound.on_rack(id).size()
 	if there != _shown:
@@ -86,7 +120,7 @@ func _process(dt: float) -> void:
 	refresh()
 	if not visible or not line.running:
 		return
-	if state == RUNS:
+	if state == RUNS or arrival:
 		_work(dt)
 	var newest := mini(_shown, blocks.size()) - 1
 	if _slide > 0 and newest >= 0:
@@ -103,6 +137,7 @@ func place(i: int) -> Vector3:
 ## Adds a shape in the look of the other models: layer as in tools/blender/kit.py, 0 paint, 2 steel, 3 plastic, 4 rubber, 7 brick,
 ## 11 organic. A code from .5 to .74 glows.
 func _add(shape: PrimitiveMesh, at: Transform3D, color: Color, layer := 2, code := .15) -> void:
+	_shapes.append([shape, at, color, layer, code])
 	var arr := shape.get_mesh_arrays()
 	for i in arr[Mesh.ARRAY_INDEX]:
 		_st.set_normal((at.basis * arr[Mesh.ARRAY_NORMAL][i]).normalized())
@@ -157,11 +192,36 @@ func _show(at := Vector3.ZERO, shadows := true) -> MeshInstance3D:
 	if not shadows:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+	if _shapes.size() > _frame_shapes.size():
+		_frame = n
+		_frame_shapes = _shapes
 	_start()
 	return n
 
 
+## Copies of all the machine is made of, for its arrival: each shape of the frame by itself, what moves in one piece, and last the light,
+## which is out.
+func parts() -> Array[MeshInstance3D]:
+	var out_: Array[MeshInstance3D] = []
+	for shape in _frame_shapes:
+		_start()
+		_add.callv(shape)
+		var n := MeshInstance3D.new()
+		n.mesh = _st.commit()
+		n.material_override = _frame.material_override
+		n.transform = _frame.transform
+		out_.append(n)
+	_st = null
+	for n in get_children():
+		if n is MeshInstance3D and n.visible and n != _frame and n != _light and not n in blocks:
+			out_.append(n.duplicate())
+	out_.append(_light.duplicate())
+	out_[-1].material_override = line.lamp(Compound.MISSING)
+	return out_
+
+
 func _start() -> void:
+	_shapes = []
 	_st = SurfaceTool.new()
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -170,6 +230,11 @@ func _start() -> void:
 func _foot(at: Vector3) -> float:
 	var spot := to_global(at)
 	return line.world.height_at(spot.x, spot.z) - to_global(Vector3.ZERO).y - .3
+
+
+## Height of the slab of its bay.
+func ground() -> float:
+	return _foot(Vector3.ZERO) + .36
 
 
 ## A post from the ground up to this point.

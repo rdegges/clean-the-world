@@ -1741,8 +1741,19 @@ func _coop() -> void:
 	_check("co-op: the lanes are shared", Game.compound.lanes.organics != before)
 	await _press(JOY_BUTTON_B, 2)
 	_check("co-op: and both go on", not menus.is_open() and not get_tree().paused)
+	# A machine arrives without taking the camera from anybody.
+	var had_watts := Game.watts
+	var had_chips := Game.chips
+	Game.watts = 1e4
+	Game.chips = 20
+	main._open_screen("compound")
+	await _frames(3)
+	menus._root.find_children("*", "CompoundScreen", true, false)[0].plants.shredder.build.grab_focus()
+	await _press(JOY_BUTTON_A, 1)
+	_check("co-op: a new machine arrives, and both play on", not menus.is_open() and not get_tree().paused and main.world.sort_belt.plants.shredder.arrival != null and [a, b].all(func(q): return q.flight == null and not q.locked() and not q._air))
+	Game.watts = had_watts
+	Game.chips = had_chips
 	# Both take a block from one rack. The two are worth the same, but they are two.
-	Game.compound.machines.shredder = Game.new_machine()
 	for i in 3:
 		Game.compound.machines.shredder.blocks.append({"units": 20.0, "watts": 26.0})
 	var shredder: Plant = main.world.sort_belt.plants.shredder
@@ -3729,6 +3740,7 @@ func _compound() -> void:
 	await _belt_gates(line)
 	await _composter_stands(line)
 	await _machines_stand(line)
+	await _machine_arrives(line)
 	await _burn_blocks()
 	await _compound_screen()
 	Game.compound.lanes.steel = "burn"
@@ -4471,6 +4483,7 @@ func _machines_stand(line: SortBelt) -> void:
 		var seen := func(): return plant.blocks.filter(func(n): return n.visible).size()
 		Game.compound.machines[id] = Game.new_machine()
 		await _until(func(): return gates.all(func(g): return g.flap.rotation.z < -1.8), 3)
+		plant.settle()
 		var idle: bool = plant.visible and plant.state == Plant.IDLE and gates.all(func(g): return g.state == Compound.OPEN)
 		var it: Dictionary = Game.compound.machines[id]
 		it.load = 20.0
@@ -4487,6 +4500,71 @@ func _machines_stand(line: SortBelt) -> void:
 		Game.compound.machines.erase(id)
 	await _frames(3)
 	_check("machines: and are gone again", line.plants.values().all(func(n): return not n.visible))
+
+
+## A machine that is new in the books is put together from its parts. It counts from the first moment.
+func _machine_arrives(line: SortBelt) -> void:
+	var c: Compound = main.world.compound
+	for id in line.plants:
+		var plant: Plant = line.plants[id]
+		var spec: Dictionary = Data.machines[id]
+		Game.compound.machines[id] = Game.new_machine()
+		await _until(func(): return plant.arrival != null, 1)
+		var show := plant.arrival
+		if show == null:
+			_check("arrival: the %s has one" % id, false)
+			continue
+		var count := show._parts.size()
+		var frame := AABB()
+		var copies := plant.parts()
+		for i in plant._frame_shapes.size():      # the parts lie where the machine has them
+			frame = copies[i].get_aabb() if i == 0 else frame.merge(copies[i].get_aabb())
+		for n in copies:
+			n.free()
+		var fits := frame.is_equal_approx(plant._frame.get_aabb())
+		_check("arrival: the %s comes in %d parts, the light last" % [id, count], not plant.visible and count > 20 and fits
+			and show._parts[-1].n.material_override == line.lamp(Compound.MISSING) and show._parts.all(func(q): return q.lands <= PlantArrival.BUILD))
+		var stream: String = spec.accepts[0]
+		var had: String = Game.compound.lanes[stream]
+		Game.compound.lanes[stream] = "machine"
+		var works: bool = c.gate(stream) == Compound.OPEN
+		main.world.press_add(Data.MATERIALS.find(Data.STREAMS[stream].material), 200.0)
+		await _frames(5)
+		_check("arrival: the %s works meanwhile" % id, works and plant.arrival == show and not show.done and Game.compound.machines[id].load > 0 and plant.state == Plant.RUNS)
+		Game.compound.lanes[stream] = had
+		Game.compound.machines.erase(id)
+		await _frames(3)
+		_check("arrival: and ends with the machine", plant.arrival == null and not plant.visible)
+	var fresh := Foundry.new()
+	fresh.line = line
+	line.add_child(fresh)
+	_check("arrival: no part glows before there is scrap", not fresh._melt.visible and not fresh.visible)
+	fresh.queue_free()
+	var shredder: Shredder = line.plants.shredder
+	Game.compound.machines.shredder = Game.new_machine()
+	await _until(func(): return shredder.arrival != null, 1)
+	var t0 := Time.get_ticks_msec()
+	await _until(func(): return shredder.visible, 6)
+	var took := (Time.get_ticks_msec() - t0) * .001
+	var turned := shredder._shafts[0].rotation.z
+	await _frames(5)
+	_check("arrival: after %.1f s the light turns green and the shafts turn, without scrap" % took, took > 2.2 and took < 3.5 and shredder.arrival != null and shredder.state == Plant.IDLE
+		and shredder._light.material_override == line.lamp(Compound.OPEN) and shredder._shafts[0].rotation.z > turned)
+	await _until(func(): return shredder.arrival == null, 3)
+	await _frames(2)
+	turned = shredder._shafts[0].rotation.z
+	await _frames(5)
+	_check("arrival: then it waits for scrap", shredder.arrival == null and shredder.visible and shredder._light.material_override == line.lamp(Compound.SHUT) and shredder._shafts[0].rotation.z == turned)
+	# As when a city loads: the machine is in the save already.
+	var loaded := Shredder.new()
+	loaded.line = line
+	line.add_child(loaded)
+	await _frames(2)
+	_check("arrival: a machine from the save is just there", loaded.visible and loaded.arrival == null)
+	loaded.queue_free()
+	Game.compound.machines.erase("shredder")
+	await _until(func(): return c.queued <= 0, 1)
+	await _frames(3)
 
 
 ## In front of the rack of a machine, looking at it.
@@ -4582,6 +4660,7 @@ func _composter_stands(line: SortBelt) -> void:
 	Game.compound.machines.composter = Game.new_machine()
 	Game.compound.lanes.organics = "machine"
 	await _until(func(): return gate.flap.rotation.z < -1.8, 3)
+	it.settle()
 	_check("composter: stands there once it is built, with an open gate", it.visible and gate.state == Compound.OPEN and it.state == Composter.IDLE and _on_rack(line) == 0)
 	w.press_add(0, 50.0)
 	await _frames(3)
@@ -4750,9 +4829,10 @@ func _compound_screen() -> void:
 	_check("compound screen: Interact opens it and stops the city", menus.stack == ["compound"] and get_tree().paused and not p.travel.open)
 	if menus.stack != ["compound"]:
 		return
-	var screen: CompoundScreen = menus._root.find_children("*", "CompoundScreen", true, false)[0]
-	var on := func(s: String) -> bool: return screen.rows[s].has_focus()
-	var shown := func(s: String) -> Array: return screen._cells[s].map(func(l): return l.text)
+	var find := func() -> CompoundScreen: return menus._root.find_children("*", "CompoundScreen", true, false)[0]
+	var screen: CompoundScreen = find.call()
+	var on := func(s: String) -> bool: return find.call().rows[s].has_focus()
+	var shown := func(s: String) -> Array: return find.call()._cells[s].map(func(l): return l.text)
 	_check("compound screen: a row for each lane, starting on the first", screen.rows.keys() == ["organics", "steel", "nonferrous", "polymers", "glass", "ewaste"] and on.call("organics"))
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("compound screen: down goes to the next lane, and opens no map", on.call("steel") and menus.stack == ["compound"])
@@ -4782,8 +4862,19 @@ func _compound_screen() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("compound screen: with them, down leads to its button", plant.build.has_focus())
 	await _press(JOY_BUTTON_A)
-	_check("compound screen: A builds it, and leads to its lane", Game.watts == 50 and Game.compound.machines.has("composter") and on.call("organics") and not plant.build.visible
-		and shown.call("organics").slice(1) == ["Composter: ready", "30% routed, 70% burned"])
+	var stands: Plant = w.sort_belt.plants.composter
+	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.watts == 50 and Game.compound.machines.has("composter") and not menus.is_open()
+		and not get_tree().paused and p.flight != null and stands.arrival != null and not stands.visible)
+	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: any button skips to the finished machine", stands.visible and p.flight != null and p.flight._legs.has("back") and not menus.is_open())
+	await _until(func(): return p.flight == null, 3)
+	_check("compound screen: and the player has the controls again", p.flight == null and not p.locked() and not p._air)
+	main._open_screen("compound")
+	await _frames(3)
+	screen = find.call()
+	plant = screen.plants.composter
+	_check("compound screen: shows the Composter in its lane", not plant.build.visible and shown.call("organics").slice(1) == ["Composter: ready", "30% routed, 70% burned"])
 	_check("compound screen: shows an empty Composter", plant.info.text == "Composter:   Input 0 / 120      Batch: waits for 20 units      Compost bricks 0 / 12, worth 0 W")
 	Game.compound.machines.composter = _some_compost()
 	screen.refresh()
@@ -4798,13 +4889,18 @@ func _compound_screen() -> void:
 	Game.chips = 21
 	screen.refresh()
 	screen.rows.ewaste.grab_focus()
-	var costs := 0.0
-	for id in screen.plants:
+	for id in screen.plants.keys():
 		screen.plants[id].build.grab_focus()
+		var due: float = Game.watts - Data.machines[id].cost
 		await _press(JOY_BUTTON_A)
-		costs += Data.machines[id].cost
-		_check("compound screen: builds the %s, and leads to its lane" % id, Game.compound.machines.has(id) and is_equal_approx(Game.watts, 1e4 - costs) and screen.plants[id].info.visible
-			and on.call(Data.lanes.keys().filter(func(s): return Data.lanes[s].machine == id)[0]))
+		var closed: bool = not menus.is_open() and p.flight != null
+		p.flight.skip()
+		await _until(func(): return p.flight == null, 3)
+		main._open_screen("compound")
+		await _frames(3)
+		screen = find.call()
+		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and absf(Game.watts - due) < 1 and screen.plants[id].info.visible
+			and not screen.plants[id].build.visible)
 	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
 	_check("compound screen: lists all five machines, and every lane has one", screen.plants.size() == 5 and Data.lanes.keys().all(func(s): return shown.call(s)[1].ends_with(": ready")))
 	# The OS and the Cores.

@@ -63,7 +63,8 @@ after 6 s without progress; a survey lists them all. It keeps no state of the ga
 `player/cam_flight.gd` takes the camera away from the player and brings it back: `CamFlight.start(player, seconds, path)`, where
 `path` turns 0..1 into a camera transform. While `Player.flight` is set the robot is locked and uses no power, and the HUD shows
 only the card. Presses do nothing for the first second; after that any fresh press skips. If houses or piles are in the way, it cuts
-through black. The flight over a restored district is the `shot` of the zone in its `CityDef`. There are no flights in split screen.
+through black. The flight over a restored district is the `shot` of the zone in its `CityDef`. A machine that was just bought has one too
+(`main._watch_arrival()`). There are no flights in split screen.
 
 `player/opening.gd` is such a flight at the start of a new game for one player: over the ruined city and down to HOD-7, which powers up.
 The route, the lines and the moment it wakes are `CityDef.opening`; a city without one starts with its card at once. The card comes when the
@@ -365,6 +366,13 @@ For this picture, `tools/direct` added the machines with steps like `machine:fou
 blocks, one for each place on the rack, and tools to build the models. `composter.gd`, `foundry.gd`, `shredder.gd`, `glass_furnace.gd` and `disassembler.gd` add the
 shape and the moving parts. They stand in their bays (`SortBelt.plants`; in a bay, +x leads away from the belt), have no bodies, stand still when the line does, and are hidden until they are built.
 The racks are on the outer side. A bay without a machine in `yard.json` shows a sign. To add a machine, see "The yard is data" in [DECISIONS.md](../DECISIONS.md).
+
+`world/plant_arrival.gd` is the show when a machine is built. `Plant.refresh()` starts it for a machine that is new in the books, also after the
+step `machine:id` of `tools/direct`, but not for one that was there when the city loaded. Each shape of the frame falls into the bay by itself, as a copy, from the
+ground up; the real machine is hidden until all are in place. Then it turns over once under a green light. The books do not wait: the machine takes scrap from the moment
+it is paid for. The Compound screen closes itself after a purchase (`CityWorld.machine_bought`), so that the player sees it.
+
+![The Foundry is put together in its bay](img/machine_arrival.jpg)
 
 ![The yard: Drop-off machine, conveyor with its bays, and the Reclaimer at the end](img/yard.jpg)
 

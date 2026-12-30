@@ -4,6 +4,7 @@ extends Node3D
 
 signal species_arrived(name: String)
 signal compound_asked                 ## a player wants the Compound screen
+signal machine_bought(id: String)      ## on the Compound screen
 signal progress(share: float)         ## while loading, 0 to 1
 
 const HALF := 128.0

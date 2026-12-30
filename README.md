@@ -107,7 +107,7 @@ The conveyor from the Drop-off machine to the Reclaimer has a lane for each kind
 
 What a station misses, and what a machine has no room for, burns for full Watts. A newer OS makes all stations miss less. You can install it on this screen too.
 
-**The machines** are built on the same screen. Each has its own bay beside the conveyor, and three bays are still free. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
+**The machines** are built on the same screen. It closes after a purchase, and the camera shows how the machine is put together. Any button skips that, and in split screen the camera stays with the players. Each has its own bay beside the conveyor, and three bays are still free. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
 
 | Machine | Price | Takes | Makes |
 |---|---|---|---|

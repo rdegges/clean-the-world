@@ -88,6 +88,7 @@ func _load_city(city: String, shift := 1) -> void:
 	world.add_to_group("city")
 	world.progress.connect(loading.advance)
 	world.compound_asked.connect(func(): _open_screen("compound"))
+	world.machine_bought.connect(_watch_arrival)
 	add_child(world)
 	await world.setup(city)
 	menus.world = world
@@ -166,6 +167,28 @@ func _fly_over(city: String, z: int) -> void:
 	CamFlight.start(player, 6.0, func(u: float) -> Transform3D:
 		var at: Vector3 = shot[0].lerp(shot[1], u) + lift
 		return Transform3D(Basis.looking_at(shot[2].lerp(shot[3], u) - at), at))
+
+
+## Back to play, where the new machine is put together. The camera goes to look at it, and any button skips that. In split screen it stays
+## with the players: the other one is busy.
+func _watch_arrival(id: String) -> void:
+	menus.close_all()
+	_resume()
+	var plant: Plant = world.sort_belt.plants[id]
+	if players.size() != 1 or player.flight:
+		plant.arrive()
+		return
+	plant.arrive(1.0)      # the camera is there by then
+	# From the walkway and the side of the Reclaimer, so that the Drop-off machine and the desk are behind it.
+	var side := signf(plant.position.x)
+	var from := plant.to_global(Vector3(4.6, 2.9, side * 2.8))
+	var to := plant.to_global(Vector3(4.0, 2.5, side * 1.6))
+	var look := plant.to_global(Vector3(0, 1.5, 0))
+	var lift := world.trash.lift_over(from, to)
+	var flight := CamFlight.start(player, 1.0 + PlantArrival.BUILD + .9 + CamFlight.LEG, func(u: float) -> Transform3D:
+		var at := from.lerp(to, u) + lift
+		return Transform3D(Basis.looking_at(look - at), at))
+	flight.returning.connect(plant.settle)
 
 
 func to_title() -> void:
