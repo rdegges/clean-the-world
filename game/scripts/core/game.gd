@@ -14,9 +14,9 @@ signal toast(text: String, kind: String)
 const SETTINGS := "user://settings.json"
 const DEFAULT_SETTINGS := {
 	"master": .9, "music": .8, "sfx": .9, "ambience": .8,
-	"mouse_sens": 1.0, "pad_sens": 1.0, "invert_y": false, "fov": 72.0, "shake": 1.0, "rumble": true, "gyro": false, "aim_help": true,
+	"mouse_sens": 1.0, "pad_sens": 1.0, "invert_y": false, "fov": 72.0, "shake": 1.0, "rumble": true, "aim_help": true,
 	"quality": 1, "taa": false, "fullscreen": false, "vsync": true, "scale": 1.0, "damage_numbers": true,
-	"assist_battery": false, "hold_punch": true, "text_scale": 1.0, "brightness": 1.0,
+	"assist_battery": false, "text_scale": 1.0, "brightness": 1.0,
 }
 
 const FIRST_HAUL := 4
@@ -588,6 +588,7 @@ func gather_away(seconds: float) -> void:
 		away_gain = earned
 
 
+## Settings that the game no longer has stay behind in the file, until it is written again.
 func load_settings() -> void:
 	if FileAccess.file_exists(SETTINGS):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS))
