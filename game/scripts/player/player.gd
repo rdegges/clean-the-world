@@ -79,6 +79,7 @@ var carry := Carry.new()
 var blocks := BlockCarry.new()
 var dive := Dive.new()
 var greeting := Greeting.new()
+var perch := Perch.new()
 var rally_call := RallyCall.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
@@ -140,6 +141,8 @@ func _ready() -> void:
 	cam = CamRig.new()
 	cam.player = self
 	add_child(cam)
+	perch.player = self
+	add_child(perch)
 	carry.player = self
 	add_child(carry)      # after the rig and the camera, which it follows
 	interact.add(carry.offer)

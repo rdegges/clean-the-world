@@ -1471,6 +1471,10 @@ func _coop() -> void:
 	_check("co-op: player 2 can step out", menus._joined == [1] and menus.stack == ["title", "coop"])
 	await _press(JOY_BUTTON_A, 2)
 	await _press(JOY_BUTTON_A, 3)
+	# Where bundles lie differs from run to run. Player 1 would pick up one at their feet, and the checks below need an empty hopper.
+	for q in main.world.bundles.all:
+		if q.position.distance_to(main.world.def.spawn) < 8:
+			q.position += Vector3(0, 0, -16)
 	_check("co-op: a second controller joins, a third does not", menus._joined == [1, 2] and main.state == "title")
 	await _press(JOY_BUTTON_A, 2)
 	var shown: CityWorld = main.world
@@ -1864,6 +1868,111 @@ func _shy(p: Player, other: Player) -> void:
 		met.merge(had)
 		s.list = [] as Array[Fauna.Animal]
 	for q in all:
+		q.list = all[q]
+
+
+## A songbird lands on a robot that stands still on living ground, rides along at a slow walk, and flies off when it gets loud.
+func _perch() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var c := p.perch
+	var all := _no_animals()
+	for q in all:
+		q.wait = 1e9      # nor do new ones arrive
+	var s: Fauna.Species = all.keys().filter(func(q): return q.id == "songbird")[0]
+	var a := Fauna.Animal.new()
+	a.fade = 1.0
+	var met: Dictionary = Game.city_state().met.duplicate()
+	var third := Game.third_person
+	p.cam.third = true
+	var put := func() -> void:
+		p.spawn_at(Vector3(24, 0, -6), 0)
+		c.leave()
+		c._wait = 0
+		c._still = 0
+		p.greeting._let_go()
+		p.greeting._wait = 99      # it must not become a guest
+		a.pos = p.position + Vector3(0, 0, -14)
+		a.pos.y = w.height_at(a.pos.x, a.pos.z)
+		a.state = Fauna.IDLE
+		a.t = 60.0
+		s.list = [a] as Array[Fauna.Animal]
+	await _until(func(): return not p.rig.fp and p.greeting.at < 0, 3)
+	put.call()
+	await get_tree().create_timer(4.0).timeout
+	_check("songbird: none comes at once", c.bird == null)
+	await _until(func(): return c.landed, 12)
+	await _frames(2)
+	var rim: float = p.rig.parts.SockRim.global_position.y
+	_check("songbird: one of the flock lands on the hopper rim (%d footholds)" % c._places.size(), c.bird == a and a.perch == c and s.list.size() == 1 and c._part == p.rig.parts.Hopper and absf(a.pos.y - rim) < .35 * p.rig.size)
+	_check("songbird: it is nobody's guest meanwhile", w.fauna.around(p.position, 30).is_empty())
+	var yaw := a.yaw
+	await _until(func(): return c._sing > 0, 6)
+	_check("songbird: it hops, turns and sings", c._sing > 0 and absf(angle_difference(yaw, a.yaw)) > .1 and Sfx._banks.has("birdsong"))
+	var from := p.position
+	c._ride = 1.5
+	Input.action_press("move_left", .6)
+	await _until(func(): return p.position.distance_to(from) > 1.0, 4)
+	_check("songbird: it rides along at a slow walk", c.bird == a and a.pos.distance_to(c.foothold()) < .1 and p.speed_now < Perch.SLOW * Game.stat.speed)
+	await _until(func(): return c.bird == null, 4)
+	Input.action_release("move_left")
+	_check("songbird: a long walk ends the visit, and the next has to wait", c.bird == null and a.perch == null and c._wait > Perch.REST - 5)
+	await _until(func(): return a.state == Fauna.FLY, 2)
+	_check("songbird: it flies back to the flock", a.state == Fauna.FLY and a.goal.distance_to(p.position) > float(s.d.flee))
+	c._still = Perch.STILL
+	await _frames(5)
+	_check("songbird: none comes before that", c.bird == null)
+	for how in ["punch", "dash", "blast", "greeting"]:
+		await _until(func(): return not p._air and p._dash_t <= 0 and p.speed_now < .05, 3)      # any movement starts the wait again
+		put.call()
+		c._still = Perch.STILL
+		p.battery = Game.stat.battery
+		await _until(func(): return c.landed, 8)
+		var sat := c.landed
+		var used: int = w.fx._pools.feather.i
+		match how:
+			"punch":
+				Input.action_press("punch")
+			"dash":
+				p._dash_dir = Vector3.LEFT
+				p._dash_t = .26
+			"blast":
+				p.push(Vector3(3, 0, 0))
+			"greeting":
+				p.greeting.guest = Fauna.Animal.new()
+				p.greeting.kind = s
+				p.greeting.at = 0
+		await _until(func(): return c.bird == null, 1)
+		Input.action_release("punch")
+		p.greeting._let_go()
+		p.greeting._wait = 99
+		_check("songbird: a %s sends it off %s feathers" % [how, "without" if how == "greeting" else "with"], sat and c.bird == null and (w.fx._pools.feather.i != used) == (how != "greeting"))
+	p.cam.yaw = p.rig.body_yaw + PI
+	_check("songbird: a shoulder will do when the camera sees the robot's face", c._find_places() and c._part == p.rig.parts.Torso)
+	p.cam.yaw = p.rig.body_yaw
+	# Every module, with all its fittings, has a place to sit.
+	var worn := p.rig.tiers.duplicate()
+	var skills := Game.skills.duplicate()
+	var bare := []
+	for full in [false, true]:
+		if full:
+			for id in Data.SKILLS:
+				Game.skills[id] = Data.SKILLS[id][3]
+		for t in 5:
+			p.rig.tiers = {"arms": t, "body": t, "hopper": t}
+			p.rig._build()
+			if not c._find_places() or c._part != p.rig.parts.Hopper:
+				bare.append([t, full])
+	_check("songbird: every hopper has a rim to sit on %s" % [bare], bare.is_empty())
+	Game.skills = skills
+	p.rig.tiers = worn
+	p.rig._build()
+	_check("songbird: it brings no reward", Game.city_state().met == met)
+	c._wait = 0
+	p.greeting._wait = 0
+	p.cam.third = third
+	for q in all:
+		q.wait = 0
 		q.list = all[q]
 
 
@@ -4992,6 +5101,7 @@ func _run() -> void:
 	_check("time capsules surface in a restored district", caps.all.filter(func(c): return not c.buried).size() >= Capsules.PER_ZONE)
 	_check("the journal counts every piece broken", _sum(Game.kinds) == Game.broken_total and Game.broken_total > 0)
 	await _greeting()
+	await _perch()
 	await _journal()
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()

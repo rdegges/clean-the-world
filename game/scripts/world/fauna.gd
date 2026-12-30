@@ -15,6 +15,8 @@ signal splashed(pos: Vector3, size: float)
 const PAUSE := 6.5
 ## Scales the size of every herd and flock that returns.
 const CROWD := 1.7
+## Animal.t of a bird that takes off in the next tick.
+const UP := 99.0
 const DIR := "res://assets/models/fauna/"
 const PARTS := {"Body": 0, "Head": 1, "LegL": 2, "LegR": 3, "LegFL": 2, "LegFR": 3, "LegBL": 4, "LegBR": 5, "Tail": 6, "WingL": 7, "WingR": 8,
 	"Fold": 9, "ShinFL": 12, "ShinFR": 13, "ShinBL": 14, "ShinBR": 15}
@@ -117,6 +119,7 @@ class Animal:
 	var r := 0.0
 	var tint := Color.WHITE
 	var host: Greeting           # the player it comes to and waits for
+	var perch: Perch             # the robot it sits on, or flies to
 	var trust := 0.0             # seconds in which it runs from nobody
 
 
@@ -157,6 +160,7 @@ static var _mats := {}
 
 func _init() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority = 1      # after the robots, or a bird on one trails behind
 
 
 ## spots: optional arrays of Vector3 "perch" (roof edges, wires, posts), "meadow" (open ground), "water".
@@ -251,7 +255,7 @@ func around(p: Vector3, r: float) -> Array:
 	for s in _species:
 		if _meets(s):
 			for a in s.list:
-				if a.host == null and a.state != FLY and a.pos.distance_squared_to(p) < r * r:
+				if a.host == null and a.perch == null and a.state != FLY and a.pos.distance_squared_to(p) < r * r:
 					out.append([s, a])
 	return out
 
@@ -285,6 +289,15 @@ func come(s: Species, a: Animal, to: Vector3, host: Greeting) -> void:
 		"walk":
 			a.state = MOVE
 			a.t = Greeting.STAY
+
+
+## Sends a bird to sit on a robot.
+func visit(s: Species, a: Animal, to: Vector3, perch: Perch) -> void:
+	if a.on_perch >= 0:
+		_taken.erase(a.on_perch)
+		a.on_perch = -1
+	a.perch = perch
+	_launch(s, a, to)
 
 
 ## A guest turns to its host. When the robot holds out its hand, small ones hop and big ones put their head down to it.
@@ -502,6 +515,10 @@ func _flock(s: Species, dt: float) -> void:
 		if a.state == FLY:
 			_fly(s, a, dt, flaps)
 			continue
+		if a.perch:
+			a.perch.pose(a, dt)
+			_settle(a, dt, calm)
+			continue
 		var near := _wary(a, flee, dt)
 		var dx := a.pos.x - _eye.x
 		var dz := a.pos.z - _eye.z
@@ -557,15 +574,20 @@ func _flock(s: Species, dt: float) -> void:
 					a.state = MOVE
 					a.want_look = 0.0
 					a.t = 4.0
-		a.look = move_toward(a.look, a.want_look, dt * (5.0 if calm < 2.0 else 1.3))
-		a.pose = move_toward(a.pose, 1.0, dt * 4.0)
-		a.pitch = move_toward(a.pitch, 0.0, dt * 4.0)
-		a.roll = move_toward(a.roll, 0.0, dt * 4.0)
+		_settle(a, dt, calm)
 	if startled >= 0:       # alarm spreads to the neighbours
 		var c := s.list[startled].pos
 		for a in s.list:
-			if a.state != FLY and a.host == null and a.trust <= 0.0 and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
+			if a.state != FLY and a.host == null and a.perch == null and a.trust <= 0.0 and a.t < 90.0 and a.pos.distance_squared_to(c) < 36.0:
 				a.t = 100.0 + _rng.randf() * .7
+
+
+## On its feet again after a flight.
+func _settle(a: Animal, dt: float, calm: float) -> void:
+	a.look = move_toward(a.look, a.want_look, dt * (5.0 if calm < 2.0 else 1.3))
+	a.pose = move_toward(a.pose, 1.0, dt * 4.0)
+	a.pitch = move_toward(a.pitch, 0.0, dt * 4.0)
+	a.roll = move_toward(a.roll, 0.0, dt * 4.0)
 
 
 func _choose_landing(s: Species, a: Animal) -> void:

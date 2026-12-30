@@ -177,6 +177,10 @@ Interact makes HOD-7 kneel and hold out its hand; any move ends that.
 Walkers, birds that land and ducks (they fly ashore) can be met; what only swims or soars and the animals of the ruin cannot.
 The first meeting is kept as `met` in `Game.record()` (species: district) and is written on the Wildlife page. It pays nothing.
 
+`player/perch.gd` brings a robin or goldfinch of the flock onto the robot itself after 6 s of standing still where `heal_at()` is at least 0.5. While
+`Animal.perch` is set, `Perch.pose()` places the bird and Fauna only draws it. The footholds come from rays against the model, on the rear rim of the
+hopper between `SockMast` and `SockRim`, so a new hopper or fitting needs no numbers here. None comes in first person, where nobody would see it.
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,

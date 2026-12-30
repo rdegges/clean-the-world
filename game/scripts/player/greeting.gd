@@ -30,9 +30,15 @@ func _exit_tree() -> void:
 	_let_go()      # the city may stay for another robot
 
 
+## Is the robot doing anything that scares animals, apart from walking?
+func noisy() -> bool:
+	var p := player
+	return p.locked() or p.wave_cd > 4.0 or p.unloader.busy() or p._air or p.carry.holding() or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0 or p.seat.pressed("punch")
+
+
 func _process(dt: float) -> void:
 	var p := player
-	var noise := p.locked() or p.wave_cd > 4.0 or p.unloader.busy() or p._air or p.carry.holding() or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0 or p.seat.pressed("punch")
+	var noise := noisy()
 	if noise:
 		_nearby = null
 		calm = 0.0

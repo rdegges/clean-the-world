@@ -87,7 +87,7 @@ When all five districts of Portland are restored, the world map offers a second 
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
 
-Animals run from a moving robot. Stand still in a healed place, and one may come to you. Press Interact to greet it. The journal notes where you first met each kind.
+Animals run from a moving robot. Stand still in a healed place, and one may come to you. Press Interact to greet it. The journal notes where you first met each kind. Stay a little longer, and a songbird may land on your hopper.
 
 ![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
 
