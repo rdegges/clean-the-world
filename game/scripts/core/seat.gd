@@ -25,6 +25,11 @@ func just(a: String) -> bool:
 	return Input.is_action_just_pressed(_names[a])
 
 
+## Does the player touch any control? Not the mouse, which has no action.
+func active() -> bool:
+	return Controls.MAP.keys().any(func(a: String) -> bool: return pressed(a) or just(a))
+
+
 func move() -> Vector2:
 	return Input.get_vector(_names.move_left, _names.move_right, _names.move_forward, _names.move_back)
 

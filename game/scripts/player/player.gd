@@ -84,6 +84,7 @@ var dive := Dive.new()
 var thrusters := Thrusters.new()
 var greeting := Greeting.new()
 var perch := Perch.new()
+var idle := IdleActs.new()
 var rally_call := RallyCall.new()
 var _slope := 1.0
 var _shape := CapsuleShape3D.new()
@@ -136,6 +137,8 @@ func _ready() -> void:
 	hopper_full = HopperFull.new()
 	hopper_full.player = self
 	add_child(hopper_full)      # before the rig, which puts its lamps on the hopper
+	idle.player = self
+	add_child(idle)      # before the rig, which reads it
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)

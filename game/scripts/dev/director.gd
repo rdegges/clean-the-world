@@ -18,6 +18,7 @@ extends Node
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
 ##         litter:n,dist[,yaw off]   put the reticle on the n-th small thing from dist m away, with nothing else in reach
+##         act:name   HOD-7 does this now, as if idle (IdleActs.ACTS)
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  chips:n  os:tier  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
 
 var main: Node
@@ -408,6 +409,13 @@ func _step(k: String, v: String) -> void:
 			await _wait(.1)
 		"smash":   # seconds: punch the item of the last "item" step. Aims at its weak point, in versions that have one
 			await _smash_item(float(v))
+		"act":
+			if v == "bird":
+				p.idle._bird = p.idle._passing()
+				if p.idle._bird == null:
+					print("WHERE no bird in the air")
+					return
+			p.idle._begin(v)
 		"freeze": w.set_process(false)   # the city stops healing, so that a long look at one thing keeps its light
 		"slam":
 			_press("slam", true)

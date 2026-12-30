@@ -293,7 +293,7 @@ func _rot(n: String, v: Vector3, k: float) -> void:
 	var c: Vector3 = _pose.get(n, Vector3.ZERO)
 	c = c.lerp(v, k)
 	_pose[n] = c
-	parts[n].rotation = c
+	parts[n].rotation = player.idle.over(n, c)
 
 
 func _process(dt: float) -> void:
@@ -489,6 +489,7 @@ func _process(dt: float) -> void:
 		var loose := p.winch.rattle(5.0 + out)      # on its back the arms trail behind its head
 		_rot("UpperArm" + S, pu[S].lerp(Vector3(.12, 0, .05 * out), _slump).lerp(Vector3(2.75 + loose * .20, 0, .35 * out), lie), k)
 		_rot("Forearm" + S, fo[S].lerp(Vector3(.15, 0, 0), _slump).lerp(Vector3(.35 + loose * .30, 0, 0), lie), k)
+		_rot("Hand" + S, Vector3.ZERO, k)
 		RobotParts.pose_ram(parts["Barrel" + S], parts["Rod" + S], -rest["Hand" + S].y)
 	var pitch := p.cam.pitch
 	_rot("Torso", Vector3((pitch * .5 if fp else -_lean - action_lean - (_surge + _load * .055) * weight + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
@@ -501,7 +502,7 @@ func _process(dt: float) -> void:
 	var pour := ph.z if un.mode == Unloader.TIP else 0.0
 	var up_h: float = rest.Head.y
 	parts.Hopper.position = rest.Hopper.lerp(Vector3(0, up_h + .55, .10), lift) + Vector3(0, sin(lift * PI) * .12, sin(lift * PI) * .25 + pour * -.30)
-	parts.Hopper.rotation.x = (_surge * .46 + _compression * .36) * (1.0 - lift) - .35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour
+	parts.Hopper.rotation = p.idle.over("Hopper", Vector3((_surge * .46 + _compression * .36) * (1.0 - lift) - .35 * lift - 1.75 * pour + sin(_breath * 45.0) * .03 * pour, 0, 0))
 	# Hopper load, eye and lamp
 	_load = lerpf(_load, clampf(p.carried / maxf(1, p.capacity()), 0, 1), dt * 6)
 	parts.Load.visible = _load > .02 and (not fp or p.seat.index >= 0)

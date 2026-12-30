@@ -2218,6 +2218,136 @@ func _greeting() -> void:
 	st.species.append(s.title)      # it came back, so the journal lists it
 
 
+## Left alone, HOD-7 plays small acts. Any input ends them, and they change nothing but the pose.
+func _idle_acts() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var d := p.idle
+	var others := _no_animals()
+	var third := p.cam.third
+	p.cam.third = true
+	p.spawn_at(Vector3(24, 0, -6), 0)
+	p.greeting._let_go()
+	p.greeting._wait = 99
+	await _until(func(): return not p.rig.fp and p.speed_now < .05 and not p._air, 3)
+	await _tap("scan")
+	await get_tree().create_timer(6.0).timeout
+	_check("idle: nothing in the first 6 seconds", d.act == "")
+	await _until(func(): return d.act != "", 2)
+	var first := d.act
+	_check("idle: then HOD-7 does something (%s)" % first, first in IdleActs.ACTS)
+	await _until(func(): return d.act == "", 6)
+	_check("idle: the next act waits 6 to 12 seconds", d.act == "" and d._next >= 6 and d._next <= 12 and d._quiet < 1 and d.last == first)
+	# Whatever ends an act, the pose is free of it within a tenth of a second.
+	var ends := {
+		"walking": func(on: bool): Input.action_press("move_left") if on else Input.action_release("move_left"),
+		"a button": func(on: bool): Input.action_press("scan") if on else Input.action_release("scan"),
+		"a punch": func(on: bool): Input.action_press("punch") if on else Input.action_release("punch"),
+		"the mouse": func(on: bool): p.cam.yaw += .01 if on else 0.0,
+		"the menu": func(on: bool): get_tree().paused = on}
+	for how in ends:
+		await _until(func(): return p.speed_now < .05 and p.rig._punch >= 1 and not d._busy(), 3)
+		await _frames(2)
+		d._begin("rain")
+		await get_tree().create_timer(.8).timeout
+		var posed: bool = d._level == 1 and p.rig.parts.HandR.rotation.y > 2
+		ends[how].call(true)
+		if how == "the menu":
+			await _frames(3)
+			ends[how].call(false)
+		await get_tree().create_timer(.1).timeout
+		_check("idle: %s ends an act within 0.1 s" % how, posed and d.act == "" and d._level == 0 and absf(p.rig.parts.HandR.rotation.y) < .01 and d._next == IdleActs.QUIET and d._quiet < .5)
+		ends[how].call(false)
+	# Not while it is busy.
+	await _until(func(): return p.speed_now < .05 and not d._busy(), 3)
+	var free := not d._busy()
+	p.carry.item = 0
+	var carrying := d._busy()
+	p.carry.item = -1
+	p.unloader.mode = Unloader.ARMFUL
+	var unloading := d._busy()
+	p.unloader.mode = Unloader.IDLE
+	p.greeting.at = 0
+	var greeting := d._busy()
+	p.greeting.at = -1
+	_check("idle: none while carrying, unloading or greeting", free and carrying and unloading and greeting and not d._busy())
+	# What there is to choose from. No frame passes in between, so nothing resets the rain.
+	var raining: bool = w.fx.raining
+	var heal: PackedFloat32Array = w._heal.duplicate()
+	var acts := func() -> Dictionary:
+		var seen := {}
+		for i in 400:
+			d.last = d._choose()
+			seen[d.last] = seen.get(d.last, 0) + 1
+		return seen
+	w.fx.raining = false
+	w._heal.fill(0)
+	_no_animals()      # new ones came meanwhile
+	var dull: Dictionary = acts.call()
+	var bird := Fauna.Animal.new()
+	bird.fade = 1.0
+	bird.state = Fauna.FLY
+	bird.pos = p.position + Vector3(-8, 6, -8)
+	var crows: Fauna.Species = w.fauna._species.filter(func(q): return q.id == "crow")[0]
+	crows.list = [bird] as Array[Fauna.Animal]
+	var birds: Dictionary = acts.call()
+	bird.state = Fauna.IDLE
+	var landed: Dictionary = acts.call()
+	p.perch.bird = bird
+	var perched: Dictionary = acts.call()
+	p.perch.bird = null
+	w._heal.fill(1)
+	var alive: Dictionary = acts.call()
+	w.fx.raining = true
+	var wet: Dictionary = acts.call()
+	w.fx.raining = raining
+	w._heal = heal
+	_check("idle: four acts for any place", dull.size() == 4 and not "bird" in dull)
+	_check("idle: a fifth when a bird flies past", birds.size() == 5 and "bird" in birds and landed.size() == 4)
+	_check("idle: the hopper is not shaken out under a songbird", perched.size() == 3 and not "shake" in perched)
+	_check("idle: the sky on living ground, the palm in rain", alive.get("sky", 0) > 80 and not "rain" in alive and wet.get("rain", 0) > 80 and not "sky" in wet)
+	var twice := 0
+	for i in 400:
+		var was := d.last
+		d.last = d._choose()
+		twice += int(d.last == was)
+	_check("idle: never the same act twice in a row", twice == 0)
+	# Every act plays to its end, and costs what standing still costs.
+	bird.state = Fauna.FLY
+	bird.from = bird.pos
+	bird.goal = bird.pos
+	bird.dur = 1000.0
+	d._bird = bird
+	p.battery = Game.stat.battery * .8
+	var drain := func() -> float:
+		await get_tree().physics_frame
+		var had: float = p.battery
+		for i in 20:
+			await get_tree().physics_frame
+		return had - p.battery
+	d._stop()
+	var still: float = await drain.call()
+	var played := []
+	var looks := false
+	for what in IdleActs.ACTS:
+		d._begin(what)
+		await get_tree().create_timer(1.0).timeout
+		if d.act == what and d._level == 1:
+			played.append(what)
+		if what == "bird":
+			looks = p.rig.parts.Head.rotation.y > .1 and p.rig.parts.Head.rotation.x > .1
+	d._begin("tap")
+	var acting: float = await drain.call()
+	_check("idle: every act plays %s" % [played], played.size() == IdleActs.ACTS.size())
+	_check("idle: the head follows the bird", looks)
+	_check("idle: the battery drains as when standing still (%.4f, %.4f)" % [still, acting], d.act == "tap" and still > 0 and absf(acting - still) < still * .1)
+	d._stop()
+	p.cam.third = third
+	p.greeting._wait = 0
+	for q in others:
+		q.list = others[q]
+
+
 ## The camera flight over a restored district: when it can be skipped, and that the robot is safe meanwhile.
 func _flight() -> void:
 	var p: Player = main.player
@@ -3670,7 +3800,9 @@ func _clear_lens(p: Player) -> void:
 	var bots: BotManager = main.bots
 	var lens := bots.lens
 	var third: bool = p.cam.third
-	var had := [p.hopper.duplicate(), p.carried]
+	var had := [p.hopper.duplicate(), p.carried, p.position, p.cam.yaw]
+	# An open place far from the base. Nearby, a trip is so short that the way to the waiting place counts for much more than 5%.
+	p.spawn_at(Vector3(-20, 0, -54.6), 0)
 	p.cam.third = true
 	p.cam.tight = false
 	p.cam.blend = 1.0
@@ -3758,6 +3890,7 @@ func _clear_lens(p: Player) -> void:
 		q.queue_free()
 	p.hopper = had[0]
 	p.carried = had[1]
+	p.spawn_at(had[2], had[3])
 	p.battery = Game.stat.battery
 	p.cam.third = third
 	p.cam.blend = 1.0 if third else 0.0
@@ -5884,6 +6017,7 @@ func _run() -> void:
 	_check("the journal counts every piece broken", _sum(Game.kinds) == Game.broken_total and Game.broken_total > 0)
 	await _greeting()
 	await _perch()
+	await _idle_acts()
 	await _journal()
 	await _travel()
 	var opened: Array = Game.city_state().capsules.duplicate()
