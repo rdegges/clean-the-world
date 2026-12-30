@@ -35,6 +35,7 @@ var _lessons: Lessons
 var _taught := false           ## the line on the screen is that of _lessons
 var _flow := WattsFlow.new()
 var _pop := 0.0                ## the total just reached 10, 100, 1000 ...
+var _compass := Compass.new()
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -80,6 +81,7 @@ func bind(w: CityWorld, p: Player) -> void:
 	_flow = WattsFlow.new()
 	if not w.reclaimer.burned.is_connected(_on_burned):
 		w.reclaimer.burned.connect(_on_burned)
+	_compass = Compass.new()
 	for o in w.players:
 		if o != p:
 			partner = o
@@ -206,6 +208,7 @@ func _process(dt: float) -> void:
 		_goal_line.tick(player, dt)
 		if player.flight == null:      # it waits until the camera is back
 			_district.tick(world, _zone, dt)
+		_compass.tick(self, dt)
 	queue_redraw()
 
 
@@ -294,7 +297,7 @@ func _draw() -> void:
 	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(ws * Game.settings.text_scale)).x
 	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
 	var sx := M + 80 + ww + _f.get_string_size("W", 0, -1, int(26 * Game.settings.text_scale)).x
-	_flow.draw_sum(self, Vector2(sx, M + 32), (W - _compass_width()) * .5 - 20 - sx)
+	_flow.draw_sum(self, Vector2(sx, M + 32), _compass.left(self) - 20 - sx)
 	_flow.draw_sparks(self, coin.get_center())
 	var ly := M + 76
 	var cx := M      # Cores and Chips share a line
@@ -408,7 +411,7 @@ func _draw() -> void:
 		_draw_explosive(c)
 	if _hit_left > 0:
 		_draw_hit(c)
-	_compass(W, M)
+	_compass.draw(self, M)
 	if player.recovery and not player.dead:
 		_recovery()
 	if partner:
@@ -547,61 +550,6 @@ func _richest(i: int) -> void:
 	_text(label + Vector2(0, 8), "Richest", 25, col, 1, _fb)
 	draw_colored_polygon(PackedVector2Array([tip + dir * 3, tip - dir * 21 + side * 17, tip - dir * 21 - side * 17]), Color(0, 0, 0, .8 * a))
 	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18 + side * 12, tip - dir * 18 - side * 12]), col)
-
-
-func _compass_width() -> float:
-	return 340.0 if partner else 560.0
-
-
-## Thin bearing strip: the Drop-off machine, districts, relay pads.
-func _compass(W: float, M: float) -> void:
-	var cw := _compass_width()
-	var cx := W * .5
-	var y := M + 8
-	draw_rect(Rect2(cx - cw / 2, y + 14, cw, 1.5), Color(1, 1, 1, .16))
-	var marks: Array = [[world.dropoff.position, "home", UiKit.AMBER, ""]]
-	for i in world.def.zones.size():
-		if not Game.city_state(world.key).restored[i]:
-			var z: Vector2 = world.def.zones[i].pos
-			marks.append([Vector3(z.x, 0, z.y), "", UiKit.TEXT if i == _zone else UiKit.DIM, ""])
-	for p in world.pads:
-		if Game.stat.relay > 0:
-			marks.append([p, "pad", UiKit.CORE, ""])
-	if partner:
-		marks.append([partner.position, "bot", _partner_color(), ""])
-	for b in world.bundles.all:      # scrap left behind
-		var d := b.position - player.position
-		var ang := angle_difference(atan2(-d.x, -d.z), player.cam.yaw) / 1.25
-		if absf(ang) < 1 and d.length() < 70:
-			var at := Vector2(cx + ang * cw * .5, y + 15)
-			var r := clampf(3.0 + b.size_ * 1.6, 3.5, 6.5)
-			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]),
-				Color(UiKit.AMBER, (1.0 - absf(ang) * .55) * smoothstep(70, 45, d.length())))
-	for t in world.capsules.all:      # time capsules that came free
-		if not t.buried and t.position.distance_to(player.position) < 45:
-			marks.append([t.position, "", UiKit.CORE, ""])
-	for m in marks:
-		var d: Vector3 = m[0] - player.position
-		d.y = 0
-		var ang := angle_difference(atan2(-d.x, -d.z), player.cam.yaw)
-		var f := ang / 1.25
-		if absf(f) > 1:
-			if m[1] != "home":
-				continue
-			f = signf(f)
-		var x := cx + f * cw * .5
-		var al := 1.0 - absf(f) * .55
-		if m[1] != "":
-			var r := 14.0
-			if m[1] == "home" and player.hopper_full.on:      # a full load belongs there
-				var beat := .5 + .5 * sin(Time.get_ticks_msec() * .001 * 7)
-				r += 7.0 * beat
-				al = lerpf(al, 1.0, .4 + .6 * beat)
-			draw_texture_rect(UiKit.icon(m[1], m[2]), Rect2(x - r, y - 4 - r, r * 2, r * 2), false, Color(1, 1, 1, al))
-			if m[1] == "home":
-				_text(Vector2(x, y + 36), "%d m" % int(d.length()), 23, Color(UiKit.DIM, al), 1, _fm)
-		else:
-			draw_colored_polygon(PackedVector2Array([Vector2(x, y + 8), Vector2(x - 6, y - 2), Vector2(x + 6, y - 2)]), Color(m[2], al))
 
 
 # Match the partner's trail home, including its recovery threshold.

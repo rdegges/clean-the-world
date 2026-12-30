@@ -196,6 +196,12 @@ cable from the Drop-off machine takes its foot and drags it off on its back, and
 in `Winch._plan()`, and `Player._physics_process()` stands still meanwhile. The camera of that player alone moves, so nothing changes for
 the other one in split screen.
 
+## Compass
+
+`ui/compass.gd` is the strip at the top of the HUD, one per `Hud`. `tick()` picks the unrestored district nearest the centre of view, and `draw()`
+writes its name under its ring. Only one name shows: it fades out before the next one fades in. `label()` keeps it off the distance to the
+Drop-off machine, on one side of it. Changing sides fades as well.
+
 ## Meeting animals
 
 `world/fauna.gd` steers every animal. Each has a distance (`flee`) at which it runs from a robot. `player/greeting.gd` measures how calm its robot is:

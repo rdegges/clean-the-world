@@ -2822,6 +2822,84 @@ func _full_hopper_route() -> void:
 	Game.stat.relay = relay
 
 
+## The compass names one district at a time. Everything happens within one frame, stepped by hand.
+func _named_compass() -> void:
+	var h: Hud = main.hud
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var at := p.position
+	var yaw := p.cam.yaw
+	var scale_: float = Game.settings.text_scale
+	var area := h.area
+	var restored: Array = Game.city_state().restored
+	var c := Compass.new()
+	var turn := func(to: Vector3) -> void:
+		p.cam.yaw = atan2(p.position.x - to.x, p.position.z - to.z)
+	var run := func(secs: float) -> void:
+		for i in roundi(secs * 100):
+			c.tick(h, .01)
+	h.area = Vector2(1920, 1080)
+	p.position = Vector3(14, 0, 12)
+	var wrong := []
+	for i in w.def.zones.size():
+		turn.call(c._pos(h, i))
+		run.call(.5)
+		if (c.named == i) == restored[i]:      # exactly the unrestored ones have a name
+			wrong.append(w.def.zones[i].name)
+	_check("compass: names the district in the centre of view, but no restored one %s" % [wrong], wrong.is_empty() and restored.has(true) and restored.has(false))
+	turn.call(c._pos(h, 3))
+	run.call(.5)
+	_check("compass: the name comes with the distance (%s)" % c.text(h, c.named), c.named == 3 and c.alpha == 1 and c.text(h, 3) == "Old Town  58 m")
+	turn.call(c._pos(h, 1))
+	p.cam.yaw += .5 * signf(angle_difference(p.cam.yaw, atan2(p.position.x + 44, p.position.z - 12)))      # both on the strip
+	var steps := 0
+	var least := 1.0
+	c.named = 3
+	c.alpha = 1.0
+	while steps < 100 and (c.named == 3 or c.alpha < 1):
+		c.tick(h, .01)
+		least = minf(least, c.alpha)
+		steps += 1
+	_check("compass: one name fades out before the next fades in (%d ms)" % (steps * 10), c.named == 1 and least < .01 and absi(steps - 20) <= 2)
+	p.position = Vector3(0, 0, 400)
+	p.cam.yaw = PI
+	run.call(.5)
+	_check("compass: no name when no district is ahead", c.named == -1 and c.alpha == 0)
+	var mass := w.trash.zone_mass[3]
+	w.trash.zone_mass[3] = w.trash.zone_mass0[3] * (1.0 - Data.ZONE_RESTORE * .5)
+	_check("compass: a ring is full when its district is restored", absf(Compass.progress(w, 3) - .5) < .001 and Compass.progress(w, 0) == 1)
+	w.trash.zone_mass[3] = mass
+	# The name must stay readable, in its space and off the distance to the Drop-off machine, wherever the player looks.
+	var partner := h.partner
+	var bad := []
+	var smallest := 1.0
+	for split in [false, true]:
+		h.partner = p if split else null
+		h.area = Vector2(Hud.HALF_W if split else 1920.0, 1080)
+		for big in [.8, 1.0, 1.5]:
+			Game.settings.text_scale = big
+			for spot in [Vector3(14, 0, 12), Vector3(-60, 0, 30), Vector3(20, 0, -100), Vector3(10, 0, 90)]:
+				p.position = spot
+				for k in 180:
+					p.cam.yaw = k * TAU / 180
+					run.call(.3)
+					if c.named < 0:
+						continue
+					var r := c.label(h, c.named, c._side)
+					var home := c._home(h)
+					if minf(c.label(h, c.named, 1).size.x, c.label(h, c.named, -1).size.x) < 40:      # also while it still fades out on the wrong side
+						bad.append(["no room", split, big, spot, k])
+					smallest = minf(smallest, big * r.size.x / c._width(h, c.text(h, c.named), int(r.size.y)))
+					if absf(r.get_center().x - home.x) < r.size.x * .5 + home.y - .1 or r.position.x < h.area.x * .5 - Compass.WIDTH * .5 - .1 or r.end.x > h.area.x * .5 + Compass.WIDTH * .5 + .1:
+						bad.append([split, big, spot, k])
+	_check("compass: the name stays in its space at every text size, also in split screen (smallest %.2f) %s" % [smallest, bad.slice(0, 3)], bad.is_empty() and smallest >= .75)
+	h.partner = partner
+	h.area = area
+	Game.settings.text_scale = scale_
+	p.position = at
+	p.cam.yaw = yaw
+
+
 ## The last seconds before a shutdown: glow, heartbeat and headlamp. Steps the effect by hand, so no frame rate matters.
 func _low_power() -> void:
 	var p: Player = main.player
@@ -5746,6 +5824,7 @@ func _run() -> void:
 	# Loose scrap along the walk must not start an unloading trail in the charging tests.
 	var capacity: float = Game.stat.carry
 	Game.stat.carry = 1000000
+	_named_compass()
 	await _low_power()
 	await _way_home()
 	Game.stat.carry = capacity
