@@ -2,6 +2,20 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## [0.41.0] - 2026-12-30
+
+HOD-7 and the world around it react more: the robot shows a full hopper, its thrusters burn, a songbird may visit, and helper robots celebrate a restored district.
+
+- **Added:** you can see and hear a full hopper. When it fills, the load hops, a horn sounds, the exhausts puff and the controller rumbles. While it is full, the tail lights blink amber, the top pieces rock as you walk, and the home icon on the compass pulses. How much fits is the same as before.
+- **Added:** a songbird may land on HOD-7. Stand still for 6 seconds on ground that is at least half healed, and a robin or goldfinch may fly over, sit on the robot and sing. It stays up to 24 seconds, and rides along for a while if you walk slowly. A punch, a jump or a dash scares it away. It comes only in third person, at most once every 90 seconds, and pays nothing.
+- **Changed:** Burst Thrusters burn. A dash has two flames, a trail of embers, scorched ground, a wider view, rumble and a sound of its own. A dash that is not ready, or that the battery cannot power, sputters. Speed, damage, battery cost and cooldown are the same as before.
+- **Changed:** a dash throws light trash to the sides instead of ahead of you, and a little harder.
+- **Changed:** the first lessons follow what you do. The first delivery that pays ends the lessons on collecting and carrying, even if the hopper was not full. The lesson on upgrades comes as soon as you have 8 Watts and no upgrade yet. A finished lesson shows a green check mark for a moment.
+- **Added:** two hints that show once: the survey after 25 broken pieces, and the dive punch when you first stand on a pile. They do not appear if you already used the move, or in older saves.
+- **Added:** helper robots within 40 m celebrate for 3 seconds when a district is restored, and for half a second when it reaches 25, 50 and 75%. Each type has its own move, and together they chirp a tune. Then they continue their work where they stopped.
+
+![A dash with Burst Thrusters, with the flames and the trail of embers](docs/img/dash.jpg)
+
 ## [0.40.0] - 2026-12-30
 
 The big moments are bigger: wrecks burst apart, a restored district sends its scrap home, and the music makes room for both.
