@@ -110,6 +110,7 @@ func setup(city: String) -> void:
 	_flush_wreckage()
 	yard = Transform3D(Basis(Vector3.UP, deg_to_rad(def.base_yaw)), Vector3(def.base.x, height_at(def.base.x, def.base.z), def.base.z))
 	fx = Fx.new()
+	fx.wrecks.world = self
 	add_child(fx)
 	scrap = ScrapSim.new()
 	scrap.world = self

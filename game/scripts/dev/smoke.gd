@@ -290,6 +290,60 @@ func _wrecks_stay_up(p: Player) -> void:
 	_check("a wreck under a pile does not fall through the ground", t.alive[bus] and t.center(bus).y > main.world.height_at(t.pos[bus].x, t.pos[bus].z))
 
 
+## Tier 5 and up burst apart. It is only a show: it changes no scrap, adds no physics body and never grows.
+func _wrecks_burst(p: Player) -> void:
+	var w: CityWorld = main.world
+	var t := w.trash
+	var show := w.fx.wrecks
+	var parts := show.get_child_count()
+	show._process(WreckBurst.LIFE)
+	var at_hand := func(tier: int) -> int:
+		var best := -1
+		for i in t.count:
+			if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and not Data.trash[t.type[i]].has("volatile") and Data.trash[t.type[i]].tier == tier and \
+					(best < 0 or t.pos[i].distance_to(p.position) < t.pos[best].distance_to(p.position)):
+				best = i
+		return best
+	var small: int = at_hand.call(4)
+	t.damage(small, 1e6, p.position)
+	_check("wreck burst: a tier 4 item has none", not t.alive[small] and show.live() == 0)
+	var big: int = at_hand.call(5)
+	var loose := _loose()
+	t.damage(big, 1e6, p.position)
+	var b: WreckBurst.Burst = show.bursts.filter(func(q): return q.age == 0)[0]
+	var d: Dictionary = Data.trash[t.type[big]]
+	_check("wreck burst: a broken %s throws %d panels" % [d.id, b.flying], show.live() == 1 and b.flying in [4, 5, 6] and b.panels.filter(func(q): return q.mesh.visible).size() == b.flying)
+	_check("wreck burst: names the wreck and its units", b.title.visible and b.title.text == d.name.to_upper() and b.units.text == "26 units")
+	_check("wreck burst: the scrap stays the same", absf(_loose() - loose - 26) < .01)
+	for k in 180:
+		show._process(1.0 / 60)
+	var gap := func(q) -> float: return absf(q.mesh.position.y - t.floor_height(q.mesh.position.x, q.mesh.position.z) - q.half)
+	var lying := b.panels.slice(0, b.flying).all(func(q): return q.bounces > 0 and q.vel == Vector3.ZERO and gap.call(q) < .3)
+	_check("wreck burst: the panels bounce and come to rest on the ground", lying)
+	show._process(1.5)
+	_check("wreck burst: the name is gone while the mark still fades", not b.title.visible and not b.units.visible and b.mark.visible != w.is_water(b.mark.position.x, b.mark.position.z) and
+			b.mark.modulate.a < b.shade.a)
+	var kind := func(id: String) -> Dictionary: return Data.trash.filter(func(q): return q.id == id)[0]
+	var here := p.position + Vector3(4, 1, 0)
+	var half := Vector3(1.5, 1, 2)
+	show.burst(here, half, kind.call("collapsed_wall"), p.position)
+	var stone: WreckBurst.Burst = show.bursts.filter(func(q): return q.age == 0)[0]
+	_check("wreck burst: stone breaks into chunks without sparks or glitter", stone != b and stone.panels[0].mesh.mesh == show._shapes.chunk and not stone.sparks.emitting and not stone.glitter.emitting)
+	show._process(.1)
+	show.burst(here, half, kind.call("city_bus"), p.position)
+	_check("wreck burst: a third one takes over the oldest", show.live() == 2 and b.age == 0 and b.title.text == "COLLAPSED CITY BUS" and b.units.text == "70 units" and b.sparks.emitting and b.glitter.emitting)
+	show._process(.1)
+	show.burst(here + Vector3(500, 0, 0), half, kind.call("city_bus"), p.position)
+	_check("wreck burst: none where nobody sees it", show.bursts.all(func(q): return q.age > 0))
+	Game.settings.damage_numbers = false
+	show.burst(here, half, kind.call("city_bus"), p.position)
+	Game.settings.damage_numbers = true
+	_check("wreck burst: no name when damage numbers are off", show.bursts.any(func(q): return q.age == 0 and not q.title.visible and not q.units.visible))
+	show._process(WreckBurst.LIFE)
+	_check("wreck burst: everything goes away, and nothing was added", show.live() == 0 and show.get_child_count() == parts and
+			show.get_children().all(func(n): return n is GPUParticles3D or not n.visible) and show.find_children("*", "CollisionObject3D", true, false).is_empty())
+
+
 ## Big wrecks have one weak point that can be reached, a punch on it is a critical hit, and it moves on the way down.
 func _weak_ok(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -4456,6 +4510,7 @@ func _run() -> void:
 	_streaks(p)
 	await _weak_ok(p)
 	await _wrecks_stay_up(p)
+	_wrecks_burst(p)
 	# A pile is breakable through and through, and falls when undercut.
 	var sl := -1
 	for i in w.trash.count:

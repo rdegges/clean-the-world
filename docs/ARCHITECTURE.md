@@ -235,6 +235,10 @@ only `impact.gd` touches time. A pause or a missed haymaker starts the count aga
 
 ![A normal third punch, then the haymaker in third and first person](img/haymaker.jpg)
 
+`world/wreck_burst.gd` (`Fx.wrecks`) is the end of everything of tier 5 and up: 5 or 6 panels that bounce, a wall of dust, the name with its
+units, and a mark on the ground for 8 s. The `sound` of the item decides the look. It is only a show, moves its panels without physics bodies,
+and has two sets of parts: a third wreck takes over the older one.
+
 ### Weak points
 
 `world/weak_spots.gd` (`TrashField.weak`) gives each item of tier 5 and up one glowing point while a player is near. A punch on it is a critical

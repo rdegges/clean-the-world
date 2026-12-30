@@ -14,6 +14,7 @@ class RingMotion:
 var _motions: Array[RingMotion] = []
 var _number_motion := PackedVector4Array() # elapsed, starting height, starting alpha, duration
 var raining := false
+var wrecks := WreckBurst.new()
 var _pools := {}
 var _numbers: Array[Label3D] = []
 var _num_i := 0
@@ -52,6 +53,7 @@ static func smoke_texture() -> Texture2D:
 
 
 func _ready() -> void:
+	add_child(wrecks)
 	var smoke := smoke_texture()
 	_pool("dust", 14, func(): return _particles(16, 1.5, smoke, Color(.42, .36, .29, .34), .9, 2.0, Vector3(0, .25, 0), 1.0, false, true))
 	_pool("spark", 12, func(): return _particles(14, .5, dot_texture(), Color(1, .62, .22), .035, 6.5, Vector3(0, -14, 0), .6, true, false))
@@ -96,6 +98,7 @@ func warm_effects(camera: Camera3D) -> void:
 	label.position = Vector3(0, 0, -2)
 	camera.add_child(label)
 	label.show()
+	wrecks.warm(camera)
 
 
 func _pool(k: String, n: int, make: Callable) -> void:
