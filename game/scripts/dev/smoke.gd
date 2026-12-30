@@ -2072,6 +2072,72 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	tf.hold_zones = false
 
 
+## Looking down in third person, the robot must not cover the reticle. A wall on that side brings the camera back.
+func _target_in_view(p: Player) -> void:
+	var w: CityWorld = main.world
+	var cam := p.cam
+	var was := [cam.third, cam.dist, cam.yaw, cam.pitch, p.position, Evolution.force.duplicate()]
+	cam.third = true
+	cam.dist = 4.6
+	var aside := func() -> float:      # of the lens, seen from the robot
+		return (Basis(Vector3.UP, cam.yaw).inverse() * (cam.cam.global_position - p.shown_pos())).x
+	var plain := func() -> float:
+		return .62 + (p.rig.size - 1.0) * .9 + p.rig.tiers.arms * .05
+	var look := func(degrees: float) -> void:
+		cam.pitch = deg_to_rad(degrees)
+		await get_tree().create_timer(1.2).timeout
+	for tier in [0, 4]:
+		Evolution.force.merge({"arms": tier, "body": tier, "hopper": tier}, true)
+		Game.stats_changed.emit()
+		await _until(func(): return p.rig.tiers.values().all(func(t): return t == tier) and is_equal_approx(p.rig.size, p.rig._goal_size()), 10)
+		# An open place: nothing beside or behind the robot.
+		var found := false
+		for k in 400:
+			var at := w.reclaimer.position + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (6.0 + k * .15)
+			if w.is_water(at.x, at.z) or w.trash.near(at, 9.0, true).size() > 0:
+				continue
+			p.spawn_at(at, 0)
+			await look.call(-45.0)
+			if not cam.tight and cam.blend == 1.0 and cam._aside > .99 and cam._shown > 4.5:
+				found = true
+				break
+		_check("target in view: an open place for tier %d" % tier, found)
+		var covered := {}
+		for f in 45:
+			if f % 15 == 5:
+				p.rig.punch(1 if f < 30 else -1, .5)
+			await get_tree().create_timer(.03).timeout
+			var from := cam.cam.global_position
+			for m: MeshInstance3D in p.rig._model.find_children("*", "MeshInstance3D", true, false):
+				var into := m.global_transform.affine_inverse()
+				if m.is_visible_in_tree() and m.mesh and m.mesh.get_aabb().intersects_ray(into * from, into.basis * cam.aim_dir()) != null:
+					covered[m.name] = true
+		_check("target in view: the reticle misses the robot at -45 degrees, tier %d %s" % [tier, covered.keys()], covered.is_empty())
+		var wide: float = aside.call()
+		await look.call(-12.0)
+		_check("target in view: looking ahead keeps the usual shoulder, tier %d" % tier, absf(aside.call() - plain.call()) < .02 and wide > aside.call() + .3)
+		var wall := StaticBody3D.new()
+		var box := CollisionShape3D.new()
+		box.shape = BoxShape3D.new()
+		box.shape.size = Vector3(.4, 12, 24)
+		wall.add_child(box)
+		w.add_child(wall)
+		wall.global_position = p.position + Basis(Vector3.UP, cam.yaw) * Vector3(plain.call() + .5, 0, 0)
+		await look.call(-45.0)
+		_check("target in view: a wall on that side brings the camera back, tier %d (%.2f m)" % [tier, aside.call()], absf(aside.call() - plain.call()) < .05)
+		wall.queue_free()
+		await look.call(-45.0)
+		_check("target in view: and it steps aside again without the wall, tier %d" % tier, absf(aside.call() - wide) < .05)
+	Evolution.force = was[5]
+	Game.stats_changed.emit()
+	await _until(func(): return not p.rig._dirty and is_equal_approx(p.rig.size, p.rig._goal_size()), 10)
+	cam.third = was[0]
+	cam.dist = was[1]
+	p.spawn_at(was[4], was[2])
+	cam.pitch = was[3]
+	await _frames(5)
+
+
 ## Quick breaks count up, pay when they end, and belong to one player.
 func _streaks(p: Player) -> void:
 	var t: TrashField = main.world.trash
@@ -4246,6 +4312,7 @@ func _run() -> void:
 
 
 	await _aim_help(p)
+	await _target_in_view(p)
 	await _rally(p)
 
 	# Restore a whole district the way the game does it.

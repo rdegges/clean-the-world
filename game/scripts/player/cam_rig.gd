@@ -17,6 +17,7 @@ var dist := 4.6
 var tight := false        ## in a shaft: first person for now, whatever the player chose
 var _tight_t := 0.0
 var _shown := 4.6
+var _aside := 1.0         ## share of the extra shoulder offset that has room, eased
 var _kick := 0.0
 var _fov_kick := 0.0
 var _t := 0.0
@@ -134,6 +135,32 @@ func _clear_of_rim(from: Vector3, back: Vector3, d: float) -> float:
 	return d
 
 
+## How far solid things let the lens go from the robot, along the boom.
+func _wall(from: Vector3, to: Vector3) -> float:
+	_boom_ray.from = from
+	_boom_ray.to = to
+	_boom_ray.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(_boom_ray)
+	return from.distance_to(hit.position) if hit else INF
+
+
+## The same with wrecks and piles of trash in the way, too.
+func _open(from: Vector3, piv: Vector3, back: Vector3, boom: float) -> float:
+	return minf(_wall(from, piv + back * boom), _clear_of_wrecks(piv, back, _clear_of_rim(piv, back, boom)))
+
+
+## Share of the extra shoulder offset `out` that fits: less beside a wall, none where it would cost a third of the view.
+func _room_aside(from: Vector3, piv: Vector3, out: Vector3, back: Vector3, boom: float) -> float:
+	var extra := out.length()
+	if extra < .01:
+		return 1.0
+	var mid := Vector3(from.x, piv.y, from.z)
+	var free := _wall(mid, piv + out * (1.0 + .3 / extra)) - .3 - mid.distance_to(piv)
+	if free <= 0 or _open(from, piv + out, back, boom) < _open(from, piv, back, boom) * .67:
+		return 0.0
+	return minf(1.0, free / extra)
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	if override:
@@ -165,16 +192,18 @@ func _process(dt: float) -> void:
 	var boom := dist * (1.0 + (size - 1.0) * .45)
 	var goal := boom
 	var from := base + Vector3(0, 1.7 * size, 0)
-	var back := piv + rot * Vector3(0, 0, boom)
-	var q := _boom_ray
-	q.from = from
-	q.to = back
-	q.collision_mask = 1
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit:
-		goal = maxf(.7, from.distance_to(hit.position) - .3)
-	goal = minf(goal, _clear_of_wrecks(piv, rot * Vector3.BACK, goal))
 	var rim := _clear_of_rim(piv, rot * Vector3.BACK, boom)
+	# Looking down, the hopper and the right arm would cover the reticle: step further aside, and up a little.
+	var down := smoothstep(deg_to_rad(15), deg_to_rad(45), -pitch) * b
+	piv.y += .12 * size * down
+	var out := heading * Vector3((.42 + player.rig.tiers.arms * .04) * size * down, 0, 0)
+	_aside = lerpf(_aside, _room_aside(from, piv, out, rot * Vector3.BACK, boom), 1.0 - exp(-8.0 * dt))
+	piv += out * _aside
+	var back := piv + rot * Vector3(0, 0, boom)
+	var hit := _wall(from, back)
+	if hit < INF:
+		goal = maxf(.7, hit - .3)
+	goal = minf(goal, _clear_of_wrecks(piv, rot * Vector3.BACK, goal))
 	# No space behind the robot at all: look out of its eyes until there is.
 	_tight_t = _tight_t + dt if (rim < (1.7 if tight else 1.0) * size) != tight else 0.0
 	if _tight_t > (.6 if tight else .15):
