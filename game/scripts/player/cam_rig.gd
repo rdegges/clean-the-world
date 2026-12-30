@@ -181,7 +181,7 @@ func _process(dt: float) -> void:
 	if player.seat.index < 1:
 		Game.cam_dist = dist
 	var b := smoothstep(0, 1, blend)
-	player.rig.set_first_person(blend < .35 and not (player.flight and player.flight.away))
+	player.rig.set_first_person(blend < .35 and not (player.flight and player.flight.away) and not player.winch.away)
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var base := player.shown_pos()
 	# The boom, the shoulder offset and the pivot grow with the robot, so it keeps the same place in the frame.

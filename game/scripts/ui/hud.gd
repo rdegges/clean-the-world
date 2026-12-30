@@ -20,6 +20,7 @@ var _card := {}                ## big announcement: {title, sub, body, t, color}
 var _cards: Array[Dictionary] = []
 var _fade := 1.0               ## black overlay
 var _fade_goal := 0.0
+var _fade_speed := .9
 var _zone := -1
 var _zone_t := 0.0
 var _hint := ""
@@ -81,9 +82,12 @@ func bind(w: CityWorld, p: Player) -> void:
 	for o in w.players:
 		if o != p:
 			partner = o
-	p.shutdown_started.connect(func(): _fade_goal = .93)
+	p.winch.cut.connect(func():
+		_fade = 1
+		_fade_goal = 1)
 	p.rebooted.connect(func():
 		_fade_goal = 0
+		_fade_speed = 4.0      # in time to see it drop onto the plate
 		toast("Rebooted at the Drop-off", "info"))
 	p.denied.connect(func(r):
 		toast(r, "warn")
@@ -102,6 +106,7 @@ func bind(w: CityWorld, p: Player) -> void:
 	_cards.clear()
 	_fade = 1
 	_fade_goal = 0
+	_fade_speed = .9
 
 
 func toast(text: String, kind := "info") -> void:
@@ -155,7 +160,7 @@ func _process(dt: float) -> void:
 	_chip_pulse = maxf(0, _chip_pulse - dt * .8)
 	_flash = maxf(0, _flash - dt * .7)
 	_hit_left = maxf(0, _hit_left - dt)
-	_fade = move_toward(_fade, _fade_goal, dt * .9)
+	_fade = move_toward(_fade, _fade_goal, dt * _fade_speed)
 	_zone_t += dt
 	for t in _toasts.duplicate():
 		if player == null or player.flight == null:      # they wait until the camera is back
@@ -247,7 +252,7 @@ func _draw() -> void:
 	if player == null:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(0, 0, 0, _fade))
 		return
-	if bare or player.flight:
+	if bare or player.flight or player.winch.on:
 		if _flash > 0 and not bare:
 			draw_rect(Rect2(Vector2.ZERO, area), Color(.8, .95, .6, _flash * _flash * .22))
 		var black := _fade
@@ -262,6 +267,8 @@ func _draw() -> void:
 				_text(Vector2(area.x * .5, area.y * .87), player.flight.caption, 38, Color(UiKit.TEXT, player.flight.caption_a), 1, _fm)
 			if player.flight.can_skip():
 				_text(area - Vector2(48, 40), "Any button to skip", 22, UiKit.DIM, 2, _fm)
+		elif player.winch.on and not bare:
+			_power_lost()
 		return
 	var W := area.x
 	var H := area.y
@@ -424,9 +431,14 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(.8, .95, .6, _flash * _flash * .22))
 	if _fade > .004:
 		draw_rect(Rect2(Vector2.ZERO, area), Color(0, 0, 0, _fade))
-		if player.dead:
-			_text(c, "POWER LOST", 54, Color(UiKit.WARN, _fade), 1, _title)
-			_text(c + Vector2(0, 46), "A Reclaimer winch drags you home. Half your load stays behind." if Game.stat.blackbox <= 0 else "A Reclaimer winch drags you home. Your load is safe.", 26, Color(UiKit.DIM, _fade), 1)
+
+
+## In the lower third, so that the rescue can be seen above it. It stays there on the black screen.
+func _power_lost() -> void:
+	var at := Vector2(area.x * .5, area.y * .84)
+	var a := smoothstep(.1, .5, player.winch.t)
+	_text(at, "POWER LOST", 54, Color(UiKit.WARN, a), 1, _title)
+	_text(at + Vector2(0, 46), "The Drop-off winch drags you home. %s" % ("Half your load stays behind." if Game.stat.blackbox <= 0 else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
 
 
 ## Fixed ticks leave the aim dot clear. Critical hits point inward, even without colour.

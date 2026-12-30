@@ -1684,6 +1684,11 @@ func _coop() -> void:
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
+	await _until(func(): return b.winch.away, 3)
+	_check("co-op: only the view of the player without power changes", b.winch.away and not a.winch.on and a.rig.global_basis.y.y > .9 and
+		main.hud._fade < .01 and a.cam.cam.global_position.distance_to(a.chest()) < 10)
+	await _until(func(): return main.hud_2._fade == 1, 4)
+	_check("co-op: only their half goes black", main.hud_2._fade == 1 and main.hud._fade < .01)
 	var drop := b.recovery
 	_check("co-op: only player 2 tracks their lost scrap", a.recovery == null and drop != null and drop.location(main.world.scrap) != Vector3.INF)
 	await _press(JOY_BUTTON_START, 1)
@@ -3115,6 +3120,76 @@ func _dash() -> void:
 	p.battery = Game.stat.battery
 	Game.stat.dash = dash
 	Game.stat.magnet = magnet
+
+
+## A shutdown is shown: slump, cable, a slide on its back, black, and a drop onto the plate. It costs and takes what it always did.
+func _winch() -> void:
+	var p: Player = main.player
+	var w: CityWorld = main.world
+	var wi := p.winch
+	var third := p.cam.third
+	for first in [false, true]:
+		var who := "winch, first person" if first else "winch"
+		p.cam.third = not first
+		p.cam.blend = 0.0 if first else 1.0
+		p.cam.dist = 4.6
+		p.spawn_at(Vector3(24, 0, -10), deg_to_rad(20))
+		await _frames(10)
+		p.hopper = PackedFloat32Array([4, 0, 0, 0, 0])
+		p.carried = 4
+		p.battery = 0
+		await _until(func(): return p.dead, 3)
+		var begun := Engine.get_physics_frames()
+		var from := p.position
+		_check("%s: half the load stays behind" % who, is_equal_approx(p.carried, 2) and p.recovery != null)
+		await _until(func(): return wi.t >= .5, 3)
+		_check("%s: it slumps before the cable comes, and the screen stays clear" % who, p.rig._slump > .7 and not wi._cable.visible and main.hud._fade < .01 and p.position.distance_to(from) < .3)
+		await _until(func(): return wi.t >= 1.6, 3)
+		var foot: Vector3 = p.rig.parts["Foot" + Winch.FOOT].global_position
+		_check("%s: the cable holds its foot" % who, wi._cable.visible and wi._cable.multimesh.visible_instance_count > 0 and wi._hook.global_position.distance_to(foot) < .3)
+		_check("%s: it lies on its back" % who, (-p.rig.global_basis.z).normalized().y > .6 and p.rig.global_basis.y.normalized().dot(wi.dir) < -.6)
+		var lens := p.cam.cam
+		var at := p.position - wi.dir + Vector3.UP * .5
+		_check("%s: the camera shows it" % who, wi.away and not p.rig.fp and lens.is_position_in_frustum(at))
+		await _until(func(): return main.hud._fade == 1, 3)
+		var slid := Vector2(p.position.x - from.x, p.position.z - from.z)
+		_check("%s: the slide is 4 to 6 m long (%.1f), towards home" % [who, slid.length()], slid.length() > 4 and slid.length() < 6 and
+			slid.normalized().dot(Vector2(w.dropoff.position.x - from.x, w.dropoff.position.z - from.z).normalized()) > .1)
+		await _until(func(): return not p.dead, 3)
+		var took := float(Engine.get_physics_frames() - begun) / Engine.physics_ticks_per_second
+		_check("%s: drops onto the plate with half a battery after 3.2 s (%.2f)" % [who, took], absf(took - 3.2) < .4 and p.position.y > p.base_spot().y + .5 and absf(p.battery - Game.stat.battery * .5) < 3)
+		await _until(func(): return not p._air, 2)
+		_check("%s: and everything is as before" % who, not p._air and p.position.distance_to(p.base_spot()) < 1 and not wi.on and not wi.away and not wi._cable.visible)
+		await _until(func(): return main.hud._fade == 0 and p.rig._slump == 0 and p.rig.fp == first, 3)
+		_check("%s: the view is back" % who, main.hud._fade == 0 and p.rig.global_basis.y.y > .9 and p.rig.fp == first)
+	p.cam.third = third
+	p.cam.blend = 1.0 if third else 0.0
+	# Wherever it happens, the robot is not dragged through a wall or into water.
+	var bad := 0
+	var shut := 0
+	for z in w.def.zones:
+		for k in 8:
+			var q := Vector2(z.pos.x, z.pos.y) + Vector2.from_angle(k * TAU / 8) * 9
+			if w.is_water(q.x, q.y):
+				continue
+			p.spawn_at(Vector3(q.x, 0, q.y), 0)
+			wi._from = p.position
+			wi._plan()
+			if wi.length < Winch.ENOUGH:
+				shut += 1
+			for i in int(wi.length / Winch.STEP):
+				var a := p.position + wi.dir * i * Winch.STEP
+				var b := a + wi.dir * Winch.STEP
+				a.y = wi._ground(i * Winch.STEP) + .8
+				b.y = wi._ground((i + 1) * Winch.STEP) + .8
+				if wi._wall(a, b) or w.is_water(b.x, b.z):
+					bad += 1
+	_check("winch: no slide goes through a wall or into water, and few are short (%d)" % shut, bad == 0 and shut < 12)
+	p.hopper.fill(0)
+	p.carried = 0
+	p.battery = Game.stat.battery
+	p.spawn_at(p.base_spot(), 0)
+	await _frames(3)
 
 
 ## Punch in the air: when it dives, what it hits, and what it must not do.
@@ -5576,6 +5651,7 @@ func _run() -> void:
 	await _low_power()
 	await _way_home()
 	Game.stat.carry = capacity
+	await _winch()
 	await _throwing(main.player)
 	await _dive()
 	await _dash()

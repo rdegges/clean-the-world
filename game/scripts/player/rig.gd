@@ -325,6 +325,7 @@ func _process(dt: float) -> void:
 		body_yaw = p.cam.yaw
 	p.facing = body_yaw
 	rotation = Vector3(0, body_yaw, 0)
+	transform = p.winch.pose(transform)
 	_footprint.visible = p.slam_charge >= 0
 	if _footprint.visible:
 		var diameter := 2.0 * p.slam_radius(p.slam_charge)
@@ -343,7 +344,7 @@ func _process(dt: float) -> void:
 	_breath += dt
 	var k := 1.0 - exp(-16.0 * dt)
 	var ks := 1.0 - exp(-7.0 * dt)
-	_slump = move_toward(_slump, 1.0 if p.dead or asleep else 0.0, dt * (1.2 if p.dead else 1.0 if p.flight else 1.8))
+	_slump = move_toward(_slump, 1.0 if p.dead or asleep else 0.0, dt * (1.7 if p.dead else 1.0 if p.flight else 1.8))
 	var s := sin(phase)
 	var amp := .58 * minf(gait, 1.2)
 	var air := 1.0 if p._air else 0.0
@@ -368,6 +369,13 @@ func _process(dt: float) -> void:
 		_rot("Thigh" + q[0], Vector3(lerpf(sw + bend + lift * .35 + air * .5 + _slump * .55, down.x, _knee), 0, side * .03 * s), k)
 		_rot("Shin" + q[0], Vector3(lerpf(-lift - 2.0 * bend - .10 - air * .8 - _slump * 1.05, down.y, _knee), 0, 0), k)
 		_rot("Foot" + q[0], Vector3(lerpf(-sw * .82 + bend + lift * .35 + .13 * sin(ph * 2.) * gait * weight + air * .25 + _slump * .5, down.z, _knee), 0, 0), k)
+	var lie := p.winch.lying()
+	if lie > 0:      # one leg on the cable, the other wherever it falls
+		var free := "L" if Winch.FOOT == "R" else "R"
+		_rot("Thigh" + Winch.FOOT, Vector3(.22 + p.winch.rattle(2.0) * .05, 0, 0), lie)
+		_rot("Shin" + Winch.FOOT, Vector3(-.10, 0, 0), lie)
+		_rot("Thigh" + free, Vector3(.75 + p.winch.rattle(3.0) * .22, 0, .25 if free == "R" else -.25), lie)
+		_rot("Shin" + free, Vector3(-1.05 + p.winch.rattle(4.0) * .25, 0, 0), lie)
 	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -s * s * .065 * gait * weight - sink - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
 	# Torso: leans into motion, sways with weight, twists into punches
 	_lean = lerpf(_lean, fwd * .022 * (1.5 if p.sprinting else 1.0), ks)
@@ -475,13 +483,15 @@ func _process(dt: float) -> void:
 		pu.R = Vector3(1.45, 0, 0)
 		fo.R = Vector3(.12, 0, 0)
 	for S in ["L", "R"]:
-		_rot("UpperArm" + S, pu[S].lerp(Vector3(.12, 0, -.05 if S == "L" else .05), _slump), k)
-		_rot("Forearm" + S, fo[S].lerp(Vector3(.15, 0, 0), _slump), k)
+		var out := -1.0 if S == "L" else 1.0
+		var loose := p.winch.rattle(5.0 + out)      # on its back the arms trail behind its head
+		_rot("UpperArm" + S, pu[S].lerp(Vector3(.12, 0, .05 * out), _slump).lerp(Vector3(2.75 + loose * .20, 0, .35 * out), lie), k)
+		_rot("Forearm" + S, fo[S].lerp(Vector3(.15, 0, 0), _slump).lerp(Vector3(.35 + loose * .30, 0, 0), lie), k)
 		RobotParts.pose_ram(parts["Barrel" + S], parts["Rod" + S], -rest["Hand" + S].y)
 	var pitch := p.cam.pitch
 	_rot("Torso", Vector3((pitch * .5 if fp else -_lean - action_lean - (_surge + _load * .055) * weight + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
 		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010 - _bank * weight - dash.y), k)
-	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump), 0), ks)
+	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump) + p.winch.rattle(7.0) * .35, 0), ks)
 	if parts.has("Crane"):
 		parts.Crane.rotation = Vector3(sin(_breath * 1.1) * .02 + gait * sin(phase * 2.0) * .02, sin(_breath * .55) * .10 - clampf(turn, -.5, .5) * .5, 0)
 	# In the TIP movement the arms lift the whole hopper overhead and turn it over the front.
@@ -515,6 +525,9 @@ func _process(dt: float) -> void:
 	_aim_lamp(1.0 - exp(-12.0 * dt))
 	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
 	_fill.light_energy = (.0 if fp else 1.3) * _dark * (1.0 - _slump)
+	if p.winch.on and not fp:      # the rescue is there to be seen
+		_fill.position = global_transform.affine_inverse() * (p.shown_pos() + p.winch.light())
+		_fill.light_energy = lerpf(1.3, 3.0, _slump) * _dark
 
 
 ## The lamp swivels on the head towards the reticle, so what the player looks at is what is lit.
