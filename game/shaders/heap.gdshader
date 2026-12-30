@@ -3,11 +3,17 @@ render_mode diffuse_burley, cull_back;
 #include "surf.gdshaderinc"
 // Compacted garbage: a mosaic of crushed things. Far hills sink and turn green with the whole city.
 
-global uniform sampler2D pile_top : filter_linear, repeat_disable;   // height of the piles above the terrain
-global uniform vec4 pile_rect;
+global uniform sampler2DArray pile_top : filter_linear, repeat_disable;   // height of the piles above the terrain, a layer per tile
+global uniform vec4 pile_rect;      // corner x, z, tiles in a row, rows
 uniform bool far = false;
 varying vec3 v_wp;
 varying vec3 v_n;
+
+// w: metres from the corner. Tiles have 128 cells and a rim of one cell around them.
+float top_at(vec2 w) {
+	vec2 tile = clamp(floor(w / 128.), vec2(0.), pile_rect.zw - 1.);
+	return textureLod(pile_top, vec3((w - tile * 128. + 1.5) / 130., tile.y * pile_rect.z + tile.x), 0.).r;
+}
 
 void vertex() {
 	if (far) {
@@ -15,10 +21,10 @@ void vertex() {
 		VERTEX.y *= k;
 		NORMAL = normalize(vec3(NORMAL.x * k, NORMAL.y, NORMAL.z * k));
 	} else {   // loose fines between the slabs, always a little below the top of the pile
-		vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz - pile_rect.xy + .5;
-		float y = textureLod(pile_top, w / pile_rect.zw, 0.).r;
-		float x1 = textureLod(pile_top, (w + vec2(1., 0.)) / pile_rect.zw, 0.).r;
-		float z1 = textureLod(pile_top, (w + vec2(0., 1.)) / pile_rect.zw, 0.).r;
+		vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz - pile_rect.xy;
+		float y = top_at(w);
+		float x1 = top_at(w + vec2(1., 0.));
+		float z1 = top_at(w + vec2(0., 1.));
 		VERTEX.y += y - .5 - step(y, .25) * .6;
 		NORMAL = normalize(vec3(y - x1, 1., y - z1));
 	}

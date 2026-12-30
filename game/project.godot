@@ -48,7 +48,7 @@ occlusion_culling/use_occlusion_culling=true
 
 [shader_globals]
 pile_top={
-"type": "sampler2D",
+"type": "sampler2DArray",
 "value": ""
 }
 pile_rect={

@@ -23,7 +23,7 @@ float hgt(vec2 p, float t, float heal) {
 void fragment() {
 	vec2 p = v_wp.xz;
 	bool inside = all(greaterThan(p, world_rect.xy)) && all(lessThan(p, world_rect.xy + world_rect.zw));
-	float edge = smoothstep(0., 30., 128. - max(abs(p.x), abs(p.y)));
+	float edge = smoothstep(0., 30., world_rect.z * .5 - max(abs(p.x), abs(p.y)));
 	float heal = mix(heal_all, inside ? heal_at(p) : heal_all, edge * .6);
 	heal = smoothstep(.12, .85, heal);
 	float dist = length(CAMERA_POSITION_WORLD - v_wp);

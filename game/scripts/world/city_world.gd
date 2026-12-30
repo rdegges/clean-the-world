@@ -7,11 +7,13 @@ signal compound_asked                 ## a player wants the Compound screen
 signal machine_bought(id: String)      ## on the Compound screen
 signal progress(share: float)         ## while loading, 0 to 1
 
-const HALF := 128.0
-const CELLS := 128
-const CELL := 2.0
+const CELL := 2.0                     ## side of a cell of the healing grid, m
+const SWEEP := 128                    ## cells in a row that heal at full pace around the player; the others take their turn
 
 var def: CityDef
+var plan: CityPlan
+var half := 128.0                     ## half the side of the world square, m
+var cells := 128                      ## cells of the healing grid in a row
 var key := ""
 var heal := 0.0
 var water_level := -100.0
@@ -52,7 +54,11 @@ var _land := PackedByteArray()
 var _bytes := PackedByteArray()
 var _img: Image
 var _tex: ImageTexture
-var _cursor := 0
+var _cursor := 0                      ## of the sweep near the player
+var _far_cursor := 0                  ## of the one through the rest of a large city
+var _near := Rect2i()                 ## cells of the running sweep near the player
+var _changed := Rect2i()              ## cells that changed since the shaders last saw them
+var _sweeps := 0
 var _dirty := true
 var _sum := 0.0
 var _sum_n := 0
@@ -93,6 +99,10 @@ func setup(city: String) -> void:
 	compound = Compound.new()
 	compound.restore()
 	def = load_def(city)
+	half = def.half
+	await pace(.002)
+	plan = CityPlan.of(def)
+	cells = plan.cells
 	water_level = def.water_level
 	_noise.seed = def.seed_ * 7919
 	_noise.frequency = .11
@@ -292,6 +302,15 @@ func _build_yard() -> void:
 	add_child(sort_belt)
 
 
+## What a large city has outside its core. TrashField asks for it once the core is filled.
+func build_rest() -> void:
+	def.build_rest(self)
+	_flush_many()
+	_flush_wreckage()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
 ## The nearest place where nothing of the base stands. Saves from before the Drop-off machine can hold scrap where something stands now.
 func beside_yard(at: Vector3) -> Vector3:
 	var p := yard.affine_inverse() * at
@@ -385,9 +404,9 @@ func heal_at(x: float, z: float) -> float:
 
 
 func _cell(x: float, z: float) -> int:
-	var cx := int((x + HALF) / CELL)
-	var cz := int((z + HALF) / CELL)
-	return cz * CELLS + cx if cx >= 0 and cz >= 0 and cx < CELLS and cz < CELLS else -1
+	var cx := int((x + half) / CELL)
+	var cz := int((z + half) / CELL)
+	return cz * cells + cx if cx >= 0 and cz >= 0 and cx < cells and cz < cells else -1
 
 
 func zone_at(x: float, z: float) -> int:
@@ -566,7 +585,7 @@ func _flush_wreckage() -> void:
 		if not ResourceLoader.exists(path):
 			push_warning("Missing ruin model " + path)
 			continue
-		_prop_batches(Mats.mesh(path), _wreckage[path], true)
+		_prop_batches(Mats.mesh(path), _wreckage[path].filter(func(w): return not w.has("batch")), true)
 
 
 func _wreck_visible(w: Dictionary, show_piece: bool) -> void:
@@ -858,60 +877,26 @@ func _heap_mat(far: bool) -> ShaderMaterial:
 
 
 # ---- terrain, water, sky -------------------------------------------------------------
+const TERRAIN_FAR := 200.0            ## m from which a tile uses its simple mesh
+
 func _build_terrain() -> void:
-	var n := 128
-	var st := PackedVector3Array()
-	var nr := PackedVector3Array()
-	var ix := PackedInt32Array()
-	var step := HALF * 2 / n
-	for j in n + 1:
-		for i in n + 1:
-			var x := -HALF + i * step
-			var z := -HALF + j * step
-			st.append(Vector3(x, def.height(x, z), z))
-			nr.append(Vector3(def.height(x - .8, z) - def.height(x + .8, z), 1.6, def.height(x, z - .8) - def.height(x, z + .8)).normalized())
-	for j in n:
-		for i in n:
-			var a := j * (n + 1) + i
-			ix.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
-	# Skirt so the horizon never shows an edge.
-	var base_i := st.size()
-	for c in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
-		for e in [HALF - 1.0, 1400.0]:      # starts below the terrain, so no gap can show
-			var x: float = c[0] * e
-			var z: float = c[1] * e
-			var hx := clampf(x, -HALF, HALF)
-			var hz := clampf(z, -HALF, HALF)
-			st.append(Vector3(x, def.height(hx, hz) - (.02 if e < HALF else 0.0), z))
-			nr.append(Vector3.UP)
-	for k in 4:
-		var a := base_i + k * 2
-		var b := base_i + ((k + 1) % 4) * 2
-		ix.append_array([a, a + 1, b, b, a + 1, b + 1])
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = st
-	arr[Mesh.ARRAY_NORMAL] = nr
-	arr[Mesh.ARRAY_INDEX] = ix
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var ctl := Image.create(512, 512, false, Image.FORMAT_RGB8)
-	for j in 512:
-		for i in 512:
-			ctl.set_pixel(i, j, def.ground(-HALF + (i + .5) * .5, -HALF + (j + .5) * .5))
 	var m := ShaderMaterial.new()
 	_ground_material = m
 	m.shader = load("res://shaders/ground.gdshader")
 	m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
 	m.set_shader_parameter("surf_detail", load("res://assets/textures/surf_detail.png"))
 	m.set_shader_parameter("microdetail", load("res://assets/textures/microdetail.png"))
-	m.set_shader_parameter("control", ImageTexture.create_from_image(ctl))
+	m.set_shader_parameter("control", plan.control)
 	m.set_shader_parameter("shore", water_level)
 	m.set_shader_parameter("cherry_walk", key == "portland")
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	add_child(mi)
+	var n := plan.tiles()
+	for tz in n:
+		for tx in n:
+			var near := _ground_tile(tx * CityPlan.TILE, tz * CityPlan.TILE, 2)
+			if n > 2:
+				near.visibility_range_end = TERRAIN_FAR
+				_ground_tile(tx * CityPlan.TILE, tz * CityPlan.TILE, 8).visibility_range_begin = TERRAIN_FAR
+	_ground_skirt()
 	if water_level > -50:
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(3000, 3000)
@@ -927,6 +912,72 @@ func _build_terrain() -> void:
 		w.material_override = wm
 		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w)
+
+
+## One tile of the ground with a vertex every `step` metres. x0 and z0 count from the corner of the world square.
+func _ground_tile(x0: int, z0: int, step: int) -> MeshInstance3D:
+	var n := CityPlan.TILE / step
+	var mid := Vector3(x0 + CityPlan.TILE * .5 - half, 0, z0 + CityPlan.TILE * .5 - half)
+	var st := PackedVector3Array()
+	var nr := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for j in n + 1:
+		for i in n + 1:
+			var a := x0 + i * step
+			var b := z0 + j * step
+			st.append(Vector3(a - half, plan.land_at(a, b), b - half) - mid)
+			nr.append(Vector3(plan.land_at(a - 1, b) - plan.land_at(a + 1, b), 2, plan.land_at(a, b - 1) - plan.land_at(a, b + 1)).normalized())
+	for j in n:
+		for i in n:
+			var a := j * (n + 1) + i
+			ix.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+	if step > 2:      # a rim that hangs down hides the gap to a finer neighbour
+		for edge in [[0, 1], [n * (n + 1), 1], [0, n + 1], [n, n + 1]]:
+			for k in n:
+				var a: int = edge[0] + k * edge[1]
+				var b: int = a + edge[1]
+				var c := st.size()
+				st.append_array([st[a] - Vector3(0, 1.5, 0), st[b] - Vector3(0, 1.5, 0)])
+				nr.append_array([nr[a], nr[b]])
+				ix.append_array([a, b, c, b, c + 1, c, a, c, b, b, c, c + 1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = _surface(st, nr, ix)
+	mi.position = mid
+	mi.material_override = _ground_material
+	add_child(mi)
+	return mi
+
+
+## Around the world square, so that the horizon never shows an edge.
+func _ground_skirt() -> void:
+	var st := PackedVector3Array()
+	var nr := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for c in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+		for e in [half - 1.0, half + 1272.0]:      # starts below the terrain, so no gap can show
+			var x: float = c[0] * e
+			var z: float = c[1] * e
+			st.append(Vector3(x, def.land(clampf(x, -half, half), clampf(z, -half, half)) - (.02 if e < half else 0.0), z))
+			nr.append(Vector3.UP)
+	for k in 4:
+		var a := k * 2
+		var b := ((k + 1) % 4) * 2
+		ix.append_array([a, a + 1, b, b, a + 1, b + 1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = _surface(st, nr, ix)
+	mi.material_override = _ground_material
+	add_child(mi)
+
+
+static func _surface(st: PackedVector3Array, nr: PackedVector3Array, ix: PackedInt32Array) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = st
+	arr[Mesh.ARRAY_NORMAL] = nr
+	arr[Mesh.ARRAY_INDEX] = ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 func _build_sky() -> void:
@@ -1149,41 +1200,31 @@ func _apply_air(snap := false) -> void:
 
 # ---- healing -----------------------------------------------------------------------------
 func _init_heal() -> void:
-	var n := CELLS * CELLS
-	for a in [_heal, _boost, _mass0, _mass, _zone_w]:
+	var n := cells * cells
+	for a in [_heal, _boost, _mass0, _mass]:
 		a.resize(n)
-	_zone_of.resize(n)
-	_land.resize(n)
 	_bytes.resize(n)
-	for i in n:
-		var x := (i % CELLS + .5) * CELL - HALF
-		var z := (i / CELLS + .5) * CELL - HALF
-		_land[i] = 1 if def.height(x, z) > water_level and def.bounds.has_point(Vector2(x, z)) else 0
-		var bd := INF
-		for k in def.zones.size():
-			var d: float = Vector2(x, z).distance_to(def.zones[k].pos) / def.zones[k].radius
-			if d < bd:
-				bd = d
-				_zone_of[i] = k
-		_zone_w[i] = smoothstep(2.4, 1.0, bd)
-	_img = Image.create_from_data(CELLS, CELLS, false, Image.FORMAT_R8, _bytes)
+	_zone_of = plan.zone_of
+	_zone_w = plan.zone_w
+	_land = plan.dry
+	_img = Image.create_from_data(cells, cells, false, Image.FORMAT_R8, _bytes)
 	_tex = ImageTexture.create_from_image(_img)
 	RenderingServer.global_shader_parameter_set("heal_map", _tex.get_rid())
-	RenderingServer.global_shader_parameter_set("world_rect", Vector4(-HALF, -HALF, HALF * 2, HALF * 2))
+	RenderingServer.global_shader_parameter_set("world_rect", Vector4(-half, -half, half * 2, half * 2))
 
 
 ## Called by TrashField for every item: spreads its mass over nearby cells.
 func add_mass(x: float, z: float, m: float, initial: bool) -> void:
 	var r := 3
-	var cx := int((x + HALF) / CELL)
-	var cz := int((z + HALF) / CELL)
-	for j in range(maxi(0, cz - r), mini(CELLS, cz + r + 1)):
-		for i in range(maxi(0, cx - r), mini(CELLS, cx + r + 1)):
+	var cx := int((x + half) / CELL)
+	var cz := int((z + half) / CELL)
+	for j in range(maxi(0, cz - r), mini(cells, cz + r + 1)):
+		for i in range(maxi(0, cx - r), mini(cells, cx + r + 1)):
 			var w := 1.0 - ((i - cx) * (i - cx) + (j - cz) * (j - cz)) / 13.0
 			if w > 0:
 				if initial:
-					_mass0[j * CELLS + i] += w * m
-				_mass[j * CELLS + i] += w * m if initial else -w * m
+					_mass0[j * cells + i] += w * m
+				_mass[j * cells + i] += w * m if initial else -w * m
 
 
 # A sweep runs synchronously. Progress is constant across every cell in
@@ -1218,14 +1259,16 @@ func _warm_heal() -> void:
 	_sample_progress()
 	# Discard a partial sweep from the previous state when snapping restoration.
 	_cursor = 0
+	_far_cursor = 0
 	_sum = 0.0
 	_sum_n = 0
-	for i in CELLS * CELLS:
+	_changed = Rect2i(0, 0, cells, cells)
+	for i in cells * cells:
 		_heal[i] = _target_heal(i)
 		_bytes[i] = int(_heal[i] * 255)
 	var s := 0.0
 	var n := 0
-	for i in CELLS * CELLS:
+	for i in cells * cells:
 		if _land[i]:
 			s += _heal[i]
 			n += 1
@@ -1241,10 +1284,10 @@ func _push_heal() -> void:
 	if (_bytes[0] == 0 or _bytes[0] == 255) and _bytes.count(_bytes[0]) == _bytes.size():
 		constant_value = _bytes[0] / 255.0
 	RenderingServer.global_shader_parameter_set("heal_constant", constant_value)
-	_img.set_data(CELLS, CELLS, false, Image.FORMAT_R8, _bytes)
+	_img.set_data(cells, cells, false, Image.FORMAT_R8, _bytes)
 	_tex.update(_img)
 	_dirty = false
-	flora.update_growth_visibility(_bytes)
+	flora.update_growth_visibility(_bytes, _changed)
 
 
 const BLOOM_WAIT := 1.2      ## seconds until the camera of a restored district is in place
@@ -1266,52 +1309,117 @@ func _bloom(dt: float) -> void:
 		var b := _cell_near(mid + Vector2(r, r))
 		for j in range(a.y, b.y + 1):
 			for i in range(a.x, b.x + 1):
-				var c := j * CELLS + i
-				if _zone_of[c] == z and Vector2((i + .5) * CELL - HALF, (j + .5) * CELL - HALF).distance_to(mid) < minf(front, r):
-					_heal[c] = move_toward(_heal[c], _target_heal(c), dt * .5)
-					_bytes[c] = int(_heal[c] * 255)
-		_dirty = true
+				var c := j * cells + i
+				if _zone_of[c] == z and Vector2((i + .5) * CELL - half, (j + .5) * CELL - half).distance_to(mid) < minf(front, r):
+					_set_heal(c, move_toward(_heal[c], _target_heal(c), dt * .5))
 		if _blooms[z] > BLOOM_WAIT + BLOOM_TIME + 2.0:
 			_blooms.erase(z)
 
 
 func _cell_near(p: Vector2) -> Vector2i:
-	return Vector2i(((p + Vector2(HALF, HALF)) / CELL).clamp(Vector2.ZERO, Vector2(CELLS - 1, CELLS - 1)))
+	return Vector2i(((p + Vector2(half, half)) / CELL).clamp(Vector2.ZERO, Vector2(cells - 1, cells - 1)))
 
 
 func boost_heal(x: float, z: float, radius: float, amount: float, most := .35) -> void:
 	var r := int(radius / CELL)
-	var cx := int((x + HALF) / CELL)
-	var cz := int((z + HALF) / CELL)
-	for j in range(maxi(0, cz - r), mini(CELLS, cz + r + 1)):
-		for i in range(maxi(0, cx - r), mini(CELLS, cx + r + 1)):
+	var cx := int((x + half) / CELL)
+	var cz := int((z + half) / CELL)
+	for j in range(maxi(0, cz - r), mini(cells, cz + r + 1)):
+		for i in range(maxi(0, cx - r), mini(cells, cx + r + 1)):
 			if (i - cx) * (i - cx) + (j - cz) * (j - cz) <= r * r:
-				_boost[j * CELLS + i] = maxf(_boost[j * CELLS + i], minf(most, _boost[j * CELLS + i] + amount))
+				_boost[j * cells + i] = maxf(_boost[j * cells + i], minf(most, _boost[j * cells + i] + amount))
 
 
 ## Heals a circle at once by up to `step`, instead of in its own time.
 func quicken(x: float, z: float, radius: float, step: float) -> void:
 	var r := ceili(radius / CELL)
-	var c := Vector2i(int((x + HALF) / CELL), int((z + HALF) / CELL))
-	for j in range(maxi(0, c.y - r), mini(CELLS, c.y + r + 1)):
-		for i in range(maxi(0, c.x - r), mini(CELLS, c.x + r + 1)):
-			var k := j * CELLS + i
+	var c := Vector2i(int((x + half) / CELL), int((z + half) / CELL))
+	for j in range(maxi(0, c.y - r), mini(cells, c.y + r + 1)):
+		for i in range(maxi(0, c.x - r), mini(cells, c.x + r + 1)):
+			var k := j * cells + i
 			if Vector2(i - c.x, j - c.y).length() * CELL <= radius and _heal[k] < _target_heal(k):
-				_heal[k] = minf(_target_heal(k), _heal[k] + step)
-				_bytes[k] = int(_heal[k] * 255)
-				_dirty = true
+				_set_heal(k, minf(_target_heal(k), _heal[k] + step))
 
 
 ## How well a bloom would take in a cell of a district: 0 under trash, most on cleared ground that is not green yet,
 ## little where no trash ever lay.
 func openness(cx: int, cz: int, zone: int) -> float:
-	if cx < 0 or cz < 0 or cx >= CELLS or cz >= CELLS:
+	if cx < 0 or cz < 0 or cx >= cells or cz >= cells:
 		return 0.0
-	var i := cz * CELLS + cx
+	var i := cz * cells + cx
 	if _zone_of[i] != zone or not _land[i]:
 		return 0.0
 	var gone := 1.0 - _mass[i] / _mass0[i] if _mass0[i] > .3 else .35
 	return 0.0 if _mass0[i] > .3 and gone <= .5 else gone * (1.0 - .75 * _target_heal(i))
+
+
+const SHARE := 512                    ## cells per frame around the player
+const FAR_SHARE := 256                ## and in the rest of a large city
+
+## Heals the cells around the player in turn. A city of up to SWEEP cells in a row is all of it.
+func _sweep_near(dt: float) -> void:
+	if _cursor == 0:
+		_sweeps += 1
+		var mid := Vector2i(cells / 2, cells / 2)
+		if player and cells > SWEEP:      # two players take turns
+			var at: Vector3 = players[_sweeps % players.size()].position if players.size() else player.position
+			mid = _cell_near(Vector2(at.x, at.z))
+		var n := mini(SWEEP, cells)
+		_near = Rect2i((mid - Vector2i(n / 2, n / 2)).clamp(Vector2i.ZERO, Vector2i(cells - n, cells - n)), Vector2i(n, n))
+	var all := _near.size.x * _near.size.y
+	var k: float = dt * (all / float(SHARE)) * .045 * Game.stat.heal_speed
+	for q in SHARE:
+		var i := (_near.position.y + _cursor / _near.size.x) * cells + _near.position.x + _cursor % _near.size.x
+		_heal_cell(i, k)
+		_cursor += 1
+		if cells <= SWEEP and _land[i]:
+			_sum += _heal[i]
+			_sum_n += 1
+		if _cursor >= all:
+			_cursor = 0
+			if cells <= SWEEP:
+				_new_average()
+
+
+## Goes through the whole city, slowly, and also takes the average.
+func _sweep_far(dt: float) -> void:
+	var k: float = dt * (cells * cells / float(FAR_SHARE)) * .045 * Game.stat.heal_speed
+	for q in FAR_SHARE:
+		var i := _far_cursor
+		if not _near.has_point(Vector2i(i % cells, i / cells)):
+			_heal_cell(i, k)
+		if _land[i]:
+			_sum += _heal[i]
+			_sum_n += 1
+		_far_cursor += 1
+		if _far_cursor >= cells * cells:
+			_far_cursor = 0
+			_new_average()
+
+
+func _heal_cell(i: int, k: float) -> void:
+	var h := _heal[i]
+	var t := _target_heal(i)
+	if absf(t - h) > .002:
+		h = move_toward(h, t, k * (.35 + absf(t - h)))
+		_set_heal(i, h)
+
+
+func _set_heal(i: int, h: float) -> void:
+	_heal[i] = h
+	var v := int(h * 255)
+	if _bytes[i] != v:
+		_bytes[i] = v
+		var at := Rect2i(i % cells, i / cells, 1, 1)
+		_changed = _changed.merge(at) if _dirty else at
+		_dirty = true
+
+
+func _new_average() -> void:
+	heal = _sum / maxf(1, _sum_n)
+	_sum = 0
+	_sum_n = 0
+	Game.city_state(key).heal = heal
 
 
 func _process(dt: float) -> void:
@@ -1319,29 +1427,9 @@ func _process(dt: float) -> void:
 		return
 	_press(dt)
 	_sample_progress()
-	var n := 512
-	var k: float = dt * (CELLS * CELLS / float(n)) * .045 * Game.stat.heal_speed
-	for q in n:
-		var i := _cursor
-		_cursor += 1
-		var h := _heal[i]
-		var t := _target_heal(i)
-		if absf(t - h) > .002:
-			h = move_toward(h, t, k * (.35 + absf(t - h)))
-			_heal[i] = h
-			var sample_value := int(h * 255)
-			if _bytes[i] != sample_value:
-				_bytes[i] = sample_value
-				_dirty = true
-		if _land[i]:
-			_sum += h
-			_sum_n += 1
-		if _cursor >= CELLS * CELLS:
-			_cursor = 0
-			heal = _sum / maxf(1, _sum_n)
-			_sum = 0
-			_sum_n = 0
-			Game.city_state(key).heal = heal
+	_sweep_near(dt)
+	if cells > SWEEP:
+		_sweep_far(dt)
 	_t += dt
 	if _t > .2:
 		_bloom(_t)

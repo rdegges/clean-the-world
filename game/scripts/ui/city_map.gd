@@ -54,7 +54,7 @@ func _process(dt: float) -> void:
 static func measure(w: CityWorld) -> PackedFloat32Array:
 	var t := w.trash
 	var out := PackedFloat32Array()
-	out.resize(CityWorld.CELLS * CityWorld.CELLS)
+	out.resize(w.cells * w.cells)
 	for i in t.count:
 		if t.alive[i] and not t.wreck.has(i):
 			var c := w._cell(t.pos[i].x, t.pos[i].z)
@@ -69,7 +69,7 @@ static func owners(w: CityWorld) -> PackedByteArray:
 	if _owners_of == w.get_instance_id():
 		return _owners
 	var t := w.trash
-	var n := CityWorld.CELLS
+	var n := w.cells
 	var zones := w.def.zones.size()
 	var votes := {}      # cell -> share of each district's trash, so that a small one keeps its ground where two overlap
 	for i in t.count:
@@ -99,7 +99,7 @@ static func owners(w: CityWorld) -> PackedByteArray:
 						most = v[z]
 						best = z
 		if best < 0:
-			best = w.zone_at((c % n + .5) * CityWorld.CELL - CityWorld.HALF, (c / n + .5) * CityWorld.CELL - CityWorld.HALF)
+			best = w.zone_at((c % n + .5) * CityWorld.CELL - w.half, (c / n + .5) * CityWorld.CELL - w.half)
 		out[c] = best if best >= 0 else 255
 	_owners = out
 	_owners_of = w.get_instance_id()
@@ -107,14 +107,13 @@ static func owners(w: CityWorld) -> PackedByteArray:
 
 
 func _paint() -> ShaderMaterial:
-	var n := CityWorld.CELLS
-	var land := Image.create(n, n, false, Image.FORMAT_RH)
-	var junk := Image.create(n, n, false, Image.FORMAT_RH)
+	var n := world.cells
+	var land := PackedFloat32Array()
+	var junk := left.duplicate()
+	land.resize(n * n)
 	for i in n * n:
-		junk.set_pixel(i % n, i / n, Color(left[i] / PILE, 0, 0))
-		var x := (i % n + .5) * CityWorld.CELL - CityWorld.HALF
-		var z := (i / n + .5) * CityWorld.CELL - CityWorld.HALF
-		land.set_pixel(i % n, i / n, Color(world.height_at(x, z) - world.water_level, 0, 0))
+		junk[i] /= PILE
+		land[i] = world.plan.walk[(i / n * 2 + 1) * world.plan.side + i % n * 2 + 1] - world.water_level
 	var own := [PackedByteArray(), PackedByteArray()]
 	for o in own:
 		o.resize(n * n * 4)
@@ -130,8 +129,8 @@ func _paint() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/city_map.gdshader")
 	m.set_shader_parameter("control", world._ground_material.get_shader_parameter("control"))
-	m.set_shader_parameter("terrain", ImageTexture.create_from_image(land))
-	m.set_shader_parameter("trash", ImageTexture.create_from_image(junk))
+	m.set_shader_parameter("terrain", _floats(land, n))
+	m.set_shader_parameter("trash", _floats(junk, n))
 	m.set_shader_parameter("view", Vector4(view.position.x, view.position.y, view.size.x, view.size.y))
 	m.set_shader_parameter("bounds", Vector4(b.position.x, b.position.y, b.size.x, b.size.y))
 	m.set_shader_parameter("alive", world.heal)
@@ -142,6 +141,10 @@ func _paint() -> ShaderMaterial:
 	m.set_shader_parameter("here", owner_of[stand] if world.players.size() < 2 and stand >= 0 else -1)
 	m.set_shader_parameter("water", world.def.water_color)
 	return m
+
+
+static func _floats(v: PackedFloat32Array, n: int) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, v.to_byte_array()))
 
 
 ## From world metres to a point on the map.

@@ -2,6 +2,10 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## [Unreleased]
+
+- **Changed:** internally, a city can be larger than 256 m. Ground, pile tops, trash and healing are now divided into tiles, so that a frame costs what is near you and not what is in the city. Portland looks and plays as before, and saves load as before.
+
 ## [0.43.0] - 2026-12-30
 
 HOD-7 shows more of itself: a winch drags it home when the battery dies, Ground Slam builds up power as you hold it, and it fidgets when you leave it alone. The compass names the districts, a nearly full rack glows, and the settings are on four tabs.

@@ -2,6 +2,12 @@
 
 Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
+## Cities larger than 256 m
+
+**Tiles, but nothing is loaded or dropped while you walk.** The world was one square of 256 m with one ground mesh, one height map and one texture for the pile tops. These parts now come in tiles, and only near or changed ones cost time. All of them stay in memory. Items are plain arrays, so 40,000 of them are small, and dropping tiles would make physics, helper robots and saves much more complex.
+
+**The old part of a city is filled first, and by itself.** A save marks broken trash by its number, and the numbers come from one random generator that runs through the whole city. If new land took part in it, every old save would clear the wrong items. So `CityDef.core` is filled exactly as before, and each district outside it has its own generator and its own entry in the save. The save key `blocks` is optional: a save without it leaves the new districts buried and keeps everything else.
+
 ## Drop-off machine and yard
 
 **The base is a line: Drop-off, Conveyor, Sorter and machines, Reclaimer.** Until v0.38 you unloaded into the Reclaimer, and the sorting line stood beside it. The machine that burns scrap was therefore both the first and the last stop. Now each part has one job, and scrap passes them in this order:

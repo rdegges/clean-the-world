@@ -40,12 +40,33 @@ this: it is built the same way, and `Game.enter()` decides before that which sta
 * Living land and the bots left behind earn for the restored city during a later shift. What heals in that shift adds no income. Bloomstorm counts the districts of all shifts.
 * Use `Game.city_hp()`, `city_value()` and `city_title()`, not `Data.CITIES`, for anything about the loaded city.
 
+## Size of a city
+
+`CityDef.half` is half the side of the world square, in metres. The default is 128. The rule for a larger city is that a frame costs what is near the
+player, not what is in the city.
+
+| Part | How it is divided |
+|---|---|
+| `world/city_plan.gd` | The heights, water, districts and ground cover of a `CityDef`, sampled once in threads and kept until another city loads |
+| Ground mesh (`CityWorld._ground_tile()`) | Tiles of 128 m. Beyond 200 m, a tile has a coarse mesh |
+| Ground for physics (`TrashBodies._land()`) | One height map for each tile |
+| Pile tops (`TrashField._paint_tops()`) | One layer of `pile_top` for each 128 m. Only a layer that changed is uploaded. Its rim repeats one cell of its neighbours, so no seam shows |
+| Trash (`TrashField._near_cells()`) | Sectors of 64 m. One test rejects a sector that is far away |
+| `WayFinder` | Searches a window around the robot and its three nearest goals |
+
+**A city can grow without a change to its old trash.** Saves name a piece of trash by its number. `CityDef.core` is the part that is built and filled
+first, with the first `core_zones` districts, and its items keep their numbers. Then `build_rest()` builds what lies around it. Each district out there has its own random
+generator and its own entry in the save key `blocks`. Only add districts at the end of `CityDef.zones`.
+The step `digest` of `tools/direct` prints a fingerprint of the trash of a city. Compare it with `main` when you change something that can move trash.
+
 ## Healing
 
-`heal_map` is a global shader texture that covers the 256 m world square (`world_rect`). 0 is ruin and 1 is healed.
+`heal_map` is a global shader texture that covers the whole world square (`world_rect`), 256 m wide by default. 0 is ruin and 1 is healed.
 All shaders sample it at their world XZ position, so grass, leaves, water, walls and dust react locally to what the
 player cleaned. `CityWorld.heal_at(x, z)` is the same value for scripts, and `CityWorld.heal` is the city average.
 HOD-7's headlamp (`player/rig.gd`) reads `heal_at()` under the robot: full in ruin, off where the street lamps come on.
+
+In a city wider than 256 m, the cells within 128 m of the player heal at full pace, and the rest take turns. The end result is the same.
 
 A restored district heals in one wave from its middle (`CityWorld._bloom()`), and what is left of its trash goes with it.
 
@@ -181,7 +202,7 @@ numbers in `TAIL`; `tools/smoke` checks that they match.
 ## Way home
 
 When the battery is low, `player/way_home.gd` lays decals of light along the way to the nearest charging ring. `player/way_finder.gd`
-finds that way in a thread, on the 1 m height field of `TrashField`: once, and again only when the player leaves it. Its rules copy what
+finds that way in a thread, on the 1 m height field of `TrashField` near the robot: once, and again only when the player leaves it. Its rules copy what
 `TrashField.collide()` lets a robot do (`CLIFF`, big items), so change both together. If trash closes every way, it leads through the
 fewest obstacles.
 
@@ -273,7 +294,7 @@ the `Music` bus and the `Ambience` bus is turned down. All of this uses bus effe
 A city's `peaks` list places its trash mountains by hand; smaller heaps are scattered. A heap is made only of items: columns
 of packed scrap slabs (`Data.slabs`, models from `tools/blender/junk.py`) down to the ground, with ordinary trash on top. Slabs
 that nothing can see (`hid`) are not drawn until a neighbour goes. `TrashField` keeps a height field of the pile tops (1 m cells),
-which the player walks on. It is also the global texture `pile_top`, which shapes the thin layer of loose fines
+which the player walks on. It is also the global texture array `pile_top`, which shapes the thin layer of loose fines
 (`shaders/heap.gdshader`). Raise `TrashField.LAYOUT` when placement changes, so old saves stay valid.
 
 `TrashField.damage()` takes the player who struck (`by`, null for bots and falling trash) and the contact point. `item_broken(i, tier, by)`

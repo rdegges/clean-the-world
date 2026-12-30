@@ -126,7 +126,7 @@ func _grow(b: Dictionary, dt: float) -> void:
 func _best_ground(z: int) -> Vector2:
 	var c: Vector2 = world.def.zones[z].pos
 	var reach := int(world.def.zones[z].radius * 1.2 / CityWorld.CELL)
-	var mid := Vector2i(((c + Vector2.ONE * CityWorld.HALF) / CityWorld.CELL).floor())
+	var mid := Vector2i(((c + Vector2.ONE * world.half) / CityWorld.CELL).floor())
 	var side := reach * 2 + 1
 	var worth := PackedFloat32Array()
 	worth.resize(side * side)
@@ -160,4 +160,4 @@ func _best_ground(z: int) -> Vector2:
 
 
 func _centre(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2.ONE * .5) * CityWorld.CELL - Vector2.ONE * CityWorld.HALF
+	return (Vector2(cell) + Vector2.ONE * .5) * CityWorld.CELL - Vector2.ONE * world.half

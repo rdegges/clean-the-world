@@ -35,7 +35,7 @@ The benchmark samples opening, normal salvage, a forced collapse, the restored c
 - `ACTIVITY` reports items broken, physics wakes, shard bursts and replacements of the oldest active burst when all slots are occupied. New bundle models after loading indicate a pool miss. A separate pickup identity prevents stale bot or in-flight references from redirecting to another bundle.
 - Profiling buffers are reserved before capture and written after each sample window. Normal play runs without this instrumentation. The test fails if a sample window exceeds 8,192 frames.
 
-The gameplay buffers retain capacity across frames. Read only the prefix returned by `near_into`. Callers that can trigger another spatial search use separate scratch storage. The terrain image updates changed pixels in place, then uploads the height texture once per active frame. The renderer may still copy this texture internally.
+The gameplay buffers retain capacity across frames. Read only the prefix returned by `near_into`. Callers that can trigger another spatial search use separate scratch storage. The images of the pile tops update changed pixels in place. Then each tile that changed is uploaded once per active frame. The renderer may still copy this texture internally.
 
 ## GPU pass timing
 

@@ -18,6 +18,7 @@ extends Node
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
 ##         litter:n,dist[,yaw off]   put the reticle on the n-th small thing from dist m away, with nothing else in reach
+##         digest[:1,2,3]   a fingerprint of the trash in these shifts: if it stays the same, old saves clear the right items
 ##         act:name   HOD-7 does this now, as if idle (IdleActs.ACTS)
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  chips:n  os:tier  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
 
@@ -199,6 +200,12 @@ func _step(k: String, v: String) -> void:
 	var w: CityWorld = main.world
 	var p: Player = main.player
 	match k:
+		"digest":      # of the trash, with its order: the same digest means that old saves clear the right items
+			for n in v.split(",", false) if v else [str(Game.shift)]:
+				if int(n) != Game.shift:
+					await main.start(main.world.key, int(n))
+				var t: TrashField = main.world.trash
+				print("DIGEST city=%s shift=%s %s" % [main.world.key, n, t.digest(t.core_count if "core_count" in t else t.count)])
 		"clear":
 			var goal := float(v)
 			for z in w.def.zones.size():

@@ -13,21 +13,23 @@ var way := PackedVector2Array()       ## the last way found: x and z, a point ev
 var ways: Array[PackedVector2Array] = []      ## the same after find_all(), one for each start. Empty = no way
 var clear := false          ## nothing has to be broken on it
 const STEP := .25
+const MARGIN := 70         ## metres around the start and the goals that a search looks at: enough to reach the next bridge
 
 var _def: CityDef
+var _plan: CityPlan
 var _t0 := Vector2.ZERO
 var _w := 0
 var _h := 0
-var _land := PackedFloat32Array()
-var _shore := PackedInt32Array()       ## water and the edge of the city
 var _y := PackedFloat32Array()
 var _toll := PackedFloat32Array()      ## what it costs to step on a cell besides the distance, in metres
 var _scenery: Array[Array] = []        ## [body, the cells it closes]
+var _part := Rect2i()                 ## the cells that the running search looks at
 var _task := -1
 
 
 func _init(world: CityWorld) -> void:
 	_def = world.def
+	_plan = world.plan
 	_t0 = world.trash._t0
 	_w = world.trash._tw
 	_h = world.trash._th
@@ -113,6 +115,7 @@ func finish() -> void:
 
 
 func _search_all(city: Array, starts: Array[Vector3], goal: Vector3) -> void:
+	_frame(starts + ([goal] as Array[Vector3]))
 	_survey(city[0], city[1], city[2])
 	ways.clear()
 	var end := _open(goal)
@@ -121,11 +124,13 @@ func _search_all(city: Array, starts: Array[Vector3], goal: Vector3) -> void:
 
 
 func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
+	goals.sort_custom(func(p, q): return p.distance_squared_to(from) < q.distance_squared_to(from))
+	goals.resize(mini(goals.size(), 3))      # a far one is never the best, and would only make the search larger
+	_frame(goals + ([from] as Array[Vector3]))
 	_survey(city[0], city[1], city[2])
 	var a := _open(from)
 	var best := INF
 	var cells: Array[Vector2i] = []
-	goals.sort_custom(func(p, q): return p.distance_squared_to(from) < q.distance_squared_to(from))
 	for g in goals:
 		if Vector2(g.x - from.x, g.z - from.z).length() >= best:      # even in a straight line it is further
 			break
@@ -140,37 +145,53 @@ func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
 	way = _smooth(_straighten(cells), Vector2(from.x, from.z))
 
 
+## Limits the search to the surroundings of these places.
+func _frame(places: Array[Vector3]) -> void:
+	_part = Rect2i(_cell(places[0]), Vector2i.ONE)
+	for p in places:
+		_part = _part.merge(Rect2i(_cell(p), Vector2i.ONE))
+	_part = _part.grow(MARGIN).intersection(region)
+
+
+func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(clampi(roundi(p.x - _t0.x), 0, _w - 1), clampi(roundi(p.z - _t0.y), 0, _h - 1))
+
+
 func _survey(top: PackedFloat32Array, lies: Array, closed: Array[PackedInt32Array]) -> void:
-	if _land.is_empty():
-		_land.resize(_w * _h)
-		for k in _land.size():
-			var x := _t0.x + k % _w
-			var z := _t0.y + k / _w
-			_land[k] = _def.height(x, z)
-			if _land[k] < _def.water_level or not _def.bounds.grow(-BODY).has_point(Vector2(x, z)):
-				_shore.append(k)
-		_y.resize(_land.size())
-		_toll.resize(_land.size())
-	fill_solid_region(region, false)
-	for cells in closed + [_shore]:
+	if _y.is_empty():
+		_y.resize(_w * _h)
+		_toll.resize(_y.size())
+	fill_solid_region(region, true)
+	fill_solid_region(_part, false)
+	for cells in closed:
 		for k: int in cells:
 			set_point_solid(Vector2i(k % _w, k / _w))
-	for k in _land.size():
-		_y[k] = _land[k] + maxf(0, top[k])
+	var inside := _def.bounds.grow(-BODY)
+	for z in range(_part.position.y, _part.end.y):
+		var at := (int(_t0.y + _plan.half) + z) * _plan.side + int(_t0.x + _plan.half)
+		for x in range(_part.position.x, _part.end.x):
+			var land := _plan.walk[at + x]
+			_y[z * _w + x] = land + maxf(0, top[z * _w + x])
+			if land < _def.water_level or not inside.has_point(_t0 + Vector2(x, z)):
+				set_point_solid(Vector2i(x, z))
 	_toll.fill(0)
 	var foot := _y.duplicate()      # the height from which a robot steps on a cell, at worst
-	for k in range(_w + 1, _land.size() - _w - 1):
-		foot[k] = minf(_y[k], minf(minf(_y[k - 1], _y[k + 1]), minf(_y[k - _w], _y[k + _w])))
-		var rim := _y[k] + CLIFF
-		var walls := int(_y[k - 1] > rim) + int(_y[k + 1] > rim) + int(_y[k - _w] > rim) + int(_y[k + _w] > rim)
-		if walls > 0:      # not close under a cliff: it pushes you away
-			_toll[k] = maxf(_toll[k], 1.0)
-		if walls > 2:      # and not along the edge of a shaft: you fall in and do not get out
-			for q in [k - 1, k + 1, k - _w, k + _w, k - _w - 1, k - _w + 1, k + _w - 1, k + _w + 1]:
-				if _y[q] > rim:
-					_toll[q] = BARRED
+	var inner := _part.grow(-1)
+	for z in range(inner.position.y, inner.end.y):
+		for k in range(z * _w + inner.position.x, z * _w + inner.end.x):
+			foot[k] = minf(_y[k], minf(minf(_y[k - 1], _y[k + 1]), minf(_y[k - _w], _y[k + _w])))
+			var rim := _y[k] + CLIFF
+			var walls := int(_y[k - 1] > rim) + int(_y[k + 1] > rim) + int(_y[k - _w] > rim) + int(_y[k + _w] > rim)
+			if walls > 0:      # not close under a cliff: it pushes you away
+				_toll[k] = maxf(_toll[k], 1.0)
+			if walls > 2:      # and not along the edge of a shaft: you fall in and do not get out
+				for q in [k - 1, k + 1, k - _w, k + _w, k - _w - 1, k - _w + 1, k + _w - 1, k + _w + 1]:
+					if _y[q] > rim:
+						_toll[q] = BARRED
 	var pos: PackedVector3Array = lies[0]
 	for i in pos.size():
+		if not _part.has_point(Vector2i(int(pos[i].x - _t0.x), int(pos[i].z - _t0.y))):
+			continue
 		if lies[4][i] == 0 or lies[5][i] == 1 or Data.trash[lies[3][i]].tier < 3 or lies[6].has(i):      # what TrashField.collide() lets pass
 			continue
 		var p := pos[i]
@@ -186,7 +207,7 @@ func _survey(top: PackedFloat32Array, lies: Array, closed: Array[PackedInt32Arra
 
 ## The nearest cell to a place that is not closed.
 func _open(p: Vector3) -> Vector2i:
-	var c := Vector2i(clampi(roundi(p.x - _t0.x), 0, _w - 1), clampi(roundi(p.z - _t0.y), 0, _h - 1))
+	var c := _cell(p)
 	for r in 8:
 		var best := Vector2i(-1, -1)
 		var bd := INF

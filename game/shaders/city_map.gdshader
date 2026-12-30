@@ -1,9 +1,10 @@
 shader_type canvas_item;
 // The drawn city map (ui/city_map.gd): ground, water, healing, trash and district borders, seen from above.
-// Every texture covers the 256 m world square, like heal_map.
+// Every texture covers the world square, like heal_map.
 
 global uniform sampler2D heal_map : filter_linear, repeat_disable;
 global uniform float heal_constant;
+global uniform vec4 world_rect;
 
 uniform sampler2D control : filter_linear, repeat_disable;  // CityDef.ground()
 uniform sampler2D terrain : filter_linear, repeat_disable;  // height above the water, m
@@ -17,7 +18,7 @@ uniform float restored[8];      // 1 = this district is restored
 uniform int here = -1;          // the player's district
 uniform vec3 water : source_color = vec3(.05, .22, .30);
 
-vec2 to_uv(vec2 p) { return (p + 128.) / 256.; }
+vec2 to_uv(vec2 p) { return (p - world_rect.xy) / world_rect.zw; }
 
 // How strongly each district holds a place, without the 2 m steps.
 void owners(vec2 p, out vec4 a, out vec4 b) {

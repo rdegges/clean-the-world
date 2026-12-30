@@ -184,16 +184,20 @@ func _multi(mesh: Mesh, mat: Material, list: Array, center: Vector3, from: float
 		# All vertices on a card sample the heal map at the instance origin.
 		# Track the four texels touched by bilinear filtering for every plant.
 		var samples := {}
+		var seen := Rect2i()
+		var half: float = world.half if world else 128.0
+		var n_cells: int = world.cells if world else 128
 		for t: Transform3D in list:
 			var pos := Vector2(t.origin.x, t.origin.z)
-			var base := ((pos + Vector2.ONE * CityWorld.HALF) / CityWorld.CELL - Vector2.ONE * .5).floor()
+			var base := ((pos + Vector2.ONE * half) / CityWorld.CELL - Vector2.ONE * .5).floor()
 			for dz in 2:
 				for dx in 2:
-					var x := clampi(int(base.x) + dx, 0, CityWorld.CELLS - 1)
-					var z := clampi(int(base.y) + dz, 0, CityWorld.CELLS - 1)
-					samples[z * CityWorld.CELLS + x] = true
+					var x := clampi(int(base.x) + dx, 0, n_cells - 1)
+					var z := clampi(int(base.y) + dz, 0, n_cells - 1)
+					samples[z * n_cells + x] = true
+					seen = seen.expand(Vector2i(x, z)) if seen.size.x > 0 else Rect2i(x, z, 1, 1)
 		_leaf_batches.append({"node": n, "full": mesh, "bare": mesh.get_meta("growth_lod").bare,
-				"samples": PackedInt32Array(samples.keys()), "active": true})
+				"samples": PackedInt32Array(samples.keys()), "active": true, "seen": seen.grow(1)})
 	n.material_override = mat
 	n.position = center
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -239,8 +243,11 @@ func _build_grass(cell: Vector2i, pts: PackedVector3Array) -> void:
 		add_child(node)
 
 
-func update_growth_visibility(heal: PackedByteArray) -> void:
+## changed: the cells of the healing grid that are new since the last call. Plants elsewhere stay as they are.
+func update_growth_visibility(heal: PackedByteArray, changed: Rect2i) -> void:
 	for batch in _leaf_batches:
+		if not changed.intersects(batch.seen):
+			continue
 		var active := false
 		for sample_index in batch.samples:
 			if heal[sample_index] > 0:
@@ -252,17 +259,19 @@ func update_growth_visibility(heal: PackedByteArray) -> void:
 			node.visible = active or batch.bare != null
 			if node.visible:
 				node.multimesh.mesh = batch.full if active else batch.bare
-	_update_grass_visibility(heal)
+	_update_grass_visibility(heal, changed)
 
 
 # grass.gdshader collapses every vertex to its root below .125 heal.
 # Include the scatter cell, root offsets and bilinear sample footprint.
-func _update_grass_visibility(heal: PackedByteArray) -> void:
-	const N := CityWorld.CELLS
+func _update_grass_visibility(heal: PackedByteArray, changed: Rect2i) -> void:
+	var N: int = world.cells
 	const PAD := GRASS_CELL + .5 + CityWorld.CELL
 	for tile: Vector2i in _grass_tiles:
-		var start := (Vector2(tile) * GRASS_CHUNK + Vector2.ONE * (CityWorld.HALF - PAD)) / CityWorld.CELL
-		var end := start + Vector2.ONE * ((GRASS_CHUNK + PAD * 2.0) / CityWorld.CELL)
+		var start: Vector2 = (Vector2(tile) * GRASS_CHUNK + Vector2.ONE * (world.half - PAD)) / CityWorld.CELL
+		var end: Vector2 = start + Vector2.ONE * ((GRASS_CHUNK + PAD * 2.0) / CityWorld.CELL)
+		if not changed.intersects(Rect2i(Vector2i(start.floor()), Vector2i((end - start).ceil()) + Vector2i.ONE)):
+			continue
 		var growing := false
 		for z in range(clampi(floori(start.y), 0, N - 1), clampi(ceili(end.y), 1, N)):
 			for x in range(clampi(floori(start.x), 0, N - 1), clampi(ceili(end.x), 1, N)):

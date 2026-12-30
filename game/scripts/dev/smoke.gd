@@ -31,6 +31,40 @@ func _ready() -> void:
 	_run()
 
 
+## The ground comes in tiles, for physics, drawing and the tops of the piles. None of them may have a gap or a step.
+func _ground_tiles(w: CityWorld) -> void:
+	var t := w.trash
+	var rims := true
+	for tile in t._layers.size():
+		var x0: int = tile % t._across * TrashField.LAYER
+		var z0: int = tile / t._across * TrashField.LAYER
+		for k in TrashField.LAYER:
+			for cell in [Vector2i(x0 - 1, z0 + k), Vector2i(x0 + TrashField.LAYER, z0 + k), Vector2i(x0 + k, z0 - 1), Vector2i(x0 + k, z0 + TrashField.LAYER)]:
+				if cell.x >= 0 and cell.y >= 0 and cell.x < t._tw and cell.y < t._th:
+					var seen: float = t._layers[tile].get_pixel(cell.x - x0 + 1, cell.y - z0 + 1).r
+					rims = rims and seen == t._shown[cell.y * t._tw + cell.x]
+	_check("ground: tiles agree on the piles where they meet (%d)" % t._layers.size(), rims and t._layers.size() > 1)
+	var space := w.get_world_3d().direct_space_state
+	var worst := 0.0
+	var b := w.def.bounds.grow(-1)
+	for k in 400:
+		var x := b.position.x + fmod(k * 37.7, b.size.x)
+		var z := b.position.y + fmod(k * 53.3, b.size.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 90, z), Vector3(x, -30, z), TrashBodies.LAND))
+		worst = maxf(worst, absf(hit.position.y - w.height_at(x, z)) if hit else INF)
+	_check("ground: physics has the ground everywhere (%.2f m off at most)" % worst, worst < .5)
+	var def := CityDef.new()      # flat land with one district, four times the usual area
+	def.key = "test"
+	def.half = 256
+	def.zones = [{"pos": Vector2(200, -200), "radius": 30.0}]
+	var last := CityPlan._last
+	var plan := CityPlan.of(def)
+	var corner := plan.cells - 1
+	_check("ground: a city can be larger than 256 m", plan.cells == 256 and plan.side == 513 and plan.tiles() == 4 and plan.dry[128 * 256 + 128] == 1 and plan.dry[corner] == 0
+		and plan.zone_w[28 * 256 + 228] == 1.0 and plan.zone_w[corner * 256] == 0.0 and plan.control.get_width() == 1024)
+	CityPlan._last = last
+
+
 ## The pin is an optional key of the save.
 func _pin_saved() -> void:
 	Game.new_game()
@@ -5706,14 +5740,14 @@ func _run() -> void:
 		not field._can_reuse_view(view.translated(Vector3.RIGHT * .3), projection) and
 		not field._can_reuse_view(view.rotated_local(Vector3.UP, .1), projection) and
 		not field._can_reuse_view(view, Projection()))
-	field._update_visibility(cam.get_frustum())
+	field._update_visibility(cam.get_frustum(), cam.global_position)
 	var hidden := field._outside.duplicate()
 	_check("offscreen debris compacts without losing visible slots", hidden.has(1) and _draw_slots_ok(field))
 	cam.rotate_y(PI)
-	field._update_visibility(cam.get_frustum())
+	field._update_visibility(cam.get_frustum(), cam.global_position)
 	_check("turning restores previously hidden debris", hidden != field._outside and _draw_slots_ok(field))
 	cam.global_transform = original_view
-	field._update_visibility(cam.get_frustum())
+	field._update_visibility(cam.get_frustum(), cam.global_position)
 	_check("camera round trip preserves draw membership", hidden == field._outside and _draw_slots_ok(field))
 	_check("a distant container corner clears the lens and returns", _wreck_view(field))
 	_check("indexed shards keep triangle ownership and bounds", _indexed_shards_ok(w.shards))
@@ -5791,10 +5825,11 @@ func _run() -> void:
 	_check("shard pool retains its capacity", w.shards._live.size() + w.shards._pool.size() == Shards.POOL)
 	var image_ok := true
 	for idx in w.trash._shown.size():
-		if w.trash._shown[idx] != w.trash._top_image.get_pixel(idx % w.trash._tw, idx / w.trash._tw).r:
+		if w.trash._shown[idx] != w.trash.painted_top(idx % w.trash._tw, idx / w.trash._tw):
 			image_ok = false
 			break
 	_check("pile image matches every simulated height", image_ok)
+	_ground_tiles(w)
 	var wr: int = w.trash.wreck.keys()[0]
 	var piece: Dictionary = w.trash.wreck[wr]
 	var batch: MultiMesh = piece.batch

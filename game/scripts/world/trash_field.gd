@@ -18,6 +18,8 @@ const VIS := [48.0, 85.0, 150.0, 0.0, 0.0, 0.0]
 var world: CityWorld
 var ready_ := false                  ## the whole city is loaded, set by CityWorld
 var count := 0
+var core_count := 0                  ## items of the part of the city that is filled first (CityDef.core). The others come in `blocks`
+var blocks := {}                     ## district that was filled by itself -> [its first item, how many]
 var pos := PackedVector3Array()      ## bottom centre
 var yaw := PackedFloat32Array()
 var tilt := PackedVector2Array()
@@ -47,6 +49,7 @@ var zone_mass := PackedFloat32Array()
 var zone_left := PackedInt32Array()
 var alive_total := 0
 var _grid := {}
+var _ground := Rect2()               ## where trash may lie now: first the core of a large city, then all of it
 var _heaps: Array[Dictionary] = []   ## {x, z, r, h, sd, zone, node}
 var bodies: TrashBodies
 var blasts: Blasts
@@ -68,11 +71,13 @@ var _dirty := PackedInt32Array()
 var _head := 0
 var _pending := 0
 var _visited_buckets := {}
-var _top_image: Image
+var _layers: Array[Image] = []       ## _shown for the shaders: one picture for each tile, with a rim of one cell from its neighbours
+var _stale := {}                      ## tiles whose picture changed
+var _across := 1                     ## tiles in a row
 var _tw := 0
 var _th := 0
 var _t0 := Vector2.ZERO
-var _top_tex: ImageTexture
+var _top_tex: Texture2DArray
 # Physics can advance several ticks before presentation. Queue stable IDs
 # so swap-removal cannot redirect a pending transform to a different item.
 var _motion_ids := PackedInt32Array()
@@ -93,6 +98,9 @@ var _render_cells: Array[Array] = []
 var _centres := PackedVector3Array()
 var _radii := PackedFloat32Array()
 var _culled := PackedByteArray()
+const SECTOR := 64.0                 ## m. Render cells lie in sectors, and one that is too far away costs one test
+const SIGHT := 260.0                 ## m beyond which nothing without a shadow is drawn: more than any view inside a district
+var _sectors: Array[Dictionary] = [] ## {mid, r, cells, away}
 var _last_view := Transform3D()
 var _last_projection := Projection()
 var _view_valid := false
@@ -119,8 +127,10 @@ func generate() -> void:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var sph := SphereShape3D.new()
 	q.shape = sph
+	var area := def.core if def.core.has_area() else def.bounds
+	_ground = area
 	var free := func(x: float, z: float, r: float) -> bool:
-		if not def.bounds.grow(-r).has_point(Vector2(x, z)) or world.is_water(x, z):
+		if not area.grow(-r).has_point(Vector2(x, z)) or world.is_water(x, z):
 			return false
 		if Vector2(x - def.base.x, z - def.base.z).length() < 7.5 + r or Vector2(x - def.spawn.x, z - def.spawn.z).length() < 3.0 + r:
 			return false
@@ -143,11 +153,11 @@ func generate() -> void:
 		await world.pace(lerpf(.12, .17, float(n) / def.peaks.size()))
 		var p: Array = def.peaks[n]
 		var zi := 0
-		for k in def.zones.size():
+		for k in def.core_zones:
 			if Vector2(p[0], p[1]).distance_to(def.zones[k].pos) / def.zones[k].radius < Vector2(p[0], p[1]).distance_to(def.zones[zi].pos) / def.zones[zi].radius:
 				zi = k
 		_add_heap(p[0], p[1], p[2], p[3], rng.randf() * 100, zi)
-	for zi in def.zones.size():
+	for zi in def.core_zones:
 		await world.pace(.17 + .005 * zi)
 		var zn: Dictionary = def.zones[zi]
 		var made := 0
@@ -193,16 +203,16 @@ func generate() -> void:
 				var z: float = h.z + sin(a) * d
 				if not free.call(x, z, minf(_radius(t) * .8, 2.0)):
 					continue
-				if world.is_water(x, z) or not def.bounds.has_point(Vector2(x, z)):
+				if world.is_water(x, z) or not area.has_point(Vector2(x, z)):
 					continue
 				var y := _support(-1, x, z, _radius(t), INF)
 				if y < best.y or best == Vector3.INF:
 					best = Vector3(x, y, z)
 			if best != Vector3.INF:
 				_add_item(t, best, rng, h.zone, true)
-	for zi in def.zones.size():
+	for zi in def.core_zones:
 		var zn: Dictionary = def.zones[zi]
-		var n := int(total * .22 / def.zones.size())
+		var n := int(total * .22 / def.core_zones)
 		for k in n:
 			var t := _pick(types, rng, float(zn.get("bias", .5)) * .6, 99)
 			for attempt in 5:
@@ -214,6 +224,9 @@ func generate() -> void:
 					_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, false)
 					break
 	_add_wreckage(rng)
+	core_count = count
+	await world.pace(.40)
+	await _fill_rest(types)
 	await world.pace(.42)
 	_load_dead()
 	await world.pace(.45)
@@ -228,10 +241,7 @@ func generate() -> void:
 	_collision_ids.resize(count)
 	_queued.resize(_top.size())
 	_dirty.resize(_top.size())
-	_top_image = Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array())
-	_top_tex = ImageTexture.create_from_image(_top_image)
-	RenderingServer.global_shader_parameter_set("pile_top", _top_tex)
-	RenderingServer.global_shader_parameter_set("pile_rect", Vector4(_t0.x, _t0.y, _tw, _th))
+	_paint_tops()
 	for i in count:
 		hid[i] = 1 if slab[i] and _buried(i) else 0
 	await _build_multimeshes()
@@ -249,11 +259,92 @@ func generate() -> void:
 	weak.setup(self)
 
 
+## The rest of a large city, after the part that was filled first. Each district has a random generator of its own and a block of
+## items of its own, so nothing that is added to one of them moves trash anywhere else.
+func _fill_rest(types: Array) -> void:
+	if world.def.zones.size() <= world.def.core_zones:
+		return
+	await world.build_rest()
+	_ground = world.def.bounds
+	_shown = _top.duplicate()
+	for zi in range(world.def.core_zones, world.def.zones.size()):
+		await world.pace(.40)
+		var first := count
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([world.def.seed_, zi, Game.shift])
+		_fill_zone(zi, types, rng)
+		_add_wreckage(rng, zi)
+		blocks[zi] = [first, count - first]
+
+
+## One district: its own mountains ("peaks"), mounds between them, and "items" things on and around them.
+func _fill_zone(zi: int, types: Array, rng: RandomNumberGenerator) -> void:
+	var def := world.def
+	var zn: Dictionary = def.zones[zi]
+	var bias: float = zn.get("bias", .5)
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sph := SphereShape3D.new()
+	q.shape = sph
+	var space := get_world_3d().direct_space_state
+	var free := func(x: float, z: float, r: float) -> bool:
+		if not def.bounds.grow(-r).has_point(Vector2(x, z)) or def.core.grow(r).has_point(Vector2(x, z)) or world.is_water(x, z) or not def.fillable(x, z, r):
+			return false
+		sph.radius = maxf(r * .85, .3)
+		q.transform.origin = Vector3(x, world.height_at(x, z) + sph.radius + .35, z)
+		return space.intersect_shape(q, 1).is_empty()
+	var mine := _heaps.size()
+	for p in zn.get("peaks", []):
+		_add_heap(p[0], p[1], p[2], p[3], rng.randf() * 100, zi)
+	var made := 0
+	for attempt in int(zn.mounds) * 14:
+		if made >= int(zn.mounds):
+			break
+		var d := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(zn.radius)
+		var x: float = zn.pos.x + d.x
+		var z: float = zn.pos.y + d.y
+		var r := rng.randf_range(4.0, 9.0) * (1.0 if attempt < int(zn.mounds) * 6 else .7)
+		if not free.call(x, z, r * .7):
+			continue
+		if _heaps.slice(mine).any(func(h): return Vector2(x - h.x, z - h.z).length() < (r + h.r) * .55):
+			continue
+		_add_heap(x, z, r, r * rng.randf_range(.45, .75), rng.randf() * 100, zi)
+		made += 1
+	_shown = _top.duplicate()
+	var heap_w := 0.0
+	for h in _heaps.slice(mine):
+		heap_w += h.r * h.r
+	for h in _heaps.slice(mine):
+		var picks: Array = []
+		for k in int(zn.items * .78 * h.r * h.r / heap_w):
+			picks.append(_pick(types, rng, bias, h.r))
+		picks.sort_custom(func(a, b): return Data.trash[a].tier > Data.trash[b].tier)
+		for t in picks:
+			var best := Vector3.INF
+			for attempt in 4:
+				var d: Vector2 = Vector2.from_angle(rng.randf() * TAU) * h.r * 1.12 * pow(rng.randf(), .62)
+				if not free.call(h.x + d.x, h.z + d.y, minf(_radius(t) * .8, 2.0)):
+					continue
+				var y := _support(-1, h.x + d.x, h.z + d.y, _radius(t), INF)
+				if y < best.y or best == Vector3.INF:
+					best = Vector3(h.x + d.x, y, h.z + d.y)
+			if best != Vector3.INF:
+				_add_item(t, best, rng, zi, true)
+	for k in int(zn.items * .22):
+		var t := _pick(types, rng, bias * .6, 99)
+		for attempt in 5:
+			var d := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(zn.radius) * 1.15
+			var x: float = zn.pos.x + d.x
+			var z: float = zn.pos.y + d.y
+			if free.call(x, z, _radius(t) * .8):
+				_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, false)
+				break
+
+
 ## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.
-func _add_wreckage(rng: RandomNumberGenerator) -> void:
+func _add_wreckage(rng: RandomNumberGenerator, only := -1) -> void:
 	for path in world._wreckage:
 		for w in world._wreckage[path]:
-			if not Data.wrecks.has(w.id):
+			if not Data.wrecks.has(w.id) or w.item >= 0:
 				continue
 			var t: int = Data.wrecks[w.id]
 			var s: float = w.x.basis.get_scale().x
@@ -261,6 +352,8 @@ func _add_wreckage(rng: RandomNumberGenerator) -> void:
 			for k in world.def.zones.size():
 				if world.def.zones[k].pos.distance_to(Vector2(w.x.origin.x, w.x.origin.z)) < world.def.zones[zi].pos.distance_to(Vector2(w.x.origin.x, w.x.origin.z)):
 					zi = k
+			if only >= 0 and zi != only:
+				continue
 			var i := _append(t, w.x.origin, w.x.basis.get_rotation_quaternion(), s, zi, rng)
 			rad[i] = _radius(t) * s
 			hgt[i] = Data.trash[t].dims[1] * s
@@ -327,7 +420,7 @@ func _add_heap(x: float, z: float, r: float, h: float, sd: float, zi: int) -> vo
 			var dx := (a + rng.randf_range(-.28, .28)) * step
 			var dz := (b + rng.randf_range(-.28, .28)) * step
 			var y := world.heap_profile(dx, dz, r, sd) * h
-			if y < .35 or not world.def.bounds.has_point(Vector2(x + dx, z + dz)) or world.is_water(x + dx, z + dz):
+			if y < .35 or not _ground.has_point(Vector2(x + dx, z + dz)) or world.is_water(x + dx, z + dz):
 				continue
 			var foot := world.height_at(x + dx, z + dz)
 			var below := heap_height(x + dx, z + dz)      # another pile already fills this part
@@ -544,9 +637,46 @@ func _measure(dt: float) -> void:
 			_ease[remaining] = k
 			remaining += 1
 			_shown[k] += clampf(d, -dt * 5.0, dt * 5.0) if absf(d) < 1.5 else d * minf(1.0, dt * 6.0)
-		_top_image.set_pixel(k % _tw, k / _tw, Color(_shown[k], 0, 0))
+		_paint_top(k % _tw, k / _tw, _shown[k])
 	_ease_count = remaining
-	_top_tex.update(_top_image)
+	for layer: int in _stale:
+		RenderingServer.texture_2d_update(_top_tex.get_rid(), _layers[layer], layer)
+	_stale.clear()
+
+
+const LAYER := 128                   ## cells of a tile in a row, without the rim
+
+## Pictures of the tops for heap.gdshader, one per tile, so that a hit uploads only the tile it changed.
+func _paint_tops() -> void:
+	_across = ceili(float(_tw) / LAYER)
+	var down := ceili(float(_th) / LAYER)
+	var all := Image.create_from_data(_tw, _th, false, Image.FORMAT_RF, _shown.to_byte_array())
+	_layers.clear()
+	for tz in down:
+		for tx in _across:
+			var img := Image.create(LAYER + 2, LAYER + 2, false, Image.FORMAT_RF)
+			var from := Vector2i(tx, tz) * LAYER - Vector2i.ONE
+			var part := Rect2i(from, Vector2i.ONE * (LAYER + 2)).intersection(Rect2i(0, 0, _tw, _th))
+			img.blit_rect(all, part, part.position - from)
+			_layers.append(img)
+	_top_tex = Texture2DArray.new()
+	_top_tex.create_from_images(_layers)
+	RenderingServer.global_shader_parameter_set("pile_top", _top_tex)
+	RenderingServer.global_shader_parameter_set("pile_rect", Vector4(_t0.x, _t0.y, _across, down))
+
+
+## One cell, in its own tile and in the rims of the tiles beside it.
+func _paint_top(cx: int, cz: int, y: float) -> void:
+	for tz in range(maxi(0, (cz - 1) / LAYER), mini(_layers.size() / _across - 1, (cz + 1) / LAYER) + 1):
+		for tx in range(maxi(0, (cx - 1) / LAYER), mini(_across - 1, (cx + 1) / LAYER) + 1):
+			var layer := tz * _across + tx
+			_layers[layer].set_pixel(cx - tx * LAYER + 1, cz - tz * LAYER + 1, Color(y, 0, 0))
+			_stale[layer] = true
+
+
+## What the shaders see at a cell.
+func painted_top(cx: int, cz: int) -> float:
+	return _layers[cz / LAYER * _across + cx / LAYER].get_pixel(cx % LAYER + 1, cz % LAYER + 1).r
 
 
 ## Is this slab too deep inside a pile to be seen?
@@ -858,6 +988,38 @@ func _build_visibility() -> void:
 		# Extra room for screen jitter and the hit animation.
 		_radii.append(box.size.length() * .5 + .5)
 	_culled.resize(_render_cells.size())
+	var by := {}
+	for j in _render_cells.size():
+		var k := Vector2i((Vector2(_centres[j].x, _centres[j].z) / SECTOR).floor())
+		if not by.has(k):
+			by[k] = PackedInt32Array()
+		by[k].append(j)
+	for k: Vector2i in by:
+		var box := AABB(_centres[by[k][0]], Vector3.ZERO)
+		var most := 0.0
+		for j in by[k]:
+			box = box.expand(_centres[j])
+			most = maxf(most, _radii[j])
+		_sectors.append({"mid": box.get_center(), "r": box.size.length() * .5 + most, "cells": by[k], "away": false})
+
+
+## The render cells that a view has to test. Whole sectors that no lens can see are hidden, or stay so.
+func _near_cells(lenses: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for s in _sectors:
+		var seen := false
+		for lens in lenses:      # [position, planes]
+			if s.mid.distance_to(lens[0]) - s.r < SIGHT:
+				seen = seen or range(2, 6).all(func(k): return lens[1][k].distance_to(s.mid) <= s.r + VIEW_MARGIN)
+		if seen:
+			s.away = false
+			out.append_array(s.cells)
+		elif not s.away:
+			s.away = true
+			for j in s.cells:
+				if not _culled[j]:
+					_set_cell_hidden(j, true)
+	return out
 
 
 func _can_reuse_view(view: Transform3D, projection: Projection) -> bool:
@@ -891,7 +1053,7 @@ func _cull_groups() -> void:
 	_view_valid = true
 	_last_view = view
 	_last_projection = projection
-	_update_visibility(cam.get_frustum())
+	_update_visibility(cam.get_frustum(), view.origin)
 
 
 ## Split screen: a cell is drawn when either camera can see it.
@@ -910,7 +1072,10 @@ func _cull_split() -> void:
 		return
 	_split_views = views
 	var frusta := world.players.map(func(p): return p.cam.cam.get_frustum())
-	for j in _render_cells.size():
+	var lenses := []
+	for k in frusta.size():
+		lenses.append([views[k][0].origin, frusta[k]])
+	for j in _near_cells(lenses):
 		var r := _radii[j] + VIEW_MARGIN
 		var outside := true
 		for planes in frusta:
@@ -926,13 +1091,13 @@ func _cull_split() -> void:
 			_set_cell_hidden(j, outside)
 
 
-func _update_visibility(planes: Array[Plane]) -> void:
+func _update_visibility(planes: Array[Plane], lens: Vector3) -> void:
 	# Godot orders the side planes left, top, right, bottom after near/far.
 	var left := planes[2]
 	var top := planes[3]
 	var right := planes[4]
 	var bottom := planes[5]
-	for j in _render_cells.size():
+	for j in _near_cells([[lens, planes]]):
 		var c := _centres[j]
 		# Keep the full jitter margin even at the limit of view reuse.
 		var r := _radii[j] + VIEW_MARGIN
@@ -1423,14 +1588,47 @@ func _check_zones() -> void:
 			Game.restore_zone(world.key, z)
 
 
+## A fingerprint of the first `n` items in their order: what they are, where they lie and how they are turned.
+func digest(n := count) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_MD5)
+	h.update(type.slice(0, n).to_byte_array())
+	h.update(home.slice(0, n).to_byte_array())
+	h.update(scl.slice(0, n).to_byte_array())
+	h.update(zone.slice(0, n))
+	return "%d %s" % [n, h.finish().hex_encode()]
+
+
 # ---- persistence ------------------------------------------------------------------------------
-func dead_bits() -> String:
+func dead_bits(first := 0, n := core_count) -> String:
 	var b := PackedByteArray()
-	b.resize((count + 7) / 8)
-	for i in count:
-		if alive[i] == 0:
+	b.resize((n + 7) / 8)
+	for i in n:
+		if alive[first + i] == 0:
 			b[i >> 3] |= 1 << (i & 7)
 	return Marshalls.raw_to_base64(b)
+
+
+## The same for the districts that were filled by themselves: {district: {"count", "dead"}}
+func dead_blocks() -> Dictionary:
+	var out := {}
+	for z in blocks:
+		out[str(z)] = {"count": blocks[z][1], "dead": dead_bits(blocks[z][0], blocks[z][1])}
+	return out
+
+
+## Takes away what was broken among the n items from `first` on.
+func _clear_dead(st: Dictionary, first: int, n: int, dead: String, had: int) -> void:
+	if had == n and st.get("layout", 1) == LAYOUT:
+		var b := Marshalls.base64_to_raw(dead)
+		for i in n:
+			if i >> 3 < b.size() and b[i >> 3] & (1 << (i & 7)):
+				_remove(first + i)
+	else:   # saved by a version with other trash: finished districts stay clean, the rest starts over
+		for i in range(first, first + n):
+			if zone[i] < st.restored.size() and st.restored[zone[i]]:
+				_remove(i)
+
 
 
 func _load_dead() -> void:
@@ -1439,15 +1637,11 @@ func _load_dead() -> void:
 	st.counted = true
 	if not st.dead is String:
 		return
-	if st.get("count", -1) == count and st.get("layout", 1) == LAYOUT:
-		var b := Marshalls.base64_to_raw(st.dead)
-		for i in count:
-			if i >> 3 < b.size() and b[i >> 3] & (1 << (i & 7)):
-				_remove(i)
-	else:   # saved by a version with other trash: finished districts stay clean, the rest starts over
-		for i in count:
-			if zone[i] < st.restored.size() and st.restored[zone[i]]:
-				_remove(i)
+	_clear_dead(st, 0, core_count, st.dead, st.get("count", -1))
+	var saved: Dictionary = st.get("blocks", {})      # none in saves from before the city grew: the new districts are still buried
+	for z in blocks:
+		var b: Dictionary = saved.get(str(z), {})
+		_clear_dead(st, blocks[z][0], blocks[z][1], b.get("dead", ""), b.get("count", -1))
 	if not counted:
 		for i in count:
 			if alive[i] == 0 and not wreck.has(i):      # wreckage may just as well have sunk
@@ -1475,5 +1669,6 @@ func _load_dead() -> void:
 func store() -> void:
 	var st := Game.city_state(world.key)
 	st.dead = dead_bits()
-	st.count = count
+	st.count = core_count
+	st.blocks = dead_blocks()
 	st.layout = LAYOUT

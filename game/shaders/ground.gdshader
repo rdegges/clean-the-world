@@ -10,7 +10,7 @@ varying vec3 v_wp;
 varying vec3 v_n;
 
 void vertex() {
-	v_wp = VERTEX;
+	v_wp = VERTEX + MODEL_MATRIX[3].xyz;      // tiles are moved, never turned
 	v_n = NORMAL;
 }
 
@@ -59,7 +59,7 @@ void fragment() {
 	vec2 p = v_wp.xz;
 	vec2 dx = dFdx(p), dy = dFdy(p);
 	float nz = fbm(p * .55), nb = fbm(p * .07 + 5.), nf = fbm(p * 2.7);
-	vec2 cuv = (p + (vec2(nf, fbm(p * 2.9 + 31.)) - .5) * .7 + 128.) / 256.;
+	vec2 cuv = (p + (vec2(nf, fbm(p * 2.9 + 31.)) - .5) * .7 - world_rect.xy) / world_rect.zw;
 	vec3 c = texture(control, cuv).rgb;
 	float heal = heal_at(p);
 	float soil = clamp(1. - c.r - c.g - c.b, 0., 1.);

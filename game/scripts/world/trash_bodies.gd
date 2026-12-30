@@ -76,26 +76,33 @@ func _exit_tree() -> void:
 		PhysicsServer3D.free_rid(_shapes[k])
 
 
-## The ground, one sample per metre.
+## The ground, one sample per metre, in tiles. Jolt wants them square, with an even number of samples, so they overlap a little.
 func _land() -> void:
-	var w := tf._tw
-	var d := tf._th
-	var m := PackedFloat32Array()
-	m.resize(w * d)
-	for z in d:
-		for x in w:
-			m[z * w + x] = tf.world.height_at(tf._t0.x + x, tf._t0.y + z)
-	var sh := HeightMapShape3D.new()
-	sh.map_width = w
-	sh.map_depth = d
-	sh.map_data = m
+	const N := CityPlan.TILE + 2
+	var plan := tf.world.plan
 	var body := StaticBody3D.new()
 	body.collision_layer = LAND
 	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	cs.shape = sh
-	body.add_child(cs)
-	body.position = Vector3(tf._t0.x + (w - 1) * .5, 0, tf._t0.y + (d - 1) * .5)
+	for tz in plan.tiles():
+		for tx in plan.tiles():
+			var x0 := tx * CityPlan.TILE
+			var z0 := tz * CityPlan.TILE
+			if not tf.world.def.bounds.grow(4).intersects(Rect2(x0 - plan.half, z0 - plan.half, CityPlan.TILE, CityPlan.TILE)):
+				continue
+			var m := PackedFloat32Array()
+			for j in N:      # the last row and column of the city repeat
+				var at := mini(z0 + j, plan.side - 1) * plan.side + x0
+				m.append_array(plan.walk.slice(at, at + mini(N, plan.side - x0)))
+				while m.size() < (j + 1) * N:
+					m.append(m[-1])
+			var sh := HeightMapShape3D.new()
+			sh.map_width = N
+			sh.map_depth = N
+			sh.map_data = m
+			var cs := CollisionShape3D.new()
+			cs.shape = sh
+			cs.position = Vector3(x0 + (N - 1) * .5 - plan.half, 0, z0 + (N - 1) * .5 - plan.half)
+			body.add_child(cs)
 	add_child(body)
 
 
