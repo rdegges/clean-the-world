@@ -1,0 +1,126 @@
+class_name DistrictPanel
+## The districts, under the city on the overlay. The one the player is in has a large bar while its trash goes down:
+## a bright end shows what just went, and the rest of the bar catches up. After a while without progress it folds
+## into a small row. A survey lists all districts. It only reads the world.
+
+const SHOW := 6.0           ## seconds the large bar stays after the last progress
+const HOLD := .35           ## seconds before the bar starts to catch up
+const NEAR := .80           ## from here on the bar glows and says what is left to do
+const LARGE := Vector2(280, 12)
+const SMALL := Vector2(84, 5)
+const LEAST := 5.0          ## width of the bright end right after a break, however little that was
+const BRIGHT := Color(1, .96, .84)
+
+var zone := -1
+var at := 0.0               ## share of the district's trash that is gone
+var shown := 0.0            ## the same for the bar, which follows
+var open := 0.0             ## 0 the small row, 1 the large bar
+var near := 0.0             ## 1 in the last stretch
+var _left := 0.0
+var _hold := 0.0
+var _heat := 0.0            ## 1 at a break, then falls
+var _time := 0.0
+
+
+func tick(world: CityWorld, z: int, dt: float) -> void:
+	if not world.trash.ready_ or world.get_tree().paused:
+		return
+	var now := world.trash.zone_progress(z) if z >= 0 else 0.0
+	if z != zone:      # another district: show how far it is, without a jump
+		zone = z
+		at = now
+		shown = now
+		_left = SHOW
+		_heat = 0
+	elif now > at:
+		if shown >= at:
+			_hold = HOLD
+		_left = SHOW
+		_heat = 1
+	at = now
+	_time += dt
+	_left = maxf(0, _left - dt)
+	_hold = maxf(0, _hold - dt)
+	_heat = maxf(0, _heat - dt * 1.6)
+	if _hold <= 0:
+		shown = move_toward(lerpf(shown, at, 1.0 - exp(-5.0 * dt)), at, dt * .002)
+	shown = minf(shown, at)
+	var done: bool = z >= 0 and Game.city_state(world.key).restored[z]
+	open = move_toward(open, 1.0 if _left > 0 and z >= 0 and not done else 0.0, dt * 4)
+	near = move_toward(near, 1.0 if at >= NEAR and not done else 0.0, dt * 2)
+
+
+## Rounded down, so that it never says 90 % too early.
+static func percent(share: float) -> String:
+	return "%.1f%%" % (floorf(share * 1000 + .001) / 10)
+
+
+## Called by the Hud from its _draw(). `right` is the right edge of the text and `top` the first free line.
+func draw(h: Hud, right: float, top: float) -> void:
+	var world := h.world
+	var zones: Array = world.def.zones
+	var scale: float = Game.settings.text_scale
+	var all := h.player.scan_cd > 0 or zone < 0
+	var row_h := maxf(33, 27 * scale)
+	var grow := smoothstep(0, 1, open)
+	var goal := near * grow
+	var goal_h := 24 * scale + 6
+	var more := (LARGE.y + 10) * grow + goal_h * goal      # what the large bar adds to its row
+	var rows := zones.size() if all else 1
+	var news := world.milestones.news      # a district milestone, on a row of its own that folds away again
+	var extra: float = row_h * smoothstep(0, .3, news.t) * smoothstep(Milestones.SHOW, Milestones.SHOW - .3, news.t) if not news.is_empty() else 0.0
+	var tall := rows * row_h + 10 + more
+	h.draw_rect(Rect2(right - 396, top, 406, tall + extra), Color(.018, .027, .032, .69))
+	h.draw_rect(Rect2(right - 396, top, 4, tall + extra), UiKit.LIFE)
+	var y := top + 4 + row_h * .5
+	for i in zones.size():
+		var here := i == zone
+		if not all and not here:
+			continue
+		var done: bool = Game.city_state(world.key).restored[i]
+		var col := UiKit.LIFE if done else (UiKit.TEXT if here else UiKit.DIM)
+		if not here and not done:
+			col.a = .85
+		h._text(Vector2(right - 96, y + 8), zones[i].name, 24 if here else 23, col, 2, h._f if here else h._fm)
+		if done:
+			h.draw_texture_rect(UiKit.icon("check", UiKit.LIFE), Rect2(right - 24, y - 11, 22, 22), false)
+		elif here:
+			var small := Rect2(right - SMALL.x, y - 1, SMALL.x, SMALL.y)
+			var large := Rect2(right - LARGE.x, y + row_h * .5 + 1, LARGE.x, LARGE.y)
+			_draw_bar(h, Rect2(small.position.lerp(large.position, grow), small.size.lerp(large.size, grow)))
+			if grow > .01:
+				h._text(Vector2(right, y + 8), percent(shown), 24, Color(UiKit.AMBER.lerp(BRIGHT, _heat), grow), 2, h._fb)
+			if goal > .01:
+				h._text(Vector2(right, large.end.y + goal_h - 4), "Life returns at %d%%" % roundi(Data.ZONE_RESTORE * 100), 22, Color(UiKit.LIFE, goal), 2, h._fm)
+		else:
+			var r := Rect2(right - SMALL.x, y - 1, SMALL.x, SMALL.y)
+			h._bar(r, world.trash.zone_progress(i), UiKit.DIM)
+			_mark(h, r, Data.ZONE_RESTORE, .45)
+		y += row_h + (more if here else 0.0)
+	if not news.is_empty():
+		var a := smoothstep(.2, .5, news.t) * smoothstep(Milestones.SHOW - .2, Milestones.SHOW - .8, news.t)
+		var ny := top + tall + 2 + row_h * .5
+		h._text(Vector2(right, ny), news.gift, 24, Color(UiKit.AMBER, a), 2, h._fb)
+		var gw := h._fb.get_string_size(news.gift, 0, -1, int(24 * scale)).x
+		var line: String = news.text if news.zone == zone else "%s is %s" % [news.name, news.text]
+		var lw := h._fm.get_string_size(line, 0, -1, int(23 * scale)).x
+		h._text(Vector2(right - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, h._fm)
+
+
+func _draw_bar(h: Hud, r: Rect2) -> void:
+	if near > 0:
+		var pulse := near * (.55 + .45 * sin(_time * 4))
+		for k in 4:      # soft from the outside in
+			h.draw_rect(r.grow(r.size.y * (1.0 - k * .2)), Color(UiKit.LIFE, .13 * pulse))
+	r = r.grow_individual(0, 2 * _heat, 0, 2 * _heat)
+	h._bar(r, shown, UiKit.AMBER.lerp(UiKit.LIFE, near))
+	var end := r.size.x * clampf(at, 0, 1)
+	var from := maxf(0, minf(r.size.x * shown, end - LEAST * _heat))
+	h.draw_rect(Rect2(r.position + Vector2(from, 0), Vector2(end - from, r.size.y)), BRIGHT)
+	for share in Milestones.MARKS:
+		_mark(h, r, share, .45 if at < share else .2)
+	_mark(h, r, Data.ZONE_RESTORE, .9)
+
+
+func _mark(h: Hud, r: Rect2, share: float, alpha: float) -> void:
+	h.draw_rect(Rect2(r.position + Vector2(r.size.x * share - 1, -3), Vector2(2, r.size.y + 6)), Color(UiKit.TEXT, alpha))
