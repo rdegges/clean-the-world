@@ -2062,7 +2062,7 @@ func _perch() -> void:
 	var rim: float = p.rig.parts.SockRim.global_position.y
 	_check("songbird: one of the flock lands on the hopper rim (%d footholds)" % c._places.size(), c.bird == a and a.perch == c and s.list.size() == 1 and c._part == p.rig.parts.Hopper and absf(a.pos.y - rim) < .35 * p.rig.size)
 	_check("songbird: it is nobody's guest meanwhile", w.fauna.around(p.position, 30).is_empty())
-	var yaw := a.yaw
+	var yaw: float = p.rig.body_yaw + c._turn      # where it settles before the first hop. It may land facing the way it will turn to
 	await _until(func(): return c._sing > 0, 6)
 	_check("songbird: it hops, turns and sings", c._sing > 0 and absf(angle_difference(yaw, a.yaw)) > .1 and Sfx._banks.has("birdsong"))
 	var from := p.position
