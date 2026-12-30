@@ -103,11 +103,7 @@ func _build(id: String) -> void:
 	if not Game.build(id):
 		return
 	Sfx.play("ui_select", -8)
-	refresh()
-	for s in rows:      # its button is gone, so go on to the lane that feeds it
-		if Data.lanes[s].machine == id:
-			rows[s].grab_focus()
-			break
+	world.machine_bought.emit(id)      # closes this screen, to watch it arrive
 
 
 ## A button that spends Cores or Chips.

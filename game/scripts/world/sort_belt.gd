@@ -119,7 +119,7 @@ func _process(dt: float) -> void:
 	if _look_t <= 0:
 		_look_t = .25
 		var middle := to_global(Vector3(0, 0, (START + END) * .5))
-		running = world.nearest(middle).position.distance_to(middle) < NEAR
+		running = world.nearest(middle).position.distance_to(middle) < NEAR or plants.values().any(func(n): return n.arrival != null)
 		if not running:
 			for s in _waiting:
 				_waiting[s] = 0.0

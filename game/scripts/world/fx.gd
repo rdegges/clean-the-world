@@ -56,6 +56,7 @@ func _ready() -> void:
 	add_child(wrecks)
 	var smoke := smoke_texture()
 	_pool("dust", 14, func(): return _particles(16, 1.5, smoke, Color(.42, .36, .29, .34), .9, 2.0, Vector3(0, .25, 0), 1.0, false, true))
+	_pool("grit", 10, func(): return _particles(18, 1.3, smoke, Color(.95, .88, .76, .62), .8, 2.6, Vector3(0, .15, 0), 1.6, false, true))      # pale, to be seen on wet ground
 	_pool("spark", 12, func(): return _particles(14, .5, dot_texture(), Color(1, .62, .22), .035, 6.5, Vector3(0, -14, 0), .6, true, false))
 	_pool("fire", 6, func(): return _particles(22, .55, smoke, Color(1, .42, .1, .9), 1.5, 3.4, Vector3(0, 2.5, 0), 2.0, true, true))
 	_pool("smoke", 6, func(): return _particles(14, 2.4, smoke, Color(.09, .08, .075, .6), 1.5, 1.6, Vector3(0, 1.3, 0), .8, false, true))
