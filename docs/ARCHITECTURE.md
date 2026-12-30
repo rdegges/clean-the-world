@@ -380,7 +380,8 @@ it is paid for. The Compound screen closes itself after a purchase (`CityWorld.m
 
 ![The yard: Drop-off machine, conveyor with its bays, and the Reclaimer at the end](img/yard.jpg)
 
-`ui/compound_screen.gd` is a screen of `Menus` with a row for each lane, and below them the machines that can be built. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
+`ui/compound_screen.gd` is a screen of `Menus` with a row for each machine that has a `cost`: a button with price tags until it is built, then its bars, its rack and a button for each lane that
+feeds it. `refresh()` makes a row anew when its machine was built. The line at the bottom is the text that a button got as `about`, and it follows the focus. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
 the pause menu. `Compound.routed()` estimates the share of the Watts that goes to machines, from what was delivered since the city was loaded.
 
 ### Chips

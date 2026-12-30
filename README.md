@@ -100,9 +100,9 @@ With a controller, *Aim help* slows the right stick over small things, and a pun
 
 ### The Compound
 
-![The Compound screen: a row for each lane with its station, material, capture rate, setting and machine](docs/img/compound.jpg)
+![The Compound screen: a row for each machine with its input, batch, rack and lane settings, or its price](docs/img/compound.jpg)
 
-The conveyor from the Drop-off machine to the Reclaimer has a lane for each kind of scrap: organics, steel, non-ferrous metal, polymers, glass and e-waste. Stand at the lit desk beside the Drop-off machine and press Interact, or select **Compound** in the pause menu. Up and down choose a lane, left and right its setting:
+The conveyor from the Drop-off machine to the Reclaimer has a lane for each kind of scrap: organics, steel, non-ferrous metal, polymers, glass and e-waste. Stand at the lit desk beside the Drop-off machine and press Interact, or select **Compound** in the pause menu. Each machine has a row. Before you build it, the row shows its price, in red if you are short of something. Afterwards it shows the input, the batch, the rack and the lanes that feed the machine. Up and down choose a row or lane, left and right change the setting of the lane:
 
 - **Burn:** all of it goes to the Reclaimer for Watts.
 - **Half:** half of what the station catches goes to the machine. Every lane starts with this.

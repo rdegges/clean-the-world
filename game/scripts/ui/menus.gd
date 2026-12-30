@@ -14,6 +14,7 @@ var world: CityWorld          ## the city that is loaded, for its map
 var _root: Control
 var _last_focus := {}   # screen: index of the button that led to a deeper screen
 var _foot: Label
+var _compound_screen: CompoundScreen
 var _held := 0.0
 var _in_game := false
 var _shift_city := ""          ## asked about on the screen "confirm_shift"
@@ -110,7 +111,7 @@ func _prompts() -> void:
 		_foot.text = "[%s] Back" % ("B" if Controls.pad else "Esc")
 	elif _root:
 		var back_ := "" if stack[-1] == "title" else "      [%s] Back" % ("B" if Controls.pad else "Esc")
-		if stack[-1] == "compound":
+		if stack[-1] == "compound" and _compound_screen.lane() != "":
 			back_ = "      [%s] Change setting" % ("D-LEFT / D-RIGHT" if Controls.pad else "Left / Right") + back_
 		_foot.text = ("[A] Select" if Controls.pad else "[Enter] Select") + back_
 
@@ -134,7 +135,7 @@ func _show() -> void:
 		"controls": _controls()
 		"coop": _coop()
 		"photo": _root.add_child(PhotoMode.new(world))
-	_foot = UiKit.label("", 22, UiKit.DIM, "Medium")
+	_foot = UiKit.label("", CompoundScreen.SMALL if stack[-1] == "compound" else 22, UiKit.DIM, "Medium")
 	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(_foot)
@@ -461,7 +462,9 @@ func _journal() -> void:
 
 func _compound() -> void:
 	var v := _panel("RECYCLING COMPOUND")
-	v.add_child(CompoundScreen.new(world))
+	_compound_screen = CompoundScreen.new(world)
+	_compound_screen.moved.connect(_prompts)
+	v.add_child(_compound_screen)
 	_btn(v, "Back", back)
 
 
