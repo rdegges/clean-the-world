@@ -314,7 +314,7 @@ func _process(dt: float) -> void:
 	elif spd > .4:
 		want = atan2(-hv.x, -hv.y)
 	var turn := angle_difference(body_yaw, want)
-	body_yaw += turn * (1.0 - exp(-(22.0 if fp else 9.0) * dt))
+	body_yaw += turn * (1.0 - exp(-(22.0 if fp or p._dash_t > 0 else 9.0) * dt))
 	if fp:
 		body_yaw = p.cam.yaw
 	p.facing = body_yaw
@@ -427,6 +427,10 @@ func _process(dt: float) -> void:
 		twist = p.dive.side * (dv.y * .45 - dv.x * .55)
 		action_lean = dv.y * .62 - dv.x * .16
 		k = 1.0 - exp(-34.0 * dt)
+	var dash := p.thrusters.lean()
+	if dash:
+		action_lean += dash.x
+		k = maxf(k, 1.0 - exp(-24.0 * dt))
 	var ph := Vector3.ZERO
 	if un.busy():
 		ph = un.phase3()
@@ -470,7 +474,7 @@ func _process(dt: float) -> void:
 		RobotParts.pose_ram(parts["Barrel" + S], parts["Rod" + S], -rest["Hand" + S].y)
 	var pitch := p.cam.pitch
 	_rot("Torso", Vector3((pitch * .5 if fp else -_lean - action_lean - (_surge + _load * .055) * weight + pitch * .18 * guard) - _slump * .42 + sin(_breath * 1.6) * .006,
-		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010 - _bank * weight), k)
+		twist + s * .07 * gait, -sin(phase) * .035 * gait - side * .010 - _bank * weight - dash.y), k)
 	_rot("Head", Vector3(0.0 if fp else clampf(pitch * .7, -.5, .5) - _slump * .55, 0.0 if fp else clampf(angle_difference(body_yaw, p.cam.yaw), -1.0, 1.0) * .75 * (1.0 - _slump), 0), ks)
 	if parts.has("Crane"):
 		parts.Crane.rotation = Vector3(sin(_breath * 1.1) * .02 + gait * sin(phase * 2.0) * .02, sin(_breath * .55) * .10 - clampf(turn, -.5, .5) * .5, 0)

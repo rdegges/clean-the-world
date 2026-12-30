@@ -2712,6 +2712,78 @@ func _jumps(p: Player) -> void:
 		await _until(func(): return not p._air, 3)
 
 
+## A dash burns for as long as it pushes, a refused one only coughs, and light trash flies off to the sides.
+func _dash() -> void:
+	var p: Player = main.player
+	var t: TrashField = main.world.trash
+	var th := p.thrusters
+	var dash: float = Game.stat.dash
+	var magnet: float = Game.stat.magnet
+	var stand: Vector3 = main.world.def.spawn
+	Game.stat.dash = 1
+	Game.stat.magnet = 0
+	for i in t.count:
+		if t.alive[i] and t.pos[i].distance_to(stand) < 6:      # what _dive() cleared, no more: piles that come down leave scrap for later checks
+			t._remove(i)
+	p.spawn_at(stand, 0)
+	p.battery = Game.stat.battery
+	await _until(func(): return not p._air and p.dash_cd == 0 and p.dive.state == Dive.NONE and th.heat == 0, 4)
+	await get_tree().create_timer(.8).timeout
+	_check("dash: the thrusters have sounds of their own", Sfx._banks.has("thruster") and Sfx._banks.has("thruster_cough"))
+	# One light thing on each side of the way, too tough to break.
+	var pair: Array[int] = []
+	for i in t.count:
+		if pair.size() < 2 and t.alive[i] and not t.hid[i] and not t.slab[i] and not t.wreck.has(i) and not t.moving[i] and Data.trash[t.type[i]].tier == 2 and not Data.trash[t.type[i]].has("volatile"):
+			pair.append(i)
+	for k in 2:
+		var i := pair[k]
+		var at := p.position + Vector3(-.75 if k == 0 else .75, 0, -2.2)
+		t.place(i, Transform3D(Basis(), Vector3(at.x, t.floor_height(at.x, at.z) + t.box_half(i).y, at.z)))
+		PhysicsServer3D.body_set_state(t.bodies._body[i], PhysicsServer3D.BODY_STATE_TRANSFORM, t.bodies._at(i))
+		t.hp[i] = 1e6
+	var off := pair.map(func(i): return t.center(i).x - p.position.x)
+	var out := pair.map(func(i): return Thrusters.aside(t.center(i), p.position, Vector3.FORWARD) - t.center(i))
+	_check("dash: trash is pushed away from its line, a little ahead", out[0].x > 0 and out[1].x < 0 and out.all(func(v): return v.z > 0 and v.z < absf(v.x)))
+	var fov := p.cam.cam.fov
+	var had := p.battery
+	var most := [0.0, 0.0, 0.0]      # width of the view, lean, seconds with the flames on
+	var seen := [false, false]       # light, embers
+	var see := func():
+		most[0] = maxf(most[0], p.cam.cam.fov - fov)
+		most[1] = maxf(most[1], -p.rig.parts.Torso.rotation.x)
+		most[2] += get_process_delta_time() if p._dash_t > 0 else 0.0
+		seen[0] = seen[0] or th._light.visible and th._light.light_energy > 2
+		seen[1] = seen[1] or th._jets.all(func(j): return j.embers.emitting)
+	get_tree().process_frame.connect(see)
+	await _tap("dash")
+	_check("dash: costs and cooldown are the same as ever", absf(had - p.battery - 2.0 * Game.stat.drain) < .3 and p.dash_cd > 1.4 and p.dash_cd <= 1.6)
+	await _until(func(): return p._dash_t <= 0, 2)
+	_check("dash: flames, light and embers at the back (%.2f s)" % most[2], seen == [true, true] and most[2] > .2 and most[2] < .36)
+	_check("dash: the body leans into it (%.2f)" % most[1], most[1] > .2)
+	_check("dash: soot on the ground behind it", th._marks.any(func(d): return d.visible and d.size.z > 1.5))
+	await _frames(2)
+	# Refused: it coughs, and nothing else happens.
+	var wait := p.dash_cd
+	had = p.battery
+	await _tap("dash")
+	_check("dash: a press during the cooldown only coughs", th.heat > 0 and th._jets.all(func(j): return j.puff.emitting) and p._dash_t <= 0 and p.dash_cd < wait and absf(had - p.battery) < .3)
+	await _until(func(): return p.cam.cam.fov - fov < .3, 2)
+	_check("dash: the view opens by 9 degrees and closes again (%.1f)" % most[0], most[0] > 7.5 and most[0] < 9.6 and p.cam.cam.fov - fov < .3)
+	_check("dash: then the thrusters are out", th.heat == 0 and not th._light.visible and th._jets.all(func(j): return not j.cone.visible and not j.embers.emitting))
+	get_tree().process_frame.disconnect(see)
+	var moved := [off[0] - (t.center(pair[0]).x - stand.x), t.center(pair[1]).x - stand.x - off[1]]
+	_check("dash: light trash scatters to both sides (%.1f m, %.1f m)" % moved, moved[0] > .3 and moved[1] > .3)
+	await _until(func(): return p.dash_cd == 0, 3)
+	p.battery = 2.5
+	await _tap("dash")
+	_check("dash: an empty battery coughs too", th.heat > 0 and p._dash_t <= 0 and p.dash_cd == 0)
+	for i in pair:
+		t._remove(i)
+	p.battery = Game.stat.battery
+	Game.stat.dash = dash
+	Game.stat.magnet = magnet
+
+
 ## Punch in the air: when it dives, what it hits, and what it must not do.
 func _dive() -> void:
 	var p: Player = main.player
@@ -4899,6 +4971,7 @@ func _run() -> void:
 	Game.stat.carry = capacity
 	await _throwing(main.player)
 	await _dive()
+	await _dash()
 	await _compound()
 
 	# Save, go to the title, continue: nothing may change.

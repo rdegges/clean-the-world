@@ -108,6 +108,15 @@ A fresh press of punch in the air, after a jump or a fall over 1 m, belongs to `
 `Dive.flying()` is true, and jump and dash wait until HOD-7 is up again. One dive does at most half the damage of a full Ground Slam
 without its upgrades, on a smaller area (`Data.DIVE_*`), and dives in a row stay below slams in a row. Keep it so.
 
+## Dash
+
+`Player._do_dash()` decides about speed, cost and cooldown of the Burst Thrusters. `player/thrusters.gd` is only the show: flames, light, embers,
+soot on the ground, the wider view, the lean and the rumble, or a puff when the dash is refused. The flames follow `Player._dash_t`, so anything
+that ends a dash early also puts them out. `Thrusters.NOZZLE` must match the jets of `c_dash` in `tools/blender/fits.py`.
+`Thrusters.aside()` is where light trash is hit from, so that it flies off to the sides.
+
+![A dash, with the flames and the trail of embers](img/dash.jpg)
+
 ## Interact button
 
 `player/interact.gd` decides what the interact button (E / X) does. A feature adds a source once, for example in `Player._ready()`:

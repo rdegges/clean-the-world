@@ -77,6 +77,7 @@ var impact := Impact.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
 var dive := Dive.new()
+var thrusters := Thrusters.new()
 var greeting := Greeting.new()
 var rally_call := RallyCall.new()
 var _slope := 1.0
@@ -131,6 +132,8 @@ func _ready() -> void:
 	rig.player = self
 	add_child(rig)
 	_fit_body()
+	thrusters.player = self
+	add_child(thrusters)      # after the rig, which carries the nozzles
 	impact.player = self
 	add_child(impact)      # before the camera, which reads it
 	cam = CamRig.new()
@@ -625,14 +628,14 @@ func _do_dash() -> void:
 		denied.emit("Unlock Burst Thrusters in Upgrades")
 		return
 	if dash_cd > 0 or battery < 3:
+		thrusters.cough()
 		return
 	dash_cd = 1.6
 	_dash_t = .26
 	battery -= 2.0 * Game.stat.drain
 	var w := seat.move()
 	_dash_dir = (Vector3(w.x, 0, w.y) if w.length() > .2 else Vector3(0, 0, -1)).normalized().rotated(Vector3.UP, cam.yaw)
-	Sfx.play("swing", 0, .6)
-	Sfx.play("jump_servo", -3)
+	thrusters.fire()
 	cam.kick(.08)
 	world.fx._fire("dust", position, 1.2)
 
@@ -641,7 +644,7 @@ func _dash_hits() -> void:
 	for slot in world.trash.near_into(_attack_ids, position + Vector3(0, .7, 0), 1.0):
 		var j := _attack_ids[slot]
 		if Data.trash[world.trash.type[j]].tier <= 2:
-			world.trash.damage(j, _damage_now() * 2.0, position, self, 4.0)
+			world.trash.damage(j, _damage_now() * 2.0, Thrusters.aside(world.trash.center(j), position, _dash_dir), self, 5.0)
 
 
 func _do_recall() -> void:

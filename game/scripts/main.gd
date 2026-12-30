@@ -144,6 +144,7 @@ func _warm_effects() -> void:
 	world.shards.warm_effects(cam)
 	world.trash.weak.warm(cam)
 	BotManager.warm(cam)
+	Thrusters.warm(cam)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	cam.free()
