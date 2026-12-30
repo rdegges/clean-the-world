@@ -192,6 +192,9 @@ must join that group. Its buttons are the `photo_` actions in `Controls.MAP`.
 One mood plays at a time. `core/sfx.gd` picks it from the city's healing, waits for the next phrase (`music/cues.json`),
 and covers the change with a short bridge. Never layer two moods: they are in different keys.
 
+`Sfx.duck(db)` lets the score dip under something big and brings it back in 0.8 s. While the game is paused, a low-pass muffles
+the `Music` bus and the `Ambience` bus is turned down. All of this uses bus effects: the bus volumes are the player's settings.
+
 ## Trash
 
 A city's `peaks` list places its trash mountains by hand; smaller heaps are scattered. A heap is made only of items: columns

@@ -334,6 +334,12 @@ func nearest(at: Vector3) -> Player:
 	return best
 
 
+## The music makes room for something big at this place, less so when it is far from every robot.
+func duck_music(at: Vector3, db: float) -> void:
+	if player:
+		Sfx.duck(db * (1.0 - smoothstep(15, 45, nearest(at).position.distance_to(at))))
+
+
 func height_at(x: float, z: float) -> float:
 	return def.height(x, z)
 

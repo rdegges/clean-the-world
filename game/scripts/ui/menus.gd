@@ -64,6 +64,7 @@ func close_all() -> void:
 
 
 func _clear() -> void:
+	Sfx.clear = false
 	if _root:
 		_root.queue_free()
 		_root = null
@@ -116,6 +117,7 @@ func _prompts() -> void:
 
 func _show() -> void:
 	_clear()
+	Sfx.clear = stack[-1] == "settings"      # you have to hear the volumes to judge them
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)

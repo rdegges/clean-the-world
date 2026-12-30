@@ -544,6 +544,8 @@ func _do_slam(dt: float) -> void:
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)
 	Sfx.play("slam", 0)
+	if c >= .5:
+		Sfx.duck(lerpf(Sfx.DUCK_LEAST, Sfx.DUCK_MOST, c * 2 - 1))
 	cam.kick(.22 * c + .05)
 	seat.rumble(.7, 1.0, .25)
 	var top := 0

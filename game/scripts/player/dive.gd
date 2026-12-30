@@ -109,6 +109,8 @@ func land() -> void:
 	p._punch_cd = CROUCH
 	p.world.fx._fire("dust", fist, 1.0 + hard * .6)
 	Sfx.play("slam", -9 + hard * 5, 1.25 - hard * .15)
+	if hard >= .5:
+		Sfx.duck(lerpf(Sfx.DUCK_LEAST, Sfx.DUCK_MOST, hard * 2 - 1))
 	p.cam.kick(.08 + .10 * hard)
 	p.cam.punch_fov(1.2)
 	p.seat.rumble(.4, .7 + .3 * hard, .14)
