@@ -2007,6 +2007,48 @@ func _milestones() -> void:
 	ms._waiting.clear()
 
 
+## The large bar of the district the player is in. Its mass is set by hand, and put back at the end.
+func _district_panel() -> void:
+	const Z := 3
+	var w: CityWorld = main.world
+	var t := w.trash
+	var mass := t.zone_mass[Z]
+	var held := t.hold_zones
+	t.hold_zones = true
+	var clear := func(share: float) -> void: t.zone_mass[Z] = t.zone_mass0[Z] * (1.0 - share)
+	var d := DistrictPanel.new()
+	clear.call(.72)
+	d.tick(w, Z, .1)
+	_check("district panel: a district you enter shows how far it is, without a jump", d.open > 0 and absf(d.shown - .72) < .0001 and d._heat == 0)
+	clear.call(.73)
+	d.tick(w, Z, .1)
+	_check("district panel: a break leaves a bright end, and the bar waits", absf(d.at - .73) < .0001 and absf(d.shown - .72) < .0001 and d._heat > .8)
+	for i in 20:
+		d.tick(w, Z, .1)
+	_check("district panel: then the bar catches up (%.4f)" % d.shown, absf(d.shown - .73) < .0005 and d.open == 1 and d.near == 0)
+	for i in 45:
+		d.tick(w, Z, .1)
+	_check("district panel: it folds after %d s without progress" % DistrictPanel.SHOW, d.open == 0)
+	clear.call(.81)
+	for i in 10:
+		d.tick(w, Z, .1)
+	_check("district panel: progress opens it again, and it glows from 80%", d.open == 1 and d.near == 1)
+	_check("district panel: tenths of a percent, never too early", DistrictPanel.percent(.72) == "72.0%" and DistrictPanel.percent(.7214) == "72.1%" and DistrictPanel.percent(.89999) == "89.9%")
+	# The overlay draws it, large and in the last stretch, and with the list of a survey.
+	var hud: Hud = main.hud
+	var p: Player = main.player
+	var was := p.position
+	p.spawn_at(Vector3(w.def.zones[Z].pos.x, 0, w.def.zones[Z].pos.y), 0)
+	clear.call(.85)
+	await _until(func(): return hud._district.open == 1 and hud._district.near == 1, 5)
+	_check("district panel: the overlay follows the player's district", hud._district.zone == Z and hud._district.open == 1 and hud._district.near == 1)
+	p.scan_cd = .1
+	await _frames(3)
+	p.spawn_at(was, 0)
+	t.zone_mass[Z] = mass
+	t.hold_zones = held
+
+
 ## A new game begins with a short flight to the robot. Call it right after New game, with the controller only.
 func _opening() -> void:
 	var p: Player = main.player
@@ -4689,6 +4731,7 @@ func _run() -> void:
 	_check("a time capsule is no memory", Game.total_memories() == 0)
 	_check("the map drops an opened time capsule", not cap in CityMap._uncovered(w))
 	await _milestones()
+	await _district_panel()
 
 
 	await _aim_help(p)

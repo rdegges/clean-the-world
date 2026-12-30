@@ -29,6 +29,7 @@ var _flash := 0.0
 var _hit_left := 0.0
 var _critical := false
 var _ready_line := ReadyLine.new()
+var _district := DistrictPanel.new()
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -64,6 +65,7 @@ func bind(w: CityWorld, p: Player) -> void:
 	player = p
 	partner = null
 	_ready_line = ReadyLine.new()
+	_district = DistrictPanel.new()
 	for o in w.players:
 		if o != p:
 			partner = o
@@ -170,6 +172,8 @@ func _process(dt: float) -> void:
 		if player.travel.open:
 			_hint = ""
 		_ready_line.tick(player, dt)
+		if player.flight == null:      # it waits until the camera is back
+			_district.tick(world, _zone, dt)
 	queue_redraw()
 
 
@@ -302,40 +306,7 @@ func _draw() -> void:
 	_text(Vector2(W - M, M + 18), Game.city_title(), 24, UiKit.TEXT, 2, _fs)
 	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)
 	_text(Vector2(W - M, M + 62), "%d%% alive" % int(world.heal * 100), 24, UiKit.DIM, 2, _fm)
-	# Survey expands the district ledger. Keep the active row in view otherwise.
-	var expanded := player.scan_cd > 0 or _zone < 0
-	var row_h := maxf(33, 27 * Game.settings.text_scale)
-	var rows := world.def.zones.size() if expanded else 1
-	var news := world.milestones.news      # a district milestone, on a row of its own that folds away again
-	var extra: float = row_h * smoothstep(0, .3, news.t) * smoothstep(Milestones.SHOW, Milestones.SHOW - .3, news.t) if not news.is_empty() else 0.0
-	draw_rect(Rect2(W - M - 396, M + 74, 406, rows * row_h + 10 + extra), Color(.018, .027, .032, .69))
-	draw_rect(Rect2(W - M - 396, M + 74, 4, rows * row_h + 10 + extra), UiKit.LIFE)
-	for i in world.def.zones.size():
-		if not expanded and i != _zone:
-			continue
-		var y := M + 78 + row_h * (.5 + (i if expanded else 0))
-		var p := clampf(world.trash.zone_progress(i) / Data.ZONE_RESTORE, 0, 1)
-		var done: bool = Game.city_state(world.key).restored[i]
-		var here := i == _zone
-		var col := UiKit.LIFE if done else (UiKit.TEXT if here else UiKit.DIM)
-		if not here and not done:
-			col.a = .85
-		_text(Vector2(W - M - 96, y + 8), world.def.zones[i].name, 24 if here else 23, col, 2, _f if here else _fm)
-		if done:
-			draw_texture_rect(UiKit.icon("check", UiKit.LIFE), Rect2(W - M - 24, y - 11, 22, 22), false)
-		else:
-			_bar(Rect2(W - M - 84, y - 1, 84, 5), p, UiKit.AMBER if here else UiKit.DIM)
-			for share in Milestones.MARKS:      # the milestones still ahead
-				if here and p * Data.ZONE_RESTORE < share:
-					draw_rect(Rect2(W - M - 85 + 84 * share / Data.ZONE_RESTORE, y - 4, 2, 11), Color(UiKit.TEXT, .45))
-	if not news.is_empty():
-		var a := smoothstep(.2, .5, news.t) * smoothstep(Milestones.SHOW - .2, Milestones.SHOW - .8, news.t)
-		var ny: float = M + 86 + row_h * (rows + .5)
-		_text(Vector2(W - M, ny), news.gift, 24, Color(UiKit.AMBER, a), 2, _fb)
-		var gw := _fb.get_string_size(news.gift, 0, -1, int(24 * Game.settings.text_scale)).x
-		var line: String = news.text if news.zone == _zone else "%s is %s" % [news.name, news.text]
-		var lw := _fm.get_string_size(line, 0, -1, int(23 * Game.settings.text_scale)).x
-		_text(Vector2(W - M - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, _fm)
+	_district.draw(self, W - M, M + 74)
 	# --- bottom left: battery and hopper
 	var by := H - M
 	var bc := UiKit.WARN.lerp(Color(1, .7, .4), .5 + .5 * sin(now * 8)) if _batt < .2 else Color(.80, .77, .70)
