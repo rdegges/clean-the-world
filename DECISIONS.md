@@ -18,6 +18,18 @@ The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portl
 
 **All processing happens at one base.** Trucks bring the scrap, first by hand and later by themselves. A place to unload in each district would make the base and the way there unimportant. That is why Relay Pads will no longer unload.
 
+## A larger base around a court
+
+**The line turns a corner.** The base was to feel like a place, with larger machines and a longer conveyor. A straight line had no room to grow: a tree stands 13 m behind the middle of the base, and trash begins there. So after the last bay the belt turns to the east and climbs to the Reclaimer. That doubles it to about 23 m, and the bend encloses a court. From there you see the whole line at once: the Drop-off machine, the bays, the belt and the fire of the Reclaimer.
+
+**One number makes the machines larger.** The Drop-off machine, the Reclaimer, the five machines, their blocks and the cross-section of the belt stand at 1.4 times the size of their models (`Yard.SIZE`). Their scripts still count in the space of the model, so a new machine is built like the others and fits its bay. The charging ring grows by the same factor, from 5 to 7 m.
+
+**The belt runs faster, so that the longer ride costs little.** At 3.3 m/s instead of 2.2 m/s, scrap reaches the Reclaimer after about 7 seconds instead of 5. Prices do not change.
+
+**The trash does not move.** Saves name each piece of trash by its number, and any change to where trash may lie would give all of them new numbers. The base therefore covers only ground that is free in every one of the first eight shifts, and is still built after the trash. The charging ring may reach over loose trash at its north edge.
+
+**The court is only scenery** (`world/court.gd`): a cabin, masts with lamps, a fence and bales. It has walls but no function, and all of it but the bales is one mesh.
+
 ## Drop-off machine and yard
 
 **The base is a line: Drop-off, Conveyor, Sorter and machines, Reclaimer.** Until v0.38 you unloaded into the Reclaimer, and the sorting line stood beside it. The machine that burns scrap was therefore both the first and the last stop. Now each part has one job, and scrap passes them in this order:
@@ -27,7 +39,7 @@ The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portl
 3. The **sorting stations and machines** (`world/compound.gd`, `world/plant.gd`) stand along it and take their share.
 4. The **Reclaimer** (`world/reclaimer.gd`) stands at the end. It burns the rest, and the blocks, for Watts.
 
-**The rest has to ride before it burns.** Scrap reaches the Reclaimer about 5 seconds after it lands on the belt (`SortBelt.RIDE`), and only then becomes Watts. Before, the belt was decoration and the Watts did not wait for it. The machines take their share at the Drop-off machine already, because the books are simpler that way: `Compound.route()` divides a delivery once.
+**The rest has to ride before it burns.** Scrap reaches the Reclaimer about 7 seconds after it lands on the belt (`SortBelt.RIDE`), and only then becomes Watts. Before, the belt was decoration and the Watts did not wait for it. The machines take their share at the Drop-off machine already, because the books are simpler that way: `Compound.route()` divides a delivery once.
 
 **Leaving never costs what is on the belt.** `Compound.queue` still counts all scrap that is bound for the Reclaimer, on the belt or in front of it. So the save format did not change. After loading, that scrap waits at the Reclaimer.
 

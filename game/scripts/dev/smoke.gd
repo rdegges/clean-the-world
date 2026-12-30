@@ -2657,7 +2657,7 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	var dir := Vector3.ZERO
 	const FAR := 1.0
 	for i in tf.count:
-		if pick < 0 and tf.alive[i] and Data.trash[tf.type[i]].tier <= 2 and not tf.slab[i] and not tf.wreck.has(i) and tf.pos[i].distance_to(w.dropoff.position) > 15:
+		if pick < 0 and tf.alive[i] and Data.trash[tf.type[i]].tier <= 2 and not tf.slab[i] and not tf.wreck.has(i) and tf.pos[i].distance_to(w.yard * Vector3(0, 0, -5.6)) > 15:
 			for a in 8:
 				var d := Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8))
 				var from := tf.pos[i] - d * 5.0
@@ -3794,7 +3794,9 @@ func _rally(p: Player) -> void:
 			far = maxf(far, b.position.distance_to(r.at))
 		r.called.emit()
 		await _until(func(): return crew.all(func(b): return b._rush == 0), 17)
-		late += crew.filter(func(b): return b._rush > 0 or b.position.distance_to(r.at) > r.size + Rally.AREA + 4).size()
+		for b in crew.filter(func(q): return q._rush > 0 or q.position.distance_to(r.at) > r.size + Rally.AREA + 4):
+			late += 1
+			print("late: %s from %s is at %s" % [b.kind, from.round(), b.position.round()])
 	# The piles lie differently in each run, and about one bot in fifty gets stuck on them. Without a way around them 14 of 36 are late.
 	_check("rally: bots from all over the city get there in time (%d m, %d late)" % [far, late], far > 60 and late <= 2)
 	Game.stat.breakers = 0.0
@@ -4091,7 +4093,7 @@ func _compound() -> void:
 	p.hopper.fill(0)
 	p.carried = 0
 	await _until(func(): return line.running and w.compound.queued <= 0, 20)
-	_check("sorter: few pieces, and no bodies", line.pieces.size() <= 48 and line.find_children("*", "CollisionObject3D", true, false).is_empty())
+	_check("sorter: few pieces, and no bodies", line.pieces.size() <= 80 and line.find_children("*", "CollisionObject3D", true, false).is_empty())
 	_check("sorter: a gate at every station that takes something, open only to the Reclaimer", line.gates.map(func(g): return g.state) == [0, 0, 0, 0, 0, 0, 1])
 	Game.stat.press = 0.0
 	main.bots._add("picker", 9)
@@ -5184,8 +5186,16 @@ func _yard() -> void:
 	var line := w.sort_belt
 	var drop := w.yard.affine_inverse() * w.dropoff.to_global(Dropoff.MOUTH)
 	var press := w.yard.affine_inverse() * w.reclaimer.to_global(Reclaimer.MOUTH)
-	_check("yard: the belt runs from below the Drop-off machine into the Reclaimer", absf(drop.x) < .1 and absf(press.x) < .1 and drop.z > SortBelt.START and drop.z < SortBelt.START + .6 and press.z > SortBelt.END and press.z < SortBelt.END + 1.0
-		and Data.yard.bays.all(func(b): return b.z > drop.z and b.z < press.z))
+	_check("yard: the belt runs from below the Drop-off machine into the Reclaimer", absf(drop.x) < .1 and absf(press.z - Yard.AXIS) < .1 and drop.z > SortBelt.START and drop.z < SortBelt.START + .6 and press.x > Yard.END and press.x < Yard.END + 1.0
+		and Data.yard.bays.all(func(b): return b.z > drop.z and b.z < Yard.TURN))
+	var ends := [SortBelt.on_line(0).origin, SortBelt.on_line(SortBelt.LENGTH).origin]
+	_check("yard: it is twice as long as in v0.43 (%.1f m), without a gap in its turn" % SortBelt.LENGTH, SortBelt.LENGTH > 22 and ends[0].is_equal_approx(Vector3(0, SortBelt.TOP, Yard.START)) and ends[1].is_equal_approx(Vector3(Yard.END, SortBelt.LIP, Yard.AXIS))
+		and range(int(SortBelt.LENGTH * 10)).all(func(k): return absf(SortBelt.on_line(k * .1).origin.distance_to(SortBelt.on_line(k * .1 + .1).origin) - .1) < .005))
+	_check("yard: a full belt has pieces to spare", SortBelt.GAP * SortBelt.POOL > SortBelt.RIDE)
+	_check("yard: the machines are larger than their models, and stand in their bays", [w.dropoff, w.reclaimer].all(func(n): return is_equal_approx(n.scale.x, Yard.SIZE)) and Yard.SIZE >= 1.4 and Data.yard.bays.all(func(b):
+		return b.machine == "" or line.plants[b.machine].position.is_equal_approx(Vector3(b.side * Yard.BAY_X, 0, b.z)) and is_equal_approx(line.plants[b.machine].scale.x, Yard.SIZE)))
+	_charging_ring()
+	_bays_are_open(line)
 	_check("yard: no trash lies in it", range(w.trash.count).all(func(i): return not w.def.in_yard(w.trash.home[i].x, w.trash.home[i].y)))
 	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
 	# The helper robots of earlier checks stand still, or one could deliver before HOD-7 does.
@@ -5222,18 +5232,20 @@ func _yard() -> void:
 	await _until(func(): return line.pieces.any(func(n): return n.visible), 2)
 	var bays: Array = Data.yard.bays.map(func(b): return b.z)
 	var passed := {}
+	var turns := false
 	var climbs := false
 	var end := Time.get_ticks_msec() + 12000
 	while c.waiting() < .001 and c._paid <= 0 and Time.get_ticks_msec() < end:
 		for n in line.pieces:
 			if n.visible:
 				for z in bays:
-					if absf(n.position.z - z) < 1.0 and absf(n.position.x) < .5:
+					if absf(n.position.z - z) < 1.0 and absf(n.position.x) < SortBelt.HALF:
 						passed[z] = true
+				turns = turns or absf(n.position.z - Yard.AXIS) < SortBelt.HALF and n.position.x > Yard.BEND
 				climbs = climbs or n.position.y > SortBelt.TOP + .5
 		await get_tree().process_frame
 	var took := (Time.get_ticks_msec() - ride) / 1000.0
-	_check("yard: it rides past every bay and up to the Reclaimer (%d rows, %.1f s)" % [passed.size(), took], passed.size() == 4 and climbs and absf(took - SortBelt.RIDE) < 1.0)
+	_check("yard: it rides past every bay, around the turn and up to the Reclaimer (%d rows, %.1f s)" % [passed.size(), took], passed.size() == 4 and turns and climbs and absf(took - SortBelt.RIDE) < 1.0)
 	await _until(func(): return c.queued <= .001 and c._paid <= 0, 5)
 	_check("yard: which turns it into Watts", c.queued <= .001 and Game.watts > watts + Game.unit_value("metals", w.heal) * .9)
 	await _until(func(): return not line.pieces.any(func(n): return n.visible), 5)
@@ -5265,17 +5277,56 @@ func _yard() -> void:
 	# Scrap that an older version left where a machine stands now lies beside the line.
 	var state: Dictionary = Game.city_state()
 	var had: Array = state.get("bundles", [])
+	_check("yard: whatever is moved from under the base lands on free ground", _spots_beside().all(func(q): return Yard.beside(q[1]).is_equal_approx(q[1]) and q[0].distance_to(q[1]) < 8.0))
 	var there := w.yard * Vector3(-1.2, 0, 1.0)
 	state.bundles = [[there.x, there.z, 0.0, 0.0, 4.0, 0.0, 0.0]]
 	var before := w.bundles.all.size()
 	w.bundles.restore()
 	var b: ScrapBundles.Bundle = w.bundles.all[-1]
-	_check("yard: scrap of an old save is moved out of the machines", w.bundles.all.size() == before + 1 and b.units[2] == 4 and absf((w.yard.affine_inverse() * b.position).x) > 3.5)
+	_check("yard: scrap of an old save is moved out of the machines", w.bundles.all.size() == before + 1 and b.units[2] == 4 and not Yard.LINE.has_point(Vector2((w.yard.affine_inverse() * b.position).x, (w.yard.affine_inverse() * b.position).z)))
 	w.bundles.all.erase(b)
 	b.queue_free()
 	state.bundles = had
 	Game.recompute()
 	Game.stat.press = 0.0
+
+
+## Places all over the base, each with where Yard.beside() puts it.
+func _spots_beside() -> Array:
+	var out := []
+	for x in range(-6, 16):
+		for z in range(-10, 13):
+			var at := Vector3(x + .1, 0, z + .1)
+			out.append([at, Yard.beside(at)])
+	return out
+
+
+## The ring is as large as it looks, and nothing but the machine and the line stands in it.
+func _charging_ring() -> void:
+	var ring: ChargeZone = main.world.charge
+	var edge := func(far: float) -> bool: return range(8).any(func(k): return ring.holds(ring.middle + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * far))
+	_check("ring: 7 m around the middle, and it holds the plate", ring.radius == Data.CHARGE_R and Data.CHARGE_R >= 7.0 and edge.call(Data.CHARGE_R - .1) and not edge.call(Data.CHARGE_R + .1)
+		and ring.holds(main.world.dropoff.to_global(Dropoff.PLATE + Vector3(Dropoff.PLATE_HALF.x, 0, -Dropoff.PLATE_HALF.y))))
+
+
+## Every rack, free bay, hearth and the desk can be reached: a robot fits there.
+func _bays_are_open(line: SortBelt) -> void:
+	var w: CityWorld = main.world
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = SphereShape3D.new()
+	q.shape.radius = .6
+	q.exclude = main.players.map(func(p): return p.get_rid())
+	var shut := []
+	var spots := {"desk": line.to_global(SortBelt.DESK), "north hearth": w.reclaimer.to_global(Reclaimer.HEARTHS[1]), "south hearth": w.reclaimer.to_global(Reclaimer.HEARTHS[0])}
+	for b in Data.yard.bays:
+		spots[b.id] = line.to_global(Vector3(b.side * (Yard.BAY_X + 2.8), 0, b.z))
+		spots[b.id + " inside"] = line.to_global(Vector3(b.side * (Yard.BAY_X + .3), 0, b.z))
+	for id in spots:
+		var at: Vector3 = spots[id]
+		q.transform.origin = Vector3(at.x, w.height_at(at.x, at.z) + 1.0, at.z)
+		if not w.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			shut.append(id)
+	_check("yard: a robot fits at every bay, both hearths and the desk %s" % [shut], shut.is_empty())
 
 
 ## The gates follow the settings and the machines, and the pieces follow the gates.
@@ -5970,6 +6021,7 @@ func _run() -> void:
 	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
 	await _press(JOY_BUTTON_START)
 	await _city_map()
+	p.spawn_at(w.yard * Vector3(8, 0, -3), 0)      # in the court, where Interact finds nothing to pick up
 	await _photo_mode()
 	var third := Game.third_person
 	await _tap("view")

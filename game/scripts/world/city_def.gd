@@ -9,7 +9,7 @@ var bounds := Rect2(-105, -105, 210, 210)
 var spawn := Vector3(0, 0, 0)          ## player start, close to the Drop-off machine
 var spawn_yaw := 0.0                   ## degrees; 0 looks towards -Z. Pick the view that sells the city.
 var base := Vector3(0, 0, 6)           ## middle of the base. Keep YARD clear around it, and all districts with their piles away from it
-var base_yaw := 0.0                    ## degrees; at 0 the Drop-off machine faces -Z, and the belt runs to the Reclaimer at +Z
+var base_yaw := 0.0                    ## degrees; at 0 the Drop-off machine faces -Z, and the belt runs to +Z, then to the Reclaimer at +X
 var water_level := -100.0
 var water_color := Color(.05, .22, .30)  ## healed water
 var item_count := 12000                ## trash items in the whole city
@@ -37,7 +37,7 @@ var ambience_ruin := ["wind_wasteland"]
 var ambience_heal := ["birds", "leaves"]
 
 
-const YARD := Rect2(-5, -9.5, 10, 20)  ## the ground that the base covers, around `base`
+const YARD := Rect2(-5.2, -8, 19.2, 19.2)  ## the concrete of the base, around `base`. The Drop-off machine looks out over its north edge
 
 
 ## Is this place part of the base?

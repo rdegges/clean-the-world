@@ -4,13 +4,35 @@ extends RefCounted
 ## at runtime. For a new machine: an entry in machines.json, a gate in sorters.json, its id in a free bay, and a script
 ## scripts/world/<id>.gd that extends Plant. Nothing else in the yard has to move.
 ##
-## All places are in metres in the space CityWorld.yard: x = 0 is the middle of the belt, which runs towards +z.
+## All places are in metres in the space CityWorld.yard. The belt starts at x = 0 and runs towards +z, past the bays. Then it turns to
+## +x and climbs to the Reclaimer, so that the line stands around a court.
 
-const START := -5.8                  ## z of the belt's first end, below the throat of the Drop-off machine
-const LEVEL := 4.0                   ## z where it begins to climb to the Reclaimer
-const BAY := 2.0                     ## metres of belt that a machine takes up on its side
-const BAY_X := 1.85                  ## from the middle of the belt to the middle of a bay
-const GATE := .42                    ## from the gantry of a station to its gates
+const SIZE := 1.4                    ## how much larger the machines and the belt stand here than they are modelled
+const START := -7.95                 ## z of the belt's first end, below the throat of the Drop-off machine
+const TURN := 5.9                    ## z where the bays end and the belt begins to turn
+const BEND := 1.3                    ## radius of the turn
+const AXIS := TURN + BEND            ## z of the belt after the turn
+const END := 8.1                     ## x of its other end, above the trough of the Reclaimer
+const BAY := 2.0 * SIZE              ## metres of belt that a machine takes up on its side
+const BAY_X := 1.85 * SIZE           ## from the middle of the belt to the middle of a bay
+const GATE := .42 * SIZE             ## from the gantry of a station to its gates
+const LINE := Rect2(-5, -9, 10, 18)  ## the ground (x and z) under the belt and its bays ...
+const PRESS := Rect2(5, 1.6, 9.2, 9) ## ... under the way to the Reclaimer ...
+const CABIN := Rect2(11.1, -2.6, 2.6, 5.4)      ## ... and under the cabin in the court
+
+
+## The nearest place where nothing of the base stands, in the space of the yard.
+static func beside(p: Vector3) -> Vector3:
+	var at := Vector2(p.x, p.z)
+	if CABIN.has_point(at):
+		return Vector3(CABIN.position.x - .8, p.y, minf(p.z, PRESS.position.y - .3))
+	if PRESS.has_point(at):
+		return Vector3(p.x, p.y, PRESS.end.y + .3) if p.z > AXIS else Vector3(minf(p.x, CABIN.position.x - .8), p.y, PRESS.position.y - .3)
+	if LINE.has_point(at) and p.z > AXIS:
+		return Vector3(p.x, p.y, LINE.end.y + .3)
+	if LINE.has_point(at):
+		return Vector3(LINE.position.x - .3, p.y, p.z) if p.x <= 0 else Vector3(LINE.end.x + .3, p.y, minf(p.z, PRESS.position.y - .3))
+	return p
 
 
 ## What is wrong with the places in the yard. Every machine that can be built needs a bay of its own beside the gates that feed it.
@@ -25,7 +47,7 @@ static func problems(plan: Dictionary, stations: Array, plant: Dictionary) -> Ar
 		ids[bay.id] = true
 		if not bay.side in [-1.0, 1.0]:
 			out.append("bay %s is on no side of the belt" % bay.id)
-		if bay.z - BAY * .5 < START or bay.z + BAY * .5 > LEVEL:
+		if bay.z - BAY * .5 < START or bay.z + BAY * .5 > TURN:
 			out.append("bay %s is not beside the belt" % bay.id)
 		for other in plan.bays.slice(0, i):
 			if other.side == bay.side and absf(other.z - bay.z) < BAY - .001:

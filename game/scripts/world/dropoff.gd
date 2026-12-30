@@ -2,8 +2,9 @@ class_name Dropoff
 extends Node3D
 ## The Drop-off machine at the head of the line. Robots throw scrap over its lip, its rollers pull it down, and it falls onto the
 ## belt of the SortBelt. Only for show: CityWorld and Compound keep the books. Its origin is on the ground below the throat.
+## It stands Yard.SIZE times as large as it was modelled, and all places below but AT are in its own space.
 
-const AT := Vector3(0, 0, -5.55)             ## in the yard
+const AT := Vector3(0, 0, -7.6)              ## in the yard
 const MOUTH := Vector3(0, 1.62, .05)         ## what is thrown in aims for this
 const PLATE := Vector3(0, 0, -2.05)          ## the middle of the steel plate: stand here to unload
 const PLATE_HALF := Vector2(1.75, 1.35)
@@ -34,7 +35,7 @@ func _ready() -> void:
 	_push_z = _p.Pusher.position.z
 	_light = OmniLight3D.new()
 	_light.light_color = COLD
-	_light.omni_range = 3.2
+	_light.omni_range = 4.5
 	_light.position = MOUTH + Vector3(0, .5, -.3)
 	_light.visible = false
 	add_child(_light)
@@ -52,13 +53,13 @@ func tray(i: int) -> Vector3:
 ## Does something of this size stand on the steel plate?
 func on_plate(at: Vector3, size := 1.0) -> bool:
 	var plate := to_global(PLATE)
-	return Vector2(at.x - plate.x, at.z - plate.z).length() < Unloader.PLATE_R + (size - 1.0) * .6
+	return Vector2(at.x - plate.x, at.z - plate.z).length() < Unloader.PLATE_R * Yard.SIZE + (size - 1.0) * .6
 
 
 ## Height of the plate under this place, or -INF beside it.
 func plate_top(at: Vector3) -> float:
 	var on := to_local(at) - PLATE
-	return position.y + .12 if absf(on.x) < PLATE_HALF.x and absf(on.z) < PLATE_HALF.y else -INF
+	return position.y + .12 * Yard.SIZE if absf(on.x) < PLATE_HALF.x and absf(on.z) < PLATE_HALF.y else -INF
 
 
 ## A piece of material m fell in.

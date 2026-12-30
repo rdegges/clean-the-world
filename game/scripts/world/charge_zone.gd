@@ -3,7 +3,7 @@ extends Node3D
 ## Shows where the robot charges: a ring of light on the ground, posts around it, and sound when you step in or out.
 
 var world: CityWorld
-var radius := 4.6
+var radius := 7.0
 var middle := Vector3.ZERO           ## world space
 var posts := true
 var _ring: MeshInstance3D

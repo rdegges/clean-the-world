@@ -388,11 +388,13 @@ Blocks are compared with `is_same()`, as two of them can hold the same numbers. 
   Optional: `"chip_cost"`, its price in Chips, and `"chips"`, how many it makes per batch.
   The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
 * `yard.json`: `"bays": [{"id", "side": -1 west or 1 east of the belt, "z": its middle, "machine": id, or "" while it is free}]` and `"stations": {id: z}`,
-  in the space `CityWorld.yard`: x = 0 is the middle of the belt, which runs towards +z. `world/yard.gd` describes the plan and finds mistakes in it.
+  in the space `CityWorld.yard`: the belt starts at x = 0 and runs towards +z, and after the last bay it turns to +x. `world/yard.gd` describes the plan, finds
+  mistakes in it, and says where the base has things standing (`Yard.beside()`). Machines and belt stand `Yard.SIZE` times as large as they are modelled.
 * `Data.compound_problems()` checks all three when the game starts. The save key `compound` is described at `Game.clean_compound()`.
 
 `world/sort_belt.gd` draws the line. The yard is built after the trash (`CityWorld._build_yard()`), so it moves no item. The belt stands still while no player is within 40 m.
-Its pieces come from a pool of 48 meshes. A piece that its station catches gets the colour of the stream, and leaves through the gate if the
+`SortBelt.on_line()` turns metres along the belt into a place, also in the turn and on the climb.
+Its pieces come from a pool of 80 meshes. A piece that its station catches gets the colour of the stream, and leaves through the gate if the
 lane feeds a machine. The gates show `Compound.gate()`: dark while there is no machine, open and green, shut and red while it is full, or
 shut and amber while the lane burns.
 
@@ -403,7 +405,7 @@ For this picture, `tools/direct` added the machines with steps like `machine:fou
 `world/plant.gd` is what the machines on the line share: a light (green while it runs, amber while it waits, red when the rack is full), a pool of
 blocks, one for each place on the rack, and tools to build the models. `composter.gd`, `foundry.gd`, `shredder.gd`, `glass_furnace.gd` and `disassembler.gd` add the
 shape and the moving parts. They stand in their bays (`SortBelt.plants`; in a bay, +x leads away from the belt), have no bodies, stand still when the line does, and are hidden until they are built.
-From `Plant.CALLS` (9) blocks on, the edges of a rack glow, brightest when it is full, and a label shows its blocks and Watts within 12 m. The label uses the
+From `Plant.CALLS` (9) blocks on, the edges of a rack glow, brightest when it is full, and a label shows its blocks and Watts within about 17 m. The label uses the
 render layers of `CamRig`, so each player in split screen has their own, and none while they carry a block. A block that fills the rack plays `rack_full`.
 The racks are on the outer side. A bay without a machine in `yard.json` shows a sign. To add a machine, see "The yard is data" in [DECISIONS.md](../DECISIONS.md).
 
@@ -414,7 +416,9 @@ it is paid for. The Compound screen closes itself after a purchase (`CityWorld.m
 
 ![The Foundry is put together in its bay](img/machine_arrival.jpg)
 
-![The yard: Drop-off machine, conveyor with its bays, and the Reclaimer at the end](img/yard.jpg)
+`world/court.gd` builds what stands around the line: the painted court, the cabin, the masts and the fence.
+
+![The base: Drop-off machine, conveyor with its bays, and the Reclaimer after the turn](img/yard.jpg)
 
 `ui/compound_screen.gd` is a screen of `Menus` with a row for each machine that has a `cost`: a button with price tags until it is built, then its bars, its rack and a button for each lane that
 feeds it. `refresh()` makes a row anew when its machine was built. The line at the bottom is the text that a button got as `about`, and it follows the focus. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does

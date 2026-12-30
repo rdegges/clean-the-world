@@ -2,7 +2,8 @@ class_name Reclaimer
 extends Node3D
 ## The recycling press at the end of the line: drums chew what the belt brings, the ram stamps, bales slide into the furnace and
 ## become power. Robots bring blocks to one of its two hearths. A chain of presses on the beat at the Drop-off machine heats it up.
-## Only for show. CityWorld keeps the books.
+## Only for show. CityWorld keeps the books. It stands Yard.SIZE times as large as it was modelled, turned towards the belt, and all
+## places below but AT are in its own space.
 
 signal burned(watts: float, at: Vector3)      ## scrap or a block became power here
 
@@ -10,8 +11,9 @@ const DOOR := Vector3(.78, .86, -.62)        ## bale inside the body
 const CHUTE := Vector3(1.30, .72, -.9)
 const FIRE := Vector3(2.35, .56, -.9)
 const MOUTH := Vector3(-.6, 1.55, -1.25)
-const AT := Vector3(.6, 0, 7.25)             ## in the yard, so that the mouth is at the end of the belt
-const HEARTHS: Array[Vector3] = [Vector3(-3.2, 0, -2.5), Vector3(2.0, 0, -2.5)]      ## stand on one of these plates to burn a block, on either side of the belt
+const AT := Vector3(Yard.END + .65 * Yard.SIZE + 1.25 * Yard.SIZE, 0, Yard.AXIS - .6 * Yard.SIZE)      ## in the yard, so that the mouth is at the end of the belt
+const YAW := 90.0                            ## degrees, in the yard
+const HEARTHS: Array[Vector3] = [Vector3(-2.7, 0, -2.5), Vector3(2.0, 0, -2.5)]      ## stand on one of these plates to burn a block, on either side of the belt
 const HEARTH_R := 1.25
 const STACK := Vector3(.3, 6.35, 1.3)        ## top of the chimney, which shows above the Drop-off machine
 const HEATS := 4.0                           ## full heats per second on the way up
@@ -53,12 +55,12 @@ func _ready() -> void:
 	_ram_y = _p.Ram.position.y
 	_fire = OmniLight3D.new()
 	_fire.light_color = Color(1, .42, .12)
-	_fire.omni_range = 5.5
+	_fire.omni_range = 7.5
 	_fire.position = Vector3(1.75, 1.0, -.9)
 	add_child(_fire)
 	_feed_light = OmniLight3D.new()
 	_feed_light.light_color = Color("89e7ff")
-	_feed_light.omni_range = 3.2
+	_feed_light.omni_range = 4.5
 	_feed_light.light_energy = 0
 	add_child(_feed_light)
 	_glow = OmniLight3D.new()
@@ -75,6 +77,7 @@ func _ready() -> void:
 	for at in HEARTHS:
 		var spot := to_global(at)
 		at.y = world.height_at(spot.x, spot.z) - position.y
+		at.y /= Yard.SIZE
 		var plate := Mats.model("res://assets/models/robots/hearth_plate.glb")
 		plate.position = at + Vector3(0, .03, 0)
 		add_child(plate)
@@ -105,7 +108,7 @@ func _from_stack(g: GPUParticles3D, spread: float, burst: float) -> GPUParticles
 func at_hearth(at: Vector3, size := 1.0) -> bool:
 	return HEARTHS.any(func(h: Vector3):
 		var spot := to_global(h)
-		return Vector2(at.x - spot.x, at.z - spot.z).length() < HEARTH_R + (size - 1.0) * .4)
+		return Vector2(at.x - spot.x, at.z - spot.z).length() < HEARTH_R * Yard.SIZE + (size - 1.0) * .4)
 
 
 func mouth() -> Vector3:
@@ -229,7 +232,7 @@ func _process(dt: float) -> void:
 			Sfx.play_at("bale_done", to_global(Vector3(-.6, 3, 0)), -11, .8)
 			world.fx._fire("dust", to_global(Vector3(-.6, 3.1, .5)), .8)
 			for p in world.players:
-				if p.position.distance_to(global_position) < 9:
+				if p.position.distance_to(global_position) < 12:
 					p.cam.kick(.025)
 		if _ram >= 1.0:
 			_ram = 0.0
