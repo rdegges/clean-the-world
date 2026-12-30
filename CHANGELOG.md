@@ -2,6 +2,20 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.38.0
+
+The last step of the Recycling Compound: Cores now also buy a better OS for HOD-7, which runs the sorting line and the helper robots.
+
+- **Added:** four tiers of the OS. The first is free, and the others cost 2, 4 and 6 Cores. Install them in the middle of the upgrade web or on the Compound screen. An installed tier stays, also after Rewire.
+- **Added:** you can assemble a Core from 12 Chips on the Compound screen, once the Disassembler is built. Restored districts give Cores as before: 1 each, and 2 more for the whole city.
+- **Balance:** the stations of the sorting line catch 60% with OS 1, 70% with OS 2, 80% with OS 3 and 90% with OS 4. More scrap reaches the machines, so they make more blocks and Chips, and fewer Watts are paid at once. The price of scrap and what blocks pay are unchanged.
+- **Balance:** the upgrades of the Swarm branch now need a newer OS for their higher ranks. OS 1 allows about half of the ranks, OS 2 70%, OS 3 85% and OS 4 all. Picker Bots, for example, stop at 3, 4, 5 and 6. No other branch is limited, and all prices are the same as before.
+- **Added:** the overlay says when the next OS can be installed, and counts it as a ready upgrade. The upgrade web marks robots that wait for it with a lock.
+- **Changed:** the Compound screen shows your Cores, and no longer lists the pick station, which has no use.
+- **Changed:** the save holds the OS. Older saves keep their Cores, robots, upgrades and machines. They start with the lowest OS that allows the ranks they already have, so nothing is lost, even after Rewire.
+
+![The OS in the middle of the upgrade web](docs/img/os.jpg)
+
 ## v0.37.0
 
 Chips: a second currency, found in electronics, that builds helper robots and machines.

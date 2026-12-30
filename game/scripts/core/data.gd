@@ -35,6 +35,15 @@ const TIER_UNITS := [1.0, 2.0, 4.0, 10.0, 26.0, 70.0]
 const TIER_CHUNKS := [1, 2, 3, 5, 9, 14]
 const TIER_SHARE := [.40, .29, .18, .085, .035, .010]
 
+## The OS of HOD-7: the tiers that Cores unlock, the first one free. "capture" is added to what every station of the sorting line catches.
+## "ranks" is the share of the ranks of each SWARM upgrade that can be bought.
+const OS_TIERS := [
+	{"cores": 0, "capture": 0.0, "ranks": .5},
+	{"cores": 2, "capture": .1, "ranks": .7},
+	{"cores": 4, "capture": .2, "ranks": .85},
+	{"cores": 6, "capture": .3, "ranks": 1.0}]
+const CORE_CHIPS := 12          ## the Disassembler assembles a Core from this many Chips
+
 ## Wreckage that belongs to the streets. It breaks and pays like trash, but does not count towards a district.
 ## name, tier, sound, size of the part that can be hit [x, y, z]
 const WRECKS := {
@@ -299,6 +308,20 @@ func fork_partner(id: String) -> String:
 		if id in f:
 			return f[1] if f[0] == id else f[0]
 	return ""
+
+
+## How many ranks of an upgrade this tier of the OS allows. At least one, so that no upgrade hides behind it.
+static func max_rank(id: String, os: int) -> int:
+	var ranks: int = SKILLS[id][3]
+	return maxi(1, roundi(ranks * OS_TIERS[os - 1].ranks)) if SKILLS[id][0] == "swarm" else ranks
+
+
+## The lowest tier of the OS that allows this rank.
+static func os_for(id: String, ranks: int) -> int:
+	for os in range(1, OS_TIERS.size()):
+		if ranks <= max_rank(id, os):
+			return os
+	return OS_TIERS.size()
 
 
 ## Trash types that can appear in a city, grouped by tier (index 0 = tier 1). City items are weighted up.

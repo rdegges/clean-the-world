@@ -2731,6 +2731,7 @@ func _compound() -> void:
 	_composter()
 	_machines()
 	_chips()
+	await _cores()
 
 	# The line itself.
 	var w: CityWorld = main.world
@@ -2826,6 +2827,8 @@ func _compound() -> void:
 		var due: float = Game.watts + w.compound._paid + worth.call(pays) + (0 if p.streak.count == 0 else p.streak.worth())
 		Game.chips = 17
 		Game.salvage = 3.5
+		Game.cores = 3
+		Game.os = 2
 		if how == "quit":
 			main.to_title()      # both save before their first pause, so nothing can move in between
 		else:
@@ -2847,6 +2850,7 @@ func _compound() -> void:
 			main.menus.play_continue.emit()
 			await _until(playing)
 		_check("%s: the lane settings stay" % how, Game.compound.lanes == lanes)
+		_check("%s: and the Cores and the OS" % how, Game.cores == 3 and Game.os == 2)
 		_check("%s: and the Chips" % how, Game.chips >= 17 and Game.salvage >= 3.5 and Game.chips * Data.CHIP_SALVAGE + Game.salvage < 18 * Data.CHIP_SALVAGE)
 		var after: Dictionary = Game.compound.machines.composter
 		_check("%s: the batch goes on where it was, and the bricks lie on the rack" % how, after.load == 20 and is_equal_approx(after.load_value, plant.load_value) and after.batch >= plant.batch - .001 and after.batch < 19
@@ -3296,6 +3300,202 @@ func _chips() -> void:
 	Game.recompute()
 
 
+## Cores, and the OS they pay for: more ranks for the robots, and better stations.
+func _cores() -> void:
+	var before := {}
+	for k in ["watts", "total_watts", "cores", "os", "chips", "total_chips", "salvage", "skills", "compound"]:
+		before[k] = Game.get(k)
+	var states := {}
+	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "throws", "first_haul_paid", "third_person", "cam_dist", "broken_total"]:
+		states[k] = Game.get(k)
+	var reset := func(ranks := {}):
+		Game.watts = 0.0
+		Game.cores = 0
+		Game.os = 1
+		Game.chips = 0
+		Game.skills = ranks
+		Game.compound = Game.clean_compound({})
+		Game.recompute()
+	var told := []
+	var hear := func(v, d): told.append([v, d])
+	Game.cores_changed.connect(hear)
+	var last := Data.OS_TIERS.size()
+	var swarm: Array = Data.SKILLS.keys().filter(func(id): return Data.SKILLS[id][0] == "swarm")
+
+	# The tiers.
+	_check("os: each tier costs more, catches more and opens more ranks than the one before", last == 4 and Data.OS_TIERS[0].cores == 0
+		and ["cores", "capture", "ranks"].all(func(k): return range(1, last).all(func(i): return Data.OS_TIERS[i][k] > Data.OS_TIERS[i - 1][k])))
+	_check("os: the newest opens every rank, and only the robots wait for it", Data.SKILLS.keys().all(func(id): return Data.max_rank(id, last) == Data.SKILLS[id][3] and (id in swarm or Data.max_rank(id, 1) == Data.SKILLS[id][3])))
+	_check("os: every upgrade can be reached with the first", Data.SKILLS.values().all(func(s): return s[7].all(func(q): return q[1] <= Data.max_rank(q[0], 1))))
+	_check("os: one clean city pays for the second and the third", Data.OS_TIERS[1].cores + Data.OS_TIERS[2].cores <= 7)
+
+	# A Core out of Chips.
+	reset.call()
+	Game.chips = 100
+	_check("cores: assembling one takes the Disassembler", not Game.assemble_core() and Game.assemble_reason() == "Needs the Disassembler" and Game.chips == 100 and Game.cores == 0)
+	Game.compound.machines.disassembler = Game.new_machine()
+	Game.chips = Data.CORE_CHIPS - 1
+	_check("cores: and enough Chips", not Game.assemble_core() and Game.assemble_reason() == "Needs %d Chips" % Data.CORE_CHIPS and Game.cores == 0)
+	Game.chips = Data.CORE_CHIPS * 2 + 3
+	main.hud._toasts.clear()
+	told.clear()
+	_check("cores: then it takes the Chips and no Watts", Game.assemble_core() and Game.cores == 1 and Game.chips == Data.CORE_CHIPS + 3 and Game.watts == 0 and told == [[1, 1]] and main.hud._core_pulse == 1 and main.hud._toasts.is_empty())
+	_check("cores: the one that is enough for the next OS says so", Game.assemble_core() and Game.cores == 2 and main.hud._toasts.any(func(t): return t.text == "OS 2 can be installed"))
+	# From nothing to the newest OS, on the scrap of the line alone.
+	reset.call()
+	Game.compound = Game.clean_compound({"machines": {"disassembler": {}}, "lanes": {"ewaste": "machine"}})
+	var c := Compound.new()
+	var batches := 0
+	while Game.os < last and batches < 1000:
+		batches += 1
+		c.route(4, 40.0, 0)
+		c.work(1000)      # starts a batch and ends it
+		c.burn(c.lift("disassembler"))
+		Game.assemble_core()
+		Game.install_os()
+	_check("cores: the line alone leads to the newest OS (%d batches)" % batches, Game.os == last and batches == 12 * Data.CORE_CHIPS)
+
+	# Installing.
+	reset.call()
+	Game.cores = 1
+	_check("os: refused with too few Cores", not Game.install_os() and Game.os == 1 and Game.cores == 1 and Game.os_reason() == "Needs 2 Cores" and not SkillTree.HUB in SkillTree.ready_nodes())
+	Game.cores = 13
+	_check("os: ready to install", SkillTree.ready_nodes() == [SkillTree.HUB])
+	main.hud._core_pulse = 0.0
+	told.clear()
+	_check("os: takes its Cores, and the overlay says what is new", Game.install_os() and Game.os == 2 and Game.cores == 11 and told == [[11, 0]] and main.hud._core_pulse == 0 and main.hud._cards.any(func(card): return card.title == "OS 2" and card.sub == "STATIONS CATCH 70%"))
+	_check("os: the newest is the end", Game.install_os() and Game.install_os() and Game.os == 4 and Game.cores == 1 and not Game.install_os() and Game.cores == 1 and Game.os_reason() == "NEWEST")
+
+	# Ranks of the robots.
+	reset.call({"s_pick": 3})
+	Game.watts = 1e9
+	Game.chips = 500
+	_check("os: refuses the next rank of a robot", not Game.buy("s_pick") and Game.locked_reason("s_pick") == "Needs OS 2" and Game.watts == 1e9 and Game.chips == 500 and not "s_pick" in Game.ready_upgrades())
+	for tier in range(2, last + 1):
+		Game.os = tier
+		var most := Data.max_rank("s_pick", tier)
+		while Game.buy("s_pick"):
+			pass
+		_check("os: OS %d allows %d Picker Bots" % [tier, most], Game.rank("s_pick") == most and Game.stat.pickers == most and Game.locked_reason("s_pick") == ("MAXED" if tier == last else "Needs OS %d" % (tier + 1)))
+	Game.respec()
+	_check("os: Rewire keeps it", Game.os == last and Game.skills.is_empty() and Game.cores == 0)
+
+	# The stations.
+	var heal: float = main.world.heal
+	for tier in range(1, last + 1):
+		reset.call()
+		Game.os = tier
+		var rate: float = [.6, .7, .8, .9][tier - 1]
+		var pays := {}
+		var kept := {}
+		for setting in Data.LANE_SHARE:
+			Game.compound = Game.clean_compound({"machines": {"composter": {}, "foundry": {}, "shredder": {}, "glass_furnace": {}, "disassembler": {}}})
+			for s in Game.compound.lanes:
+				Game.compound.lanes[s] = setting
+			c = Compound.new()
+			Game.watts = 0
+			for m in 5:
+				c.route(m, 10.0, heal)
+			var inside := 0.0
+			for id in Game.compound.machines:
+				inside += c.held(id)
+				Game.watts += Game.compound.machines[id].value
+			kept[setting] = inside
+			_check("os: OS %d, %s: no unit is lost" % [tier, setting], absf(inside + c.queued - 50) < 1e-4)
+			c.settle(heal)
+			pays[setting] = Game.watts
+		_check("os: with OS %d the stations catch %d%%" % [tier, rate * 100], Data.lanes.keys().all(func(s): return is_equal_approx(Compound.capture(s), rate)) and is_equal_approx(kept.machine, 50 * rate) and is_equal_approx(kept.half, 25 * rate) and kept.burn == 0)
+		_check("os: and scrap is worth the same %s" % pays, absf(pays.machine - pays.burn) < .001 and absf(pays.half - pays.burn) < .001)
+
+	# On the belt.
+	var line: SortBelt = main.world.sort_belt
+	for tier in [1, 4]:
+		Game.os = tier
+		var caught := 0
+		line._luck.steel = 0.0
+		for i in 40:
+			for s in line._waiting:
+				line._waiting[s] = 0.0
+			line._waiting.steel = .5
+			var slot := line._next
+			line._put()
+			caught += int(line._fate[slot] != SortBelt.MISSED)
+		_check("os: OS %d lights up %d of 40 pieces on the belt" % [tier, caught], absi(caught - [24, 36][int(tier == 4)]) <= 1)
+	for s in line._waiting:
+		line._waiting[s] = 0.0
+	for n in line.pieces:
+		n.visible = false
+
+	# In the middle of the upgrade web, with the controller.
+	reset.call({"d_pow": 1})
+	Game.cores = 7
+	var tree: SkillTree = main.tree
+	await _press(JOY_BUTTON_BACK)
+	_check("os: the web opens on it when nothing else is ready", tree.visible and tree.cur == SkillTree.HUB)
+	await _frames(3)
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check("os: the D-pad leaves the middle", tree.cur == "d_pow")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("os: and comes back to it", tree.cur == SkillTree.HUB)
+	_hold_button(JOY_BUTTON_A, true)
+	await get_tree().create_timer(1.2).timeout
+	_hold_button(JOY_BUTTON_A, false)
+	await _frames(3)
+	_check("os: A installs one tier, however long it is held", Game.os == 2 and Game.cores == 5 and tree.visible)
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check("os: and no more than the Cores pay for", Game.os == 3 and Game.cores == 1)
+	Game.skills = {"s_pick": 5}
+	tree.cur = "s_pick"
+	await _frames(3)
+	await _press(JOY_BUTTON_A)
+	_check("os: a locked rank cannot be bought there", Game.rank("s_pick") == 5)
+	Game.save_enabled = false
+	await _press(JOY_BUTTON_B)
+	await _frames(5)
+	Game.save_enabled = true
+	_check("os: the web closes", not tree.visible and not get_tree().paused)
+
+	# Saves, now and before there was an OS.
+	reset.call({"s_pick": 2, "d_slam": 1})
+	Game.cores = 5
+	Game.os = 3
+	var path := Game.save_path
+	Game.save_path = "user://smoke_cores.json"
+	Game.save()
+	Game.new_game()
+	_check("os: a new game starts with the first", Game.os == 1 and Game.cores == 0)
+	_check("os: a save keeps it and the Cores", Game.load_game() and Game.os == 3 and Game.cores == 5 and is_equal_approx(Compound.capture("glass"), .8))
+	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	var load_old := func(os: Variant, ranks: Dictionary) -> bool:
+		past.erase("os")
+		if os != null:
+			past.os = os
+		past.skills = ranks
+		var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(past))
+		file.close()
+		return Game.load_game() and Game.skills == ranks and Game.cores == 5
+	_check("os: a save from v0.37 starts with the first, and keeps its Cores", load_old.call(null, {"s_pick": 3, "d_pow": 10}) and Game.os == 1)
+	_check("os: with many robots it gets the tier that they need", load_old.call(null, {"s_pick": 4}) and Game.os == 2 and load_old.call(null, {"s_pick": 6, "s_break": 1}) and Game.os == 4 and Game.stat.pickers == 6)
+	for junk in ["x", -3, 0, [], {}]:
+		if not load_old.call(junk, {"s_pick": 1}) or Game.os != 1:
+			_check("os: a broken entry %s loads as the first" % [junk], false)
+	_check("os: a tier that does not exist loads as the newest", load_old.call(99, {}) and Game.os == last)
+	DirAccess.remove_absolute(Game.save_path)
+	Game.save_path = path
+	Game.cores_changed.disconnect(hear)
+	for h in main._huds():
+		h._cards = h._cards.filter(func(card): return not card.title.begins_with("OS "))
+		if h._card.get("title", "").begins_with("OS "):
+			h._card = {}
+	for k in states:
+		Game.set(k, states[k])
+	for k in before:
+		Game.set(k, before[k])
+	Game.recompute()
+
+
 ## All five machines beside the line: hidden, waiting, at work and full.
 func _machines_stand(line: SortBelt) -> void:
 	_check("machines: five of them, hidden until they are built", line.plants.keys() == Data.machines.keys().filter(func(id): return id != "reclaimer") and line.plants.values().all(func(n): return not n.visible))
@@ -3538,6 +3738,38 @@ func _compound_screen() -> void:
 			and on.call(Data.lanes.keys().filter(func(s): return Data.lanes[s].machine == id)[0]))
 	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
 	_check("compound screen: lists all five machines, and every lane has one", screen.plants.size() == 5 and Data.lanes.keys().all(func(s): return shown.call(s)[1].ends_with(": ready")))
+	# The OS and the Cores.
+	var had := [Game.cores, Game.os]
+	Game.cores = 1
+	Game.os = 1
+	Game.chips = 0
+	screen.refresh()
+	_check("compound screen: shows the Cores, and what is short", screen._cores.text == "1 Core" and screen.os_.disabled and screen.os_text.text.ends_with("Needs 2 Cores") and screen.core.disabled and screen.core_text.text.ends_with("Needs %d Chips" % Data.CORE_CHIPS)
+		and "OS 1 > OS 2 for 2 Cores" in screen.os_text.text and "catch 70%" in screen.os_text.text)
+	Game.chips = Data.CORE_CHIPS
+	screen.refresh()
+	screen.rows.ewaste.grab_focus()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: down leads to the button that assembles a Core", screen.core.has_focus())
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: A assembles it, and leads on to the OS", Game.cores == 2 and Game.chips == 0 and screen.core.disabled and screen.os_.has_focus() and screen._cores.text == "2 Cores")
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: A installs OS 2, and every station catches more", Game.os == 2 and Game.cores == 0 and screen.os_.disabled and on.call("organics") and screen._caught.values().all(func(l): return l.text == "70%")
+		and shown.call("ewaste")[2] == "35% routed, 65% burned")
+	Game.cores = 4
+	Game.chips = Data.CORE_CHIPS
+	screen.refresh()
+	screen.os_.grab_focus()
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	var beside := screen.core.has_focus()
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	_check("compound screen: left and right go between the two", beside and screen.os_.has_focus())
+	Game.os = 4
+	screen.refresh()
+	_check("compound screen: the newest OS is the end", screen.os_.disabled and screen.os_text.text == "OS 4, the newest      Stations catch 90%")
+	_check("compound screen: fits on a 1080p screen (%d high, %d wide)" % [screen.get_combined_minimum_size().y, screen.get_combined_minimum_size().x], screen.get_combined_minimum_size().y < 900)
+	Game.cores = had[0]
+	Game.os = had[1]
 	Game.compound.machines.clear()
 	Game.watts = watts
 	Game.chips = chips
@@ -4118,7 +4350,7 @@ func _run() -> void:
 	main.menus.play_new.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts with all trash back (%d)" % main.world.trash.alive_total, main.world.trash.alive_total == full)
-	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0 and Game.chips == 0)
+	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0 and Game.os == 1 and Game.chips == 0)
 	await _opening_whole()
 	await main.to_title()
 	await _press(JOY_BUTTON_DPAD_DOWN)
@@ -4157,6 +4389,7 @@ func _second_shift(full: int) -> void:
 	var opened: Array = first.capsules.duplicate()
 	var cores := Game.cores
 	var skills := Game.skills.duplicate()
+	Game.os = 3
 	Game.stat.photo = 1.0
 	Game.stat.zone_power = .06
 	var income := Game.passive_income()
@@ -4186,7 +4419,7 @@ func _second_shift(full: int) -> void:
 	_check("shift: in other piles", tf.home.slice(0, 400) != sample[1])
 	_check("shift: tougher and richer", is_equal_approx(tf.hp0[0] / Data.TIER_HP[Data.trash[tf.type[0]].tier - 1], sample[0] * Data.SHIFT_HP[0]) and is_equal_approx(Game.power_cell(3), worth * Data.SHIFT_VALUE[0]))
 	_check("shift: no opening, and its number on the screen", main.player.flight == null and main.hud._card.get("title", main.hud._cards[0].title if main.hud._cards.size() else "") == "PORTLAND, SHIFT 2")
-	_check("shift: keeps cores, upgrades and the first city", Game.cores == cores and Game.skills == skills and first.restored == [true, true, true, true, true])
+	_check("shift: keeps cores, the OS, upgrades and the first city", Game.cores == cores and Game.os == 3 and Game.skills == skills and first.restored == [true, true, true, true, true])
 	Game.stat.photo = 1.0
 	Game.stat.zone_power = .06
 	Game.stat.species = 0.0

@@ -267,7 +267,7 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 `CityWorld.press_add()`, which calls `Compound.route()`. There the five materials become the streams of `Data.STREAMS`: metals split into steel
 (80%) and non-ferrous (20%), and circuits are called e-waste. Only the sorter and its screen know streams. Everything else counts materials.
 
-Each stream has a lane. Its station catches a share of it (`capture`), and the setting of the lane in `Game.compound.lanes` says how much of that
+Each stream has a lane. Its station catches a share of it (`Compound.capture()`: the `capture` of the station and that of the OS), and the setting of the lane in `Game.compound.lanes` says how much of that
 goes to the machine: `burn` none, `half` half, `machine` all (`Data.LANE_SHARE`). The machine takes it as far as it has room. The rest, with
 all that was missed, goes to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`, which
 `Game.build()` adds for its price in Watts and Chips. All but the Reclaimer have one. All that burns is pressed at `Game.unit_value()`.
@@ -318,6 +318,18 @@ the pause menu. `Compound.routed()` estimates the share of the Watts that goes t
 
 `Data.CHIP_COST` holds the upgrades that build robots, and `Game.chip_cost()` multiplies it with the rank. An upgrade that adds a robot must be in there. `Game.locked_reason()` and
 `Game.build_reason()` name all that is missing. The save keys are `chips`, `total_chips` (ever earned: the overlay shows Chips once it is above 0) and `salvage`.
+
+### Cores and the OS
+
+`Game.cores` pays for upgrades with a price in Cores and for the OS. `Game.restore_zone()` gives them for districts, and `Game.assemble_core()` makes one from
+`Data.CORE_CHIPS` Chips if there is a Disassembler. Both end in `Game.add_cores()`.
+
+`Game.os` is the tier of the OS, from 1. `Data.OS_TIERS` holds the price of each tier, what it adds to every station, and the share of the ranks that it allows in the
+Swarm branch. `Data.max_rank()` turns that into a number of ranks and `Data.os_for()` finds the tier for a rank. `Game.locked_reason()` refuses ranks beyond it.
+`Game.install_os()` buys the next tier. It is a node of the upgrade web (`SkillTree.HUB`) but not in `Data.SKILLS`, so Rewire leaves it alone and code that loops over
+the upgrades does not meet it. `SkillTree.ready_nodes()` includes it, `Game.ready_upgrades()` does not.
+
+The save keys are `cores` and `os`. `Game.load_game()` raises the tier to what the saved ranks need, which is how saves without the key get theirs.
 
 ### Leaving a city
 

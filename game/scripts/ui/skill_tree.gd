@@ -7,6 +7,8 @@ signal closed
 const STEP := 132.0
 const R := 34.0
 const GLOW := Color(1, .74, .34)
+const HUB := "os"                ## the node in the middle: the OS, which is no upgrade of Data.SKILLS
+const HUB_R := 46.0
 
 var pos := {}
 var cur := "d_pow"
@@ -44,6 +46,7 @@ func _ready() -> void:
 		var side := Vector2(-out.y, out.x)
 		var d: Array = s[9]
 		pos[id] = out * (70 + d[0] * STEP) + side * d[1] * STEP * .72
+	pos[HUB] = Vector2.ZERO
 	_halo.fill = GradientTexture2D.FILL_RADIAL
 	_halo.fill_from = Vector2(.5, .5)
 	_halo.fill_to = Vector2(1, .5)
@@ -55,11 +58,24 @@ func _ready() -> void:
 	visible = false
 
 
+## All that can be bought here right now: the upgrades, the cheapest first, and then the OS.
+static func ready_nodes() -> Array[String]:
+	var out := Game.ready_upgrades()
+	if Game.os_reason() == "":
+		out.append(HUB)
+	return out
+
+
+## What the stations of the sorting line catch with this OS, in percent. All have the same rate.
+static func catches(tier: int) -> int:
+	return roundi(Compound.capture(Data.lanes.keys()[0], tier) * 100)
+
+
 func open(who := Seat.new()) -> void:
 	seat = who
 	visible = true
 	_t = 0
-	var can := Game.ready_upgrades()
+	var can := ready_nodes()
 	if can.size():
 		cur = can[0]
 	_goal = pos[cur]
@@ -95,7 +111,7 @@ func node_goal(id: String) -> Vector2:
 
 func _at(m: Vector2) -> String:
 	for id in pos:
-		if _to_screen(pos[id]).distance_to(m) < R * zoom * 1.25:
+		if _to_screen(pos[id]).distance_to(m) < (HUB_R if id == HUB else R * 1.25) * zoom:
 			return id
 	return ""
 
@@ -144,6 +160,9 @@ func _input(e: InputEvent) -> void:
 
 
 func buy() -> void:
+	if cur == HUB:
+		_install()
+		return
 	var before := Game.skills.duplicate()
 	if Game.buy(cur):
 		show_.present(cur, before, Game.skills)
@@ -153,6 +172,23 @@ func buy() -> void:
 		_burst[cur] = 1.0
 	else:
 		Sfx.play("denied", -10)
+
+
+func _install() -> void:
+	if not Game.install_os():
+		Sfx.play("denied", -10)
+		return
+	_held = false      # the next tier is a new decision
+	Sfx.play("upgrade_major", -3)
+	seat.rumble(.3, .5, .2)
+	_burst[HUB] = 1.0
+	for id in _opened(Game.os):
+		_burst[id] = 1.0
+
+
+## The upgrades that get more ranks with this tier of the OS.
+func _opened(tier: int) -> Array:
+	return Data.SKILLS.keys().filter(func(id): return Data.max_rank(id, tier) > Data.max_rank(id, tier - 1))
 
 
 func _process(dt: float) -> void:
@@ -184,7 +220,7 @@ func _process(dt: float) -> void:
 		_hold += dt
 		if _hold > .45:
 			_hold = .33
-			if Game.locked_reason(cur) == "":
+			if cur != HUB and Game.locked_reason(cur) == "":
 				buy()
 	var z := Input.get_axis(seat.act("look_up"), seat.act("look_down"))
 	if absf(z) > .3:
@@ -203,7 +239,7 @@ func _process(dt: float) -> void:
 
 
 func _cycle_ready(step: int) -> void:
-	var ready := Game.ready_upgrades()
+	var ready := ready_nodes()
 	if ready.is_empty():
 		Sfx.play("denied", -10)
 		return
@@ -269,7 +305,7 @@ func _draw() -> void:
 		var lp := _to_screen(d * (70 + STEP * 8.0)) if b == "demolition" else _to_screen(d * (70 + STEP * 7.0))
 		_txt(lp, B.name, int(30 * clampf(zoom, .6, 1)), Color(B.color, .8), 1, _fs)
 	# links
-	for id in pos:
+	for id in Data.SKILLS:
 		var s: Array = Data.SKILLS[id]
 		var col: Color = Data.BRANCHES[s[0]].color
 		for q in s[7]:
@@ -282,15 +318,12 @@ func _draw() -> void:
 		var b2 := _to_screen(pos[f[1]])
 		draw_dashed_line(a, b2, Color(1, .6, .3, .35), 2, 7)
 		_txt((a + b2) * .5 + Vector2(0, 7), "OR", int(20 * zoom) + 2, Color(1, .7, .4, .8), 1)
-	# hub
-	draw_colored_polygon(_hex(cc, 46 * zoom, PI / 6), Color(.12, .11, .09))
-	draw_polyline(_hex(cc, 46 * zoom, PI / 6) + PackedVector2Array([_hex(cc, 46 * zoom, PI / 6)[0]]), UiKit.AMBER, 2, true)
-	_txt(cc + Vector2(0, 8 * zoom), "HOD-7", int(24 * zoom), UiKit.TEXT, 1, _fb)
-	var ready := Game.ready_upgrades()
+	var ready := ready_nodes()
 	for id in ready:      # under all nodes, so that no neighbour is tinted
 		var g := R * zoom * (2.35 + .2 * sin(_t * 3.0))
 		draw_texture_rect(_halo, Rect2(_to_screen(pos[id]) - Vector2(g, g), Vector2(g, g) * 2), false, Color(GLOW, .85))
-	for id in pos:
+	_hub(cc)
+	for id in Data.SKILLS:
 		_node(id)
 	_panel()
 	# header and footer
@@ -308,8 +341,23 @@ func _draw() -> void:
 	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if _confirm > 0:
-		_txt(Vector2(48, size.y - 70), "Rewiring: refunds all Cores and Chips, and %d%% of Watts" % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
+		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf(_confirm / 1.2, 0, 1), 5), UiKit.WARN)
+
+
+func _hub(c: Vector2) -> void:
+	var rr := HUB_R * zoom
+	var edge := GLOW if Game.os_reason() == "" else UiKit.CORE
+	if cur == HUB:
+		draw_arc(c, rr * 1.26, 0, TAU, 48, UiKit.CORE.lightened(.3), 3, true)
+		draw_circle(c, rr * 1.5, Color(UiKit.CORE, .13 + .05 * sin(_t * 4)))
+	if _burst.has(HUB):
+		draw_arc(c, rr * (1 + (1 - _burst[HUB]) * 5), 0, TAU, 64, Color(UiKit.CORE, _burst[HUB]), 5, true)
+	var pts := _hex(c, rr, PI / 6)
+	draw_colored_polygon(pts, Color(.12, .11, .09))
+	draw_polyline(pts + PackedVector2Array([pts[0]]), edge, 2.5, true)
+	_txt(c + Vector2(0, -2 * zoom), "HOD-7", int(22 * zoom), UiKit.TEXT, 1, _fb)
+	_txt(c + Vector2(0, 22 * zoom), "OS %d" % Game.os, int(22 * zoom), UiKit.CORE, 1, _fb)
 
 
 func _node(id: String) -> void:
@@ -345,6 +393,10 @@ func _node(id: String) -> void:
 		draw_arc(c, rr + 5 * zoom, -PI / 2, -PI / 2 + TAU * r / s[3], 40, col, 4 * zoom, true)
 	var ic := rr * 1.15
 	draw_texture_rect(UiKit.skill_icon(id, Color.WHITE, 64), Rect2(c - Vector2(ic, ic) * .5, Vector2(ic, ic)), false, Color(1, .97, .9, 1.0 if r > 0 else (.85 if open_ else .28)))
+	if why.begins_with("Needs OS"):
+		var lock := 26 * zoom
+		draw_circle(c + Vector2(rr * .8, -rr * .8), lock * .72, Color(.05, .05, .05))
+		draw_texture_rect(UiKit.icon("lock", UiKit.CORE), Rect2(c + Vector2(rr * .8, -rr * .8) - Vector2(lock, lock) * .5, Vector2(lock, lock)), false)
 	if why == "" and id != cur:
 		draw_circle(c + Vector2(rr * .75, -rr * .75), 5 * zoom + 1, UiKit.AMBER)
 
@@ -375,21 +427,25 @@ func _fmt_stat(k: String, v: float) -> String:
 func _panel() -> void:
 	var x := size.x - 520
 	draw_rect(Rect2(x, 0, 520, size.y), Color(.055, .056, .058, .98))
+	if cur == HUB:
+		_os_panel(x)
+		return
 	var s: Array = Data.SKILLS[cur]
 	var B: Dictionary = Data.BRANCHES[s[0]]
 	draw_rect(Rect2(x, 0, 4, size.y), B.color)
 	var X := x + 44
 	var W := 520 - 88.0
 	var r := Game.rank(cur)
+	var cap := Data.max_rank(cur, Game.os)
 	_txt(Vector2(X, 74), B.name, 22, B.color, 0, _fs)
 	draw_texture_rect(UiKit.skill_icon(cur, Color.WHITE, 96), Rect2(X, 100, 76, 76), false, Color(1, .97, .9))
 	var name_: String = s[1]
 	var y := 226.0 + _txt(Vector2(X, 226), name_, 40, UiKit.TEXT, 0, _fb, W) - 30
 	if s[3] > 1:   # rank pips
 		for i in s[3]:
-			draw_rect(Rect2(X + i * (W / s[3]), y, W / s[3] - 4, 7), B.color if i < r else Color(.2, .195, .185))
+			draw_rect(Rect2(X + i * (W / s[3]), y, W / s[3] - 4, 7), B.color if i < r else Color(.2, .195, .185) if i < cap else Color(UiKit.CORE, .28))
 		y += 18
-		_txt(Vector2(X, y + 20), "Rank %d of %d" % [r, s[3]], 22, UiKit.DIM, 0, _fm)
+		_txt(Vector2(X, y + 20), "Rank %d of %d" % [r, s[3]] + ("      OS %d allows %d" % [Game.os, cap] if cap < s[3] else ""), 22, UiKit.DIM, 0, _fm)
 	y += 62
 	y += _txt(Vector2(X, y), s[2], 27, UiKit.TEXT, 0, _fm, W) + 18
 	# before -> after
@@ -433,4 +489,46 @@ func _panel() -> void:
 		draw_rect(b, B.color.darkened(.25))
 		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install" % ("A" if seat.pad() else "Click"), 30, Color.WHITE, 1, _fb)
 	else:
+		if why.begins_with("Needs OS"):
+			why += ". Install it in the middle of the web."
 		_txt(Vector2(X, by + 76), why, 25, UiKit.WARN.lightened(.25), 0, _fm, W)
+
+
+## The OS: what the next tier costs and opens.
+func _os_panel(x: float) -> void:
+	draw_rect(Rect2(x, 0, 4, size.y), UiKit.CORE)
+	var X := x + 44
+	var W := 520 - 88.0
+	var newest := Game.os >= Data.OS_TIERS.size()
+	var tier := Game.os if newest else Game.os + 1
+	_txt(Vector2(X, 74), "OPERATING SYSTEM", 22, UiKit.CORE, 0, _fs)
+	draw_texture_rect(UiKit.icon("core", UiKit.CORE, 96), Rect2(X, 100, 76, 76), false)
+	_txt(Vector2(X, 226), "OS %d" % tier, 40, UiKit.TEXT, 0, _fb)
+	var y := 268.0
+	y += _txt(Vector2(X, y), "It runs the sorting line and the helper robots. Rewiring keeps it.", 27, UiKit.TEXT, 0, _fm, W) + 18
+	var rows := [["Stations catch", "%d%%" % catches(Game.os), "%d%%" % catches(tier)]]
+	for id in Data.SKILLS if newest else _opened(tier):
+		if Data.SKILLS[id][0] == "swarm" and Data.SKILLS[id][3] > 1:
+			rows.append([Data.SKILLS[id][1] + ", ranks", str(Data.max_rank(id, Game.os)), str(Data.max_rank(id, tier))])
+	for row in rows:
+		draw_rect(Rect2(X - 8, y - 27, W + 16, 36), Color(UiKit.CORE, .12))
+		_txt(Vector2(X, y), row[0], 24, UiKit.DIM, 0, _fm)
+		var w := _txt(Vector2(X + W, y), row[2], 28, UiKit.TEXT if newest else UiKit.LIFE, 2)
+		if not newest:
+			_txt(Vector2(X + W - w - 12, y), row[1] + "  >", 24, UiKit.DIM, 2, _fm)
+		y += 38
+	var by := size.y - 190
+	draw_line(Vector2(X, by - 26), Vector2(X + W, by - 26), Color(1, 1, 1, .1), 1)
+	if newest:
+		_txt(Vector2(X, by + 20), "The newest OS", 32, UiKit.CORE, 0, _fb)
+		return
+	var why := Game.os_reason()
+	var ink := UiKit.CORE if why == "" else UiKit.WARN
+	draw_texture_rect(UiKit.icon("core", ink), Rect2(X, by - 8, 34, 34), false)
+	_txt(Vector2(X + 48, by + 22), Game.cores_text(Data.OS_TIERS[Game.os].cores), 36, ink, 0, _fb)
+	if why == "":
+		var b := Rect2(X, by + 48, W, 62)
+		draw_rect(b, UiKit.CORE.darkened(.5))
+		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install OS %d" % ["A" if seat.pad() else "Click", tier], 30, Color.WHITE, 1, _fb)
+	else:
+		_txt(Vector2(X, by + 76), "%s. Restore districts, or assemble Cores on the Compound screen." % why, 25, UiKit.WARN.lightened(.25), 0, _fm, W)
