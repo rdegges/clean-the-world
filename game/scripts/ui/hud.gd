@@ -104,6 +104,11 @@ func card(title: String, sub := "", body := "", col := UiKit.AMBER) -> void:
 	_cards.append({"title": title, "sub": sub, "body": body, "t": 0.0, "color": col})
 
 
+## Play begins again, and the living city hands over what it gathered meanwhile.
+func welcome(gain: float) -> void:
+	card("WELCOME BACK", "+%s W" % Game.fmt(gain), "%s is %d%% alive" % [Data.CITIES[world.key].title.capitalize(), int(world.heal * 100)], UiKit.LIFE)
+
+
 func _on_zone(key: String, z: int) -> void:
 	var zn: Dictionary = world.def.zones[z]
 	var full: bool = Game.zones_restored(key) == world.def.zones.size()

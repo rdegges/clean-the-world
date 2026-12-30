@@ -218,8 +218,14 @@ func start(city: String, shift := 1, fresh := false) -> void:
 	Sfx.music_city(city)
 	var d: Dictionary = Data.CITIES[city]
 	var idle := Game.shift_open(city) > 0 and not Game.shift_begun(city)      # all is restored and nothing else was begun
+	var gain := Game.away_gain
+	Game.away_gain = 0
 	var card := func():
 		for h in _huds():
+			if gain > 0:
+				h.welcome(gain)
+				if not idle:      # one card is enough, unless the other says where to go
+					continue
 			h.card(Game.city_title(), d.place.to_upper(), "Nothing is left to clean here. The world map has another shift for you." if idle else "", UiKit.AMBER)
 	store()
 	if loading.visible:
