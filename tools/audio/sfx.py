@@ -289,6 +289,12 @@ def _(r, i):
     return room(soft(y, 2.0), .2, .9)
 
 
+@sfx("slam_full", 1, False, False, -6.0)
+def _(r, i):
+    # one clear ping on A5: the charge is full
+    return room(mix(1.1, (0, .8, chime(r, 81, 1.0, .22, .8)), (0, .15, click(r, 1500, 7000, .002))), .12, .5)
+
+
 @sfx("fuse", 2, peak=-9.0)
 def _(r, i):
     # gas escapes through a crack that opens

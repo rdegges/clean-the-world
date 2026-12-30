@@ -7,6 +7,7 @@ signal punch_landed(critical: bool)
 signal shutdown_started
 signal rebooted
 signal denied(reason: String)
+signal wave_refused      ## it recharges, or the battery is too low
 signal told(text: String, kind: String)      ## a message for this player only
 
 const SCAN_COOLDOWN := 4.0
@@ -76,6 +77,7 @@ var low_power: LowPower
 var hopper_full: HopperFull
 var impact := Impact.new()
 var winch := Winch.new()
+var charge_fx := ChargeFx.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
 var dive := Dive.new()
@@ -149,6 +151,8 @@ func _ready() -> void:
 	add_child(perch)
 	winch.player = self
 	add_child(winch)
+	charge_fx.player = self
+	add_child(charge_fx)      # after the rig and the camera: it follows the fists
 	carry.player = self
 	add_child(carry)      # after the rig and the camera, which it follows
 	interact.add(carry.offer)
@@ -579,6 +583,7 @@ func _do_slam(dt: float) -> void:
 	var d: float = _damage_now() * Game.stat.slam_power * c * c
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)
+	charge_fx.crack(at, c)
 	Sfx.play("slam", 0)
 	if c >= .5:
 		Sfx.duck(lerpf(Sfx.DUCK_LEAST, Sfx.DUCK_MOST, c * 2 - 1))
@@ -600,6 +605,8 @@ func _do_wave() -> void:
 	if Game.stat.wave <= 0 or wave_cd > 0 or battery < 6:
 		if Game.stat.wave <= 0:
 			denied.emit("Unlock Kinetic Wave in Upgrades")
+		else:
+			wave_refused.emit()
 		return
 	wave_cd = 5.0
 	battery -= 5.0 * Game.stat.drain

@@ -8,6 +8,7 @@ signal rebuilt
 const POP_TIME := .8
 const LAMP := 10.5        ## headlamp energy in full ruin
 const KNEEL := [Vector3(1.5, -1.5, 0), Vector3(-.12, -1.42, -.5)]      ## the leg in front and the one on its knee: thigh, shin, foot
+const TO_WHITE := Color(1, 1.35, 2.6)      ## turns the amber of _slam_rim() white
 const HEAD_SIZE := [1.0, 1.05, 1.12, 1.20, 1.30]
 
 var player: Player
@@ -331,7 +332,8 @@ func _process(dt: float) -> void:
 		var diameter := 2.0 * p.slam_radius(p.slam_charge)
 		_footprint.global_position = p.slam_center()
 		_footprint.size = Vector3.ONE * diameter
-		_footprint.emission_energy = 1.4 + p.slam_charge
+		_footprint.emission_energy = 1.4 + p.slam_charge + 2.5 * p.charge_fx.flash
+		_footprint.modulate = Color.WHITE.lerp(TO_WHITE, p.charge_fx.flash)
 
 	var fwd := hv.dot(Vector2(-sin(body_yaw), -cos(body_yaw)))
 	var side := hv.dot(Vector2(cos(body_yaw), -sin(body_yaw)))
@@ -410,7 +412,7 @@ func _process(dt: float) -> void:
 		k = 1.0 - exp(-38.0 * dt)
 	if p.slam_charge >= 0:
 		var c := p.slam_charge
-		var sh := sin(_breath * 60) * .02 * c
+		var sh := sin(_breath * 60) * (.05 if p.charge_fx.full else .02) * c
 		for q in [["L", 1.0], ["R", -1.0]]:
 			pu[q[0]] = Vector3(2.7 * smoothstep(0, .5, c) + sh, 0, q[1] * .12)
 			fo[q[0]] = Vector3(.75, 0, 0)
