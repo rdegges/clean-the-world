@@ -152,7 +152,7 @@ func build_reason(id: String) -> String:
 	if compound.machines.has(id):
 		return "BUILT"
 	if not Data.machines[id].has("cost"):
-		return "Not in this version"
+		return "Always there"
 	return "" if watts >= Data.machines[id].cost else "Needs %s W" % fmt(Data.machines[id].cost)
 
 

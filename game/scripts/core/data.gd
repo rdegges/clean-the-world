@@ -19,6 +19,11 @@ const STREAMS := {
 	"ewaste": {"name": "E-waste", "material": "circuits", "part": 1.0, "color": Color("e0b23c")}}
 const LANE_SHARE := {"burn": 0.0, "half": .5, "machine": 1.0}      ## settings of a lane: how much of what its station catches goes to the machine
 
+## The "product" of each machine: one block, and many.
+const BLOCKS := {
+	"compost": ["compost brick", "Compost bricks"], "ingot": ["metal ingot", "Metal ingots"], "flakes": ["polymer bale", "Polymer bales"],
+	"glass_block": ["glass block", "Glass blocks"], "parts": ["crate of parts", "Crates of parts"]}
+
 ## Index 0 = tier 1.
 const TIER_HP := [2.0, 6.0, 20.0, 70.0, 260.0, 900.0]
 const TIER_UNITS := [1.0, 2.0, 4.0, 10.0, 26.0, 70.0]

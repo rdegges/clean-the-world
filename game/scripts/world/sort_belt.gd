@@ -20,9 +20,9 @@ const FLAP := Vector3(.05, .26, .5)
 
 var world: CityWorld
 var running := false
-var composter: Composter
+var plants := {}                     ## id -> Plant, one per machine that can be built
 var pieces: Array[MeshInstance3D] = []
-var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z"}
+var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z", "side": 1 to the Reclaimer, -1 away from it}
 var _meshes := {}                    ## stream -> mesh of its pieces
 var _waiting := {}                   ## stream -> units that came in and are not on the belt yet
 var _taken := {}                     ## stream -> how many of them go to a machine
@@ -71,9 +71,10 @@ func _ready() -> void:
 		pieces.append(n)
 	_show_gates(true, 0)
 	world.compound.fed.connect(_feed)
-	composter = Composter.new()
-	composter.line = self
-	add_child(composter)
+	for plant: Plant in [Composter.new(), Foundry.new(), Shredder.new(), GlassFurnace.new(), Disassembler.new()]:
+		plant.line = self
+		plants[plant.id] = plant
+		add_child(plant)
 	# Two fixed walls, so that nobody walks through the line. The pieces have no bodies.
 	world.block(to_global(Vector3(X, .75, (START + END) * .5)), Vector3(1.3, 1.5, END - START), rotation_degrees.y)
 	world.block(to_global(Vector3(-3.4, .75, 1.6)), Vector3(2.0, 1.5, .6), rotation_degrees.y)
@@ -130,9 +131,10 @@ func _process(dt: float) -> void:
 func _ride(i: int, dt: float) -> void:
 	var n := pieces[i]
 	var g: Dictionary = _gate_of[_riding[i]]
-	if n.position.x > X + .3 or _fate[i] == LEAVES and n.position.z >= g.z and g.state == Compound.OPEN:
-		n.position.x += SPEED * dt
-		if n.position.x > X + .5:
+	var off: float = (n.position.x - X) * g.side
+	if off > .3 or _fate[i] == LEAVES and n.position.z >= g.z and g.state == Compound.OPEN:
+		n.position.x += SPEED * dt * g.side
+		if off > .5:
 			n.position.y -= SPEED * dt
 		n.visible = n.position.y > .3
 		return
@@ -263,8 +265,10 @@ func _build() -> void:
 		for k in streams.size():      # its gates share the space up to the next station
 			var wide := 1.0 if streams.size() == 1 else .56
 			var at := z + .34 if streams.size() == 1 else z + .36 + .30 * k
+			var side := 1 if streams[k] in ["organics", "residue"] else -1      # the other machines stand behind the line
 			var hinge := Node3D.new()
-			hinge.position = Vector3(X + .56, TOP + .05, at)
+			hinge.position = Vector3(X + side * .56, TOP + .05, at)
+			hinge.rotation.y = 0.0 if side > 0 else PI
 			add_child(hinge)
 			var plate := _show(_flap(paint if streams[k] == "residue" else Data.STREAMS[streams[k]].color.darkened(.2)))
 			plate.reparent(hinge, false)
@@ -272,7 +276,7 @@ func _build() -> void:
 			plate.scale.z = wide
 			var light := _show(lamp, Vector3(X + .60, TOP + .40, at))
 			light.scale.z = wide
-			gates.append({"stream": streams[k], "state": Compound.MISSING, "flap": hinge, "lamp": light, "z": at})
+			gates.append({"stream": streams[k], "state": Compound.MISSING, "flap": hinge, "lamp": light, "z": at, "side": side})
 			_gate_of[streams[k]] = gates[-1]
 	# The desk: a post with a lit screen, turned to whoever stands at DESK.
 	_box(Vector3(X + .80, .5, DESK.z), Vector3(.14, 1.4, .22), frame, 2)

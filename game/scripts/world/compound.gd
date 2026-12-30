@@ -18,6 +18,7 @@ var _batch := PackedFloat32Array([0, 0, 0, 0, 0])     ## in the next bale
 var _paid := 0.0                     ## earned, but its bale is not out yet
 var _paid_t := 0.0
 var _seen := PackedFloat32Array([0, 0, 0, 0, 0])      ## delivered since the city was loaded
+var _lifted: Array[Dictionary] = []  ## blocks in the hands of the robots or in the air. Each keeps its place on its rack
 
 
 # ---- routing ------------------------------------------------------------------
@@ -124,7 +125,7 @@ func work(dt: float) -> void:
 	for id in Game.compound.machines:
 		var spec: Dictionary = Data.machines[id]
 		var it: Dictionary = Game.compound.machines[id]
-		if not spec.has("storage"):      # nobody can build it yet
+		if not spec.has("storage"):      # the Reclaimer
 			continue
 		if it.load <= 0:
 			var waits := held(id)
@@ -154,6 +155,52 @@ func work(dt: float) -> void:
 ## Watts that the stored blocks of a machine keep.
 func stock(id: String) -> float:
 	return Game.compound.machines[id].blocks.reduce(func(a, b): return a + b.watts, 0.0)
+
+
+## The blocks of a machine that lie on its rack now, the oldest first.
+func on_rack(id: String) -> Array:
+	if not Game.compound.machines.has(id):
+		return []
+	return Game.compound.machines[id].blocks.filter(func(b): return not _is_lifted(b))
+
+
+## A robot takes the newest block off the rack. {} if there is none. The block stays in the books until it burns, so a save, a
+## trip or a shutdown on the way to the fire cannot lose it.
+func lift(id: String) -> Dictionary:
+	var there := on_rack(id)
+	if there.is_empty():
+		return {}
+	_lifted.append(there[-1])
+	return there[-1]
+
+
+## Back on its rack, where its place is still free.
+func put_back(block: Dictionary) -> void:
+	for i in _lifted.size():
+		if is_same(_lifted[i], block):
+			_lifted.remove_at(i)
+			return
+
+
+## Burns a lifted block for the Watts that were locked when its scrap came in, whatever scrap is worth now. Returns them, or -1 if
+## the block is not in the books.
+func burn(block: Dictionary) -> float:
+	if not _is_lifted(block):
+		return -1.0
+	put_back(block)
+	for id in Game.compound.machines:
+		var blocks: Array = Game.compound.machines[id].blocks
+		for i in blocks.size():
+			if is_same(blocks[i], block):
+				blocks.remove_at(i)
+				Game.add_watts(block.watts)
+				return block.watts
+	return -1.0
+
+
+## Two blocks can hold the same numbers, so == cannot tell them apart.
+func _is_lifted(block: Dictionary) -> bool:
+	return _lifted.any(func(b): return is_same(b, block))
 
 
 # ---- the Reclaimer --------------------------------------------------------------

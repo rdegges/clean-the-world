@@ -2,6 +2,19 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.36.0
+
+Blocks burn, and the other four machines of the Recycling Compound arrive.
+
+- **Added:** you can burn blocks. Look at the rack of a machine and press Interact to take one, carry it to the steel plate, and press Interact or punch to throw it into the Reclaimer. Anywhere else, the same buttons send the block back to its rack. In co-op, each player carries a block of their own.
+- **Added:** the Foundry (800 W) turns steel and non-ferrous metal into ingots, the Shredder (1,400 W) polymers into bales, the Glass Furnace (2,200 W) glass into glass blocks, and the Disassembler (3,200 W) e-waste into crates of parts. They stand behind the sorting line, and their racks are below the belt, on the side of the steel plate.
+- **Added:** the Compound screen builds all five machines and shows the input, batch, blocks and Watts of each.
+- **Balance:** a block pays exactly the Watts that were locked when its scrap entered the machine. Waiting for the next shift does not raise them, and no setting of a lane pays more than Burn. Only the Composter makes biogas: a quarter of the Watts comes from it and the rest from the brick, so a Composter no longer costs you income once you burn its bricks.
+- **Changed:** the gates of the steel, non-ferrous, polymer, glass and e-waste lanes open to the back of the line, where their machines stand.
+- **Changed:** a block in the hands still counts as lying on its rack until it burns, so quitting, travelling or shutting down never loses it. Saves from v0.35 and before load as they are, and bricks made there can be burned.
+
+![The five machines beside the sorting line, with blocks on their racks](docs/img/machines.jpg)
+
 ## v0.35.0
 
 The first machine you can build: the Composter-Digester. It turns organics into solid compost bricks.

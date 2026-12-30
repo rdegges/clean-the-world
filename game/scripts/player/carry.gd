@@ -33,8 +33,9 @@ var _sweep := PhysicsShapeQueryParameters3D.new()
 var _ids := PackedInt32Array()
 
 
+## Are the hands full, with trash or with a block from a machine?
 func holding() -> bool:
-	return item >= 0
+	return item >= 0 or player.blocks.holding()
 
 
 ## Does the robot face where the player looks?
@@ -42,9 +43,9 @@ func facing() -> bool:
 	return holding() or _since < WATCH
 
 
-## How far the item is on its way up, 0 to 1.
+## How far the load is on its way up, 0 to 1.
 func lifted() -> float:
-	return smoothstep(0, LIFT, _t) if holding() else 0.0
+	return smoothstep(0, LIFT, _t) if item >= 0 else player.blocks.lifted()
 
 
 func can_lift(i: int) -> bool:
@@ -57,7 +58,9 @@ func can_lift(i: int) -> bool:
 ## Source for Interact.
 func offer() -> Dictionary:
 	var quiet: bool = Game.throws >= LESSONS or player.seat.pressed("punch")
-	if holding():
+	if player.blocks.holding():
+		return {}
+	if item >= 0:
 		return {"text": "" if quiet else "Throw", "priority": PRIORITY, "at": player.position, "run": toss}
 	var i := player.aim_item
 	if not can_lift(i) or player.slam_charge >= 0 or player.unloader.busy():
@@ -84,12 +87,12 @@ func lift(i: int) -> void:
 
 
 func toss() -> void:
-	_now = holding()
+	_now = item >= 0
 
 
 ## Out of the hands without a throw.
 func drop() -> void:
-	if holding():
+	if item >= 0:
 		player.world.trash.place(item, _release_pose(item))
 		player.world.trash.bodies.launch(item, Vector3.ZERO)
 		item = -1
@@ -97,7 +100,7 @@ func drop() -> void:
 
 func _exit_tree() -> void:      # the city can outlive its robots, see "Loading" in ARCHITECTURE.md
 	var tf := player.world.trash
-	if holding() and is_instance_valid(tf) and tf.bodies.is_inside_tree():
+	if item >= 0 and is_instance_valid(tf) and tf.bodies.is_inside_tree():
 		drop()
 
 
@@ -105,7 +108,7 @@ func _exit_tree() -> void:      # the city can outlive its robots, see "Loading"
 # also in the air and on the plate.
 func _process(dt: float) -> void:
 	_since += dt
-	if not holding():
+	if item < 0:
 		return
 	var tf := player.world.trash
 	if not tf.alive[item]:      # it blew up, or its district was restored
@@ -121,7 +124,7 @@ func _process(dt: float) -> void:
 		elif ["slam", "wave", "magnet"].any(func(a): return player.seat.just(a)):
 			player.denied.emit("Hands full. Throw it first")
 	_t += dt
-	var goal := _overhead(tf.box_half(item))
+	var goal := overhead(tf.box_half(item))
 	var k := lifted()
 	var x := Transform3D(Basis(_from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k)), _from.origin.lerp(goal.origin, k))
 	tf.place(item, x)
@@ -132,8 +135,8 @@ func _process(dt: float) -> void:
 		_preview()
 
 
-## Where the middle of the item belongs. The long side lies across both hands.
-func _overhead(half: Vector3) -> Transform3D:
+## Where the middle of a load with these half sizes belongs. The long side lies across both hands.
+func overhead(half: Vector3) -> Transform3D:
 	var rig := player.rig
 	var turn := PI / 2 if half.z > half.x else 0.0
 	if rig.fp:

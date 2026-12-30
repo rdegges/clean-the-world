@@ -63,11 +63,16 @@ func busy() -> bool:
 	return mode != IDLE
 
 
+## Does the robot stand on the steel plate in front of the Reclaimer?
+func on_plate() -> bool:
+	var plate := player.world.reclaimer.to_global(PLATE)
+	return Vector2(player.position.x - plate.x, player.position.z - plate.z).length() < PLATE_R + (player.rig.size - 1.0) * .6
+
+
 ## Where the load goes, or INF when the robot does not stand at a drop-off.
 func spot() -> Vector3:
 	var w := player.world
-	var plate := w.reclaimer.to_global(PLATE)
-	if Vector2(player.position.x - plate.x, player.position.z - plate.z).length() < PLATE_R + (player.rig.size - 1.0) * .6:
+	if on_plate():
 		return w.reclaimer.to_global(Reclaimer.MOUTH)
 	if player.near_pad:
 		for p in w.pads:

@@ -5,20 +5,19 @@ extends VBoxContainer
 
 const WIDE := [370.0, 210.0, 130.0, 210.0, 350.0, 270.0]      ## of the columns
 const HEADS := ["Station", "Takes", "Catches", "Setting", "Machine", "Watts"]
-const BLOCKS := {"compost": "Compost bricks"}
 const STATUS := ["not built yet", "ready", "full"]             ## Compound.MISSING, OPEN, FULL
 
 var world: CityWorld
 var rows := {}                       ## stream -> its Button
 var _cells := {}                     ## stream -> [setting, machine, watts]
-var plants := {}                     ## id of a machine that can be built -> {"build": its Button, "info": Label, "books": Label}
+var plants := {}                     ## id of a machine that can be built -> {"build": its Button, "text": Label on it, "info": Label}
 var _sum := UiKit.label("", 26)
 var _plan := UiKit.label("", 23, UiKit.DIM, "Medium")
 
 
 func _init(w: CityWorld) -> void:
 	world = w
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 6)
 	add_child(UiKit.label("Choose what each station does with the scrap it catches. All the rest burns in the Reclaimer for full Watts.", 24, UiKit.DIM, "Medium"))
 	var head := _line(HEADS, 21, UiKit.DIM)
 	add_child(head)
@@ -26,11 +25,15 @@ func _init(w: CityWorld) -> void:
 		_row(s)
 	add_child(_line(["Pick station", "What was missed", "", "", "Not in use yet", ""], 23, UiKit.DIM))
 	add_child(_line(["Residue", "Everything else", "100%", "", "Reclaimer: ready", "100% burned"], 23, UiKit.DIM))
-	add_child(_sum)
-	add_child(_plan)
+	var sums := HBoxContainer.new()
+	sums.add_theme_constant_override("separation", 40)
+	sums.add_child(_sum)
+	sums.add_child(_plan)
+	add_child(sums)
 	for id in Data.machines:
 		if Data.machines[id].has("cost"):
 			_plant(id)
+	add_child(UiKit.label("Take blocks off a rack and burn them at the Reclaimer. Each pays what its scrap was worth when it entered the machine.", 23, UiKit.DIM, "Medium"))
 	refresh()
 
 
@@ -52,7 +55,7 @@ func _line(texts: Array, size_: int, color: Color) -> HBoxContainer:
 func _row(s: String) -> void:
 	var lane: Dictionary = Data.lanes[s]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(WIDE.reduce(func(a, c): return a + c) + 44, 54)
+	b.custom_minimum_size = Vector2(WIDE.reduce(func(a, c): return a + c) + 44, 46)
 	var line := _line([lane.station, Data.STREAMS[s].name, "%d%%" % roundi(lane.capture * 100), "", "", ""], 25, UiKit.TEXT)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.add_child(line)
@@ -70,13 +73,18 @@ func _row(s: String) -> void:
 ## A machine: the button that builds it, or what is in it.
 func _plant(id: String) -> void:
 	var b := Button.new()
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = 46
 	b.pressed.connect(_build.bind(id))
 	b.focus_entered.connect(func(): Sfx.play("ui_move", -16))
 	b.mouse_entered.connect(func(): if not b.disabled and not Controls.pad: b.grab_focus())
-	plants[id] = {"build": b, "info": UiKit.label("", 26, UiKit.LIFE.lightened(.15)), "books": UiKit.label("", 23, UiKit.DIM, "Medium")}
-	for n in plants[id].values():
-		add_child(n)
+	var text := UiKit.label("", 25)
+	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text.offset_left = 22
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(text)
+	plants[id] = {"build": b, "text": text, "info": UiKit.label("", 26, UiKit.LIFE.lightened(.15))}
+	add_child(b)
+	add_child(plants[id].info)
 
 
 func _build(id: String) -> void:
@@ -125,7 +133,7 @@ func refresh() -> void:
 
 func _refresh_plant(id: String) -> void:
 	var spec: Dictionary = Data.machines[id]
-	var blocks: String = BLOCKS[spec.product]
+	var names: Array = Data.BLOCKS[spec.product]
 	var b: Button = plants[id].build
 	var reason := Game.build_reason(id)
 	b.disabled = reason != ""
@@ -133,12 +141,12 @@ func _refresh_plant(id: String) -> void:
 	b.visible = not Game.compound.machines.has(id)
 	plants[id].info.visible = not b.visible
 	if b.visible:
-		b.text = "Build the %s for %s W" % [spec.name, Game.fmt(spec.cost)] + ("" if reason == "" else "      " + reason)
-		plants[id].books.text = "%d units become one block in %d s. Its biogas pays %d%% of their Watts, and the block keeps the rest. Blocks cannot be burned yet." % [
-			spec.batch, spec.seconds, roundi(spec.biogas * 100)]
+		plants[id].text.add_theme_color_override("font_color", UiKit.DIM.darkened(.3) if b.disabled else UiKit.TEXT)
+		plants[id].text.text = "Build the %s for %s W      %d units become a %s in %d s%s" % [spec.name, Game.fmt(spec.cost), spec.batch, names[0], spec.seconds,
+			"" if reason == "" else "      " + reason]
 		return
 	var it: Dictionary = Game.compound.machines[id]
 	var c := world.compound
 	var batch := "%d of %d s" % [int(it.batch), spec.seconds] if it.load > 0 else "rack full" if c.stocked(id) else "waits for %d units" % spec.batch
-	plants[id].info.text = "%s:   Input %d / %d      Batch: %s      %s %d / %d" % [spec.name, int(c.held(id) + .001), spec.capacity, batch, blocks, it.blocks.size(), spec.storage]
-	plants[id].books.text = "The blocks keep %s W. They cannot be burned yet." % Game.fmt(c.stock(id))
+	plants[id].info.text = "%s:   Input %d / %d      Batch: %s      %s %d / %d, worth %s W" % [spec.name, int(c.held(id) + .001), spec.capacity, batch,
+		names[1], it.blocks.size(), spec.storage, Game.fmt(c.stock(id))]

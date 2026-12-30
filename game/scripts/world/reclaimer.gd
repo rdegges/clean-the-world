@@ -62,7 +62,7 @@ func chew(m: int) -> void:
 
 ## An armful drops between the drums: they bite, stall for a moment and drag it down.
 func feed(a: Node3D) -> void:
-	_meals.append({"n": a, "t": 0.0, "y": a.global_position.y, "x": a.global_position.x, "z": a.global_position.z})
+	_meals.append({"n": a, "t": 0.0, "y": a.global_position.y, "x": a.global_position.x, "z": a.global_position.z, "scale": a.scale})
 	_chew = 1.0
 	_jolt = 1.0
 	_run = maxf(_run, .6)
@@ -119,7 +119,7 @@ func _process(dt: float) -> void:
 			_meals.remove_at(i)
 			continue
 		n.global_position = Vector3(q.x + sin(q.t * 70.0) * .02, q.y - .75 * k * k, q.z)
-		n.scale = Vector3(1.0 - k * .25, 1.0 - k * .5, 1.0 - k * .45)
+		n.scale = q.scale * Vector3(1.0 - k * .25, 1.0 - k * .5, 1.0 - k * .45)
 		if randf() < dt * 14.0:
 			world.fx._fire("spark", to_global(MOUTH) + Vector3(randf_range(-.4, .4), -.1, 0), .7)
 	_p.Wheel.rotation.x += dt * _run * 5.0
