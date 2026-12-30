@@ -363,6 +363,27 @@ def _(r, i):
     return room(soft(mix(.7, (0, .55, s), (0, .7, thump(110, 55, .07)), (0, .6, hiss(r, .5, 900, 5000, .02, .1)), (0, .35, click(r, 300, 3000, .006))), 1.4), .09, .35)
 
 
+@sfx("thruster", 2)
+def _(r, i):
+    # fuel lights with a thump, two jets roar for as long as the dash, then the nozzles gasp and tick as they cool
+    d = 1.1
+    t = tt(d)
+    burn = np.minimum(1, t / .006) * np.where(t < .24, 1, np.exp(-(t - .24) / .07))
+    roar = 1.3 * norm(lp(r.standard_normal(len(t)), 300 + 40 * i)) + norm(bp(r.standard_normal(len(t)), 300, 2400)) + .45 * norm(bp(r.standard_normal(len(t)), 2400, 9000))
+    roar *= 1 + .35 * np.sin(2 * np.pi * (47 + 5 * i) * t) + .2 * np.sin(2 * np.pi * (61 + 4 * i) * t)      # two jets that do not quite agree
+    y = mix(d, (0, .9, norm(roar * burn)), (0, 1, thump(150 - 12 * i, 38, .13, .5, .04, 2.6)), (0, .4, click(r, 400, 7000, .008)),
+            (.22, .22, hiss(r, .6, 1800, 8000, .03, .12)), (.40, .10, scatter(r, .6, 6, g_metal, .15)))
+    return room(soft(y, 2.0), .14, .5)
+
+
+@sfx("thruster_cough", 2, peak=-9.0)
+def _(r, i):
+    # two sputters that do not light
+    y = mix(.55, (0, .7, thump(120 + 14 * i, 60, .03, .14)), (0, .6, hiss(r, .16, 500, 4200, .004, .025)), (.085 + .02 * i, .45, hiss(r, .3, 400, 3000, .006, .05)),
+            (.09 + .02 * i, .35, thump(100, 52, .025, .12)), (.02, .25, click(r, 900, 6000, .003)))
+    return room(soft(y, 1.5), .08, .3)
+
+
 def loop_tone(n, f, r, wob=.004):
     """Periodic motor tone: phase completes whole cycles over the loop."""
     cyc = max(1, round(f * n / SR))
@@ -724,7 +745,7 @@ def _(r, i):
 
 # Loudness of everything above 220 Hz against the body blow below it (dB). Keeps the weight, but lets each
 # material speak, also on small speakers.
-VOICE = {"hit_glass": 1, "break_glass": 2, "hit_metal": 0, "break_metal": 0, "slam": -5, "shockwave": -4, "explosion": -4, "fuse": 3, "break_huge": -3, "land": -4,
+VOICE = {"hit_glass": 1, "break_glass": 2, "hit_metal": 0, "break_metal": 0, "slam": -5, "shockwave": -4, "explosion": -4, "fuse": 3, "break_huge": -3, "land": -4, "thruster": -1, "thruster_cough": 0,
          "step_robot": -3, "step_grass": -4, "hit_rubber": -4, "break_rubber": -3, "hit_soft": -2, "bale_done": -3, "press_loop": -3, "haul_drop": -4, "haul_grab": -1}
 
 

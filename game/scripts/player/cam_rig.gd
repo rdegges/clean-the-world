@@ -20,6 +20,7 @@ var _shown := 4.6
 var _aside := 1.0         ## share of the extra shoulder offset that has room, eased
 var _kick := 0.0
 var _fov_kick := 0.0
+var _wide := 0.0          ## of the lens now, because of a dash
 var _t := 0.0
 var _look := Vector2.ZERO
 var third := true:        ## the first player's choice is saved
@@ -231,4 +232,6 @@ func _process(dt: float) -> void:
 	var end := lens.lerp(from, .66) if b > .5 else lens
 	player.world.trash.veil(lens, end, .15 if b > .5 else .05, player.seat.index)
 	var f: float = Game.settings.fov
-	cam.fov = lerpf(cam.fov, f + (6.0 if player.sprinting and player.speed_now > 3 else 0.0) - _fov_kick, 1.0 - exp(-8.0 * dt))
+	cam.fov = lerpf(cam.fov - _wide, f + (6.0 if player.sprinting and player.speed_now > 3 else 0.0) - _fov_kick, 1.0 - exp(-8.0 * dt))
+	_wide = player.thrusters.wide()
+	cam.fov += _wide
