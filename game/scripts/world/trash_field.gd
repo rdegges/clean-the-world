@@ -1273,6 +1273,7 @@ func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vec
 		world.fx.shatter(center(i), rad[i], d.sound, tier, from)
 		if tier >= 5:
 			world.duck_music(center(i), Sfx.DUCK_LEAST if tier == 5 else Sfx.DUCK_MOST)
+		world.fx.wrecks.burst(center(i), box_half(i), d, from)
 	world.scrap.burst(center(i), rad[i], d.mix, Data.TIER_UNITS[tier - 1], Data.TIER_CHUNKS[tier - 1], from)
 	item_broken.emit(i, tier, by)
 	if by and randf() < Game.stat.lucky:

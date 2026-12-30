@@ -49,7 +49,7 @@ func _ready() -> void:
 	Controls.device_changed.connect(_prompts)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_tree().set_group("hud", "visible", false)
-	for l in world.fx._numbers:      # they would hang in the air
+	for l in world.fx._numbers + world.fx.wrecks.labels():      # they would hang in the air
 		if l.visible:
 			l.hide()
 			_numbers.append(l)
