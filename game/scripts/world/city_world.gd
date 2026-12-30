@@ -208,7 +208,7 @@ func _press(dt: float) -> void:
 			p.battery = minf(Game.stat.battery, p.battery + n * Game.stat.charge_on_deposit)
 	var bale := compound.bale()
 	if not bale.is_empty():
-		reclaimer.bale(bale.m, clampf(log(1.0 + bale.units) / 5.0, 0, 1), "+%s W" % Game.fmt(bale.watts))
+		reclaimer.bale(bale.m, clampf(log(1.0 + bale.units) / 5.0, 0, 1), bale.watts)
 
 
 ## Before the robots leave, to another city or to the title: what the press and the belt still hold is paid now, and what they and the
@@ -265,9 +265,9 @@ func _build_yard() -> void:
 		part[0].position = Vector3(at.x, height_at(at.x, at.z), at.z)
 		part[0].rotation_degrees.y = def.base_yaw
 		add_child(part[0])
-	reclaimer.burned.connect(func(text: String):
+	reclaimer.burned.connect(func(watts: float, at: Vector3):
 		if player and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 30:
-			fx.number(reclaimer.to_global(Vector3(2.0, 2.3, -1.0)), text, Color(1, .78, .35), true))
+			fx.number(Vector3(at.x, reclaimer.position.y + 2.3, at.z), "+%s W" % Game.fmt(watts), Color(1, .78, .35), true))
 	block(dropoff.to_global(Vector3(0, 1.1, -.05)), Vector3(2.7, 2.2, 1.6), def.base_yaw)
 	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
 		block(reclaimer.to_global(b[0]), b[1], def.base_yaw)      # body, furnace, chute

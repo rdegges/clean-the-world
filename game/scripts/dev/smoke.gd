@@ -1790,10 +1790,19 @@ func _coop() -> void:
 	b.spawn_at(main.world.reclaimer.to_global(Reclaimer.HEARTHS[1]), 0)
 	await _frames(10)
 	var had := Game.total_watts
+	b.cam.yaw = PI      # away from the mouth of the Reclaimer
+	var sparks := [[], []]      # where they start, in the view of each player
+	var note := func(_watts, _at):
+		for q in 2:
+			for s in main._huds()[q]._flow.sparks:
+				sparks[q].append(s.from)
+	main.world.reclaimer.burned.connect(note)
 	await _press(JOY_BUTTON_X, 1)
 	await _press(JOY_BUTTON_X, 2)
 	await _until(func(): return Game.compound.machines.shredder.blocks.size() == 1, 3)
 	_check("co-op: and both burn (%.2f W)" % (Game.total_watts - had), Game.compound.machines.shredder.blocks.size() == 1 and Game.total_watts - had >= 52)
+	main.world.reclaimer.burned.disconnect(note)
+	_check("co-op: the Watts fly to both counters, for each from their own view of the fire", not sparks[0].is_empty() and not sparks[1].is_empty() and sparks[0][0] != sparks[1][0])
 	Game.compound.machines.erase("shredder")
 	await _press(JOY_BUTTON_BACK, 1)
 	Input.joy_connection_changed.emit(2, false)
@@ -3764,6 +3773,7 @@ func _compound() -> void:
 	await _machines_stand(line)
 	await _machine_arrives(line)
 	await _burn_blocks()
+	await _watts_flow()
 	await _compound_screen()
 	Game.compound.lanes.steel = "burn"
 	Game.compound.lanes.glass = "machine"
@@ -4668,6 +4678,61 @@ func _burn_blocks() -> void:
 	Game.tutorial = lesson
 	Game.recompute()
 	Game.stat.press = 0.0
+	p.spawn_at(p.base_spot(), 0)
+	await _frames(3)
+
+
+## What burns flies to the counter of the player.
+func _watts_flow() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var hud: Hud = main.hud
+	_check("watts flow: a payment sends 3 to 8 sparks", WattsFlow.count(.1) == 3 and WattsFlow.count(4) == 5 and WattsFlow.count(1e9) == 8)
+	_check("watts flow: the counter pops at 10, 100, 1000 ...", WattsFlow.tenfold(9.5, 10) and WattsFlow.tenfold(12, 1500) and not WattsFlow.tenfold(10, 99.9) and WattsFlow.tenfold(999, 1000) and not WattsFlow.tenfold(1000, 1001) and not WattsFlow.tenfold(0, 9))
+	# Alone, so that no other payment comes between.
+	var flow := WattsFlow.new()
+	for i in 9:
+		flow.pay(100, Vector2.ONE * .5)
+	_check("watts flow: never more than %d sparks, and what has none counts at once" % WattsFlow.MOST, flow.sparks.size() == WattsFlow.MOST and flow.sum == 600)
+	flow.tick(WattsFlow.FLIGHT - .01)
+	_check("watts flow: they take half a second", flow.sparks.size() == WattsFlow.MOST)
+	flow.tick(.02)
+	_check("watts flow: and each brings its share", flow.sparks.size() == WattsFlow.MOST - 3 and absf(flow.sum - 637.5) < .001 and flow.bump == 1)
+	for i in 30:
+		flow.tick(.02)
+	_check("watts flow: until the sum is all that was paid", flow.sparks.is_empty() and absf(flow.sum - 900) < .001)
+	flow.tick(2)
+	flow.pay(50, Vector2.ZERO)
+	for i in 50:
+		flow.tick(.02)
+	_check("watts flow: the next payment adds to it", absf(flow.sum - 950) < .001)
+	flow.tick(WattsFlow.HOLD + WattsFlow.FADE)
+	_check("watts flow: then it goes away", flow.sum == 0)
+	# In the game: a bale, then the same from too far away.
+	w.compound.settle(w.heal)
+	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), PI)
+	await _until(func(): return w.reclaimer._bales.is_empty() and hud._flow.sum == 0 and hud._flow.sparks.is_empty(), 8)
+	var fire := w.reclaimer.to_global(Reclaimer.FIRE)
+	var burned := []
+	var note := func(watts: float, at: Vector3): burned.append([watts, at, hud._flow.sparks.size()])
+	w.reclaimer.burned.connect(note)
+	w.reclaimer.bale(2, .5, 6.0)
+	await _until(func(): return not burned.is_empty(), 5)
+	_check("watts flow: a bale in the fire sends sparks from there", burned.size() == 1 and burned[0][0] == 6.0 and burned[0][1].is_equal_approx(fire) and burned[0][2] == 5)
+	var from := WattsFlow.seen(p.cam.cam, fire)
+	_check("watts flow: which start where the player sees it %s" % from, from.x > .1 and from.x < .9 and from.y > .1 and from.y < .9 and hud._flow.sparks.all(func(s): return s.from.distance_to(from) < .05))
+	await _until(func(): return hud._flow.sparks.is_empty(), 3)
+	_check("watts flow: and add up beside the total", absf(hud._flow.sum - 6) < .001)
+	var cam := p.cam.cam
+	var behind := cam.to_global(Vector3(-3, 0, 5))
+	_check("watts flow: what is out of sight is at the edge on its side", WattsFlow.seen(cam, behind) == Vector2(0, .5) and WattsFlow.seen(cam, cam.to_global(Vector3(3, 0, 5))) == Vector2(1, .5) and WattsFlow.seen(cam, cam.to_global(Vector3(50, 0, -5))).x == 1)
+	await _until(func(): return hud._flow.sum == 0, 5)
+	p.spawn_at(w.reclaimer.position + Vector3(0, 0, -WattsFlow.REACH - 15), 0)
+	burned.clear()
+	w.reclaimer.bale(2, .5, 6.0)
+	await _until(func(): return not burned.is_empty(), 5)
+	_check("watts flow: nothing flies to a player who is far away", burned.size() == 1 and burned[0][2] == 0 and hud._flow.sum == 0)
+	w.reclaimer.burned.disconnect(note)
 	p.spawn_at(p.base_spot(), 0)
 	await _frames(3)
 

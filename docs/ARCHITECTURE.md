@@ -325,7 +325,8 @@ Six steps. `CityWorld` and `Player` keep the real amounts; the pictures of steps
 5. **Ride:** the Drop-off machine feeds the conveyor (`world/sort_belt.gd`). The machines beside it take their share, and the rest reaches the Reclaimer
    after `SortBelt.RIDE` seconds. `Compound.queued` counts all that is bound for the Reclaimer, `Compound.waiting()` only what has arrived.
 6. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
-   The watts count at once; the number appears when the bale burns.
+   The watts count at once; the number appears when the bale burns. `Reclaimer.burned` then also sends sparks to the counter of each
+   player within 30 m, from where the fire is in their own view, and they add up to a "+N W" beside it (`ui/watts_flow.gd`). Blocks do the same.
 
 ### Recycling Compound
 

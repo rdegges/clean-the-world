@@ -123,7 +123,7 @@ func _land(f: Dictionary) -> void:
 	world.reclaimer.stamp()
 	Sfx.play_at("haul_drop", f.to, 1.0)
 	Sfx.play("watts", -9)
-	world.fx.number(f.to + Vector3(0, .7, 0), "+%s W" % Game.fmt(watts), Color(1, .78, .35), true)
+	world.reclaimer.burned.emit(watts, f.to)
 	if player.position.distance_to(f.to) < 12:
 		player.cam.kick(.05)
 		player.seat.rumble(.5, .8, .16)
