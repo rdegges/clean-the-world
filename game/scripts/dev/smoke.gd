@@ -3800,7 +3800,9 @@ func _clear_lens(p: Player) -> void:
 	var bots: BotManager = main.bots
 	var lens := bots.lens
 	var third: bool = p.cam.third
-	var had := [p.hopper.duplicate(), p.carried]
+	var had := [p.hopper.duplicate(), p.carried, p.position, p.cam.yaw]
+	# An open place far from the base. Nearby, a trip is so short that the way to the waiting place counts for much more than 5%.
+	p.spawn_at(Vector3(-20, 0, -54.6), 0)
 	p.cam.third = true
 	p.cam.tight = false
 	p.cam.blend = 1.0
@@ -3888,6 +3890,7 @@ func _clear_lens(p: Player) -> void:
 		q.queue_free()
 	p.hopper = had[0]
 	p.carried = had[1]
+	p.spawn_at(had[2], had[3])
 	p.battery = Game.stat.battery
 	p.cam.third = third
 	p.cam.blend = 1.0 if third else 0.0
