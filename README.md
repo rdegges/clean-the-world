@@ -126,7 +126,7 @@ The Disassembler is the steady source of Chips. Set the lane of the e-waste to *
 
 **Burn a block** when you need the Watts. Look at a rack and press Interact to take one. Carry it to the Reclaimer at the end of the conveyor, where a hearth lights up on each side, and press Interact or punch to throw it in. Anywhere else, the same buttons send it back to its rack. A block pays exactly what its scrap was worth when it entered the machine, however long you wait. The Composter pays a quarter of that at once, as biogas, and its brick keeps the rest.
 
-A rack holds 12 blocks. When the rack or the input of a machine is full, its scrap burns for full Watts.
+A rack holds 12 blocks. From 9 on, its edges glow, and up close a label shows what waits there. When the rack or the input of a machine is full, its scrap burns for full Watts.
 
 ![HOD-7 at the Reclaimer, about to burn a glass block](docs/img/blocks.jpg)
 

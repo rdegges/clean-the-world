@@ -377,6 +377,8 @@ For this picture, `tools/direct` added the machines with steps like `machine:fou
 `world/plant.gd` is what the machines on the line share: a light (green while it runs, amber while it waits, red when the rack is full), a pool of
 blocks, one for each place on the rack, and tools to build the models. `composter.gd`, `foundry.gd`, `shredder.gd`, `glass_furnace.gd` and `disassembler.gd` add the
 shape and the moving parts. They stand in their bays (`SortBelt.plants`; in a bay, +x leads away from the belt), have no bodies, stand still when the line does, and are hidden until they are built.
+From `Plant.CALLS` (9) blocks on, the edges of a rack glow, brightest when it is full, and a label shows its blocks and Watts within 12 m. The label uses the
+render layers of `CamRig`, so each player in split screen has their own, and none while they carry a block. A block that fills the rack plays `rack_full`.
 The racks are on the outer side. A bay without a machine in `yard.json` shows a sign. To add a machine, see "The yard is data" in [DECISIONS.md](../DECISIONS.md).
 
 `world/plant_arrival.gd` is the show when a machine is built. `Plant.refresh()` starts it for a machine that is new in the books, also after the
