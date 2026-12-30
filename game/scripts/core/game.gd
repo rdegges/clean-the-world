@@ -48,6 +48,7 @@ var cam_dist := 4.6
 var save_path := "user://save.json"
 var save_enabled := true
 var has_save := false
+var away_gain := 0.0      ## Watts the living cities gathered while the game was closed, until play begins and the player is told
 
 
 func _ready() -> void:
@@ -66,7 +67,7 @@ func _process(dt: float) -> void:
 func new_game() -> void:
 	first_haul_paid = false
 	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
-	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0
+	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0; away_gain = 0
 	recompute()
 
 
@@ -531,12 +532,17 @@ func load_game() -> bool:
 		shift = shifts[city].shift
 	compound = clean_compound(d.get("compound"))      # older saves have none
 	recompute()
-	var away := clampf(Time.get_unix_time_from_system() - float(d.get("at", 0)), 0, 8 * 3600)
+	gather_away(Time.get_unix_time_from_system() - float(d.get("at", 0)))
+	return true
+
+
+## Pays what the living cities gathered while the game was closed for this many seconds: half of their income, for 8 hours at most.
+func gather_away(seconds: float) -> void:
+	var away := clampf(seconds, 0, 8 * 3600)
 	var earned := passive_income() * away * .5
 	if away > 120 and earned > 1:
 		add_watts(earned)
-		toast.emit.call_deferred("While you slept, the living city gathered %s W" % fmt(earned), "life")
-	return true
+		away_gain = earned
 
 
 func load_settings() -> void:

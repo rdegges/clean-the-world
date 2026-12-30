@@ -4696,6 +4696,7 @@ func _run() -> void:
 	_check("continue: with one new robot, ready to go", not is_instance_valid(old) and main.players == [p] and main.world.players == [p] and main.bots.player == p and
 		not p.locked() and not p.cam.override and p.cam.cam.current and p.battery > 5 and main.hud.visible and main.hud.player == p)
 
+	await _welcome_back()
 	await _coop()
 	await _second_shift(full)
 
@@ -4717,6 +4718,51 @@ func _run() -> void:
 	DirAccess.remove_absolute(Game.save_path)
 	print("SMOKE %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))
 	get_tree().quit(1 if _failed else 0)
+
+
+## What the city gathered while the game was closed is paid once, and told when play begins again.
+func _welcome_back() -> void:
+	var hud: Hud = main.hud
+	var playing := func(): return main.state == "play" and not main._busy
+	var shown := func() -> Array: return ([hud._card] if not hud._card.is_empty() else []) + hud._cards
+	var titles := func() -> Array: return shown.call().map(func(c): return c.title)
+	await main.to_title()
+	main.store()
+	# As if the game was closed for six hours, and then for one minute.
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	var load_after := func(seconds: float):
+		saved.at = Time.get_unix_time_from_system() - seconds
+		var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(saved))
+		file.close()
+		Game.load_game()
+	load_after.call(60)
+	_check("welcome: a short break pays nothing", Game.away_gain == 0 and is_equal_approx(Game.watts, saved.watts))
+	load_after.call(6 * 3600)
+	var gain := Game.away_gain
+	var due := Game.passive_income() * 3 * 3600
+	_check("welcome: six hours pay half the income (%.0f W)" % gain, gain > 1 and absf(gain - due) < due * .001 and is_equal_approx(Game.watts, saved.watts + gain))
+	load_after.call(48 * 3600)
+	_check("welcome: eight hours are the most", is_equal_approx(Game.away_gain, Game.passive_income() * 4 * 3600))
+	load_after.call(6 * 3600)
+	gain = Game.away_gain
+	await _until(func(): return hud._toasts.is_empty(), 6)      # as long as a player may look at the title screen
+	main.menus.play_continue.emit()
+	await _until(playing)
+	await _frames(3)
+	var cards: Array = shown.call()
+	_check("welcome: one card tells it when play begins %s" % [titles.call()], cards.size() == 1 and cards[0].title == "WELCOME BACK" and cards[0].sub == "+%s W" % Game.fmt(gain)
+		and cards[0].body == "Portland is %d%% alive" % int(main.world.heal * 100))
+	_check("welcome: and then forgets it", Game.away_gain == 0)
+	await main.to_title()
+	main.menus.play_continue.emit()
+	await _until(playing)
+	await _frames(3)
+	_check("welcome: the next Continue shows the city again %s" % [titles.call()], titles.call() == ["PORTLAND"])
+	Game.away_gain = gain
+	Game.new_game()
+	_check("welcome: a new game has none", Game.away_gain == 0)
+	Game.load_game()
 
 
 ## A restored city offers a later shift beside itself. That one is a fresh, tougher city, and takes nothing from the first.

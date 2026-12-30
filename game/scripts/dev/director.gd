@@ -13,6 +13,7 @@ extends Node
 ##         capsule:n[,away]   stand this far from time capsule n (id), looking at it.  capsules   list them
 ##         part:zone,share,x,z  clear one district around a point, up to a share of it, without its milestones
 ##         machine:id   as if this machine of the compound was built   deliver:units   mixed scrap for the sorting line   blocks:id,n   this machine has made n blocks
+##         away:hours       close the game for so long, then Continue on the title screen
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
@@ -311,6 +312,16 @@ func _step(k: String, v: String) -> void:
 		"newgame":   # New game, as from the title screen, with its opening. Waits until play begins
 			Game.tutorial = 0
 			main.menus.play_new.emit()
+			await get_tree().process_frame
+			while main.state != "play" or main._busy:
+				await get_tree().process_frame
+		"away":   # hours: as if the game was closed this long. Goes to the title screen and presses Continue there
+			Game.city_state(w.key).heal = w.heal      # else it counts only after the next sweep of the land
+			Game.has_save = true
+			Game.gather_away(float(v) * 3600)
+			await main.to_title()
+			await _wait(4)
+			main.menus.play_continue.emit()
 			await get_tree().process_frame
 			while main.state != "play" or main._busy:
 				await get_tree().process_frame
