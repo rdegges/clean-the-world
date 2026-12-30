@@ -2401,6 +2401,71 @@ func _full_hopper_route() -> void:
 	Game.stat.relay = relay
 
 
+## The last seconds before a shutdown: glow, heartbeat and headlamp. Steps the effect by hand, so no frame rate matters.
+func _low_power() -> void:
+	var p: Player = main.player
+	var low := p.low_power
+	var relay: float = Game.stat.relay
+	var shake: float = Game.settings.shake
+	var assist: bool = Game.settings.assist_battery
+	Game.stat.relay = 0
+	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)
+	p.battery = Game.stat.battery
+	await _frames(3)
+	p.set_physics_process(false)      # keeps the battery where it is put
+	low.set_process(false)
+	var run := func(secs: float) -> Array:      # [beats, darkest lamp]
+		var beats := 0
+		var least := 1.0
+		for i in roundi(secs * 100):
+			var before := low._phase
+			low._process(.01)
+			beats += int(low.on and low._phase < before)
+			least = minf(least, low.lamp())
+		return [beats, least]
+	run.call(1)
+	_check("low power: nothing while the battery is fine", not low.on and low.glow == 0 and low.lamp() == 1)
+	Game.settings.shake = 1.0
+	p.battery = Game.stat.battery * Player.LOW * .999
+	var calm: Array = run.call(10)
+	p.battery = .0001
+	var fast: Array = run.call(10)
+	_check("low power: the pulse quickens from 1 to 2.5 Hz (%d and %d beats in 10 s)" % [calm[0], fast[0]], absi(calm[0] - 10) <= 1 and absi(fast[0] - 25) <= 1)
+	_check("low power: the edge glows, the headlamp dips and has its heartbeat", low.glow == 1 and fast[1] < .7 and Sfx._banks.has("low_pulse"))
+	low._dip = 1.0
+	low._phase = .12
+	p.rig._process(.001)
+	var dim := p.rig._lamp.light_energy
+	low._dip = 0.0
+	p.rig._process(.001)
+	_check("low power: the dip reaches the lamp on the robot", dim < p.rig._lamp.light_energy * .6)
+	Game.settings.shake = 0.0
+	_check("low power: Camera shake at 0 keeps the headlamp steady, and the glow stays", run.call(3)[1] == 1.0 and low.on and low.glow == 1)
+	Game.settings.shake = 1.0
+	p.near_base = true
+	low._process(.01)
+	_check("low power: a ring wipes the glow away", not low.on and low.sweep < .1 and low.lamp() == 1)
+	run.call(1)
+	_check("low power: and then the view is clear", low.sweep == 1 and low.glow == 0)
+	p.near_base = false
+	run.call(1)
+	Game.settings.assist_battery = true
+	low._process(.01)
+	_check("low power: the battery assist turns it off at once", not low.on and low.glow == 0 and low.sweep == 1 and low.lamp() == 1)
+	Game.settings.assist_battery = assist
+	run.call(1)
+	p.dead = true
+	low._process(.01)
+	_check("low power: a shutdown ends it without the sweep", not low.on and low.sweep == 1)
+	p.dead = false
+	Game.settings.shake = shake
+	Game.stat.relay = relay
+	p.battery = Game.stat.battery
+	low.set_process(true)
+	p.set_physics_process(true)
+	await _frames(2)
+
+
 func _way_home() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -4715,6 +4780,7 @@ func _run() -> void:
 	# Loose scrap along the walk must not start an unloading trail in the charging tests.
 	var capacity: float = Game.stat.carry
 	Game.stat.carry = 1000000
+	await _low_power()
 	await _way_home()
 	Game.stat.carry = capacity
 	await _throwing(main.player)

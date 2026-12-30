@@ -561,6 +561,16 @@ def _(r, i):
     return room(mix(.95, (0, .7, a), (.24, .7, b), (0, .5, thump(130, 60, .05)), (.24, .4, thump(110, 55, .05)), (0, .12, servo(r, [130, 90, 60], .8) * np.exp(-tt(.8) / .3))), .14, .5)
 
 
+@sfx("low_pulse", 1, False, False, -6.0)
+def _(r, i):
+    # A heartbeat of the motor: two soft blows and the mains hum that swells with them. The game raises its pitch.
+    d = .5
+    t = tt(d)
+    swell = np.minimum(1, t / .05) * np.exp(-t / .14) * np.minimum(1, (d - t) / .05)
+    hum = sum(a * np.sin(2 * np.pi * 73.4 * k * t + k) for k, a in ((1, 1), (2, .7), (3, .45), (4, .3), (6, .15)))
+    return room(soft(mix(.6, (0, .8, thump(92, 46, .07)), (.13, .5, thump(80, 42, .06)), (0, .35, hum * swell)), 1.3), .08, .3)
+
+
 @sfx("shutdown")
 def _(r, i):
     d = 3.4

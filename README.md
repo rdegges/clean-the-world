@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Your first battery lasts about 30 seconds. It charges inside the lit ring at the Drop-off machine. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
+Your first battery lasts about 30 seconds. It charges inside the lit ring at the Drop-off machine. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring. The edge of the view pulses amber, faster as the power runs out, and the headlamp flickers. Camera shake at 0 keeps the headlamp steady.
 
 ### Controls
 

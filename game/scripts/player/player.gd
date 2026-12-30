@@ -72,6 +72,7 @@ var interact := Interact.new()
 var travel: PadTravel
 var streak: BreakStreak
 var way_home: WayHome
+var low_power: LowPower
 var impact := Impact.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
@@ -120,6 +121,9 @@ func _ready() -> void:
 	way_home = WayHome.new()
 	way_home.player = self
 	add_child(way_home)
+	low_power = LowPower.new()
+	low_power.player = self
+	add_child(low_power)
 	greeting.player = self
 	add_child(greeting)
 	interact.add(greeting.offer)

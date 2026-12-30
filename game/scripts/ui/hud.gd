@@ -269,6 +269,7 @@ func _draw() -> void:
 	var H := area.y
 	var M := 48.0
 	var now := Time.get_ticks_msec() * .001
+	player.low_power.draw(self)      # below everything else
 	# Soft dark corners keep the overlay readable against bright skies.
 	_scrim(Rect2(0, 0, 520, 260), 0)
 	_scrim(Rect2(W - 560, 0, 560, 330), 1)

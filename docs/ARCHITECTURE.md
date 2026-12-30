@@ -152,6 +152,10 @@ finds that way in a thread, on the 1 m height field of `TrashField`: once, and a
 `TrashField.collide()` lets a robot do (`CLIFF`, big items), so change both together. If trash closes every way, it leads through the
 fewest obstacles.
 
+`ui/low_power.gd` belongs to each player and makes the same seconds tense: an edge glow that `Hud` draws, a heartbeat (`low_pulse`) and dips of
+the headlamp that `Rig` reads from `lamp()`. One phase drives all three, from 1 to 2.5 beats per second. Keep it below 3 flashes per second.
+"Camera shake" scales the dips, and the battery assist turns everything off.
+
 ## Meeting animals
 
 `world/fauna.gd` steers every animal. Each has a distance (`flee`) at which it runs from a robot. `player/greeting.gd` measures how calm its robot is:
