@@ -260,6 +260,17 @@ func around(p: Vector3, r: float) -> Array:
 	return out
 
 
+## The birds in the air near a place.
+func flying(p: Vector3, r: float) -> Array[Animal]:
+	var out: Array[Animal] = []
+	for s in _species:
+		if s.how in ["flock", "soar"]:
+			for a in s.list:
+				if (a.state == FLY or s.how == "soar") and a.fade > .5 and a.pos.distance_squared_to(p) < r * r:
+					out.append(a)
+	return out
+
+
 ## Those that come ashore: not what only swims, soars or leaps. A duck ("air") flies over from the water.
 func _meets(s: Species) -> bool:
 	return s.at > .05 and (s.how in ["flock", "walk"] or s.d.has("air"))

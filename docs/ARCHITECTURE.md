@@ -215,6 +215,13 @@ The first meeting is kept as `met` in `Game.record()` (species: district) and is
 `Animal.perch` is set, `Perch.pose()` places the bird and Fauna only draws it. The footholds come from rays against the model, on the rear rim of the
 hopper between `SockMast` and `SockRim`, so a new hopper or fitting needs no numbers here. None comes in first person, where nobody would see it.
 
+## Idle acts
+
+After 7 s without input, `player/idle_acts.gd` plays one of the acts in `ACTS`, and then another 6 to 12 s after each. An act is only a
+pose: `Rig` asks `IdleActs.over()` for the rotation of each part, which blends the act over what the rig would show. So an act that input
+cuts off is gone after `FADE`, whatever the rig does next. To add one, give it a length and a pitch in `ACTS`, a pose in `_play()` and a
+place in `_choose()`. The usual camera is behind the robot, so arms have to show beside the hopper. `tools/direct` plays one with `act:name`.
+
 ## Split screen
 
 `Controls.seats` holds the device of each player and is empty for one player. `Seat` (`core/seat.gd`) is what a `Player` reads input,
