@@ -1,6 +1,6 @@
 # Decisions
 
-Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
+Why the project is built the way it is. The [decision log](#decision-log) lists every decision with its date. The sections before it explain the larger ones, newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
 ## Drop-off machine and yard
 
@@ -102,12 +102,31 @@ A Greenhouse, for example, would take organics at one of the last bays. `Yard.pr
 
 **The line is built after the trash.** Trash is placed from a seed and avoids what already stands there. Anything built earlier would move it, and old saves would clear the wrong items.
 
-## Earlier
+## Decision log
 
-**All assets are made by code.** Models, textures, music and sound come from scripts in `tools/`, so there is no third-party art to license.
+One entry for each decision, oldest first. Dates are in UTC, as in the [changelog](CHANGELOG.md). Up to v0.43.0, they are the day the change was merged or released. The sections above explain the base and the compound in detail.
 
-**Trash is plain data, not nodes.** A city holds about 12,000 items. MultiMeshes draw them, and only what falls becomes a rigid body.
-
-**Real amounts and show are separate.** `CityWorld` and `Player` keep the books, and the effects only follow them. A dropped effect never costs the player anything.
-
-**The toolchain runs in a container.** Docker or Podman and Python 3 are enough to build and test.
+- **December 28, 2026 -- Make all assets by code.** Models, textures, music and sound come from scripts in `tools/`, so there is no third-party art to license.
+- **December 28, 2026 -- Run the toolchain in a container.** Docker or Podman and Python 3 are enough to build and test.
+- **December 28, 2026 -- Keep trash as plain data, not nodes.** A city holds thousands of items, about 23,000 in Portland today. MultiMeshes draw them, and since v0.4.0 only what falls becomes a rigid body.
+- **December 29, 2026 -- Make native 1080p60 on Ultra on the Steam Machine the performance bar.** It is stricter than Valve's compatibility baseline. A result on another GPU does not count, so the package has a benchmark to run on the device ([docs/STEAM_MACHINE.md](docs/STEAM_MACHINE.md)).
+- **December 29, 2026 -- Share one save between solo and split screen.** Watts, Cores and upgrades belong to both players, so they can continue a city together and go on alone later. Each robot keeps its own battery, hopper and camera.
+- **December 29, 2026 -- Keep time capsules out of the list of trash.** A save names trash by its number. With capsules in that list, old saves would clear the wrong items.
+- **December 29, 2026 -- Bury a copy of the city for later shifts, and never the restored one.** A restored Portland left nothing to do. A second shift gives a reason to go on, and the city the player restored first stays restored.
+- **December 29, 2026 -- Keep real amounts and show apart.** `CityWorld` and `Player` keep the books, and the effects only follow them, so a dropped effect never costs the player anything. The date is when this was written down. The decision is older.
+- **December 29, 2026 -- Unload in one place, and let a line sort the scrap.** Nobody has to sort a hopper by hand or walk from machine to machine. The compound comes in steps, from v0.33 to v0.38.
+- **December 29, 2026 -- Build the base after the trash.** Trash is placed from a seed and avoids what already stands there. Anything built earlier would move it, and old saves would clear the wrong items.
+- **December 29, 2026 -- Give each lane three settings: Burn, Half and Machine.** Unlike sliders, they can be told apart at a glance and chosen with the D-pad. None pays more Watts than Burn.
+- **December 30, 2026 -- Lock the price of scrap when it enters a machine.** Otherwise scrap from the first shift could wait in a machine and be worth six times as much in the second.
+- **December 30, 2026 -- Carry blocks by hand, one at a time.** It uses Interact and punch, because no button of the controller is free. A block belongs to its rack until it burns, so none can be lost.
+- **December 30, 2026 -- Add Chips for robots and machines, and count them out instead of rolling dice.** They give e-waste a purpose of its own. With a counter, nobody has bad luck, and loading a save changes nothing.
+- **December 30, 2026 -- Let Cores open tiers of an OS instead of selling strength.** Watts pay for ranks, and Chips for things that work on their own. Cores were in the game already, so there is no fourth currency.
+- **December 30, 2026 -- Lay the base out as a line, with a Drop-off machine at one end and the Reclaimer at the other.** The Reclaimer was both the first and the last stop. Now each part has one job, and a new machine needs only a free bay in `data/yard.json`.
+- **December 30, 2026 -- Set the version in a pull request of its own when a release holds several changes.** Until v0.38, the pull request of a feature set it. The five changes of v0.39 were made side by side, so the version and the changelog came after them.
+- **December 30, 2026 -- Build one continuous Portland at true scale.** Randall chose the full city now, with Mount Tabor and St. Johns from the start, and not a smaller map that grows later. It streams in chunks with levels of detail, so a frame costs what is near the player and not what is in the city. [#92](https://github.com/rdegges/clean-the-world/pull/92) has the plan. None of it is built yet.
+- **December 30, 2026 -- Make trash dense nearly everywhere, but not uniform.** It varies by neighborhood, and each area keeps its own look under it, so the map stays unique while there is work to do. This replaces the first idea of cleanup sites with light litter between them.
+- **December 30, 2026 -- Keep one base in the middle of the city, and bring scrap to it with trucks.** All big machines and all processing are there, and districts get no depots. Today, Relay Pads in restored districts still take scrap. You unlock garbage and salvage trucks, drive them by hand first, and automate them later through skills.
+- **December 30, 2026 -- Name cleared trash by its place in the world, and let old saves reset.** An ID is stable and anchored to the world, for example a chunk ID with a deterministic seed, or an OpenStreetMap feature or street. The plan in [#92](https://github.com/rdegges/clean-the-world/pull/92) sets the exact form. Then a larger map, other streaming or new districts never break a save again. Saves from before come only from tests, so there is no backward compatibility and no migration. A new version of the save schema marks the reset.
+- **December 30, 2026 -- Take the geography from OpenStreetMap.** At true scale, the real street plan is the level, and drawing it by hand is not practical. The data is under the ODbL, so the title screen, the README and `THIRD_PARTY.md` credit it once it is in the game.
+- **December 30, 2026 -- Let the benchmark tool copy test builds to the Steam Machine.** Only results from the device count. The builds go into a folder of their own, away from the installed game.
+- **December 30, 2026 -- Keep split-screen players within 300 m of each other.** Two players far apart could double what the game has to stream.
