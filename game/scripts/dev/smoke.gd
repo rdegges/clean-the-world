@@ -5,6 +5,8 @@ var main: Node
 var _failed := 0
 var _landed := 0     ## armfuls of the last _unload() that landed with a beat
 var _astray := 0.0   ## most seconds between such a landing and its beat
+var _hottest := 0.0  ## heat of the Reclaimer during the last _unload()
+var _flames := 0     ## and how often a flame shot out of its chimney
 var _gaps := 0       ## frames of the last _unload() in which the hint went away too soon, -1 = it never showed
 
 
@@ -1151,6 +1153,11 @@ func _unload(how: String) -> Array:
 	_gaps = -1
 	_landed = 0
 	_astray = 0.0
+	_hottest = 0.0
+	_flames = 0
+	w.reclaimer.heat = 0.0
+	w.reclaimer._flare = 0.0
+	var flare := 0.0
 	var got := 0.0
 	un.rhythm._hits = 0
 	un.rhythm._loads = 0
@@ -1158,6 +1165,9 @@ func _unload(how: String) -> Array:
 	while (p.carried > 0 or un.owns_punch() or un._air > 0) and Time.get_ticks_msec() - t < 20000:
 		await get_tree().process_frame
 		var beat := un.rhythm.beats
+		_hottest = maxf(_hottest, w.reclaimer.heat)
+		_flames += int(w.reclaimer._flare > flare)
+		flare = w.reclaimer._flare
 		if w.compound.queued > got and beat.size():
 			_landed += 1
 			_astray = maxf(_astray, absf(beat[0]))
@@ -1214,17 +1224,38 @@ func _rhythm() -> void:
 	_check("rhythm: a late press leaves the next beat alone", not r.press() and r._word == "Too late" and r.beats.size() == 1)
 	r.tick(.2)
 	_check("rhythm: and that beat can be hit", r.press())
+	var misses := [0]
+	r.missed.connect(func(): misses[0] += 1)
+	for i in 6:
+		r.expect(.1)
+		r.tick(.1)
+		r.press()
+	_check("rhythm: the chain counts to 5, but pay and speed stop at 3", r.chain == PressRhythm.PEAK and is_equal_approx(r.bonus(), .15) and is_equal_approx(r.speed(), 1.45))
+	r.clear()
+	r.expect(.1)
+	r.tick(.3)
+	_check("rhythm: the end of a load is no miss, and neither is a beat without a chain", misses[0] == 0)
+	for soon in [true, false]:
+		r.chain = 2
+		r.expect(.3)
+		r.tick(.1 if soon else .5)
+		r.press()
+	_check("rhythm: a chain that breaks, by a bad press or none, is one miss (%d of 2)" % misses[0], misses[0] == 2 and r.chain == 0)
+	r.clear()
 	r.chain = PressRhythm.TOP
 	var fastest: float = Unloader.CYCLE / pow(1.16, 8)
 	_check("rhythm: windows never touch, and a hit never slows an armful", r.cycle(fastest) > PressRhythm.EARLY + PressRhythm.LATE + .05 and r.cycle(fastest) < fastest and r.cycle(.2) == .2)
 	var unload: float = Game.stat.unload
 	var plain := await _unload("idle")
 	_check("unloading without a press pays exactly the load (%.3f)" % plain[0], absf(plain[0] - 1) < .001)
+	_check("furnace: stays cold without a press on the beat", _hottest == 0 and _flames == 0)
 	_check("each beat is the moment an armful lands (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
 	_check("the hint stays from the first armful to the last (%d frames without)" % _gaps, _gaps == 0 and main.player.unloader.rhythm._loads == 1)
 	var good := await _unload("beat")
 	_check("on the beat it pays more and goes faster (x%.3f, %.1f s instead of %.1f s)" % [good[0], good[1], plain[1]], good[0] > 1.06 and good[0] <= 1.15 and good[1] < plain[1] * .9)
+	_check("furnace: a whole load on the beat heats it up, to one flame (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
 	_check("the press takes the punch button", not good[2])
+	await _furnace()
 	var mash := await _unload("mash")
 	_check("hammering the button pays nothing (x%.3f)" % mash[0], absf(mash[0] - 1) < .001 and not mash[2])
 	var hold := await _unload("hold")
@@ -1244,8 +1275,15 @@ func _rhythm() -> void:
 	_check("so it is with every Quick Hands rank (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
 	good = await _unload("beat")
 	_check("the beat can be hit with every Quick Hands rank (x%.3f)" % good[0], good[0] > 1.06 and good[0] <= 1.15)
+	var grab: float = Game.stat.grab
+	for more in [.10, .25]:
+		Game.stat.grab = grab + more
+		good = await _unload("beat")
+		_check("furnace: so it does with Wide Claws, which leave fewer beats (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
+	Game.stat.grab = grab
 	Game.stat.tip = 1.0
 	good = await _unload("beat")
+	_check("furnace: and with the one beat of the Tipping Frame (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
 	_check("the Tipping Frame has one beat for the whole load (x%.3f)" % good[0], absf(good[0] - 1.1) < .001)
 	Game.stat.tip = 0.0
 	Game.stat.unload = unload
@@ -1265,6 +1303,40 @@ func _rhythm() -> void:
 	_check("punch held through the last armful goes on as punches", p._side != side and p.carried <= 0)
 	Input.action_release("punch")
 	await _pad_fight()
+
+
+## The heat of the Reclaimer follows the chain of whoever unloads at the Drop-off machine.
+func _furnace() -> void:
+	var p: Player = main.player
+	var press: Reclaimer = main.world.reclaimer
+	var rhythm := p.unloader.rhythm
+	await _until(func(): return press.heat <= 0 and not p.unloader.owns_punch(), 10)
+	p.unloader.set_process(false)      # so that nothing but this check moves the chain
+	var fire := []
+	for hits in [2, 4]:
+		rhythm.chain = hits
+		await _until(func(): return is_equal_approx(press.heat, p.unloader.heat()), 2)
+		fire.append(press._fire.light_energy)
+	_check("furnace: burns brighter with each step (%.1f, %.1f)" % fire, press.heat > .7 and fire[1] > fire[0] + 1.0 and press._embers.emitting and main.world.dropoff._light.visible)
+	var cools := []
+	for miss in [false, true]:
+		rhythm.chain = 4
+		await _until(func(): return is_equal_approx(press.heat, p.unloader.heat()), 2)
+		if miss:
+			rhythm.expect(0)
+			rhythm.tick(.2)
+		else:
+			rhythm.clear()
+		var t := Time.get_ticks_msec()
+		await _until(func(): return press.heat <= 0, 8)
+		cools.append((Time.get_ticks_msec() - t) / 1000.0)
+	_check("furnace: cools slowly after a load (%.1f s), and within a second after a miss (%.1f s)" % cools, cools[0] > 3 and cools[1] < 1.2 and not press._embers.emitting)
+	rhythm.chain = 4
+	p.near_base = false
+	_check("furnace: a chain on a Relay Pad does not heat it", p.unloader.heat() == 0)
+	p.near_base = true
+	rhythm.clear()
+	p.unloader.set_process(true)
 
 
 ## Punching big trash on a Relay Pad while scrap keeps coming in.

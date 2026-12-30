@@ -10,6 +10,8 @@ const PLATE_HALF := Vector2(1.75, 1.35)
 const RING := Vector3(0, 0, -1.45)           ## the middle of the charging ring
 const TRAY := Vector3(-2.15, 0, -.45)        ## helper robots stand at their tray, beside the plate and not on it
 const SHOVE := .32
+const COLD := Color("89e7ff")               ## light in the throat, and how it looks while the furnace is hot
+const HOT := Color(1, .42, .12)
 
 var world: CityWorld
 var _p := {}
@@ -31,7 +33,7 @@ func _ready() -> void:
 		_p[String(n.name)] = n
 	_push_z = _p.Pusher.position.z
 	_light = OmniLight3D.new()
-	_light.light_color = Color("89e7ff")
+	_light.light_color = COLD
 	_light.omni_range = 3.2
 	_light.position = MOUTH + Vector3(0, .5, -.3)
 	_light.visible = false
@@ -90,15 +92,17 @@ func stamp() -> void:
 func _process(dt: float) -> void:
 	_due = maxf(0, _due - dt)
 	_run = move_toward(_run, 1.0 if _due > 0 else 0.0, dt * (4.0 if _due > 0 else 1.0))
-	_turn += dt * _run * 5.0
+	var heat := world.reclaimer.heat      # this machine hides the furnace from the plate, so it glows along
+	_turn += dt * _run * 5.0 * (1.0 + heat)
 	_p.RollerA.rotation.x = -_turn
 	_p.RollerB.rotation.x = _turn
 	_shove = minf(1, _shove + dt * 2.2)
 	_p.Pusher.position.z = _push_z - SHOVE * sin(sqrt(_shove) * PI)
 	_jolt = move_toward(_jolt, 0.0, dt * 3.0)
-	_light.visible = _jolt > 0
-	_light.light_energy = 3.5 * _jolt
-	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * .010 * _jolt
+	_light.visible = _jolt > 0 or heat > 0
+	_light.light_color = COLD.lerp(HOT, minf(1, heat * 2.0))
+	_light.light_energy = 3.5 * _jolt + 5.0 * heat
+	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * (.010 * _jolt + .006 * heat * _run)
 	for i in range(_meals.size() - 1, -1, -1):
 		var q := _meals[i]
 		q.t += dt / .55

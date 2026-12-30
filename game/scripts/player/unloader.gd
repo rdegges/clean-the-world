@@ -32,6 +32,9 @@ var _glow := 0.0
 
 
 func _ready() -> void:
+	rhythm.missed.connect(func():
+		if player.near_base:
+			player.world.reclaimer.vent())
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(3.4, 2.6)
 	var mat := ShaderMaterial.new()
@@ -84,6 +87,14 @@ func cycle() -> float:
 	return rhythm.cycle(CYCLE / Game.stat.unload)
 
 
+## How hot the chain makes the furnace, 0..1. All beats of a full hopper make it 1. Better claws leave fewer beats, so each counts for more.
+func heat() -> float:
+	if not player.near_base:
+		return 0.0
+	var beats := PressRhythm.TIP_HITS if Game.stat.tip > 0 else clampi(ceili(1.0 / Game.stat.grab) - 1, 1, PressRhythm.PEAK)
+	return minf(1.0, float(rhythm.chain) / beats)
+
+
 ## While HOD-7 unloads, punch is the beat of the machine and not a punch.
 func owns_punch() -> bool:
 	return not fights() and (busy() or (_air > 0 and _still > 0))
@@ -126,6 +137,7 @@ func _listen(dt: float, at: Vector3) -> void:
 			_pay(_tipped, rhythm.bonus())
 		if player.near_base:
 			player.world.dropoff.stamp()
+			player.world.reclaimer.stoke(heat())
 		player.world.fx._fire("spark", at, 1.6)
 		Sfx.play("pickup", -3, Sfx.PENTA[mini(rhythm.chain, 5)])
 		player.cam.kick(.06)

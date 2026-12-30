@@ -1,7 +1,9 @@
 class_name PressRhythm
 ## The beat of unloading. Every armful that lands with more to follow is a beat. A fresh press of punch on the beat makes
 ## the next armful faster and worth more. Letting a beat pass, or pressing off it, only loses that bonus.
-## Unloader sets the beats and reads speed() and bonus(); the HUD calls draw().
+## Unloader sets the beats and reads speed() and bonus(); the HUD calls draw(). The Reclaimer burns hotter with the chain.
+
+signal missed                        ## a chain ended because of a bad press or none, not because the load is done
 
 const EARLY := .12                   ## seconds around the landing in which a press counts, at every upgrade level
 const LATE := .12
@@ -9,6 +11,7 @@ const TOO_LATE := .15                ## for so long after the window a press is 
 const GAP := .34                     ## least seconds between two beats, so that their windows never touch
 const STEP := .05                    ## worth more per hit in a row
 const TOP := 3                       ## hits that count: at most +15%
+const PEAK := 5                      ## hits that the chain counts. Those above TOP only heat the furnace
 const TIP_HITS := 2                  ## the Tipping Frame has one beat per load, so it counts for two
 const FASTER := .15                  ## speed per hit in a row
 
@@ -73,7 +76,13 @@ func tick(dt: float) -> void:
 		beats[i] -= dt
 	while beats.size() and beats[0] < -LATE:
 		_late = -LATE - _next()
+		_break()
+
+
+func _break() -> void:
+	if chain > 0:
 		chain = 0
+		missed.emit()
 
 
 func _next() -> float:
@@ -95,11 +104,11 @@ func press(worth := 1) -> bool:
 	_good = t <= EARLY
 	_word_t = 0.0
 	if _good:
-		chain = mini(chain + worth, TOP)
+		chain = mini(chain + worth, PEAK)
 		_hits += 1
 		_word = "+%d%%" % roundi(bonus() * 100)
 	else:
-		chain = 0
+		_break()
 		_word = "Too soon"
 	return _good
 
@@ -110,7 +119,7 @@ func bonus() -> float:
 
 
 func speed() -> float:
-	return 1.0 + chain * FASTER
+	return 1.0 + mini(chain, TOP) * FASTER
 
 
 ## Seconds for an armful that takes `plain` seconds without a bonus.
