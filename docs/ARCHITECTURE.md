@@ -287,6 +287,12 @@ only `impact.gd` touches time. A pause or a missed haymaker starts the count aga
 units, and a mark on the ground for 8 s. The `sound` of the item decides the look. It is only a show, moves its panels without physics bodies,
 and has two sets of parts: a third wreck takes over the older one.
 
+`player/charge_fx.gd` shows how far a Ground Slam is charged: a hum that rises, dust and sparks that fly to the fists, and light rumble. A full
+charge plays one ping, turns the ring white for a moment and then trembles until the release. The slam leaves a crack that fades. It only
+reads `Player.slam_charge`, so cost, timing and damage stay in `Player._do_slam()`. In split screen both players share one hum.
+
+![Top: a full charge before, and a slam that charges now. Bottom: the moment it is full, and the crack](img/slam-charge.jpg)
+
 ### Weak points
 
 `world/weak_spots.gd` (`TrashField.weak`) gives each item of tier 5 and up one glowing point while a player is near. A punch on it is a critical

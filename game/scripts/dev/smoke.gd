@@ -978,6 +978,17 @@ func _weight_ok(p: Player) -> void:
 	_check("weight: a wave that breaks something heavy stops time", not t.alive[open] and Engine.time_scale < .1)
 	await _until(func(): return Engine.time_scale == 1.0, 2)
 	await get_tree().create_timer(.6).timeout
+	var hud: Hud = main.hud
+	var left := p.battery
+	var idle := hud._wave_no
+	p._do_wave()
+	_check("wave: refused while it recharges, and its icon shakes", p.wave_cd > 0 and idle == 0 and hud._wave_no == 1 and p.battery == left)
+	hud._wave_no = 0
+	p.wave_cd = 0
+	p.battery = 5
+	p._do_wave()
+	_check("wave: refused on a low battery too", p.wave_cd == 0 and hud._wave_no == 1 and p.battery == 5)
+	p.battery = left
 	Game.stat.wave = wave
 	Game.stat.power = power
 	# The setting.
@@ -1006,16 +1017,35 @@ func _weight_ok(p: Player) -> void:
 	await get_tree().create_timer(0).timeout
 	var footprint := p.rig._footprint
 	var start := footprint.size.x
+	var fx := p.charge_fx
+	_check("slam: a charge hums and draws dust and sparks, and is not full yet", Sfx._loops.servo_loop.on and fx._dust.emitting and fx._sparks.emitting and not fx.full)
+	var low: float = Sfx._loops.servo_loop.p.pitch_scale
 	_check("slam: footprint follows the fists", footprint.visible and footprint.global_position.is_equal_approx(p.slam_center()))
 	await _until(func(): return p.slam_charge >= 1, 2)
 	_check("slam: footprint grows to the equipped diameter", footprint.size.x > start and is_equal_approx(footprint.size.x, 2.0 * Game.stat.slam_radius))
+	await get_tree().create_timer(0).timeout
+	_check("slam: a full charge flashes, and the hum is at its top", fx.full and fx.flash > .5 and Sfx._loops.servo_loop.p.pitch_scale > low + .3)
+	await _until(func(): return fx.flash == 0, 2)
+	await _frames(3)
+	_check("slam: it flashes once, then trembles while held", fx.full and fx.flash == 0 and p.cam._kick > 0 and p.slam_charge == 1)
+	var charge_before := p.battery
+	im._since_stop = INF
 	Input.action_release("slam")
 	await _until(func(): return Engine.time_scale < .1, 1)
 	_check("slam: a full one ducks the score", Sfx._duck_db == Sfx.DUCK_MOST and Sfx._dip() > 0)
+	_check("slam: a full one costs what it did", absf(charge_before - p.battery - 3.0 * Game.stat.drain) < .3)
+	_check("slam: release ends the hum and the dust", not Sfx._loops.servo_loop.on and not fx._dust.emitting and not fx.full)
+	var cracks := fx._cracks.filter(func(d): return d.visible)
+	_check("slam: it leaves one crack", cracks.size() == 1)
 	_check("slam: release clears the footprint", not footprint.visible)
 	_check("weight: a slam that hits stops time", Engine.time_scale < .1)
 	await _until(func(): return Engine.time_scale == 1.0, 2)
 	Game.stat.slam = slam
+	fx.crack(p.position, .3)
+	var sizes := fx._cracks.filter(func(d): return d.visible).map(func(d): return d.size.x)
+	_check("slam: a weaker one leaves a smaller crack %s" % [sizes], sizes.size() == 2 and sizes.min() < sizes.max() * .6)
+	await _until(func(): return not fx._cracks.any(func(d): return d.visible), 5)
+	_check("slam: cracks fade away", not fx._cracks.any(func(d): return d.visible))
 	p.hopper.fill(0)
 	p.carried = 0
 	p.battery = Game.stat.battery

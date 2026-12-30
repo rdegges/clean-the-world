@@ -28,6 +28,7 @@ var _idle := 0.0
 var _flash := 0.0
 var _hit_left := 0.0
 var _critical := false
+var _wave_no := 0.0            ## 1 when Kinetic Wave is refused, then falls
 var _goal_line := GoalLine.new()
 var _district := DistrictPanel.new()
 var _lessons: Lessons
@@ -92,8 +93,12 @@ func bind(w: CityWorld, p: Player) -> void:
 	p.denied.connect(func(r):
 		toast(r, "warn")
 		Sfx.play("denied", -10))
+	p.wave_refused.connect(func():
+		_wave_no = 1.0
+		Sfx.play("ui_move", -3, .55))
 	p.told.connect(toast)
 	_hit_left = 0.0
+	_wave_no = 0.0
 	p.punch_landed.connect(func(critical: bool):
 		_hit_left = .26
 		_critical = critical)
@@ -156,6 +161,7 @@ func _process(dt: float) -> void:
 	_pop = maxf(0, _pop - dt * 1.6)
 	if not get_tree().paused:
 		_flow.tick(dt)
+	_wave_no = maxf(0, _wave_no - dt * 3.5)
 	_core_pulse = maxf(0, _core_pulse - dt * .8)
 	_chip_pulse = maxf(0, _chip_pulse - dt * .8)
 	_flash = maxf(0, _flash - dt * .7)
@@ -342,9 +348,10 @@ func _draw() -> void:
 	for a in [["scan", "scan", player.scan_cd / Player.SCAN_COOLDOWN], ["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
 		if Game.stat[a[0]] > 0:
 			ax -= 66
-			var r := Rect2(ax, by - 66, 56, 56)
+			var no := _wave_no if a[0] == "wave" else 0.0
+			var r := Rect2(ax + sin(no * 40) * 7 * no, by - 66, 56, 56)
 			draw_rect(r, Color(.05, .05, .05, .72))
-			draw_rect(r, UiKit.LINE, false, 1.5)
+			draw_rect(r, UiKit.LINE.lerp(UiKit.WARN, no), false, 1.5)
 			draw_texture_rect(UiKit.icon("home" if a[0] == "recall" else a[1], UiKit.TEXT if a[2] <= 0 else UiKit.DIM), r.grow(-10), false)
 			if a[2] > 0:
 				draw_rect(Rect2(r.position, Vector2(56, 56 * a[2])), Color(0, 0, 0, .6))
@@ -390,7 +397,8 @@ func _draw() -> void:
 		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, UiKit.AMBER, 5, true)
 	player.unloader.rhythm.draw(self, c)
 	if player.slam_charge >= 0:
-		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER, 5, true)
+		var bright := .5 + .5 * player.charge_fx.flash if player.charge_fx.full else 0.0
+		draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * player.slam_charge, 48, UiKit.AMBER.lerp(Color.WHITE, bright), 5 + 3 * player.charge_fx.flash, true)
 	player.streak.draw(self, c)
 	if player.scan_item >= 0 and world.trash.alive[player.scan_item]:
 		_richest(player.scan_item)

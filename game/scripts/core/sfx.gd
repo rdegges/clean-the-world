@@ -215,7 +215,7 @@ static func tune_chord(chain: int) -> Array:
 	return CHORDS[i / half % CHORDS.size()] if i >= 0 and i % half == 0 else []
 
 
-func loop(n: String, on: bool, db := 0.0) -> void:
+func loop(n: String, on: bool, db := 0.0, pitch := 1.0) -> void:
 	if not _loops.has(n):
 		if not on or not _banks.has(n):
 			return
@@ -229,6 +229,7 @@ func loop(n: String, on: bool, db := 0.0) -> void:
 	var l: Dictionary = _loops[n]
 	l.on = on
 	l.db = db
+	l.p.pitch_scale = pitch
 	if on and not l.p.playing:
 		l.p.play()
 

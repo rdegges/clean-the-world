@@ -130,7 +130,7 @@ func _process(dt: float) -> void:
 		if p.slam_charge >= 0:
 			var c := smoothstep(0, .5, p.slam_charge)
 			q = q.lerp(Vector3(.50, .66, d0 * .95), c)
-			q.x += sin(_t * 60.0 + s) * .006 * p.slam_charge
+			q.x += sin(_t * 60.0 + s) * (.014 if p.charge_fx.full else .006) * p.slam_charge
 			aim = aim.lerp(Vector3(-.25, .9, -.35), c)
 		var fast := 14.0
 		if _slam < 1:
