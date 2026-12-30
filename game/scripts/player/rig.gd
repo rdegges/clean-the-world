@@ -499,7 +499,7 @@ func _process(dt: float) -> void:
 	_eye.light_energy = .35 * lit
 	_core.light_energy = .22 * tiers.body * lit
 	_dark = move_toward(_dark, _darkness(), dt * 1.2)
-	_lamp.light_energy = LAMP * _dark * lit
+	_lamp.light_energy = LAMP * _dark * lit * p.low_power.lamp()
 	_lamp.visible = _lamp.light_energy > .01
 	_aim_lamp(1.0 - exp(-12.0 * dt))
 	_fill.position = Vector3(0, size * 1.5, 0) + Basis(Vector3.UP, body_yaw) * Vector3(0, 0, size * .9)
