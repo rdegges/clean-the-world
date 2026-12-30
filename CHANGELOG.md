@@ -2,6 +2,20 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## [0.40.0] - 2026-12-30
+
+The big moments are bigger: wrecks burst apart, a restored district sends its scrap home, and the music makes room for both.
+
+- **Changed:** the music dips for a moment when something big happens near you: hard slams and dive punches, explosions, restored districts, and breaks of the biggest wrecks. While the game is paused, the music is muffled and the ambience is quieter. Settings opens the sound again, so you can hear the volumes you set.
+- **Changed:** quick pickups still climb in pitch, and then play a repeating phrase of ten notes, with a soft chord every 15 pickups.
+- **Added:** you can feel a low battery. Below 30%, the edge of the view pulses amber with a heartbeat, and the headlamp flickers, faster as the power runs out. A charging ring or a Relay Pad wipes the glow away. "Camera shake" scales the flicker, and "battery never runs out" turns all of it off. The battery itself works as before.
+- **Changed:** when you restore a district, the scrap that still lies there flies to the Drop-off machine by itself, and a line shows how much came home. The price is the same, and it rides the conveyor like any other load, so a large harvest pays out over a few minutes. Scrap you lost in your last shutdown stays where it is.
+- **Added:** the biggest trash, such as cars, buses and collapsed walls, bursts apart when it breaks. Panels fly, dust rolls out, and a scorch mark or dust stays on the ground for 8 seconds. The name of the wreck and its scrap show for a moment, unless "damage numbers" is off. The scrap and Watts are the same as before.
+- **Added:** a large progress bar for the district you are in, which moves with every break and shows tenths of a percent. From 80%, it glows green and says "Life returns at 90%". After 6 seconds without progress, it folds into the small row.
+- **Changed:** the small district bars now run from 0 to 100% with a mark at 90%, as on the city map. Before, they were full at 90%.
+
+![A crushed car stack just after the last punch, before and after this version](docs/img/wreck_burst.jpg)
+
 ## v0.39.0
 
 The base is now one line: a new Drop-off machine at one end, the Reclaimer at the other, and a conveyor between them.
