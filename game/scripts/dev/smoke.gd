@@ -661,6 +661,7 @@ func _blasts_ok(p: Player) -> void:
 	_check("gas, fuel, oil and toxic waste are volatile", Data.trash.filter(func(d): return d.has("volatile")).map(func(d): return d.id) ==
 		["jerry_can", "gas_cylinder", "oil_barrel", "toxic_drum"])
 	var is_volatile := func(i: int) -> bool: return t.alive[i] and not t.hid[i] and Data.trash[t.type[i]].has("volatile")
+	await _until(func(): return t.bodies.awake() == 0 and t.bodies._queue.is_empty() and b.burning.is_empty(), 15)      # what fell in the checks before this one
 	var all := range(t.count).filter(is_volatile)
 	var a := -1
 	var next := -1
@@ -679,7 +680,6 @@ func _blasts_ok(p: Player) -> void:
 	_check("a chain of volatile items exists (%d volatile)" % all.size(), a >= 0)
 	if a < 0:
 		return
-	await _until(func(): return b.burning.is_empty(), 6)      # what fell in the checks before this one
 	var far := all.filter(func(i): return t.alive[i] and t.pos[i].distance_to(t.pos[a]) > 30)
 	var kept := t._sweep
 	t._sweep = [far[0]]
@@ -1062,6 +1062,8 @@ func _unload(how: String) -> Array:
 		_check("no press recap without extra scrap", un.rhythm._recap_t == 0)
 	w.compound.queue.fill(0)
 	w.compound.queued = 0
+	w.compound._riding.fill(0)
+	w.compound._loads.clear()
 	Game.stat.press = Data.BASE.press
 	return out
 
@@ -1345,7 +1347,7 @@ func _coop() -> void:
 	field.item_broken.emit(field.alive.find(1), 1, b)
 	_check("co-op: each player has their own streak", b.streak.count == 1 and a.streak.count == 0)
 	# Player 2 collects and unloads on their own; the watts are shared.
-	var plate: Vector3 = main.world.reclaimer.to_global(Unloader.PLATE)
+	var plate: Vector3 = main.world.dropoff.to_global(Dropoff.PLATE)
 	b.spawn_at(plate + Vector3.RIGHT * 3, 0)
 	b.hopper[2] = 5
 	b.carried = 5
@@ -1359,7 +1361,7 @@ func _coop() -> void:
 	_check("co-op: player 2 unloads for both (%.1f left, player 1 has %.1f)" % [b.carried, a.carried], b.carried <= 0 and Game.watts > watts and a.carried == 0)
 	var far: Dictionary = main.world.def.zones[0]
 	for z in main.world.def.zones:
-		if main.world.reclaimer.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.reclaimer.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
+		if main.world.dropoff.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.dropoff.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
 			far = z
 	b.spawn_at(Vector3(far.pos.x, 0, far.pos.y), 0)
 	b.battery = Game.stat.battery * .29
@@ -1441,7 +1443,7 @@ func _coop() -> void:
 	_check("co-op: both stand side by side on one pad", a.near_pad and b.near_pad and a.position.distance_to(b.position) > 1.2)
 	Game.recompute()
 	# The compound belongs to both, so its screen stops both.
-	b.spawn_at(main.world.reclaimer.to_global(SortBelt.DESK), 0)
+	b.spawn_at(main.world.sort_belt.to_global(SortBelt.DESK), 0)
 	await _frames(20)
 	await _press(JOY_BUTTON_X, 2)
 	_check("co-op: the Compound screen of player 2 pauses both", menus.stack == ["compound"] and get_tree().paused and a.locked() and b.locked())
@@ -1454,16 +1456,16 @@ func _coop() -> void:
 	Game.compound.machines.shredder = Game.new_machine()
 	for i in 3:
 		Game.compound.machines.shredder.blocks.append({"units": 20.0, "watts": 26.0})
-	var rack: Vector3 = main.world.sort_belt.plants.shredder.rack
-	a.spawn_at(main.world.reclaimer.to_global(rack + Vector3(1.2, 0, .5)), PI / 2)
-	b.spawn_at(main.world.reclaimer.to_global(rack + Vector3(1.2, 0, -.3)), PI / 2)
+	var shredder: Plant = main.world.sort_belt.plants.shredder
+	a.spawn_at(shredder.to_global(shredder.rack + Vector3(1.2, 0, .5)), -PI / 2)      # west of the belt, so its rack lies to the east
+	b.spawn_at(shredder.to_global(shredder.rack + Vector3(1.2, 0, -.3)), -PI / 2)
 	await _frames(20)
 	await _press(JOY_BUTTON_X, 1)
 	await _press(JOY_BUTTON_X, 2)
 	await _until(func(): return a.blocks.lifted() >= 1 and b.blocks.lifted() >= 1, 3)
 	_check("co-op: each player holds a block of their own", a.blocks.holding() and b.blocks.holding() and not is_same(a.blocks.block, b.blocks.block) and main.world.compound.on_rack("shredder").size() == 1)
-	a.spawn_at(a.base_spot(), 0)
-	b.spawn_at(b.base_spot(), 0)
+	a.spawn_at(main.world.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)      # one on each side of the belt
+	b.spawn_at(main.world.reclaimer.to_global(Reclaimer.HEARTHS[1]), 0)
 	await _frames(10)
 	var had := Game.total_watts
 	await _press(JOY_BUTTON_X, 1)
@@ -1556,7 +1558,7 @@ func _travel() -> void:
 	await _until(func(): return p.near_pad, 5)
 	_check("travel ends on the chosen pad", p.near_pad and not p.locked() and p.position.distance_to(end) < 1)
 	await _press(JOY_BUTTON_X)
-	_check("a pad leads home first, and not to itself", list.rows.size() == 3 and list.rows[0].name == "Reclaimer" and list.rows.all(func(r): return r.name != w.def.zones[4].name))
+	_check("a pad leads home first, and not to itself", list.rows.size() == 3 and list.rows[0].name == "Drop-off" and list.rows.all(func(r): return r.name != w.def.zones[4].name))
 	await _press(JOY_BUTTON_A)
 	await _until(func(): return p.near_base, 5)
 	_check("and home, without a jump", p.near_base and not p._air)
@@ -1923,7 +1925,7 @@ func _aim_help(p: Player, who := "aim help") -> void:
 	var dir := Vector3.ZERO
 	const FAR := 1.0
 	for i in tf.count:
-		if pick < 0 and tf.alive[i] and Data.trash[tf.type[i]].tier <= 2 and not tf.slab[i] and not tf.wreck.has(i) and tf.pos[i].distance_to(w.reclaimer.position) > 15:
+		if pick < 0 and tf.alive[i] and Data.trash[tf.type[i]].tier <= 2 and not tf.slab[i] and not tf.wreck.has(i) and tf.pos[i].distance_to(w.dropoff.position) > 15:
 			for a in 8:
 				var d := Vector3(sin(a * TAU / 8), 0, cos(a * TAU / 8))
 				var from := tf.pos[i] - d * 5.0
@@ -2148,7 +2150,7 @@ func _full_hopper_route() -> void:
 	Game.stat.relay = 0
 	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)      # the parkway, behind a pile
 	p.hopper.fill(0)
-	var plate := w.reclaimer.to_global(Unloader.PLATE)
+	var plate := w.dropoff.to_global(Dropoff.PLATE)
 	p.carried = p.capacity()
 	p.hopper[0] = p.carried
 	p.battery = Game.stat.battery * .35
@@ -2250,7 +2252,8 @@ func _way_home() -> void:
 	big[0].process_mode = Node.PROCESS_MODE_INHERIT
 	_check("wreckage that sank does not close the way (%d cells, then %d)" % [there, gone], there == big[1].size() and gone < there * .5)
 	var broken := StaticBody3D.new()      # a body that is freed, as when the player breaks a wreck
-	var spot := WayFinder.new(w)._open(w.charge.middle)
+	var spot := f._open(w.dropoff.to_global(Dropoff.PLATE))      # shut() has just closed what the scenery covers
+	_check("a robot can walk onto the steel plate", Vector2(f._t0.x + spot.x, f._t0.y + spot.y).distance_to(Vector2(w.dropoff.to_global(Dropoff.PLATE).x, w.dropoff.to_global(Dropoff.PLATE).z)) < 1.0)
 	f._scenery.append([broken, PackedInt32Array([spot.y * f._w + spot.x])])
 	shut.call()
 	var closed := f.is_point_solid(spot)
@@ -2634,9 +2637,9 @@ func _rally(p: Player) -> void:
 	_check("breaking the survey target clears the pointer", p.scan_item == -1)
 	await _until(func(): return breakers.all(func(b): return b.item >= 0 and b.item != goal), 5)
 	_check("rally: then they clear what lies around it", r.on() and r.item == -1 and breakers.all(func(b): return b.item >= 0 and t.pos[b.item].distance_to(r.at) < Rally.AREA + 6))
-	var far := 0.0      # from the Reclaimer and from the middle of each district, past walls and piles
+	var far := 0.0      # from the Drop-off machine and from the middle of each district, past walls and piles
 	var late := 0
-	for from: Vector3 in [w.reclaimer.position] + w.def.zones.map(func(z): return Vector3(z.pos.x, 0, z.pos.y)):
+	for from: Vector3 in [w.dropoff.tray(0)] + w.def.zones.map(func(z): return Vector3(z.pos.x, 0, z.pos.y)):
 		r.at = t.pos[goal]
 		r.left = Rally.TIME
 		for b in crew:
@@ -2678,6 +2681,21 @@ func _compound_data() -> void:
 	bad[-1].gates.pop_back()
 	_check("compound: the streams of each material add up to all of it", Data.MATERIALS.all(func(m): return is_equal_approx(1.0,
 		Data.STREAMS.values().reduce(func(a, s): return a + (s.part if s.material == m else 0.0), 0.0))))
+	_check("yard: the plan is sound, and every machine has a bay", Yard.problems(Data.yard, Data.sorters, Data.machines).is_empty() and Data.machines.keys().all(func(id): return id == "reclaimer" or Data.bay_of(id).machine == id))
+	_check("yard: three bays are free", Data.yard.bays.filter(func(b): return b.machine == "").size() == 3)
+	# A machine of the future: an entry, a gate at the station that takes nothing yet, and a free bay. Nothing moves for it.
+	var plan: Dictionary = Data.yard.duplicate(true)
+	var plant: Dictionary = Data.machines.duplicate(true)
+	plant.greenhouse = {"id": "greenhouse", "cost": 5000}
+	_check("yard: a machine without a bay is found", Yard.problems(plan, Data.sorters, plant) == ["greenhouse has no bay"])
+	plan.bays.filter(func(b): return b.id == "west_4")[0].machine = "greenhouse"
+	var stations: Array = Data.sorters.duplicate(true)
+	stations[5].gates.append({"material": "organics", "stream": "seedlings", "capture": .6, "machine": "greenhouse"})
+	_check("yard: a Greenhouse fits in a free bay, beside the free station", Yard.problems(plan, stations, plant).is_empty())
+	plan.bays[0].machine = "greenhouse"
+	plan.bays[2].z = plan.bays[0].z + 1
+	plan.stations.arm = -9.0
+	_check("yard: two bays for one machine, bays that overlap and a station out of order are found", Yard.problems(plan, stations, plant).size() >= 4)
 	_check("compound: a gate to nowhere and scrap that stays on the belt are found", Data.compound_problems(bad, Data.machines).size() == 3)      # and nothing feeds the Composter
 
 
@@ -2754,13 +2772,14 @@ func _compound() -> void:
 	_check("sorter: what a bot delivers comes in", absf(w.compound.queued - queued - 19.25) < .01)
 	await _until(func(): return line.pieces.any(func(n): return n.visible), 3)
 	_check("sorter: and rides on the belt", line.pieces.any(func(n): return n.visible))
-	p.spawn_at(w.reclaimer.position + Vector3(0, 0, -70), 0)
+	p.spawn_at(w.dropoff.position + Vector3(0, 0, -65), 0)
 	await _until(func(): return not line.running, 3)
 	var still: float = line._belt.uv1_offset.y
 	w.press_add(0, 1.0)
 	await _frames(10)
 	_check("sorter: stands still while nobody is near, but counts", not line.running and line._belt.uv1_offset.y == still and _units(line._waiting.values()) == 0 and w.compound.queued > queued + 20)
 
+	await _yard()
 	await _belt_gates(line)
 	await _composter_stands(line)
 	await _machines_stand(line)
@@ -2801,7 +2820,7 @@ func _compound() -> void:
 		main.bots._add("picker", 9)
 		bot = main.bots.bots[-1]
 		bot.set_process(false)
-		p.spawn_at(w.reclaimer.to_global(Unloader.PLATE), 0)
+		p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
 		p.battery = Game.stat.battery
 		p.hopper = PackedFloat32Array([0, 0, p.capacity(), 0, 0])
 		p.carried = p.capacity()
@@ -2861,7 +2880,7 @@ func _compound() -> void:
 		_check("%s: and it is there afterwards (%.2f)" % [how, there], absf(there - stays) < 1)
 
 	# Closing the window. Far from where the robot starts, or it would pick the load up in one of the next tests.
-	main.player.spawn_at(main.world.reclaimer.position + Vector3(0, 0, -70), 0)
+	main.player.spawn_at(main.world.dropoff.position + Vector3(0, 0, -65), 0)
 	main.player.hopper = load_.duplicate()
 	main.player.carried = 19.25
 	main.store(false)
@@ -3192,10 +3211,10 @@ func _chips() -> void:
 	Game.break_circuits(Data.CHIP_SALVAGE * 2.5)
 	_check("chips: the first comes early, and no circuits get lost", units == Data.CHIP_FIRST and Game.chips == 3 and is_equal_approx(Game.salvage, Data.CHIP_SALVAGE * .5))
 
-	# No dead end from a new save: the trash around the Reclaimer has the first Chip, and the city more than the way to the Disassembler takes.
+	# No dead end from a new save: the trash around the base has the first Chip, and the city more than the way to the Disassembler takes.
 	reset.call()
 	var order := range(tf.count).filter(func(i): return not tf.wreck.has(i))
-	var base := Vector2(main.world.reclaimer.position.x, main.world.reclaimer.position.z)
+	var base := Vector2(main.world.dropoff.position.x, main.world.dropoff.position.z)
 	order.sort_custom(func(a, b): return tf.home[a].distance_squared_to(base) < tf.home[b].distance_squared_to(base))
 	var first_at := -1
 	for k in order.size():
@@ -3527,7 +3546,7 @@ func _machines_stand(line: SortBelt) -> void:
 ## In front of the rack of a machine, looking at it.
 func _at_rack(p: Player, id: String) -> void:
 	var plant: Plant = main.world.sort_belt.plants[id]
-	var at := plant.to_global(plant.rack + (Vector3(1.0, 0, 0) if plant.across == Vector3.BACK else Vector3(0, 0, -1.0)))
+	var at := plant.to_global(plant.rack + Vector3(1.0, 0, 0))
 	var to := plant.to_global(plant.rack) - at
 	p.spawn_at(at, atan2(-to.x, -to.z))
 	await _frames(20)
@@ -3543,7 +3562,7 @@ func _burn_blocks() -> void:
 	var note := func(_all, v): paid.append(v)
 	Game.watts_changed.connect(note)
 	Game.tutorial = 7
-	Game.stat.relay = 1      # the racks and the plate are inside the ring where travel is on offer
+	Game.stat.relay = 1      # some racks are inside the ring where travel is on offer
 	p.hopper.fill(0)
 	p.carried = 0
 	for id in w.sort_belt.plants:
@@ -3555,12 +3574,14 @@ func _burn_blocks() -> void:
 		await _press(JOY_BUTTON_X)
 		await _until(func(): return p.blocks.lifted() >= 1, 2)
 		_check("%s: Interact takes it off the rack" % id, p.blocks.holding() and p.carry.holding() and plant.blocks.filter(func(n): return n.visible).size() == 2 and Game.compound.machines[id].blocks.size() == 3)
-		p.spawn_at(p.base_spot(), 0)
-		await _frames(10)
+		var side := int(plant.position.x > 0)
+		p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[side]), 0)
+		await _until(func(): return w.reclaimer._guide >= 1, 2)
+		_check("%s: the hearths of the Reclaimer light up for it" % id, w.reclaimer._guides.all(func(g): return g.visible))
 		paid.clear()
 		await _press(JOY_BUTTON_X)
 		await _until(func(): return Game.compound.machines[id].blocks.size() == 2, 3)
-		_check("%s: on the plate, Interact burns it for exactly its Watts" % id, paid.count(17.5) == 1 and not p.blocks.holding() and not p.travel.open and Game.compound.machines[id].blocks.size() == 2 and c.on_rack(id).size() == 2)
+		_check("%s: at the hearth on its side, Interact burns it for exactly its Watts" % id, paid.count(17.5) == 1 and not p.blocks.holding() and not p.travel.open and Game.compound.machines[id].blocks.size() == 2 and c.on_rack(id).size() == 2)
 	# Anywhere else it goes back.
 	var blocks: Array = Game.compound.machines.composter.blocks
 	paid.clear()
@@ -3570,9 +3591,9 @@ func _burn_blocks() -> void:
 	main.store(false)
 	var saved: Dictionary = Game.clean_compound(JSON.parse_string(FileAccess.get_file_as_string(Game.save_path)).compound)
 	_check("blocks: a save counts the one in the hands", saved.machines.composter.blocks == blocks and blocks.size() == 2)
-	p.spawn_at(w.reclaimer.to_global(Vector3(-3.0, 0, -4.0)), 0)
+	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
 	await _frames(10)
-	_check("blocks: off the plate it can only go back", p.interact.best.get("text", "") == "Put the compost brick back")
+	_check("blocks: away from the hearths, even on the steel plate, it can only go back", p.interact.best.get("text", "") == "Put the compost brick back")
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return c.on_rack("composter").size() == 2, 3)
 	_check("blocks: and it does, unpaid", not p.blocks.holding() and c.on_rack("composter").size() == 2 and not 17.5 in paid)
@@ -3580,7 +3601,7 @@ func _burn_blocks() -> void:
 	await _at_rack(p, "composter")
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return p.blocks.lifted() >= 1, 2)
-	p.spawn_at(p.base_spot(), 0)
+	p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)
 	Game.stat.value *= 6
 	await _frames(10)
 	await _tap("punch")
@@ -3637,6 +3658,103 @@ func _composter_stands(line: SortBelt) -> void:
 	await _frames(3)
 
 
+## Scrap comes in at the Drop-off machine, rides the belt past the machines, and burns in the Reclaimer at its end.
+func _yard() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var c := w.compound
+	var line := w.sort_belt
+	var drop := w.yard.affine_inverse() * w.dropoff.to_global(Dropoff.MOUTH)
+	var press := w.yard.affine_inverse() * w.reclaimer.to_global(Reclaimer.MOUTH)
+	_check("yard: the belt runs from below the Drop-off machine into the Reclaimer", absf(drop.x) < .1 and absf(press.x) < .1 and drop.z > SortBelt.START and drop.z < SortBelt.START + .6 and press.z > SortBelt.END and press.z < SortBelt.END + 1.0
+		and Data.yard.bays.all(func(b): return b.z > drop.z and b.z < press.z))
+	_check("yard: no trash lies in it", range(w.trash.count).all(func(i): return not w.def.in_yard(w.trash.home[i].x, w.trash.home[i].y)))
+	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
+	# Only the steel plate takes scrap.
+	Game.compound = Game.clean_compound({})
+	c.settle(w.heal)
+	Game.recompute()
+	Game.stat.press = 1000.0
+	p.hopper.fill(0)
+	p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)
+	await _frames(5)
+	_check("yard: nobody unloads at the Reclaimer", p.unloader.spot() == Vector3.INF and not p.near_base)
+	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
+	p.hopper[2] = 1.0
+	p.carried = 1.0
+	await _frames(3)
+	_check("yard: the plate leads to the mouth of the Drop-off machine", p.near_base and p.unloader.spot().is_equal_approx(w.dropoff.to_global(Dropoff.MOUTH)))
+	var chewed := w.reclaimer._chew
+	await _until(func(): return c.queued > 0, 5)
+	var ride := Time.get_ticks_msec()
+	var watts := Game.watts
+	_check("yard: an armful lands on the belt and not in the Reclaimer", c.queued >= .99 and c.waiting() < .001 and w.dropoff._due > 0 and w.reclaimer._chew <= chewed and w.reclaimer._meals.is_empty())
+	# A save while it rides. Loading it puts the scrap at the mouth of the Reclaimer.
+	var known := Game.compound.duplicate(true)
+	main.store(false)
+	Game.compound = Game.clean_compound(JSON.parse_string(FileAccess.get_file_as_string(Game.save_path)).compound)
+	var later := Compound.new()
+	later.restore()
+	_check("yard: a save has what rides on the belt", absf(later.queued - c.queued) < .001 and absf(later.waiting() - c.queued) < .001)
+	Game.compound = known
+	await _until(func(): return line.pieces.any(func(n): return n.visible), 2)
+	var bays: Array = Data.yard.bays.map(func(b): return b.z)
+	var passed := {}
+	var climbs := false
+	var end := Time.get_ticks_msec() + 12000
+	while c.waiting() < .001 and c._paid <= 0 and Time.get_ticks_msec() < end:
+		for n in line.pieces:
+			if n.visible:
+				for z in bays:
+					if absf(n.position.z - z) < 1.0 and absf(n.position.x) < .5:
+						passed[z] = true
+				climbs = climbs or n.position.y > SortBelt.TOP + .5
+		await get_tree().process_frame
+	var took := (Time.get_ticks_msec() - ride) / 1000.0
+	_check("yard: it rides past every bay and up to the Reclaimer (%d rows, %.1f s)" % [passed.size(), took], passed.size() == 4 and climbs and absf(took - SortBelt.RIDE) < 1.0)
+	await _until(func(): return c.queued <= .001 and c._paid <= 0, 5)
+	_check("yard: which turns it into Watts", c.queued <= .001 and Game.watts > watts + Game.unit_value("metals", w.heal) * .9)
+	await _until(func(): return not line.pieces.any(func(n): return n.visible), 5)
+	_check("yard: and leaves the belt empty", not line.pieces.any(func(n): return n.visible))
+	# Settling pays what rides, once.
+	Game.stat.press = 0.0
+	w.press_add(2, 10.0)
+	watts = Game.watts
+	c.settle(w.heal)
+	var paid := Game.watts - watts
+	c.press(60, w.heal)
+	_check("yard: leaving the city pays for what is still on the belt, once", absf(paid - 10 * Game.unit_value("metals", w.heal)) < .01 and c.queued == 0 and c.waiting() == 0 and c._paid == 0)
+	# A helper robot from the far side of the Reclaimer brings its load around the line.
+	main.bots._add("picker", 9)
+	var bot: BotManager.Bot = main.bots.bots[-1]
+	bot.position = w.reclaimer.to_global(Vector3(.5, 0, 6))
+	bot.load_[2] = Game.stat.bot_bin
+	bot.amount = Game.stat.bot_bin
+	bot.state = "home"
+	Game.stat.bot_speed = 3.0
+	var from := bot.position.distance_to(bot.home())
+	await _until(func(): return bot.amount <= 0, 25)
+	_check("yard: a Picker Bot finds the tray of the Drop-off machine from behind the Reclaimer (%.0f m), beside the plate" % from, bot.amount <= 0 and bot.position.distance_to(w.dropoff.tray(bot.index)) < 1.7 and c.queued >= Game.stat.bot_bin * .99
+		and not w.dropoff.on_plate(w.dropoff.tray(bot.index)))
+	main.bots.bots.erase(bot)
+	bot.queue_free()
+	c.settle(w.heal)
+	# Scrap that an older version left where a machine stands now lies beside the line.
+	var state: Dictionary = Game.city_state()
+	var had: Array = state.get("bundles", [])
+	var there := w.yard * Vector3(-1.2, 0, 1.0)
+	state.bundles = [[there.x, there.z, 0.0, 0.0, 4.0, 0.0, 0.0]]
+	var before := w.bundles.all.size()
+	w.bundles.restore()
+	var b: ScrapBundles.Bundle = w.bundles.all[-1]
+	_check("yard: scrap of an old save is moved out of the machines", w.bundles.all.size() == before + 1 and b.units[2] == 4 and absf((w.yard.affine_inverse() * b.position).x) > 3.5)
+	w.bundles.all.erase(b)
+	b.queue_free()
+	state.bundles = had
+	Game.recompute()
+	Game.stat.press = 0.0
+
+
 ## The gates follow the settings and the machines, and the pieces follow the gates.
 func _belt_gates(line: SortBelt) -> void:
 	var p: Player = main.player
@@ -3649,8 +3767,8 @@ func _belt_gates(line: SortBelt) -> void:
 	await _until(func(): return angle.call() < -1.8, 3)
 	_check("sorter: a gate opens to a machine with room", steel.state == Compound.OPEN and angle.call() < -1.8)
 	main.world.press_add(2, 40.0)
-	await _until(func(): return line.pieces.any(func(n): return n.visible and absf(n.position.x - SortBelt.X) > .4), 8)
-	_check("sorter: caught pieces leave through it, in the colour of the station", line.pieces.any(func(n): return n.visible and n.position.x < SortBelt.X - .4 and n.material_overlay == line._glow.steel))
+	await _until(func(): return line.pieces.any(func(n): return n.visible and absf(n.position.x) > .4), 8)
+	_check("sorter: caught pieces leave through it, in the colour of the station", line.pieces.any(func(n): return n.visible and n.position.x * steel.side > .4 and n.material_overlay == line._glow.steel))
 	Game.compound.lanes.steel = "burn"
 	await _until(func(): return angle.call() == 0, 3)
 	_check("sorter: Burn shuts the gate", steel.state == Compound.SHUT and angle.call() == 0)
@@ -3673,7 +3791,7 @@ func _compound_screen() -> void:
 	p.spawn_at(p.base_spot(), 0)
 	await _frames(20)
 	_check("compound screen: the steel plate still offers travel", p.interact.best.get("text") == "Travel")
-	p.spawn_at(w.reclaimer.to_global(SortBelt.DESK), 0)
+	p.spawn_at(w.sort_belt.to_global(SortBelt.DESK), 0)
 	await _frames(20)
 	_check("compound screen: at the desk it goes before travel", not p.travel.offer().is_empty() and SortBelt.PRIORITY > PadTravel.PRIORITY and p.interact.best.get("text") == "Compound" and main.hud._hint.ends_with("]  Compound"))
 	_check("compound screen: nobody unloads at the desk", p.unloader.spot() == Vector3.INF)
@@ -4083,7 +4201,7 @@ func _run() -> void:
 	p.carried = 0
 	w.bundles.add(there + Vector3(20, 0, 0), 1, 7.0)
 	# Unloading: the hopper empties armful by armful.
-	p.spawn_at(w.reclaimer.to_global(Unloader.PLATE), 0)
+	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
 	p.hopper[2] = p.capacity()
 	p.carried = p.capacity()
 	var t0 := Time.get_ticks_msec()

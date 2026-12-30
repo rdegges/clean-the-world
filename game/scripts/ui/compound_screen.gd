@@ -51,7 +51,7 @@ func _init(w: CityWorld) -> void:
 	_use(pair, os_, os_text, 1.7, _install)
 	_use(pair, core, core_text, 1.0, _assemble)
 	add_child(pair)
-	add_child(UiKit.label("Take blocks off a rack and burn them at the Reclaimer. Each pays what its scrap was worth when it entered the machine.", 23, UiKit.DIM, "Medium"))
+	add_child(UiKit.label("Take blocks off a rack and burn them at the Reclaimer, at the end of the belt. Each pays what its scrap was worth when it entered the machine.", 23, UiKit.DIM, "Medium"))
 	refresh()
 
 

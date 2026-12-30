@@ -85,7 +85,7 @@ func _find(dt: float) -> void:
 ## Active Relay Pads serve both needs. At home only the plate takes scrap.
 func places() -> Array[Vector3]:
 	var w := player.world
-	var out: Array[Vector3] = [w.reclaimer.to_global(Unloader.PLATE) if _unloading else w.charge.middle]
+	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if _unloading else w.charge.middle]
 	if Game.stat.relay > 0:
 		out.append_array(w.pads)
 	return out

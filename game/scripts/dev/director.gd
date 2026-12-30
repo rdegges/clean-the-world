@@ -957,7 +957,7 @@ func _melt(n: PackedFloat64Array) -> void:
 
 func _died() -> void:
 	_deaths += 1
-	print("WHERE died %s m from home" % main.player.position.distance_to(main.world.reclaimer.position))
+	print("WHERE died %s m from home" % main.player.position.distance_to(main.world.dropoff.position))
 
 
 func _autopilot(dt: float) -> void:
@@ -979,8 +979,8 @@ func _autopilot(dt: float) -> void:
 	if _same > 25 and _target >= 0 and not p.near_base:
 		_skip[_target] = true
 		_target = -1
-	if p.carried >= p.capacity() * .95 or p.battery < 4.0 + p.position.distance_to(w.reclaimer.position) / Game.stat.speed * 1.5 or (p.near_base and (p.carried > 0 or p.battery < Game.stat.battery * .9)):
-		goal = w.reclaimer.position + w.reclaimer.basis * Unloader.PLATE
+	if p.carried >= p.capacity() * .95 or p.battery < 4.0 + p.position.distance_to(w.dropoff.position) / Game.stat.speed * 1.5 or (p.near_base and (p.carried > 0 or p.battery < Game.stat.battery * .9)):
+		goal = w.dropoff.to_global(Dropoff.PLATE)
 	else:
 		if _target < 0 or w.trash.alive[_target] == 0:
 			_target = -1

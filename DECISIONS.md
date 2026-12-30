@@ -2,9 +2,35 @@
 
 Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
+## Drop-off machine and yard
+
+**The base is a line: Drop-off, Conveyor, Sorter and machines, Reclaimer.** Until v0.38 you unloaded into the Reclaimer, and the sorting line stood beside it. The machine that burns scrap was therefore both the first and the last stop. Now each part has one job, and scrap passes them in this order:
+
+1. The **Drop-off machine** (`world/dropoff.gd`) takes scrap in. It has the steel plate, the charging ring, the rhythm of the presses and the tray of the helper robots.
+2. The **conveyor** (`world/sort_belt.gd`) is the spine of the yard. It carries the scrap past everything else.
+3. The **sorting stations and machines** (`world/compound.gd`, `world/plant.gd`) stand along it and take their share.
+4. The **Reclaimer** (`world/reclaimer.gd`) stands at the end. It burns the rest, and the blocks, for Watts.
+
+**The rest has to ride before it burns.** Scrap reaches the Reclaimer about 5 seconds after it lands on the belt (`SortBelt.RIDE`), and only then becomes Watts. Before, the belt was decoration and the Watts did not wait for it. The machines take their share at the Drop-off machine already, because the books are simpler that way: `Compound.route()` divides a delivery once.
+
+**Leaving never costs what is on the belt.** `Compound.queue` still counts all scrap that is bound for the Reclaimer, on the belt or in front of it. So the save format did not change. After loading, that scrap waits at the Reclaimer.
+
+**The yard is data.** `data/yard.json` has eight bays, four on each side of the belt, and the place of each station. Five bays have a machine and three are free, with a sign. A new machine needs these four things, and nothing else has to move:
+
+1. Its entry in `data/machines.json`, and the name of its product in `Data.BLOCKS`.
+2. A gate that feeds it, in `data/sorters.json`. The Pick station is still free for this.
+3. Its id in a free bay in `data/yard.json`, beside that station.
+4. A script `scripts/world/<id>.gd` that extends `Plant`. The belt loads it by its name.
+
+A Greenhouse, for example, would take organics at one of the last bays. `Yard.problems()` finds a machine without a bay, bays that overlap, and a gate too far from its machine. The game checks this when it starts, and `tools/smoke` checks the Greenhouse example.
+
+**Blocks burn at the Reclaimer, not at the Drop-off machine.** It has a hearth on each side of the belt, so nobody has to walk around the line. The hearths light up while someone carries a block.
+
+**Old saves fit.** The yard stands where trash was never placed, and it is built after the trash, so the layout of every city is the same as before. Scrap that lay where a machine now stands is moved beside the yard when the city loads.
+
 ## Recycling Compound (since v0.33)
 
-**One drop-off, and a sorter that does the rest.** You unload at the same steel plate as always, and a belt splits the load by material. Nobody has to sort a hopper by hand or walk from machine to machine. The idea comes from the game SCRAPSCRAP, together with the loop it leads to: machines turn sorted scrap into solid blocks that you can see and move.
+**One drop-off, and a sorter that does the rest.** You unload at one steel plate, and a belt splits the load by material. Nobody has to sort a hopper by hand or walk from machine to machine. The idea comes from the game SCRAPSCRAP, together with the loop it leads to: machines turn sorted scrap into solid blocks that you can see and move.
 
 **The compound comes in steps.** v0.33 has the sorter, the data and the save entry. v0.34 adds the stations and the settings of the lanes. v0.35 adds the first machine, the Composter, and its bricks. v0.36 adds the other four machines, and burning blocks in the Reclaimer. v0.37 adds Chips. v0.38 adds the OS that Cores pay for, which completes it.
 
@@ -26,11 +52,11 @@ Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](doc
 - No unit is lost or counted twice: not on the belt, in a full machine, or on the way through a save.
 - `tools/smoke` checks these rules. A step that changes the balance must say so in the changelog.
 
-**The belt is only for show.** `Compound` keeps the real amounts, and `SortBelt` draws them. It reuses 48 meshes without physics bodies, apart from the 900 pieces of loose scrap, and stands still when no player is near. This protects the 1080p60 target in [docs/STEAM_MACHINE.md](docs/STEAM_MACHINE.md).
+**The pieces on the belt are only for show.** `Compound` keeps the real amounts and how long each load still rides, and `SortBelt` draws them. It reuses 48 meshes without physics bodies, apart from the 900 pieces of loose scrap, and stands still when no player is near. This protects the 1080p60 target in [docs/STEAM_MACHINE.md](docs/STEAM_MACHINE.md).
 
-**The machines have no bodies either.** You can walk through them. They stand where trash is never placed: the Composter between the line and the Reclaimer, the others behind the line. Their racks are below the belt, on the side of the steel plate, so nobody has to walk around the line for a block.
+**The machines have no bodies either.** You can walk through them. They stand in the bays on both sides of the belt, where trash is never placed. Their racks are on the outer side, so you can reach them without crossing the belt.
 
-**A block is carried by hand, one at a time.** It uses Interact and punch like the trash you pick up, because no button of the controller is free. Unlike trash it cannot be left lying around. Anywhere but on the steel plate it goes back to its rack, so there are no lost blocks to find, save or draw.
+**A block is carried by hand, one at a time.** It uses Interact and punch like the trash you pick up, because no button of the controller is free. Unlike trash it cannot be left lying around. Anywhere but at the Reclaimer it goes back to its rack, so there are no lost blocks to find, save or draw.
 
 **A block belongs to its rack until it burns.** `Compound` only notes which blocks are in the hands of a robot, and the save does not know about it. Quitting, travelling, a shutdown or a crash on the way to the fire puts the block back, and the save format stays that of v0.35. The place on the rack stays taken meanwhile, so a block can always go back.
 
@@ -42,7 +68,7 @@ Why the project is built the way it is. Newest first. [docs/ARCHITECTURE.md](doc
 
 **Chips can never lock a save.** All that follows from these rules, and `tools/smoke` checks it:
 
-- Packed scrap holds circuits too, so cleaning anywhere brings Chips in the end. The first is due after 20 units, which lie within about 50 pieces of the Reclaimer.
+- Packed scrap holds circuits too, so cleaning anywhere brings Chips in the end. The first is due after 20 units, which lie within about 50 pieces of the base.
 - The first Picker Bot costs 1 Chip. The Composter and all upgrades that build no robot cost none.
 - Whoever spends all Chips finds more. Portland holds about 80, and every shift buries it again.
 

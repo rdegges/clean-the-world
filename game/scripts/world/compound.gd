@@ -4,16 +4,19 @@ extends RefCounted
 ## still has to press. Everything that is delivered comes in through route(). See docs/ARCHITECTURE.md.
 ##
 ## The belt sorts the five materials into the streams of Data.STREAMS. The station of a stream catches a part of it, and the
-## lane setting says how much of that goes to the machine. A machine works once it has an entry in Game.compound.machines.
-## It presses its scrap into blocks. What scrap is worth is locked when it enters the machine, so waiting never pays.
+## lane setting says how much of that goes to the machine. All the rest rides past the machines and burns at the end of the belt.
+## A machine works once it has an entry in Game.compound.machines. It presses its scrap into blocks. What scrap is worth is
+## locked when it enters the machine, so waiting never pays.
 
 signal fed(stream: String, u: float, taken: float)      ## scrap came in, and `taken` of it goes to a machine
 signal finished(id: String, gas: float)                ## a machine made a block, and its biogas paid this many Watts. Its Chips are in Data.machines
 
 enum {MISSING, OPEN, FULL, SHUT}     ## what the gate of a lane shows. SHUT: the lane is set to burn
 
-var queue := PackedFloat32Array([0, 0, 0, 0, 0])      ## waits for the Reclaimer
+var queue := PackedFloat32Array([0, 0, 0, 0, 0])      ## bound for the Reclaimer: on the belt, or waiting at its mouth
 var queued := 0.0
+var _riding := PackedFloat32Array([0, 0, 0, 0, 0])    ## the part of the queue that is still on the belt
+var _loads: Array[Dictionary] = []   ## what rides together, the first to arrive in front: {"units", "t": seconds on the belt}
 var _batch := PackedFloat32Array([0, 0, 0, 0, 0])     ## in the next bale
 var _paid := 0.0                     ## earned, but its bale is not out yet
 var _paid_t := 0.0
@@ -37,7 +40,8 @@ static func sort(m: int, u: float) -> Dictionary:
 	return out
 
 
-## Each lane takes its share, as far as its machine has room. All the rest rides on to the Reclaimer.
+## Each lane takes its share, as far as its machine has room. All the rest rides on to the Reclaimer, which can press
+## it once it has arrived.
 func route(m: int, u: float, heal: float) -> void:
 	if u <= 0:
 		return
@@ -55,8 +59,12 @@ func route(m: int, u: float, heal: float) -> void:
 	burns = maxf(0, burns)
 	queue[m] += burns
 	queued += burns
-	_batch[m] += burns
 	_seen[m] += u
+	if burns > 0:
+		if _loads.is_empty() or _loads[-1].t > .1:
+			_loads.append({"units": PackedFloat32Array([0, 0, 0, 0, 0]), "t": 0.0})
+		_loads[-1].units[m] += burns
+		_riding[m] += burns
 
 
 ## The share of a stream that its station catches. A newer OS sorts better.
@@ -211,14 +219,34 @@ func _is_lifted(block: Dictionary) -> bool:
 
 
 # ---- the Reclaimer --------------------------------------------------------------
-## Presses for dt seconds. Returns how many units went through.
-func press(dt: float, heal: float) -> float:
-	var n := 0.0
-	if queued > .001:
-		n = minf(queued, Game.stat.press * dt)
-		var share := n / queued
+## Units that lie at the mouth of the Reclaimer, off the belt.
+func waiting() -> float:
+	return maxf(0, queued - _riding[0] - _riding[1] - _riding[2] - _riding[3] - _riding[4])
+
+
+## Moves the belt on by dt seconds.
+func _ride(dt: float) -> void:
+	for it in _loads:
+		it.t += dt
+	while not _loads.is_empty() and _loads[0].t >= SortBelt.RIDE:
+		var units: PackedFloat32Array = _loads.pop_front().units
 		for m in 5:
-			var u := queue[m] * share
+			_riding[m] -= units[m]
+			_batch[m] += units[m]
+		if _loads.is_empty():
+			_riding.fill(0)      # no rounding errors
+
+
+## Moves the belt and presses for dt seconds. Returns how many units went through.
+func press(dt: float, heal: float) -> float:
+	_ride(dt)
+	var n := 0.0
+	var there := waiting()
+	if there > .001:
+		n = minf(there, Game.stat.press * dt)
+		var share := n / there
+		for m in 5:
+			var u := maxf(0, queue[m] - _riding[m]) * share
 			queue[m] -= u
 			_paid += u * Game.unit_value(Data.MATERIALS[m], heal)
 		queued = maxf(0, queued - n)
@@ -240,12 +268,14 @@ func bale() -> Dictionary:
 	return out
 
 
-## Before the robots leave the city: all that waits for the Reclaimer is paid now.
+## Before the robots leave the city: all that waits for the Reclaimer or rides on the belt is paid now.
 func settle(heal: float) -> void:
 	for m in 5:
 		_paid += queue[m] * Game.unit_value(Data.MATERIALS[m], heal)
 	queue.fill(0)
 	queued = 0
+	_riding.fill(0)
+	_loads.clear()
 	if _paid > 0:
 		Game.add_watts(_paid)
 	_clear_bale()
@@ -258,7 +288,8 @@ func _clear_bale() -> void:
 
 
 # ---- persistence ----------------------------------------------------------------
-## `landing`: units in the air on their way to the drop-off. The machines live in Game.compound already.
+## `landing`: units in the air on their way to the Drop-off machine. What is on the belt is saved as waiting at the
+## Reclaimer. The machines live in Game.compound already.
 func store(landing: PackedFloat32Array) -> void:
 	var waits := []
 	for m in 5:

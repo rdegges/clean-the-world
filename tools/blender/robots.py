@@ -1493,14 +1493,94 @@ def charge_post():
     return m
 
 
-def unload_plate():
-    """Tread plate in front of the press with hazard edges. Stand here to unload. 3.4 wide, 2.6 deep."""
-    m = Model("unload_plate")
-    W, D = 1.7, 1.3
+def dropoff():
+    """Drop-off machine at the head of the conveyor: HOD-7 stands at the front (+Y) and heaves scrap over the low lip, and it
+    falls through the throat onto the belt, which leaves at the back through a curtain. Origin below the middle of the throat.
+
+    Moving parts, driven by game/scripts/world/dropoff.gd: RollerA and RollerB (in the throat), Pusher (shoves forward .32).
+    """
+    m = Model("dropoff")
+    P, H = rgb("#2f6d72"), rgb("#c9a227")
+    m.box((3.3, 2.2, .2), (0, -.15, .1), mat="concrete", bevel=.04)
+    # body: two cabinets with the belt between them, closed at the front
+    for s in (-1, 1):
+        m.box((.62, 1.45, 1.05), (s * .92, -.05, .72), color=P, bevel=.05, seg=2)
+        m.box((.05, 1.0, .10), (s * 1.24, -.05, .95), color=H, bevel=.01)
+        for i in range(4):
+            m.box((.03, .60, .03), (s * 1.24, -.05, .45 + i * .09), color=DARK)
+    m.box((1.4, .12, 1.0), (0, .62, .70), color=P, bevel=.03)
+    m.box((1.0, .04, .30), (0, .69, .62), color=(.05, .05, .05))
+    for i in range(6):      # warning stripes under the lip
+        m.box((.20, .03, .16), (-1.0 + i * .40, .70, 1.10), (0, 28, 0), color=H if i % 2 else (.05, .05, .05))
+    # hopper: four walls from the rim down to the throat
+    RF, RB, T = (1.24, .82, 1.32), (1.24, -.62, 2.15), (.46, .32, 1.16)
+    f = [(-RF[0], RF[1], RF[2]), (RF[0], RF[1], RF[2])]
+    b = [(-RB[0], RB[1], RB[2]), (RB[0], RB[1], RB[2])]
+    t = [(-T[0], T[1], T[2]), (T[0], T[1], T[2]), (T[0], -.36, T[2]), (-T[0], -.36, T[2])]
+    m.poly([f[0], f[1], t[1], t[0]], [[0, 1, 2, 3]], "steel", (.62, .62, .62), two_sided=True)
+    m.poly([b[1], b[0], t[3], t[2]], [[0, 1, 2, 3]], "steel", GUN, two_sided=True)
+    m.poly([f[1], b[1], t[2], t[1]], [[0, 1, 2, 3]], "steel", GUN, two_sided=True)
+    m.poly([b[0], f[0], t[0], t[3]], [[0, 1, 2, 3]], "steel", GUN, two_sided=True)
+    m.beam(f[0], f[1], .12, .12, color=H, bevel=.02)
+    for s in (0, 1):
+        m.beam(f[s], b[s], .10, .10, color=H, bevel=.02)
+        m.beam(f[s], (f[s][0] * .95, .60, 1.2), .08, color=P)
+    for s in (-1, 1):      # ribs outside
+        for y in (-.35, .10, .50):
+            z = 1.32 + (.82 - y) / 1.44 * .83
+            m.beam((s * 1.22, y, z - .04), (s * 1.02, y, 1.22), .05, mat="rust", color=(.8, .7, .6))
+    # back wall, sign and lamps
+    for s in (-1, 1):
+        m.box((.17, .17, 3.35), (s * 1.30, -.72, 1.75), mat="rust", color=(.8, .7, .6), bevel=.02)
+        m.cyl(.10, .16, (s * 1.30, -.72, 3.52), mat="plastic", color=(1, .5, .1), seg=12, emit=.7)
+        m.box((.30, .26, .24), (s * 1.02, -.55, 3.46), (30, 0, 0), color=DARK, bevel=.02)
+        m.box((.24, .02, .18), (s * 1.02, -.42, 3.40), (30, 0, 0), mat="plastic", color=(1, .85, .6), emit=.6)
+    m.box((2.5, .08, .62), (0, -.70, 2.42), color=P, bevel=.02)
+    for i in (-1, 0, 1):      # chevrons that point down into the hopper
+        for s in (-1, 1):
+            m.beam((i * .72 + s * .24, -.645, 2.58), (i * .72, -.645, 2.30), .05, .05, mat="plastic", color=(.35, .9, 1), emit=.5)
+    m.box((2.66, .12, .50), (0, -.70, 3.0), color=(.09, .09, .09), bevel=.02)
+    m.text("DROP-OFF", .36, .04, (0, -.62, 3.0), mat="plastic", color=(.45, .92, 1), emit=.5)
+    m.box((2.76, .16, .08), (0, -.70, 3.29), mat="rust", color=(.8, .7, .6))
+    # the way out: a hood over the belt with a rubber curtain
+    m.box((1.44, .80, .08), (0, -1.10, 2.0), color=P, bevel=.02)
+    for s in (-1, 1):
+        m.box((.08, .80, .86), (s * .70, -1.10, 1.60), color=P, bevel=.02)
+    m.box((1.46, .08, .14), (0, -1.48, 1.98), color=H, bevel=.02)
+    for i in range(7):
+        m.box((.16, .015, .36), (-.54 + i * .18, -1.47 + (i % 2) * .02, 1.75), (4 * (-1) ** i, 0, 0), mat="rubber", color=(.10, .10, .10))
+    # the helpers' tray, on the left as seen from the back of the plate
+    m.box((.70, .80, .06), (-1.55, -.05, 1.52), (0, 32, 0), mat="steel", color=(.62, .62, .62))
+    for s in (-1, 1):
+        m.box((.70, .05, .16), (-1.55, -.05 + s * .40, 1.58), (0, 32, 0), color=H)
+    m.beam((-1.78, -.05, .2), (-1.78, -.05, 1.62), .08, mat="rust", color=(.8, .7, .6))
+    # motor and pipes on the other side
+    m.cyl(.20, .50, (1.45, -.45, .52), (90, 0, 0), color=H, seg=14, bevel=.02)
+    m.tube([(1.45, -.2, .52), (1.5, .15, .52), (1.45, .35, .8), (1.25, .35, 1.0)], .05, "steel", GUN, 8)
+    for n, y, a in (("RollerA", .24, 0), ("RollerB", -.26, 30)):
+        m.part(n, (0, y, 1.20))
+        m.cyl(.11, .92, (0, y, 1.20), (0, 90, 0), mat="steel", color=(.55, .55, .55), seg=12)
+        for i in range(5):
+            for k in range(4):
+                q = math.radians(a + k * 90 + i * 25)
+                m.box((.07, .07, .07), (-.36 + i * .18, y + math.cos(q) * .12, 1.20 + math.sin(q) * .12), (math.degrees(q), 0, 0), mat="steel", color=(.7, .7, .7))
+    m.part("Pusher", (0, -.50, 1.86))
+    m.box((1.9, .08, .46), (0, -.48, 1.92), mat="steel", color=(.66, .66, .66), bevel=.02)
+    for i in range(6):
+        m.box((.18, .02, .14), (-.80 + i * .32, -.435, 1.92), (0, 28, 0), color=H if i % 2 else (.05, .05, .05))
+    for s in (-1, 1):
+        m.cyl(.05, .5, (s * .6, -.74, 1.92), (90, 0, 0), mat="steel", color=(.8, .8, .8), seg=10)
+    m.export_opts = dict(ao_dist=.7, ao_floor=.35)
+    return m
+
+
+def tread_plate(name, W, D):
+    """Tread plate with hazard edges. 2 W wide, 2 D deep."""
+    m = Model(name)
     m.box((W * 2, D * 2, .07), (0, 0, .035), mat="steel", color=(.40, .40, .41), bevel=.015, cuts=5, dent=.012, dent_scale=1.2)
-    for i in range(11):
-        for j in range(8):
-            m.box((.15, .028, .012), (-1.35 + i * .27, -.95 + j * .27, .074), (0, 0, 45 if (i + j) % 2 else -45), mat="steel", color=(.55, .55, .55))
+    for i in range(int((W * 2 - .7) / .27) + 1):
+        for j in range(int((D * 2 - .7) / .27) + 1):
+            m.box((.15, .028, .012), (.35 - W + i * .27, .35 - D + j * .27, .074), (0, 0, 45 if (i + j) % 2 else -45), mat="steel", color=(.55, .55, .55))
     for s in (-1, 1):
         for i in range(12):
             m.box((W * 2 / 12, .15, .014), (-W + (i + .5) * W * 2 / 12, s * (D - .09), .074), color=(.86, .60, .10) if i % 2 else (.05, .05, .05))
@@ -1510,6 +1590,16 @@ def unload_plate():
             m.cyl(.035, .03, (s * (W - .30), t * (D - .30), .08), mat="steel", color=(.7, .7, .7), seg=8)
     m.export_opts = dict(ao_dist=.1, ao_floor=.45)
     return m
+
+
+def unload_plate():
+    """In front of the Drop-off machine: stand here to unload."""
+    return tread_plate("unload_plate", 1.7, 1.3)
+
+
+def hearth_plate():
+    """Beside the mouth of the Reclaimer: stand here to burn a block."""
+    return tread_plate("hearth_plate", .85, .75)
 
 
 def bale(kind):
@@ -1624,6 +1714,6 @@ REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "gl
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
            picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,
-           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate, time_capsule=time_capsule)
+           **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate, hearth_plate=hearth_plate, dropoff=dropoff, time_capsule=time_capsule)
 if __name__ == "__main__":
     main(REG, "game/assets/models/robots")

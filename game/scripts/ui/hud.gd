@@ -70,7 +70,7 @@ func bind(w: CityWorld, p: Player) -> void:
 	p.shutdown_started.connect(func(): _fade_goal = .93)
 	p.rebooted.connect(func():
 		_fade_goal = 0
-		toast("Rebooted at the Reclaimer", "info"))
+		toast("Rebooted at the Drop-off", "info"))
 	p.denied.connect(func(r):
 		toast(r, "warn")
 		Sfx.play("denied", -10))
@@ -181,10 +181,10 @@ func _tutorial() -> String:
 			return "Walk over scrap to collect it.  Fill your hopper."
 		3:
 			if player.near_base and player.carried < player.capacity() * .3 and (_hauled or not partner): Game.tutorial = 4
-			return "Carry it to the Reclaimer.  Stand on the plate to unload.  The ring charges you."
+			return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
 		4:
 			if Game.skills.size() > 0: Game.tutorial = 5
-			return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if Game.watts >= 8 else "The Reclaimer turns scrap into Watts."
+			return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if Game.watts >= 8 else "The belt takes scrap to the Reclaimer, which turns it into Watts."
 		5:
 			if Game.broken_total > 60: Game.tutorial = 6
 			return "[%s]  Switch between first and third person" % g.call("view")
@@ -289,7 +289,7 @@ func _draw() -> void:
 		draw_texture_rect(UiKit.icon("chip", hc), Rect2(cx + 4, M + 48, 34, 34).grow(grow), false)
 		_text(Vector2(cx + 56, M + 76), Game.chips_text(Game.chips), 28, hc)
 	if world.compound.queued > .5:
-		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
+		_text(Vector2(M, M + 118), "%s scrap on the line" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
 		ly = M + 154
 	_ready_line.draw(self, M, ly)
 	# --- top right: city and district
@@ -548,13 +548,13 @@ func _richest(i: int) -> void:
 	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18 + side * 12, tip - dir * 18 - side * 12]), col)
 
 
-## Thin bearing strip: Reclaimer, districts, relay pads.
+## Thin bearing strip: the Drop-off machine, districts, relay pads.
 func _compass(W: float, M: float) -> void:
 	var cw := 340.0 if partner else 560.0
 	var cx := W * .5
 	var y := M + 8
 	draw_rect(Rect2(cx - cw / 2, y + 14, cw, 1.5), Color(1, 1, 1, .16))
-	var marks: Array = [[world.reclaimer.position, "home", UiKit.AMBER, ""]]
+	var marks: Array = [[world.dropoff.position, "home", UiKit.AMBER, ""]]
 	for i in world.def.zones.size():
 		if not Game.city_state(world.key).restored[i]:
 			var z: Vector2 = world.def.zones[i].pos

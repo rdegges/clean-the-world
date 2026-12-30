@@ -645,9 +645,9 @@ func beam_to(at: Vector3) -> void:
 	input_locked = false
 
 
-## In front of the Reclaimer, with room for both players.
+## On the steel plate, facing the Drop-off machine, with room for both players.
 func base_spot() -> Vector3:
-	return world.reclaimer.position + world.reclaimer.basis * Vector3(-.6 if seat.index < 1 else .7, 0, -4.2)
+	return world.dropoff.to_global(Vector3(0.0 if seat.index < 1 else 1.3, 0, -2.95))
 
 
 func _shutdown() -> void:

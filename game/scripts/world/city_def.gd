@@ -6,10 +6,10 @@ extends RefCounted
 
 var key := ""
 var bounds := Rect2(-105, -105, 210, 210)
-var spawn := Vector3(0, 0, 0)          ## player start, close to the Reclaimer
+var spawn := Vector3(0, 0, 0)          ## player start, close to the Drop-off machine
 var spawn_yaw := 0.0                   ## degrees; 0 looks towards -Z. Pick the view that sells the city.
-var base := Vector3(0, 0, 6)           ## Reclaimer position (keep a 9 m radius clear)
-var base_yaw := 0.0                    ## degrees; its intake faces -Z at 0
+var base := Vector3(0, 0, 6)           ## middle of the base. Keep YARD clear around it, and all districts with their piles away from it
+var base_yaw := 0.0                    ## degrees; at 0 the Drop-off machine faces -Z, and the belt runs to the Reclaimer at +Z
 var water_level := -100.0
 var water_color := Color(.05, .22, .30)  ## healed water
 var item_count := 12000                ## trash items in the whole city
@@ -35,6 +35,14 @@ var air := {
 	"rain": [0.0, 0.0], "ash": [1.0, 0.0], "wet": [0.0, 0.0], "stars": 0.0}
 var ambience_ruin := ["wind_wasteland"]
 var ambience_heal := ["birds", "leaves"]
+
+
+const YARD := Rect2(-5, -9.5, 10, 20)  ## the ground that the base covers, around `base`
+
+
+## Is this place part of the base?
+func in_yard(x: float, z: float) -> bool:
+	return YARD.has_point(Vector2(x - base.x, z - base.z).rotated(deg_to_rad(base_yaw)))
 
 
 ## Terrain height in metres. Keep slopes walkable (< 35 degrees) where the player goes. Below water_level is water.

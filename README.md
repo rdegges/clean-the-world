@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
+Your first battery lasts about 30 seconds. It charges inside the lit ring at the Drop-off machine. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
 
 ### Controls
 
@@ -99,7 +99,7 @@ With a controller, *Aim help* slows the right stick over small things, and a pun
 
 ![The Compound screen: a row for each lane with its station, material, capture rate, setting and machine](docs/img/compound.jpg)
 
-The line beside the Reclaimer has a lane for each kind of scrap: organics, steel, non-ferrous metal, polymers, glass and e-waste. Stand at the lit desk by its intake and press Interact, or select **Compound** in the pause menu. Up and down choose a lane, left and right its setting:
+The conveyor from the Drop-off machine to the Reclaimer has a lane for each kind of scrap: organics, steel, non-ferrous metal, polymers, glass and e-waste. Stand at the lit desk beside the Drop-off machine and press Interact, or select **Compound** in the pause menu. Up and down choose a lane, left and right its setting:
 
 - **Burn:** all of it goes to the Reclaimer for Watts.
 - **Half:** half of what the station catches goes to the machine. Every lane starts with this.
@@ -107,7 +107,7 @@ The line beside the Reclaimer has a lane for each kind of scrap: organics, steel
 
 What a station misses, and what a machine has no room for, burns for full Watts. A newer OS makes all stations miss less. You can install it on this screen too.
 
-**The machines** are built on the same screen. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
+**The machines** are built on the same screen. Each has its own bay beside the conveyor, and three bays are still free. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
 
 | Machine | Price | Takes | Makes |
 |---|---|---|---|
@@ -117,15 +117,15 @@ What a station misses, and what a machine has no room for, burns for full Watts.
 | Glass Furnace | 2,200 W, 8 Chips | 20 glass, 30 s | a glass block |
 | Disassembler | 3,200 W, 3 Chips | 10 e-waste, 25 s | a crate of parts, and 1 Chip |
 
-![The five machines beside the sorting line, with blocks on their racks](docs/img/machines.jpg)
+![The five machines in their bays beside the conveyor, with blocks on their racks](docs/img/yard.jpg)
 
 The Disassembler is the steady source of Chips. Set the lane of the e-waste to **Machine** to get the most, and burn its crates to keep the rack free.
 
-**Burn a block** when you need the Watts. Look at a rack and press Interact to take one. Carry it to the steel plate and press Interact or punch to throw it into the Reclaimer. Anywhere else, the same buttons send it back to its rack. A block pays exactly what its scrap was worth when it entered the machine, however long you wait. The Composter pays a quarter of that at once, as biogas, and its brick keeps the rest.
+**Burn a block** when you need the Watts. Look at a rack and press Interact to take one. Carry it to the Reclaimer at the end of the conveyor, where a hearth lights up on each side, and press Interact or punch to throw it in. Anywhere else, the same buttons send it back to its rack. A block pays exactly what its scrap was worth when it entered the machine, however long you wait. The Composter pays a quarter of that at once, as biogas, and its brick keeps the rest.
 
 A rack holds 12 blocks. When the rack or the input of a machine is full, its scrap burns for full Watts.
 
-![HOD-7 on the steel plate, about to burn a glass block](docs/img/blocks.jpg)
+![HOD-7 at the Reclaimer, about to burn a glass block](docs/img/blocks.jpg)
 
 ### Photo mode
 

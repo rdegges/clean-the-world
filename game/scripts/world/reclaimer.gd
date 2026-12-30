@@ -1,7 +1,7 @@
 class_name Reclaimer
 extends Node3D
-## Moves the recycling press: drums chew what falls in, the ram stamps, bales slide into the furnace and become power.
-## Only for show. CityWorld keeps the books.
+## The recycling press at the end of the line: drums chew what the belt brings, the ram stamps, bales slide into the furnace and
+## become power. Robots bring blocks to one of its two hearths. Only for show. CityWorld keeps the books.
 
 signal burned(text: String)
 
@@ -9,6 +9,9 @@ const DOOR := Vector3(.78, .86, -.62)        ## bale inside the body
 const CHUTE := Vector3(1.30, .72, -.9)
 const FIRE := Vector3(2.35, .56, -.9)
 const MOUTH := Vector3(-.6, 1.55, -1.25)
+const AT := Vector3(.6, 0, 7.25)             ## in the yard, so that the mouth is at the end of the belt
+const HEARTHS: Array[Vector3] = [Vector3(-3.2, 0, -2.5), Vector3(2.0, 0, -2.5)]      ## stand on one of these plates to burn a block, on either side of the belt
+const HEARTH_R := 1.25
 
 var world: CityWorld
 var busy := false                            ## something is being pressed
@@ -25,6 +28,8 @@ var _chew := 0.0
 var _jolt := 0.0
 var _meals: Array[Dictionary] = []
 var _body: Node3D
+var _guides: Array[MeshInstance3D] = []      ## light up while somebody carries a block
+var _guide := 0.0
 
 
 func _ready() -> void:
@@ -44,6 +49,31 @@ func _ready() -> void:
 	_feed_light.omni_range = 3.2
 	_feed_light.light_energy = 0
 	add_child(_feed_light)
+	for at in HEARTHS:
+		var spot := to_global(at)
+		at.y = world.height_at(spot.x, spot.z) - position.y
+		var plate := Mats.model("res://assets/models/robots/hearth_plate.glb")
+		plate.position = at + Vector3(0, .03, 0)
+		add_child(plate)
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(1.7, 1.5)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/plate.gdshader")
+		plane.material = mat
+		var guide := MeshInstance3D.new()
+		guide.mesh = plane
+		guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		guide.position = at + Vector3(0, .14, 0)
+		guide.visible = false
+		add_child(guide)
+		_guides.append(guide)
+
+
+## Does something of this size stand at a hearth?
+func at_hearth(at: Vector3, size := 1.0) -> bool:
+	return HEARTHS.any(func(h: Vector3):
+		var spot := to_global(h)
+		return Vector2(at.x - spot.x, at.z - spot.z).length() < HEARTH_R + (size - 1.0) * .4)
 
 
 func mouth() -> Vector3:
@@ -60,7 +90,7 @@ func chew(m: int) -> void:
 		world.fx._fire("dust", at, .3)
 
 
-## An armful drops between the drums: they bite, stall for a moment and drag it down.
+## A block drops between the drums: they bite, stall for a moment and drag it down.
 func feed(a: Node3D) -> void:
 	_meals.append({"n": a, "t": 0.0, "y": a.global_position.y, "x": a.global_position.x, "z": a.global_position.z, "scale": a.scale})
 	_chew = 1.0
@@ -72,7 +102,7 @@ func feed(a: Node3D) -> void:
 	world.fx._fire("debris", at, .7)
 
 
-## The robot calls the ram down at the right moment.
+## Calls the ram down.
 func stamp() -> void:
 	if _ram < .12 or _ram > .5:      # else it is down already
 		_ram = .12
@@ -98,6 +128,12 @@ func bale(m: int, amount: float, value: String) -> void:
 
 
 func _process(dt: float) -> void:
+	var lit := 1.0 if world.players.any(func(p): return p.blocks.holding()) else 0.0
+	if _guide != lit:
+		_guide = move_toward(_guide, lit, dt * 4.0)
+		for g in _guides:
+			g.visible = _guide > 0
+			g.set_instance_shader_parameter("glow", _guide)
 	_run = move_toward(_run, 1.0 if busy else 0.0, dt * (2.2 if busy else .7))
 	_chew = move_toward(_chew, 0.0, dt * 1.6)
 	_turn += dt * _run * 3.4 * (1.0 - _chew * .55)          # the drums labour when they bite

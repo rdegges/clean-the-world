@@ -94,7 +94,7 @@ runs, breakers and pickers look for work around `rally.at` instead of around the
 `BotManager._lead()` asks `WayFinder.find_all()` for a way around houses, water and piles for each bot that runs there.
 
 `Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
-first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Reclaimer or a pad.
+first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Drop-off machine or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
 
 ## Dive punch
@@ -245,7 +245,7 @@ The player does not collide with these bodies: `TrashField.collide()` handles th
 
 ## From trash to power
 
-Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 are only for show.
+Six steps. `CityWorld` and `Player` keep the real amounts; the pictures of steps 1, 2, 3, 5 and 6 are only for show.
 
 1. **Break:** `world/shards.gd` cuts each trash model into 9 to 29 pieces once, while the city loads. A broken object is
    then one draw call: `shaders/surf_shard.gdshader` moves the pieces from their age alone. Items of tier 3 and up also lose pieces at
@@ -254,11 +254,13 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
    Scrap that nobody takes gathers into a glowing bundle (`world/scrap_bundles.gd`), which is saved with the city and can be
    picked up in parts by the player or a picker bot.
 3. **Carry:** `player/load_pile.gd` fills the hopper with pieces of the materials you hold, and they jostle as you move.
-4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Reclaimer, or tips
+4. **Unload:** on the steel plate, `player/unloader.gd` takes armfuls out of the hopper and puts them into the Drop-off machine (`world/dropoff.gd`), or tips
    the whole hopper after the Tipping Frame upgrade. An armful counts when it lands. Each landing is a beat
    (`player/press_rhythm.gd`): a press of punch on it makes the next armful faster and adds up to 15 % more scrap. While
    `Unloader.owns_punch()` is true, the punch button belongs to the beat; on a Relay Pad with trash in reach it stays a punch.
-5. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
+5. **Ride:** the Drop-off machine feeds the conveyor (`world/sort_belt.gd`). The machines beside it take their share, and the rest reaches the Reclaimer
+   after `SortBelt.RIDE` seconds. `Compound.queued` counts all that is bound for the Reclaimer, `Compound.waiting()` only what has arrived.
+6. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
    The watts count at once; the number appears when the bale burns.
 
 ### Recycling Compound
@@ -269,7 +271,7 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 
 Each stream has a lane. Its station catches a share of it (`Compound.capture()`: the `capture` of the station and that of the OS), and the setting of the lane in `Game.compound.lanes` says how much of that
 goes to the machine: `burn` none, `half` half, `machine` all (`Data.LANE_SHARE`). The machine takes it as far as it has room. The rest, with
-all that was missed, goes to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`, which
+all that was missed, rides on to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`, which
 `Game.build()` adds for its price in Watts and Chips. All but the Reclaimer have one. All that burns is pressed at `Game.unit_value()`.
 
 `Compound.work()` runs the machines. When `batch` units wait and there is a place for the block, they move from the `buffer` to the `load`. After
@@ -277,7 +279,7 @@ all that was missed, goes to the Reclaimer. A machine exists once it has an entr
 is paid when the batch is done, and the block keeps the rest. A machine with a full buffer or a full rack has no room, so its gate shuts.
 Machines belong to the player and not to a city, so they come along when you travel.
 
-`player/block_carry.gd` takes a block from a rack to the Reclaimer. `Compound.lift()` marks it as being in someone's hands, `put_back()` clears the
+`player/block_carry.gd` takes a block from a rack to one of the two hearths of the Reclaimer (`Reclaimer.at_hearth()`). `Compound.lift()` marks it as being in someone's hands, `put_back()` clears the
 mark, and only `burn()` removes the block from the books and pays its Watts. Until then it is in the save as a block of its machine and keeps its place on the rack.
 Blocks are compared with `is_same()`, as two of them can hold the same numbers. `Carry.holding()` is true for blocks too: ask it whether the hands are full.
 
@@ -287,23 +289,25 @@ Blocks are compared with `is_same()`, as two of them can hold the same numbers. 
   One that can be built also has a name for its product in `Data.BLOCKS`, and `"cost"` in Watts, `"storage"` for that many blocks, and `"biogas"`, the share of the Watts paid at once (0..1).
   Optional: `"chip_cost"`, its price in Chips, and `"chips"`, how many it makes per batch.
   The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
-* `Data.compound_problems()` checks both when the game starts. The save key `compound` is described at `Game.clean_compound()`.
+* `yard.json`: `"bays": [{"id", "side": -1 west or 1 east of the belt, "z": its middle, "machine": id, or "" while it is free}]` and `"stations": {id: z}`,
+  in the space `CityWorld.yard`: x = 0 is the middle of the belt, which runs towards +z. `world/yard.gd` describes the plan and finds mistakes in it.
+* `Data.compound_problems()` checks all three when the game starts. The save key `compound` is described at `Game.clean_compound()`.
 
-`world/sort_belt.gd` is only for show. It is built after the trash, so it moves no item, and stands still while no player is within 40 m.
+`world/sort_belt.gd` draws the line. The yard is built after the trash (`CityWorld._build_yard()`), so it moves no item. The belt stands still while no player is within 40 m.
 Its pieces come from a pool of 48 meshes. A piece that its station catches gets the colour of the stream, and leaves through the gate if the
 lane feeds a machine. The gates show `Compound.gate()`: dark while there is no machine, open and green, shut and red while it is full, or
 shut and amber while the lane burns.
 
-![The line with the gates of the two metal lanes open](img/lanes.jpg)
+![The line with all five machines built: the gates of their lanes are open](img/lanes.jpg)
 
-For this picture, `tools/direct` added a Foundry with `machine:foundry` and sent scrap with `deliver:300`.
+For this picture, `tools/direct` added the machines with steps like `machine:foundry` and sent scrap with `deliver:300`.
 
 `world/plant.gd` is what the machines on the line share: a light (green while it runs, amber while it waits, red when the rack is full), a pool of
 blocks, one for each place on the rack, and tools to build the models. `composter.gd`, `foundry.gd`, `shredder.gd`, `glass_furnace.gd` and `disassembler.gd` add the
-shape and the moving parts. They are children of the line (`SortBelt.plants`), have no bodies, stand still when the line does, and are hidden until they are built.
-The Composter stands in the pocket between the line and the Reclaimer. The others stand behind the line, with their racks below the belt.
+shape and the moving parts. They stand in their bays (`SortBelt.plants`; in a bay, +x leads away from the belt), have no bodies, stand still when the line does, and are hidden until they are built.
+The racks are on the outer side. A bay without a machine in `yard.json` shows a sign. To add a machine, see "The yard is data" in [DECISIONS.md](../DECISIONS.md).
 
-![The five machines with blocks on their racks](img/machines.jpg)
+![The yard: Drop-off machine, conveyor with its bays, and the Reclaimer at the end](img/yard.jpg)
 
 `ui/compound_screen.gd` is a screen of `Menus` with a row for each lane, and below them the machines that can be built. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
 the pause menu. `Compound.routed()` estimates the share of the Watts that goes to machines, from what was delivered since the city was loaded.
