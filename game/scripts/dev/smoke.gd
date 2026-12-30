@@ -1962,6 +1962,62 @@ func _flight() -> void:
 	_check("flight: no path goes through a pile or a house %s" % [blocked], blocked.is_empty())
 
 
+## The scrap of a restored district is delivered at once, all of it, except what a player lost in a shutdown.
+func _harvest_home() -> void:
+	var w: CityWorld = main.world
+	var p: Player = main.player
+	var mid: Vector2 = w.def.zones[0].pos
+	var here := func() -> Array: return w.bundles.all.filter(func(b): return w.zone_at(b.position.x, b.position.z) == 0)
+	_check("harvest: a restored district is due", w.harvest.due_at(Vector3(mid.x, 0, mid.y)))
+	w.harvest.settle()      # what the sweep left, so that the numbers below are known
+	_check("harvest: leaving the city delivers what waits", here.call().is_empty() and not w.harvest.due_at(Vector3(mid.x, 0, mid.y)))
+	for k in 49:
+		var b := w.bundles._make(Vector3(mid.x + (k % 7 - 3) * 3.5, 0, mid.y + (k / 7 - 3) * 3.5))
+		b.collect(k % 5, 1.0 + k * .25)
+	var bundles: int = here.call().size()
+	var lost: ScrapBundles.Bundle = here.call()[24]
+	var held := p.recovery
+	p.recovery = ScrapSim.Recovery.new()
+	p.recovery.bundles.append(lost)
+	var outside := w.bundles._make(w.reclaimer.position + Vector3(0, 0, 25))
+	outside.collect(1, 5.0)
+	w.scrap.spawn(Vector3(mid.x, 3, mid.y), Vector3.ZERO, 2, 3.0)      # still falls
+	var due := PackedFloat32Array([0, 0, 3, 0, 0])
+	for b in here.call():
+		for m in 5 if b != lost else 0:
+			due[m] += b.units[m]
+	var seen := w.compound._seen.duplicate()
+	var lines := []
+	var hear := func(text: String, _kind: String): lines.append(text)
+	p.told.connect(hear)
+	var units := w.harvest.collect(0)
+	var off := absf(units - Array(due).reduce(func(a, b): return a + b))
+	for m in 5:
+		off = maxf(off, absf(w.compound._seen[m] - seen[m] - due[m]))
+	_check("harvest: every unit is delivered at once (%.1f units, off by %.3f)" % [units, off], units > 100 and off < .01)
+	_check("harvest: what a shutdown lost stays, and so do other districts", here.call() == [lost] and lost.total > 0 and outside in w.bundles.all)
+	_check("harvest: at most %d bundles fly (%d of %d)" % [Harvest.MOST, w.harvest._flying, w.harvest._show.size()], bundles > Harvest.MOST + 1 and w.harvest._flying == Harvest.MOST and w.harvest._show.size() == bundles - 1)
+	w.dropoff._due = 0.0
+	var last := Vector3.INF
+	var until := Time.get_ticks_msec() + 15000
+	while not w.harvest._show.is_empty() and Time.get_ticks_msec() < until:
+		for it in w.harvest._show:
+			if it.flies and it.t > Harvest.LIFT:
+				last = it.body.global_position
+		await get_tree().process_frame
+	_check("harvest: the bundles end in the Drop-off machine", last.distance_to(w.dropoff.to_global(Dropoff.MOUTH)) < 1.0 and w.dropoff._due > 0)
+	var said := lines.filter(func(l): return l.begins_with("Harvest home"))
+	_check("harvest: ends with one line %s" % [said], said == ["Harvest home: %s scrap" % Game.fmt(roundf(units))])
+	_check("harvest: the models go back to the pool", w.bundles._spares.reduce(func(a, b): return a + b.size(), 0) + w.bundles.all.size() == w.bundles.visual_allocations and w.harvest._flying == 0 and w.harvest.get_child_count() == 0)
+	p.told.disconnect(hear)
+	p.recovery = held
+	# From the restored district on, it runs by itself.
+	w.harvest.begin(0)
+	await _until(func(): return here.call().is_empty() and w.harvest._show.is_empty(), 15)
+	_check("harvest: starts by itself once the trash is gone", here.call().is_empty() and not w.harvest.due_at(Vector3(mid.x, 0, mid.y)))
+	w.bundles.recycle(w.bundles.take(outside), outside.kind)
+
+
 ## A district gives something at a quarter, half and three quarters, once.
 func _milestones() -> void:
 	const Z := 3
@@ -4005,6 +4061,8 @@ func _yard() -> void:
 	p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)
 	await _frames(5)
 	_check("yard: nobody unloads at the Reclaimer", p.unloader.spot() == Vector3.INF and not p.near_base)
+	# Pieces of earlier deliveries would still fall into the Reclaimer.
+	await _until(func(): return line.running and _units(line._waiting.values()) <= .01 and not line.pieces.any(func(n): return n.visible), 30)
 	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
 	p.hopper[2] = 1.0
 	p.carried = 1.0
@@ -4701,6 +4759,7 @@ func _run() -> void:
 	await _until(func(): return w.trash.zone_progress(0) > .97, 40)
 	Game.restore_zone(w.key, 0)
 	_check("district restores and pays a core", Game.city_state().restored[0] and Game.cores >= 1)
+	await _harvest_home()
 	await _flight()
 	await _frames(20)
 	await _until(func(): return caps.all.all(func(c): return not c.buried or c.id >= Capsules.PER_ZONE), 5)

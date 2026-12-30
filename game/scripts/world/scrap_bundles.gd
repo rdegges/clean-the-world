@@ -7,6 +7,7 @@ const JOIN := 3.2                    ## pieces this close go to the same bundle,
 const WAIT := 2.6                    ## how long a piece lies loose before it joins, s
 const WAIT_FULL := .7                ## the same when the player's hopper is full
 const MOST := 140                    ## more than this many, and scrap joins the nearest bundle
+const WAIT_HOME := .4                ## and in a district that was just restored, see Harvest
 const LIGHTS := 6
 const SPARES_PER_MODEL := 16         ## covers a nearby pile collapse without instantiating models
 
@@ -149,11 +150,22 @@ func give(b: Bundle, who: Object, room: float, cannon := false) -> void:
 	b.units[m] -= u
 	b.total -= u
 	if b.total <= .01:
-		all.erase(b)
-		b.body.hide()
-		b.body.reparent(self, false)
-		_spares[b.kind].append(b.body)
-		b.queue_free()
+		recycle(take(b), b.kind)
+
+
+## Ends a bundle and returns its graphics, which stay where they are. Hand them back with recycle().
+func take(b: Bundle) -> Node3D:
+	all.erase(b)
+	b.body.reparent(self)
+	b.queue_free()
+	return b.body
+
+
+func recycle(body: Node3D, kind: int) -> void:
+	body.hide()
+	body.reparent(self, false)
+	body.transform = Transform3D.IDENTITY
+	_spares[kind].append(body)
 
 
 func _gather() -> void:
@@ -162,7 +174,7 @@ func _gather() -> void:
 	for i in s.MAX:
 		if s.state[i] != 2 or s.claimed[i]:
 			continue
-		if s.rest[i] < WAIT:
+		if s.rest[i] < WAIT and not (s.rest[i] >= WAIT_HOME and world.harvest.due_at(s.p[i])):
 			if s.rest[i] < WAIT_FULL:
 				continue
 			var by := world.nearest(s.p[i])
