@@ -44,7 +44,10 @@ func _ready() -> void:
 	_watts = Game.watts
 	Game.watts_changed.connect(func(_v, d):
 		if d > 0: _pulse = 1.0)
-	Game.cores_changed.connect(func(_v): _core_pulse = 1.0)
+	Game.cores_changed.connect(func(_v, d):
+		if d > 0: _core_pulse = 1.0)
+	Game.os_installed.connect(func(tier):
+		card("OS %d" % tier, "STATIONS CATCH %d%%" % SkillTree.catches(tier), "More ranks for your helper robots are open in the upgrades.", UiKit.CORE))
 	Game.chips_changed.connect(func(_v, d):
 		if d > 0:
 			_chip_pulse = 1.0
@@ -272,11 +275,11 @@ func _draw() -> void:
 	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
 	var ly := M + 76
 	var cx := M      # Cores and Chips share a line
-	if Game.cores > 0 or Game.total_restored() > 0:
+	if Game.cores > 0 or Game.os > 1 or Game.total_restored() > 0:
 		ly = M + 118
 		var cc := UiKit.CORE.lerp(Color.WHITE, _core_pulse)
-		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34), false)
-		var held := "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"]
+		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34).grow(5 * _core_pulse), false)
+		var held := Game.cores_text(Game.cores)
 		_text(Vector2(M + 56, M + 76), held, 28, cc)
 		cx += 80 + _f.get_string_size(held, 0, -1, int(28 * Game.settings.text_scale)).x
 	if Game.total_chips > 0:
@@ -428,7 +431,7 @@ func _draw() -> void:
 	for k in _toasts.size():
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
-		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
+		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "cores": UiKit.CORE, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
 		if t.kind in Data.MATERIALS:      # a survey, in the colour of its marks
 			col = Survey.color(t.kind).lerp(UiKit.TEXT, .35)
 		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)

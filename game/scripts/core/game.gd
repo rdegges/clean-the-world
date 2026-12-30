@@ -2,10 +2,11 @@ extends Node
 ## Player progress: currencies, upgrades, derived stats, per-city state, settings and saves.
 
 signal watts_changed(value: float, delta: float)
-signal cores_changed(value: int)
+signal cores_changed(value: int, delta: int)      ## delta: how many were earned, 0 when they are spent or refunded
 signal chips_changed(value: int, delta: int)      ## delta: how many were earned, 0 when they are spent or refunded
 signal stats_changed
 signal upgraded(id: String)
+signal os_installed(tier: int)
 signal zone_restored(city: String, zone: int)
 signal city_unlocked(city: String)
 signal toast(text: String, kind: String)
@@ -24,6 +25,7 @@ var watts := 0.0
 var first_haul_paid := false
 var total_watts := 0.0
 var cores := 0
+var os := 1               ## tier of the OS, 1 to Data.OS_TIERS.size()
 var chips := 0
 var total_chips := 0      ## ever earned
 var salvage := 0.0        ## circuits broken since the last Chip that lay in the trash
@@ -63,7 +65,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	first_haul_paid = false
-	watts = 0; total_watts = 0; cores = 0; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
+	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0
 	recompute()
 
@@ -89,8 +91,11 @@ func reward_first_haul(units: PackedFloat32Array) -> void:
 
 
 func add_cores(n: int) -> void:
+	var had := os_reason() == ""
 	cores += n
-	cores_changed.emit(cores)
+	cores_changed.emit(cores, n)
+	if not had and os_reason() == "":
+		toast.emit("OS %d can be installed" % (os + 1), "cores")
 
 
 func add_chips(n: int) -> void:
@@ -109,6 +114,10 @@ func break_circuits(units: float) -> int:
 		add_chips(found)
 		toast.emit("Rare salvage  +" + chips_text(found), "chips")
 	return found
+
+
+static func cores_text(n: int) -> String:
+	return "%d Core%s" % [n, "" if n == 1 else "s"]
 
 
 static func chips_text(n: int) -> String:
@@ -138,7 +147,7 @@ func chip_cost(id: String, r := -1) -> int:
 func _short(price: float, chip_price: int, core_price := 0) -> String:
 	var out: Array[String] = []
 	if cores < core_price:
-		out.append("%d Core%s" % [core_price, "s" if core_price > 1 else ""])
+		out.append(cores_text(core_price))
 	if chips < chip_price:
 		out.append(chips_text(chip_price))
 	if watts < price:
@@ -157,6 +166,8 @@ func locked_reason(id: String) -> String:
 	var other := Data.fork_partner(id)
 	if other != "" and rank(other) > 0:
 		return "%s is chosen. Rewire to switch." % Data.SKILLS[other][1]
+	if rank(id) >= Data.max_rank(id, os):
+		return "Needs OS %d" % Data.os_for(id, rank(id) + 1)
 	return _short(cost(id), chip_cost(id), core_cost(id))
 
 
@@ -180,7 +191,7 @@ func buy(id: String) -> bool:
 	skills[id] = rank(id) + 1
 	if cc:
 		cores -= cc
-		cores_changed.emit(cores)
+		cores_changed.emit(cores, 0)
 	if chip_price:
 		chips_changed.emit(chips, 0)
 	recompute()
@@ -209,6 +220,37 @@ func build(id: String) -> bool:
 	return true
 
 
+# ---- the OS -----------------------------------------------------------------
+## "" when the next tier can be installed, else the reason.
+func os_reason() -> String:
+	return "NEWEST" if os >= Data.OS_TIERS.size() else _short(0, 0, Data.OS_TIERS[os].cores)
+
+
+## The tier stays for good: Rewire does not touch it.
+func install_os() -> bool:
+	if os_reason() != "":
+		return false
+	cores -= Data.OS_TIERS[os].cores
+	os += 1
+	cores_changed.emit(cores, 0)
+	os_installed.emit(os)
+	return true
+
+
+## "" when a Core can be assembled, else the reason. It takes the Disassembler, so nobody can spend the Chips for it on Cores.
+func assemble_reason() -> String:
+	return _short(0, Data.CORE_CHIPS) if compound.machines.has("disassembler") else "Needs the Disassembler"
+
+
+func assemble_core() -> bool:
+	if assemble_reason() != "":
+		return false
+	chips -= Data.CORE_CHIPS
+	chips_changed.emit(chips, 0)
+	add_cores(1)
+	return true
+
+
 func respec() -> void:
 	var back := 0.0
 	for id in skills:
@@ -220,7 +262,7 @@ func respec() -> void:
 	watts += back * Data.RESPEC_REFUND
 	recompute()
 	watts_changed.emit(watts, 0)
-	cores_changed.emit(cores)
+	cores_changed.emit(cores, 0)
 	chips_changed.emit(chips, 0)
 
 
@@ -384,7 +426,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "city": city, "unlocked": unlocked,
+	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -455,7 +497,7 @@ func load_game() -> bool:
 	if not d is Dictionary or not d.has("skills"):
 		return false
 	new_game()
-	watts = d.watts; total_watts = d.total; cores = int(d.cores); city = d.city
+	watts = d.watts; total_watts = d.total; cores = int(_amount(d.get("cores"))); city = d.city
 	first_haul_paid = d.get("first_haul_paid", true)      # older saves have no delivery history
 	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99)); throws = int(d.get("throws", 0))
 	chips = int(_amount(d.get("chips"))); total_chips = maxi(chips, int(_amount(d.get("total_chips"))))      # older saves have none
@@ -468,6 +510,9 @@ func load_game() -> bool:
 	for id in d.skills:
 		if Data.SKILLS.has(id):
 			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
+	os = clampi(int(_amount(d.get("os"))), 1, Data.OS_TIERS.size())
+	for id in skills:      # older saves have no OS: they get the one their robots need, so Rewire takes nothing away
+		os = maxi(os, Data.os_for(id, skills[id]))
 	for k in d.cities:
 		if Data.CITIES.has(k):
 			var c: Dictionary = d.cities[k]

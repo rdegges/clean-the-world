@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.37).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.38).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -64,6 +64,19 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 **Chips** build helper robots and most machines of the compound, together with Watts. Now and then you find one in what you break: every 60 units of circuits hold one, and the first comes after 20. Look for phones, computers, televisions and wrecks. The Disassembler makes more of them from sorted e-waste (see [The Compound](#the-compound)).
 
+**Cores** open special upgrades and the next tier of the OS. Each restored district gives 1, and a whole city 2 more. You can also assemble one from 12 Chips on the Compound screen, once you have the Disassembler.
+
+**The OS** of HOD-7 lies in the middle of the upgrade web. A newer one lets the sorting line catch more scrap, and allows more ranks for your helper robots. You keep it when you rewire.
+
+| OS | Price | Stations catch | Ranks of robot upgrades | Picker Bots |
+|---|---|---|---|---|
+| 1 | free | 60% | 50% | 3 |
+| 2 | 2 Cores | 70% | 70% | 4 |
+| 3 | 4 Cores | 80% | 85% | 5 |
+| 4 | 6 Cores | 90% | all | 6 |
+
+![The OS in the middle of the upgrade web, with what the next tier brings](docs/img/os.jpg)
+
 ![A Chip found in a broken computer](docs/img/chips.jpg)
 
 To call your bots, aim at a piece of trash and hold the survey button. Breaker and Picker Bots run there and work on it, and on what lies around it, for 20 seconds. A marker shows the place.
@@ -92,7 +105,7 @@ The line beside the Reclaimer has a lane for each kind of scrap: organics, steel
 - **Half:** half of what the station catches goes to the machine. Every lane starts with this.
 - **Machine:** all that the station catches goes to the machine.
 
-What a station misses, and what a machine has no room for, burns for full Watts.
+What a station misses, and what a machine has no room for, burns for full Watts. A newer OS makes all stations miss less. You can install it on this screen too.
 
 **The machines** are built on the same screen. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
 

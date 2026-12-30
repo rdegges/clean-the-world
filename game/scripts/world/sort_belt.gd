@@ -159,7 +159,7 @@ func _put() -> void:
 	_waiting[s] -= u
 	_riding[_next] = s
 	_fate[_next] = MISSED
-	_luck[s] += Data.lanes[s].capture
+	_luck[s] += Compound.capture(s)
 	if _luck[s] >= 1:
 		_luck[s] -= 1
 		_fate[_next] = LEAVES if _taken[s] > 0 else CAUGHT

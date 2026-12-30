@@ -59,9 +59,14 @@ func route(m: int, u: float, heal: float) -> void:
 	_seen[m] += u
 
 
+## The share of a stream that its station catches. A newer OS sorts better.
+static func capture(stream: String, tier := Game.os) -> float:
+	return minf(1.0, Data.lanes[stream].capture + Data.OS_TIERS[tier - 1].capture)
+
+
 ## The share of a stream that its lane sends to the machine, if there is one with room.
 func share(stream: String) -> float:
-	return Data.lanes[stream].capture * Data.LANE_SHARE[Game.compound.lanes[stream]]
+	return capture(stream) * Data.LANE_SHARE[Game.compound.lanes[stream]]
 
 
 ## The next (1) or previous (-1) setting of a lane.

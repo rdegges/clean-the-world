@@ -21,7 +21,7 @@ func tick(player: Player, dt: float) -> void:
 	_wait -= dt
 	if _wait <= 0:
 		_wait = CHECK
-		var now := Game.ready_upgrades()
+		var now := SkillTree.ready_nodes()
 		if now.any(func(id): return not id in _known):
 			_left = SHOW
 			_new = 1
@@ -38,7 +38,7 @@ func tick(player: Player, dt: float) -> void:
 
 ## The player just looked at the upgrades, so none of them is news.
 func seen() -> void:
-	_known = Game.ready_upgrades()
+	_known = SkillTree.ready_nodes()
 	count = _known.size()
 	_left = 0
 
