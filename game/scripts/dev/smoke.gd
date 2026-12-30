@@ -2851,23 +2851,31 @@ func _clear_lens(p: Player) -> void:
 	# Away from the Reclaimer with a full hopper. An overridden camera has no zone, so that is how haulers fly without all this.
 	p.cam.pitch = -.12
 	await _frames(4)
-	var trips := []
+	# Timed over whole trips: in a fixed time, one that is almost done would count for nothing.
+	var secs := []
+	var done := true
 	for free in [true, false]:
 		p.cam.override = free
-		var n := 0
+		var steps := 0
 		for b in crew:
 			b._t = 0
 			b.state = "seek"
+			b._vel = 0
 			b.position = p.position + Vector3(0, 6, 0)
-			for step in 9000:
+			var left := 8
+			for step in 18000:
 				p.carried = p.capacity()
 				var was: String = b.state
 				b._process(1 / 30.0)
 				b.load_.fill(0)      # nothing gets paid
-				n += int(was == "home" and b.state == "seek")
-		trips.append(n)
+				steps += 1
+				left -= int(was == "home" and b.state == "seek")
+				if left == 0:
+					break
+			done = done and left == 0
+		secs.append(steps / 30.0 / (8 * crew.size()))
 	p.cam.override = false
-	_check("lens: haulers deliver as often as without a camera in the way (%d and %d trips)" % [trips[1], trips[0]], not p.near_base and trips[0] > 20 and absf(trips[1] - trips[0]) <= trips[0] * .05)
+	_check("lens: haulers deliver as often as without a camera in the way (%.1f and %.1f s a trip)" % [secs[1], secs[0]], done and not p.near_base and absf(secs[1] - secs[0]) <= secs[0] * .05)
 	# A robot on the ground that has to cross the line of sight, and one that cannot leave.
 	await _frames(4)
 	var b: BotManager.Bot = add.call("breaker", 0)
@@ -3904,6 +3912,8 @@ func _yard() -> void:
 		and Data.yard.bays.all(func(b): return b.z > drop.z and b.z < press.z))
 	_check("yard: no trash lies in it", range(w.trash.count).all(func(i): return not w.def.in_yard(w.trash.home[i].x, w.trash.home[i].y)))
 	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
+	# The helper robots of earlier checks stand still, or one could deliver before HOD-7 does.
+	main.bots.process_mode = PROCESS_MODE_DISABLED
 	# Only the steel plate takes scrap.
 	Game.compound = Game.clean_compound({})
 	c.settle(w.heal)
@@ -3958,6 +3968,7 @@ func _yard() -> void:
 	var paid := Game.watts - watts
 	c.press(60, w.heal)
 	_check("yard: leaving the city pays for what is still on the belt, once", absf(paid - 10 * Game.unit_value("metals", w.heal)) < .01 and c.queued == 0 and c.waiting() == 0 and c._paid == 0)
+	main.bots.process_mode = PROCESS_MODE_INHERIT
 	# A helper robot from the far side of the Reclaimer brings its load around the line.
 	main.bots._add("picker", 9)
 	var bot: BotManager.Bot = main.bots.bots[-1]
