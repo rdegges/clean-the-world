@@ -27,7 +27,7 @@ var _idle := 0.0
 var _flash := 0.0
 var _hit_left := 0.0
 var _critical := false
-var _ready_line := ReadyLine.new()
+var _goal_line := GoalLine.new()
 var _district := DistrictPanel.new()
 var _lessons: Lessons
 var _taught := false           ## the line on the screen is that of _lessons
@@ -65,7 +65,8 @@ func bind(w: CityWorld, p: Player) -> void:
 	world = w
 	player = p
 	partner = null
-	_ready_line = ReadyLine.new()
+	_goal_line = GoalLine.new()
+	_goal_line.seen()
 	_district = DistrictPanel.new()
 	_lessons = Lessons.new(p)
 	_taught = false
@@ -175,7 +176,7 @@ func _process(dt: float) -> void:
 		if player.travel.open:
 			_hint = ""
 		_taught = _hint != "" and _hint == _lessons.text
-		_ready_line.tick(player, dt)
+		_goal_line.tick(player, dt)
 		if player.flight == null:      # it waits until the camera is back
 			_district.tick(world, _zone, dt)
 	queue_redraw()
@@ -277,9 +278,9 @@ func _draw() -> void:
 		draw_texture_rect(UiKit.icon("chip", hc), Rect2(cx + 4, M + 48, 34, 34).grow(grow), false)
 		_text(Vector2(cx + 56, M + 76), Game.chips_text(Game.chips), 28, hc)
 	if world.compound.queued > .5:
-		_text(Vector2(M, M + 118), "%s scrap on the line" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
-		ly = M + 154
-	_ready_line.draw(self, M, ly)
+		var below: float = ly + 24 + 28 * Game.settings.text_scale if _goal_line.wanted() else M + 118      # so that the goal stays in place
+		_text(Vector2(M, below), "%s scrap on the line" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
+	_goal_line.draw(self, M, ly)
 	# --- top right: city and district
 	_text(Vector2(W - M, M + 18), Game.city_title(), 24, UiKit.TEXT, 2, _fs)
 	_bar(Rect2(W - M - 280, M + 32, 280, 5), world.heal, UiKit.LIFE)

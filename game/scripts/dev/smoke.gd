@@ -22,10 +22,31 @@ func _ready() -> void:
 	Game.reward_first_haul(scrap)
 	Game.reward_first_haul(scrap)
 	_check("two deliveries pay one shared bonus", Game.watts == Game.FIRST_HAUL and Game.total_watts == Game.FIRST_HAUL)
+	_pin_saved()
 	DirAccess.remove_absolute(Game.save_path)
 	Game.has_save = false
 	Game.new_game()
 	_run()
+
+
+## The pin is an optional key of the save.
+func _pin_saved() -> void:
+	Game.new_game()
+	Game.pin = "s_pick"
+	Game.save()
+	Game.pin = ""
+	_check("pin: is in the save", Game.load_game() and Game.pin == "s_pick")
+	var file := FileAccess.get_file_as_string(Game.save_path)
+	for bad in [null, "no_such_upgrade", 7, "d_flurry"]:      # d_sledge shuts that one out
+		var d: Dictionary = JSON.parse_string(file)
+		d.erase("pin")
+		if bad != null:
+			d.pin = bad
+		d.skills = {"d_sledge": 1}
+		var f := FileAccess.open(Game.save_path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(d))
+		f.close()
+		_check("pin: a save with %s loads without one" % ["no pin" if bad == null else str(bad)], Game.load_game() and Game.pin == "")
 
 
 func _check(what: String, ok: bool) -> void:
@@ -1739,25 +1760,26 @@ func _travel() -> void:
 	Game.stat.relay = 1
 	await _frames(3)
 	_check("the overlay shows what the interact button does", main.hud._hint.ends_with("]  Travel"))
-	var line: ReadyLine = main.hud._ready_line
+	var line: GoalLine = main.hud._goal_line
 	var watts := Game.watts
 	var had := Game.skills.duplicate()
 	Game.skills = {"d_pow": 1}      # past the lesson on the first purchase
+	Game.watts = 0
+	line.seen()
 	Game.watts = 1000
 	line.alpha = 1
-	line._left = ReadyLine.SHOW
-	await _until(func(): return line.alpha == 0 and line.count > 0, 3)
-	_check("ready line: waits behind the travel prompt", line.alpha == 0 and line.count > 0 and line._left > ReadyLine.SHOW - .5)
+	await _until(func(): return line.alpha == 0 and line.ready, 3)
+	_check("goal line: waits behind the travel prompt, and so does its pulse", line.alpha == 0 and line.ready and line.pulse == GoalLine.PULSE)
 	await _press(JOY_BUTTON_X)
 	_check("travel lists the other places in order", list.open and p.locked() and main.hud._hint == "" and
 		list.rows.map(func(r): return r.name) == [w.def.zones[0].name, w.def.zones[1].name, w.def.zones[4].name])
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_check("controller: the D-pad moves in the list and leaves the map closed", list.cur == 1 and not main.menus.is_open())
-	_check("ready line: waits behind the travel list", list.open and line.alpha == 0 and line._left > ReadyLine.SHOW - .5)
+	_check("goal line: waits behind the travel list", list.open and line.alpha == 0 and line.pulse == GoalLine.PULSE)
 	await _press(JOY_BUTTON_START)
 	Game.stat.relay = 0      # as if the player stepped away: no prompt
 	await _until(func(): return line.alpha >= 1, 3)
-	_check("ready line: comes back after the prompt", line.alpha >= 1)
+	_check("goal line: comes back after the prompt", line.alpha >= 1)
 	Game.stat.relay = 1
 	Game.skills = had
 	Game.watts = watts
@@ -2208,10 +2230,9 @@ func _milestones() -> void:
 	var told := ([ms.news] + ms._waiting).filter(func(n): return n.get("zone", -1) == Z)
 	_check("milestones: a quarter gives Watts and a line %s" % [told], past[Z].size() == 1 and Game.watts >= had + 1 and
 		told.size() == 1 and told[0].name == "Old Town" and told[0].text == "25% cleared")
-	var line: ReadyLine = main.hud._ready_line
-	line._left = ReadyLine.SHOW
+	var line: GoalLine = main.hud._goal_line
 	await get_tree().create_timer(.5).timeout
-	_check("milestones: the ready line waits until the milestone is read", line.count > 0 and line.alpha == 0 and line._left == ReadyLine.SHOW)
+	_check("milestones: the goal line waits until the milestone is read", line.id != "" and line.alpha == 0)
 	await _until(func(): return ms._blooms.is_empty(), 8)
 	at = Vector2(past[Z][0][0], past[Z][0][1])
 	_check("milestones: the place comes alive (%.2f, was %.2f)" % [w.heal_at(at.x, at.y), healed], w.heal_at(at.x, at.y) > healed + .25)
@@ -5112,7 +5133,7 @@ func _run() -> void:
 			bought += 1
 	_check("upgrades can be bought (%d)" % bought, bought > 0)
 
-	await _check_ready(p)
+	await _check_goal(p)
 	_check_lessons(p)
 	await _weight_ok(p)
 	await _living_mix(p)
@@ -5574,11 +5595,15 @@ func _magnet_ok(p: Player) -> void:
 	p.battery = initial
 
 
-## The line under the Watts must come with news, or at the Reclaimer, and else stay away.
-func _check_ready(p: Player) -> void:
-	var line: ReadyLine = main.hud._ready_line
+## The line under the Watts must always name what the player works toward, and say once when it can be bought.
+func _check_goal(p: Player) -> void:
+	var line: GoalLine = main.hud._goal_line
+	var tree: SkillTree = main.tree
 	var had := Game.skills.duplicate()
 	var watts := Game.watts
+	var chips := Game.chips
+	var cores := Game.cores
+	var os := Game.os
 	var at := p.position
 	var lesson := Game.tutorial
 	Game.skills = {}
@@ -5586,31 +5611,96 @@ func _check_ready(p: Player) -> void:
 	Game.watts = 9
 	Game.recompute()
 	await _frames(40)
-	_check("ready line: silent while the first purchase is taught", line.alpha == 0)
+	_check("goal line: silent while the first purchase is taught", line.alpha == 0)
 	Game.skills = {"d_pow": 5}
 	Game.tutorial = 99
 	Game.watts = 0
-	await _until(func(): return line.count == 0, 2)
+	Game.chips = 0
+	Game.cores = 0
+	Game.os = 1
 	p.spawn_at(at + Vector3(0, 0, 14), 0)
-	await _until(func(): return line.alpha == 0 and not p.near_base, 3)
-	_check("ready line: hidden while nothing can be bought", line.alpha == 0 and Game.ready_upgrades().is_empty())
-	Game.add_watts(12)      # enough for Wider Hopper or Magnet Coil
-	await _until(func(): return line.alpha >= 1, 3)
-	_check("ready line: counts what can be bought, away from the Reclaimer too", line.count == 2 and not p.near_base and line.text(p.seat).ends_with("]  2 upgrades ready"))
+	await _until(func(): return line.alpha >= 1 and line.id == "c_carry" and not p.near_base, 3)
+	_check("goal line: without a pin it names the cheapest upgrade, away from the Drop-off machine too", line.alpha >= 1 and not p.near_base and
+		Game.pin == "" and line.id == "c_carry" and line.text(p.seat).ends_with(" / 10 W") and line._fill[0] < .1)      # healed land may pay a little
+	Game.add_watts(5)
+	await _until(func(): return line._fill[0] > .49, 3)
+	_check("goal line: Watts fill the bar", absf(line._fill[0] - .5) < .02 and not line.ready and line.pulse == 0 and line.text(p.seat) == "5 / 10 W")
+	Game.add_watts(5)
+	await _until(func(): return line.ready, 3)
+	_check("goal line: pulses and reads Ready when it can be bought", line.pulse > 0 and line.text(p.seat).ends_with("]  Ready"))
 	await _tap("pause")
+	var left := line.pulse
+	await _frames(10)
+	_check("goal line: a pause does not use up the pulse", left > 0 and line.pulse == left)
 	await _tap("ui_cancel")
+	await _until(func(): return line.pulse == 0, 3)
+	Game.add_watts(1)
+	await _frames(20)
+	_check("goal line: pulses only once, and stays", line.ready and line.pulse == 0 and line.alpha >= 1)
+
+	# Pin another one in the web, with the controller and the keyboard.
+	await _press(JOY_BUTTON_BACK)
+	tree._focus_node("c_batt")
+	await _press(JOY_BUTTON_Y)
+	_check("pin: a tap on Y pins, and does not rewire", Game.pin == "c_batt" and Game.skills == {"d_pow": 5} and tree.visible)
+	await _key(KEY_P)
+	_check("pin: P takes it off again", Game.pin == "")
+	await _key(KEY_P)
+	_check("pin: P pins", Game.pin == "c_batt")
+	tree._focus_node("l_mag")
+	await _press(JOY_BUTTON_Y)
+	_check("pin: there is only one", Game.pin == "l_mag")
+	tree._focus_node(SkillTree.HUB)
+	await _press(JOY_BUTTON_Y)
+	_check("pin: the OS cannot be pinned", Game.pin == "l_mag")
+	tree._focus_node("s_pick")
+	await _press(JOY_BUTTON_Y)
+	_hold_button(JOY_BUTTON_Y, true)
+	await get_tree().create_timer(1.5).timeout
+	_hold_button(JOY_BUTTON_Y, false)
 	await _frames(3)
-	_check("ready line: a pause does not use up the notice", not get_tree().paused and line._left > 1 and line.alpha >= 1)
-	line._left = .1
+	_check("pin: holding Y rewires and leaves the pin alone", Game.skills.is_empty() and Game.pin == "s_pick")
+	Game.skills = {"d_pow": 5}
+	Game.watts = 60
+	Game.recompute()
+	await _press(JOY_BUTTON_B)
+	_check("goal line: shows the pin, though cheaper ones are ready", line.id == "s_pick" and Game.ready_upgrades().size() > 0 and not line.ready)
+	_check("goal line: has a bar for Chips too", line.parts().size() == 2 and line._fill == [1.0, 0.0] and line.text(p.seat) == "60 / 60 W   0 / 1 Chip")
+	Game.skills = {"d_pow": 4}
+	Game.chips = 1
+	Game.watts = 1000
+	Game.cores = 1
+	Game.recompute()
+	Game.toggle_pin("d_slam")
+	line.seen()
+	_check("goal line: names the upgrade that has to come first", line.id == "d_slam" and not line.ready and line.text(p.seat) == "Needs Heavier Fists rank 5")
+	Game.buy("d_pow")
+	await _until(func(): return line.ready, 3)
+	await _press(JOY_BUTTON_BACK)
+	_check("pin: the web opens on it when it is ready", tree.cur == "d_slam" and Game.ready_upgrades()[0] != "d_slam")
+	tree.buy()
+	_check("pin: buying it takes the pin off", Game.rank("d_slam") == 1 and Game.pin == "")
+	tree.close()
+	_check("goal line: goes on to the next upgrade without a pulse", line.id == Game.ready_upgrades()[0] and line.ready and line.pulse == 0)
+	Game.watts = 1e4
+	Game.cores = 1
+	Game.toggle_pin("d_flurry")
+	Game.buy("d_sledge")
+	_check("pin: a doctrine that is shut out loses it", Game.rank("d_sledge") == 1 and Game.pin == "" and not Game.toggle_pin("d_flurry"))
+	for id in Data.SKILLS:
+		Game.skills[id] = Data.SKILLS[id][3]
+	line.seen()
 	await _until(func(): return line.alpha == 0, 3)
-	_check("ready line: leaves when it has been read", line.alpha == 0 and line.count == 2)
+	_check("goal line: goes away when nothing is left to buy", line.id == "" and line.alpha == 0 and Game.goal() == "")
 	p.spawn_at(at, 0)
-	await _until(func(): return line.alpha >= 1, 3)
-	_check("ready line: comes back at the Reclaimer", p.near_base and line.alpha >= 1)
 	Game.skills = had
 	Game.tutorial = lesson
 	Game.watts = watts
+	Game.chips = chips
+	Game.cores = cores
+	Game.os = os
 	Game.recompute()
+	line.seen()
 
 
 ## The lessons follow what the player did. No frame passes here, so the overlay does not teach meanwhile.

@@ -30,6 +30,7 @@ const MAP := {
 	"recall": [[KEY_B], [JOY_BUTTON_DPAD_UP], "Return to Drop-off"],
 	"map": [[KEY_M], [JOY_BUTTON_DPAD_DOWN], "City map"],
 	"upgrades": [[KEY_TAB], [JOY_BUTTON_BACK], "Upgrades"],
+	"pin": [[KEY_P], [JOY_BUTTON_Y], "Pin an upgrade as your goal"],      # only in the upgrade web
 	"pause": [[KEY_ESCAPE], [JOY_BUTTON_START], "Pause"],
 	# Photo mode. The city is paused there, so these can share buttons with the ones above.
 	"photo_take": [["M1", KEY_ENTER], [JOY_BUTTON_A], "Take photo"],

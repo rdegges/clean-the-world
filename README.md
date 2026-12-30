@@ -51,6 +51,7 @@ Your first battery lasts about 30 seconds. It charges inside the lit ring at the
 | Camera distance | D-pad left, right | Wheel |
 | Recall, map | D-pad up, down | B, M |
 | Upgrades | View / Back | Tab |
+| Pin an upgrade as your goal, in the upgrade web | Y | P |
 | Pause | Menu | Esc |
 | Menus: move, select, back | D-pad or left stick, A, B | Arrow keys, Enter, Esc |
 
@@ -65,6 +66,8 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 **Chips** build helper robots and most machines of the compound, together with Watts. Now and then you find one in what you break: every 60 units of circuits hold one, and the first comes after 20. Look for phones, computers, televisions and wrecks. The Disassembler makes more of them from sorted e-waste (see [The Compound](#the-compound)).
 
 **Cores** open special upgrades and the next tier of the OS. Each restored district gives 1, and a whole city 2 more. You can also assemble one from 12 Chips on the Compound screen, once you have the Disassembler.
+
+**Your goal** is the line under your Watts: the upgrade you work toward, with a bar that fills as you earn. It reads "Ready" when you can buy it. Pin the one you want in the upgrade web, or the game picks the cheapest.
 
 **The OS** of HOD-7 lies in the middle of the upgrade web. A newer one lets the sorting line catch more scrap, and allows more ranks for your helper robots. You keep it when you rewire.
 

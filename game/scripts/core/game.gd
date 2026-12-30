@@ -30,6 +30,7 @@ var chips := 0
 var total_chips := 0      ## ever earned
 var salvage := 0.0        ## circuits broken since the last Chip that lay in the trash
 var skills := {}
+var pin := ""             ## the upgrade pinned as the next goal, see goal()
 var stat := {}
 var city := "portland"
 var unlocked := ["portland"]
@@ -67,7 +68,7 @@ func _process(dt: float) -> void:
 
 func new_game() -> void:
 	first_haul_paid = false
-	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
+	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; pin = ""; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; hinted = []; throws = 0; away_gain = 0
 	recompute()
 
@@ -157,8 +158,8 @@ func _short(price: float, chip_price: int, core_price := 0) -> String:
 	return "Needs " + " and ".join(out) if out else ""
 
 
-## "" when it can be bought, else the reason.
-func locked_reason(id: String) -> String:
+## What stands in the way of the next rank, whatever you can pay, or "".
+func gate(id: String) -> String:
 	var s: Array = Data.SKILLS[id]
 	if rank(id) >= s[3]:
 		return "MAXED"
@@ -170,7 +171,13 @@ func locked_reason(id: String) -> String:
 		return "%s is chosen. Rewire to switch." % Data.SKILLS[other][1]
 	if rank(id) >= Data.max_rank(id, os):
 		return "Needs OS %d" % Data.os_for(id, rank(id) + 1)
-	return _short(cost(id), chip_cost(id), core_cost(id))
+	return ""
+
+
+## "" when it can be bought, else the reason.
+func locked_reason(id: String) -> String:
+	var why := gate(id)
+	return why if why != "" else _short(cost(id), chip_cost(id), core_cost(id))
 
 
 ## Every upgrade that can be bought right now, the cheapest first.
@@ -183,6 +190,34 @@ func ready_upgrades() -> Array[String]:
 	return out
 
 
+## Can this upgrade be a goal? It may still wait for another one or for the OS, but not for a Rewire.
+func can_pin(id: String) -> bool:
+	return Data.SKILLS.has(id) and rank(id) < Data.SKILLS[id][3] and rank(Data.fork_partner(id)) == 0
+
+
+## Pin an upgrade as the next goal, or take the pin off again. There is only one pin.
+func toggle_pin(id: String) -> bool:
+	if pin != id and not can_pin(id):
+		return false
+	pin = "" if pin == id else id
+	return true
+
+
+## The upgrade to work toward: the pinned one, else the cheapest that can be bought, else the cheapest that lacks only its price.
+## "" when there is none.
+func goal() -> String:
+	if can_pin(pin):
+		return pin
+	var can := ready_upgrades()
+	if can.size():
+		return can[0]
+	var best := ""
+	for id: String in Data.SKILLS:
+		if gate(id) == "" and (best == "" or cost(id) < cost(best)):
+			best = id
+	return best
+
+
 func buy(id: String) -> bool:
 	if locked_reason(id) != "":
 		return false
@@ -191,6 +226,8 @@ func buy(id: String) -> bool:
 	watts -= cost(id)
 	chips -= chip_price
 	skills[id] = rank(id) + 1
+	if pin == id or not can_pin(pin):      # reached, or shut out by this choice
+		pin = ""
 	if cc:
 		cores -= cc
 		cores_changed.emit(cores, 0)
@@ -428,7 +465,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "city": city, "unlocked": unlocked,
+	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "pin": pin, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "hinted": hinted, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -514,6 +551,9 @@ func load_game() -> bool:
 	for id in d.skills:
 		if Data.SKILLS.has(id):
 			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
+	var goal_ = d.get("pin")      # older saves have none
+	if goal_ is String and can_pin(goal_):
+		pin = goal_
 	os = clampi(int(_amount(d.get("os"))), 1, Data.OS_TIERS.size())
 	for id in skills:      # older saves have no OS: they get the one their robots need, so Rewire takes nothing away
 		os = maxi(os, Data.os_for(id, skills[id]))
