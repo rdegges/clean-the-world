@@ -2618,6 +2618,69 @@ func _low_power() -> void:
 	await _frames(2)
 
 
+## The horn sounds once when the hopper fills, and again only after the load was below 90 %.
+func _full_hopper_moment() -> void:
+	var p: Player = main.player
+	var full := p.hopper_full
+	var heard := [0]
+	var hear := func(): heard[0] += 1
+	var fill := func(share: float):      # to this share of the hopper, one material
+		p.take_from_hopper(p.carried)
+		p.hopper[2] = p.capacity() * share
+		p.carried = p.hopper[2]
+		await _frames(3)
+	p.battery = Game.stat.battery
+	p.spawn_at(Vector3(18, 0, 13), 0)      # the open ground of the start, outside the ring
+	await fill.call(0.0)
+	full.filled.connect(hear)
+	await fill.call(.98)
+	_check("full hopper: silent and dark just below full", heard[0] == 0 and not full.on and not full._lamps[0].visible)
+	p.collect(2, p.capacity() * .03)
+	await _frames(3)
+	_check("full hopper: the piece that fills it sounds the horn and lights the lamps", heard[0] == 1 and full.on and full._lamps.all(func(m): return m.visible))
+	_check("full hopper: the load hops", p.rig._pile._hop < 1)
+	await _frames(20)
+	_check("full hopper: the horn sounds once", heard[0] == 1)
+	p.take_from_hopper(p.capacity() * .08)
+	await _frames(3)
+	var dark: bool = not full.on and not full._lamps[0].visible and not full._glow.visible
+	p.collect(2, p.capacity() * .1)
+	await _frames(3)
+	_check("full hopper: no second horn after a dip to 95 %", dark and full.on and heard[0] == 1)
+	p.take_from_hopper(p.capacity() * .2)
+	await _frames(3)
+	p.collect(2, p.capacity() * .25)
+	await _frames(3)
+	_check("full hopper: a new horn after a dip below 90 %", heard[0] == 2)
+	var red := range(5).all(func(t): return _tail_covered(t))
+	_check("full hopper: the lamps cover the tail lights of every hopper", red)
+	full.filled.disconnect(hear)
+	p.take_from_hopper(p.carried)
+	await _frames(3)
+
+
+## Does each blinking lamp of this hopper tier hide a red light of the model? Lights have a code above .5 in UV.y.
+func _tail_covered(tier: int) -> bool:
+	var model: Node3D = load(RobotParts.DIR + "hod_hopper_%d.glb" % tier).instantiate()
+	var parts := model.find_children("Hopper", "MeshInstance3D", true, false)
+	var ok := parts.size() == 1
+	if ok:
+		var a: Array = parts[0].mesh.surface_get_arrays(0)
+		for side in [-1, 1]:
+			var size: Vector3 = HopperFull.TAIL_SIZE[tier]
+			var box := AABB(HopperFull.TAIL[tier] * Vector3(side, 1, 1) - size * .5, size)
+			var near := box.grow(.04)
+			var seen := 0
+			for i in a[Mesh.ARRAY_VERTEX].size():
+				var v: Vector3 = a[Mesh.ARRAY_VERTEX][i]
+				if a[Mesh.ARRAY_TEX_UV][i].y > .5 and a[Mesh.ARRAY_TEX_UV][i].y < .75 and near.has_point(v):
+					seen += 1
+					ok = ok and v.z <= box.end.z and absf(v.x - box.get_center().x) <= size.x * .5 and absf(v.y - box.get_center().y) <= size.y * .5
+			ok = ok and seen > 0
+	model.free()
+	return ok
+
+
 func _way_home() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -4934,6 +4997,7 @@ func _run() -> void:
 	var opened: Array = Game.city_state().capsules.duplicate()
 	var hidden_left: int = places.size() - opened.size()
 	await _full_hopper_route()
+	await _full_hopper_moment()
 	# Loose scrap along the walk must not start an unloading trail in the charging tests.
 	var capacity: float = Game.stat.carry
 	Game.stat.carry = 1000000

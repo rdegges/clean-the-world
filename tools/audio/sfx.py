@@ -571,6 +571,21 @@ def _(r, i):
     return room(soft(mix(.6, (0, .8, thump(92, 46, .07)), (.13, .5, thump(80, 42, .06)), (0, .35, hum * swell)), 1.3), .08, .3)
 
 
+@sfx("hopper_full")
+def _(r, i):
+    # the load drops into place, then a short two-note horn (D and A) from the exhausts
+    d = .5
+    t = tt(d)
+    v = np.zeros(len(t))
+    for m, g in ((50, 1), (57, .8)):
+        p = 2 * np.pi * np.cumsum(note(m) * (1 - .05 * np.exp(-t / .03))) / SR
+        v += g * sum(np.sin(k * p + k) / k * np.exp(-(k * note(m) / 1500) ** 2) for k in range(1, 12))
+    v = norm(np.tanh(1.4 * norm(v))) * np.minimum(1, t / .025) * np.minimum(1, (d - t) / .12)
+    y = mix(1.1, (0, .9, thump(140, 48, .09)), (0, .6, plate(r, 190, 4200, 22, .35, .5, .6, .6)), (0, .35, click(r, 500, 5000, .006)),
+            (.09, .3, plate(r, 260, 4000, 12, .2, .3, .6, .6)), (.16, .65, v), (.16, .12, hiss(r, .6, 700, 3500, .03, .14)))
+    return room(soft(y, 1.3), .16, .6)
+
+
 @sfx("shutdown")
 def _(r, i):
     d = 3.4

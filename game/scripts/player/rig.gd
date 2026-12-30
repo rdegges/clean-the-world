@@ -145,6 +145,7 @@ func _build() -> void:
 	_pile = LoadPile.new()
 	parts.Hopper.add_child(_pile)
 	_pile.setup(parts.Load)
+	player.hopper_full.mount(parts.Hopper, tiers.hopper)
 	_shadows()
 	rebuilt.emit()
 
@@ -213,6 +214,11 @@ func eye_height() -> float:
 ## A piece of scrap landed in the hopper.
 func gulp() -> void:
 	_pile.gulp()
+
+
+## The whole load hops once, as if it dropped into place.
+func bounce_load() -> void:
+	_pile.hop()
 
 
 func hopper_pos() -> Vector3:
@@ -488,6 +494,7 @@ func _process(dt: float) -> void:
 	if _pile.visible:
 		var acc := (p.velocity - _was) / maxf(dt, .004)
 		var side_g := acc.rotated(Vector3.UP, -body_yaw)
+		_pile.teeter = minf(gait, 1.0) if p.hopper_full.on else 0.0
 		_pile.update(dt, _load, p.hopper, Vector2(-side_g.x, -side_g.z).limit_length(14.0) * .10 + Vector2(sin(phase) * gait, 0), phase * 2.0)
 	_was = p.velocity
 	if un.armful:

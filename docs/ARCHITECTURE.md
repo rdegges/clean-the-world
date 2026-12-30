@@ -150,6 +150,13 @@ stick slows down over a small item, and `AimHelp.item` is a piece just out of re
 reach comes first, unless the aim clearly misses it and the reticle is on a small piece behind it. `AimHelp.target()` is what the next punch
 goes for. `Player.aim_item` stays separate and is always within reach.
 
+## Full hopper
+
+`player/hopper_full.gd` watches the load. `on` is true while the hopper is full: the tail lights blink amber, the top pieces of `LoadPile` rock
+with each step and the home icon of the compass pulses. The hop, the horn and the rumble come once, at the change to full, and again only after
+the load was below 90 %. Its lamps sit on the red tail lights of `tools/blender/robots.py`, so a hopper model that moves them needs new
+numbers in `TAIL`; `tools/smoke` checks that they match.
+
 ## Way home
 
 When the battery is low, `player/way_home.gd` lays decals of light along the way to the nearest charging ring. `player/way_finder.gd`
