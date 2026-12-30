@@ -1,7 +1,8 @@
 class_name Reclaimer
 extends Node3D
 ## The recycling press at the end of the line: drums chew what the belt brings, the ram stamps, bales slide into the furnace and
-## become power. Robots bring blocks to one of its two hearths. Only for show. CityWorld keeps the books.
+## become power. Robots bring blocks to one of its two hearths. A chain of presses on the beat at the Drop-off machine heats it up.
+## Only for show. CityWorld keeps the books.
 
 signal burned(text: String)
 
@@ -12,8 +13,13 @@ const MOUTH := Vector3(-.6, 1.55, -1.25)
 const AT := Vector3(.6, 0, 7.25)             ## in the yard, so that the mouth is at the end of the belt
 const HEARTHS: Array[Vector3] = [Vector3(-3.2, 0, -2.5), Vector3(2.0, 0, -2.5)]      ## stand on one of these plates to burn a block, on either side of the belt
 const HEARTH_R := 1.25
+const STACK := Vector3(.3, 6.35, 1.3)        ## top of the chimney, which shows above the Drop-off machine
+const HEATS := 4.0                           ## full heats per second on the way up
+const COOLS := .2                            ## after a load, which rides here for about as long
+const VENTS := 1.0                           ## after a missed beat
 
 var world: CityWorld
+var heat := 0.0                              ## 0 as always .. 1 a whole load on the beat, see Unloader.heat()
 var busy := false                            ## something is being pressed
 var _p := {}
 var _run := 0.0                              ## 0 still .. 1 full speed
@@ -30,6 +36,12 @@ var _meals: Array[Dictionary] = []
 var _body: Node3D
 var _guides: Array[MeshInstance3D] = []      ## light up while somebody carries a block
 var _guide := 0.0
+var _vented := false                         ## a beat was missed, so it cools fast
+var _flare := 0.0                            ## of the flame from the chimney: 1 begins, 0 is over
+var _embers: GPUParticles3D
+var _flame: GPUParticles3D
+var _steam: GPUParticles3D
+var _glow: OmniLight3D                       ## at the top of the chimney
 
 
 func _ready() -> void:
@@ -49,6 +61,17 @@ func _ready() -> void:
 	_feed_light.omni_range = 3.2
 	_feed_light.light_energy = 0
 	add_child(_feed_light)
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1, .5, .16)
+	_glow.omni_range = 9.0
+	_glow.position = STACK + Vector3(0, .6, 0)
+	_glow.visible = false
+	add_child(_glow)
+	var smoke := Fx.smoke_texture()
+	_embers = _from_stack(Fx._particles(70, 1.5, Fx.dot_texture(), Color(1, .5, .14), .24, 7.0, Vector3(.5, -1.2, 0), .8, true, false), 24, 0)
+	_embers.one_shot = false
+	_flame = _from_stack(Fx._particles(44, .8, smoke, Color(1, .42, .1, .9), 1.8, 10.0, Vector3(0, 2.0, 0), 3.0, true, true), 9, .45)
+	_steam = _from_stack(Fx._particles(20, 1.6, smoke, Color(.82, .85, .88, .55), 1.3, 4.5, Vector3(.4, .8, 0), 2.0, false, true), 26, .5)
 	for at in HEARTHS:
 		var spot := to_global(at)
 		at.y = world.height_at(spot.x, spot.z) - position.y
@@ -67,6 +90,15 @@ func _ready() -> void:
 		guide.visible = false
 		add_child(guide)
 		_guides.append(guide)
+
+
+func _from_stack(g: GPUParticles3D, spread: float, burst: float) -> GPUParticles3D:
+	g.explosiveness = burst
+	g.process_material.spread = spread
+	g.process_material.emission_sphere_radius = .16
+	g.position = STACK
+	add_child(g)
+	return g
 
 
 ## Does something of this size stand at a hearth?
@@ -110,6 +142,26 @@ func stamp() -> void:
 	_jolt = 1.0
 
 
+## A press on the beat at the Drop-off machine. to: the heat it leads to. At 1 a flame shoots out of the chimney.
+func stoke(to: float) -> void:
+	stamp()
+	if to < 1.0:
+		return
+	_flare = 1.0
+	_flame.restart()
+	Sfx.play_at("slam", to_global(STACK), 2, .8)
+	for p in world.players:
+		if p.near_base:
+			p.cam.kick(.10)
+
+
+## A beat was missed: steam, and the heat is gone within a second.
+func vent() -> void:
+	_vented = true
+	_steam.restart()
+	Sfx.play_at("fuse", to_global(STACK), -4, .7)
+
+
 ## Press a bale of material m. value is the text shown when it burns, amount 0..1 is its size.
 func bale(m: int, amount: float, value: String) -> void:
 	if _bales.size() > 5:
@@ -134,16 +186,27 @@ func _process(dt: float) -> void:
 		for g in _guides:
 			g.visible = _guide > 0
 			g.set_instance_shader_parameter("glow", _guide)
-	_run = move_toward(_run, 1.0 if busy else 0.0, dt * (2.2 if busy else .7))
+	var goal := 0.0
+	for p in world.players:
+		goal = maxf(goal, p.unloader.heat())
+	_vented = _vented and heat > goal
+	heat = move_toward(heat, goal, dt * (HEATS if goal > heat else VENTS if _vented else COOLS))
+	_flare = move_toward(_flare, 0.0, dt * 1.3)
+	_embers.emitting = heat > 0
+	_embers.amount_ratio = maxf(.05, heat)
+	_glow.visible = heat > 0 or _flare > 0
+	_glow.light_energy = 4.0 * heat + 16.0 * _flare
+	var drive := 1.0 if busy else heat
+	_run = move_toward(_run, drive, dt * (2.2 if drive > _run else .7))
 	_chew = move_toward(_chew, 0.0, dt * 1.6)
-	_turn += dt * _run * 3.4 * (1.0 - _chew * .55)          # the drums labour when they bite
+	_turn += dt * _run * 3.4 * (1.0 + heat * .8) * (1.0 - _chew * .55)          # the drums labour when they bite
 	_p.DrumA.rotation.x = _turn
 	_p.DrumB.rotation.x = -_turn
 	_feed_light.position = MOUTH.lerp(DOOR, 1.0 - _jolt) + Vector3(0, .24, -.65)
 	_feed_light.light_energy = 4.0 * _jolt
 	_feed_light.visible = _jolt > 0
 	_jolt = move_toward(_jolt, 0.0, dt * 3.0)
-	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * (.012 * _jolt + .004 * _chew)
+	_body.position = Vector3(sin(_turn * 31.0), sin(_turn * 23.0 + 1.0) * .6, 0) * (.012 * _jolt + .004 * _chew + .02 * heat)
 	for i in range(_meals.size() - 1, -1, -1):
 		var q := _meals[i]
 		q.t += dt * (.8 + _run)
@@ -161,7 +224,7 @@ func _process(dt: float) -> void:
 	_p.Wheel.rotation.x += dt * _run * 5.0
 	if _stamp or _run > .5:
 		var was := _ram
-		_ram += dt * 1.25
+		_ram += dt * 1.25 * (1.0 + heat)
 		if was < .24 and _ram >= .24:
 			Sfx.play_at("bale_done", to_global(Vector3(-.6, 3, 0)), -11, .8)
 			world.fx._fire("dust", to_global(Vector3(-.6, 3.1, .5)), .8)
@@ -173,7 +236,7 @@ func _process(dt: float) -> void:
 			_stamp = false
 	var k := _ram / .24 if _ram < .24 else 1.0 - smoothstep(.34, 1.0, _ram)
 	_p.Ram.position.y = _ram_y - .26 * k * k
-	var glow := .35 + _run * .5 + sin(Time.get_ticks_msec() * .013) * .08 + sin(Time.get_ticks_msec() * .031) * .06
+	var glow := .35 + _run * .5 + heat * 5.0 + sin(Time.get_ticks_msec() * .013) * .08 + sin(Time.get_ticks_msec() * .031) * .06
 	for i in range(_bales.size() - 1, -1, -1):
 		var b := _bales[i]
 		b.t += dt
