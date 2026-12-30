@@ -2,6 +2,18 @@
 
 Why the project is built the way it is. The [decision log](#decision-log) lists every decision with its date. The sections before it explain the larger ones, newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
+## One continuous Portland (planned)
+
+The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portland.md). None of it is built yet.
+
+**Saves from before the large map reset.** They come from test versions only. A conversion would need code and tests for a format that nobody else uses, and the five old districts do not fit into a city of true scale. The save gets a new schema number, and an older file starts a new game.
+
+**A save names trash by its place in the world, not by its number in a list.** Today, one more item anywhere moves all numbers after it, so each change to the city risks every save. The new name is a cell of 32 m counted from a fixed point on Earth, a patch of trash, and a slot in that patch. A touched cell remembers its patch, and slots are never used again. So the map can grow, chunks can change their size, and districts can be added, while saves stay valid.
+
+**OpenStreetMap numbers are not used as names.** They change when somebody edits the map there.
+
+**All processing happens at one base.** Trucks bring the scrap, first by hand and later by themselves. A place to unload in each district would make the base and the way there unimportant. That is why Relay Pads will no longer unload.
+
 ## Drop-off machine and yard
 
 **The base is a line: Drop-off, Conveyor, Sorter and machines, Reclaimer.** Until v0.38 you unloaded into the Reclaimer, and the sorting line stood beside it. The machine that burns scrap was therefore both the first and the last stop. Now each part has one job, and scrap passes them in this order:

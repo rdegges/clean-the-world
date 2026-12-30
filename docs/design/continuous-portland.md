@@ -1,43 +1,49 @@
 # One continuous Portland
 
-**Status:** proposed, second version. The first version was a map of 768 m that stayed in memory. This one is a city of 50 km² that streams. This page is the plan. No code for it exists yet.
+**Status:** proposed, third version. This page is the plan. No code for it exists yet.
 
-Portland becomes one large map that you cross without a loading screen, like the city of an open-world game. The river, the bridges, the street grid, the hills and the landmarks are where a local expects them.
+Portland becomes one large map that you cross without a loading screen, like the city of an open-world game. The river, the bridges, the street grid, the hills and the landmarks are where a local expects them. Trash lies almost everywhere, and every neighborhood still looks like itself.
 
 ## Scale
 
-**The map has the true scale, 1 : 1. It is 6,144 m from west to east and 8,192 m from north to south.** That is 50 km² with the river. Players estimate the land of [GTA V at 50 km² and of GTA VI at 83 km²](https://waypost.gg/gta-6/map-size).
+**The map has the true scale, 1 : 1. It is 14,848 m from west to east and 12,800 m from north to south.** That is 190 km² with the river and the hills. Players estimate the whole map of [GTA VI at 175 km²](https://gta-6-map.com/guides/map-size), and the land of [GTA V at 50 km²](https://waypost.gg/gta-6/map-size).
 
-| | Today | First version of this plan | Now |
+| | Today | Second version of this plan | Now |
 |---|---|---|---|
-| Size | 132 × 206 m | 768 × 768 m | 6,144 × 8,192 m |
-| Scale | about 1 : 9 along the river | 1 : 4.5 to 1 : 9 | 1 : 1 |
-| Sprint across, west to east (6.7 m/s) | 20 s | 2 min | 15 min |
-| Drive across, north to south (25 m/s) | | | 5.5 min |
+| Size | 132 × 206 m | 6,144 × 8,192 m | 14,848 × 12,800 m |
+| Area | 0.03 km² | 50 km² | 190 km² |
+| Chunks of 128 m | | 3,072 | 11,600 |
+| Buildings in the map data | | 29,026 | 146,946 |
 
-The area runs from latitude 45.4795 to 45.5532 and from longitude −122.7220 to −122.6432. It holds the West Hills with Washington Park, the Pearl, Downtown and South Waterfront. East of the river are the Rose Quarter, the Central Eastside and Ladd's Addition. Every bridge from Fremont to Ross Island is on it.
+The area runs from latitude 45.479 to 45.594 and from longitude −122.775 to −122.585. **St. Johns with its bridge and Mount Tabor are in it from the start.** So are Forest Park, the West Hills, Swan Island, Laurelhurst and the center. Sellwood lies just outside in the south.
 
-Why this size:
+At 1 : 1, the real street plan is the level. A shortened city needs streets that are bent and houses that are left out by hand. HOD-7 is also made for real street widths, doors and cars.
 
-- **Map data fits without distortion.** A shortened city needs streets that are bent and houses that are left out by hand. At 1 : 1, the real street plan is the level.
-- **The robot fits.** HOD-7 is made for real street widths, doors and cars.
-- **Numbers stay exact enough.** Godot recommends at most [4,096 m from the origin](https://docs.godotengine.org/en/stable/tutorials/physics/large_world_coordinates.html) for a first-person game in single precision. This game has a first-person view. With the origin in the middle, the map uses exactly that range. No custom engine build is necessary.
+**What the larger area costs:**
 
-Mount Tabor, Laurelhurst Park, the St. Johns Bridge and the Sellwood Bridge lie outside. Chunks store positions relative to themselves, so the map can grow later. Beyond 4,096 m, the world must move its origin with the player.
+| | Effect |
+|---|---|
+| **Frame time** | Almost none. The rings around the player hold as much as before. Only the far city grows, from 192 to 725 tiles |
+| **Exact positions** | New work. The corners are 7.4 km from the middle. Godot recommends at most [4,096 m from the origin](https://docs.godotengine.org/en/stable/tutorials/physics/large_world_coordinates.html) for a first-person game. So the origin moves with the player |
+| **Installed size** | About 3.5 GB by a rough estimate, and the limit goes from 2.5 to 5 GB |
+| **Bake time** | Almost four times as many chunks. CI bakes only those that changed, and the whole city runs apart from pull requests |
+| **Handmade content** | The largest cost. Data and rules make streets, houses and trash. Landmarks, stories and camera flights need hands |
+
+**Moving origin.** When the player is more than 2 km from the origin, the whole loaded world moves back by whole chunks in one frame. Saves and chunks store places relative to a fixed point, so nothing in them changes. Shaders that read the healing map get the offset.
 
 ## Where the geography comes from
 
-**Decision: OpenStreetMap for streets, water, parks, rails and building outlines. USGS elevation for the ground.** Drawing 50 km² by hand is not practical.
+**Decision: OpenStreetMap for streets, water, parks, rails and building outlines. USGS elevation for the ground.** Drawing 190 km² by hand is not practical.
 
 On 30 December 2026, OpenStreetMap had this in the area:
 
 | Data | Count |
 |---|---|
-| Buildings | 29,026 |
-| Buildings with a number of floors | 19,494 |
-| Buildings with a height | 11,215 |
-| Street segments for cars | 6,134 |
-| Parks | 65 |
+| Buildings | 146,946 |
+| Buildings with a number of floors | 117,998 |
+| Buildings with a height | 86,873 |
+| Street segments for cars | 14,849 |
+| Parks | 147 |
 
 A building without a height gets one from its type and its neighbors. The [USGS elevation data](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services) is free of restrictions. Building outlines of the City of Portland are the fallback.
 
@@ -57,7 +63,7 @@ A frame costs what is near the player, not what is in the city. No system may lo
 
 ### Baked chunks
 
-The city is a grid of 48 × 64 chunks of 128 m. A script in `tools/` bakes each chunk before release: ground, streets, houses, props, trash and collision shapes. The game generates nothing while you play. It only reads chunks.
+The city is a grid of 116 × 100 chunks of 128 m. A script in `tools/` bakes each chunk before release: ground, streets, houses, props, trash and collision shapes. The game generates nothing while you play. It only reads chunks.
 
 128 m is the compromise. The densest chunk stays small enough to load in pieces, and few chunks change when you cross a border.
 
@@ -69,10 +75,12 @@ Distances are from the player to the nearest edge of a chunk. The gap between lo
 
 | Ring | Load | Unload | Unit | What it holds |
 |---|---|---|---|---|
-| **Live** | 160 m | 224 m | about 11 chunks | Each piece of trash, physics, helper robots, animals, fine healing |
-| **Near** | 384 m | 480 m | about 41 chunks | Full houses, street props, trees, large wrecks, heaps as one mesh |
+| **Live** | 160 m | 224 m | about 11 chunks | The data of each piece of trash, physics, helper robots, animals, fine healing |
+| **Near** | 384 m | 480 m | about 41 chunks | Full houses, street props, trees, large wrecks, trash as a carpet |
 | **Mid** | 1,280 m | 1,536 m | about 100 tiles of 256 m | Merged houses with simple fronts, coarse ground, tree groups as cards |
-| **Far** | always in memory | never | 192 tiles of 512 m | House shapes, hills, river, bridges, landmarks as simple meshes |
+| **Far** | always in memory | never | 725 tiles of 512 m | House shapes, hills, river, bridges, landmarks as simple meshes |
+
+Inside the live ring, trash is drawn piece by piece only up to 96 m. See [Trash](#trash).
 
 ### Detail levels
 
@@ -80,7 +88,7 @@ Distances are from the player to the nearest edge of a chunk. The gap between lo
 |---|---|---|---|---|
 | Ground | 1 m grid | 2 m | 8 m | 32 m |
 | Houses | Full, with ruin and rebuild | Full | One mesh and material for each tile | Boxes with a window pattern, about 3,000 triangles for each tile |
-| Trash | Items | Heap mesh, and items of the two largest tiers | Heap mesh in three stages: full, half, gone | Color from the healing map |
+| Trash | Items up to 96 m, then carpet | Carpet, and items of the two largest tiers | Coarse carpet | Color and roughness of the ground |
 | Trees | Full | Fewer leaves | Cards | Color of the ground |
 
 Landmarks and bridges have their own far mesh, because they are how you find your way. Fog and rain cover the change from mid to far. The far city is the skyline, so the separate backdrop of today goes away.
@@ -100,60 +108,178 @@ If the collision of a chunk is not ready, a vehicle slows down before the border
 
 ### Trash
 
-The waterfront of today has about 23,000 items on 0.03 km². The same density everywhere would be about 42 million items, which nobody can clean. So trash comes in two forms:
+**Trash is dense in most places, but not everywhere the same.** Today's waterfront has 0.85 items on each square meter. Four classes set the amount on open ground, which means not under houses:
 
-- **Cleanup sites:** heaps and wrecks at squares, parks, crossings and landmarks. A chunk with a site has at most 2,000 items. A district has about 5,000, as many as today.
-- **Street litter:** 200 to 400 items in other chunks, and wrecks that block a street or a bridge.
+| Class | Items per m² | Where |
+|---|---|---|
+| **Heavy** | 0.85, as today | Waterfront, Downtown, squares, freeways, rail yards, the ends of bridges |
+| **Dense** | 0.50 | Most streets, yards and parking lots |
+| **Medium** | 0.25 | Quiet residential streets, parks, the slopes of Mount Tabor |
+| **Light** | 0.05 | Forest Park, the steep West Hills, the river banks |
 
-You restore a district when you clear 90 % of its sites. Then the healing runs through all of its streets and takes the litter with it. About 24 districts make about five times the cleaning of today.
+A typical chunk has about 5,000 items, and none has more than 14,000. The whole city has about 50 million. This is an estimate, and the first bake gives the number.
 
-About 11 live chunks hold at most 22,000 items, which is what the game handles today.
+**Trash patches make this possible.** Nobody can place or store 50 million single items. A patch is a square of 32 m with a baked pile. Each neighborhood has its own set of about 40 patches, about 1,000 in all.
+
+- A chunk names 16 patches with their rotation, and which items do not fit because of a house or a tree. That is about 1 KB. The heaps at landmarks are placed by hand. Each piece has a [permanent name](#permanent-names).
+- Items are sorted by place in the bake. So loading copies whole blocks and does no work for each item.
+- Up to 96 m, each piece is drawn and can be hit. Beyond that, the patch is one simple mesh, the carpet. All copies of a patch share it.
+- A carpet has 16 fields of 8 m. A field sinks away when its trash is gone, so the street that you cleared is also clear from far away.
+
+**What finishes a district.** With 50 million items, "clear 90 % of everything" can never be done. Each of about 36 districts has four to six **hearts**: a square, a main crossing, a park, the foot of a landmark. Together they hold about 8,000 items. Clear 90 % of them and the district is restored: the healing runs through all of its streets and takes the rest of its trash along. All other trash still pays, and it opens streets for trucks. The next city and later shifts need the same five districts as today.
+
+### Every neighborhood keeps its look
+
+The trash must not turn the city into one brown carpet. Four rules protect the look:
+
+- **Roofs, upper floors and landmarks stay free.** Heaps beside houses stay below the second floor. From each main street, at least one landmark is in view.
+- **The place shows through:** its houses, trees, street plan and ground come from the real map.
+- **The trash belongs to the place.** Each set of patches has its own things, its own heap shapes and one leading color.
+- **The amount changes along the way.** Narrow streets, open squares and clear views follow each other every 100 to 200 m.
+
+| Neighborhood | The place | Its trash |
+|---|---|---|
+| Waterfront and Old Town | Promenade, cherry trees, brick fronts | Today's mix, and sunken boats at the wall |
+| Downtown | Towers, short blocks, brick square | Office furniture, glass and scaffolds, in canyons between towers |
+| The Pearl | Warehouses, small parks | Crates, shop fittings, copper pipes |
+| Northwest industrial, Swan Island | Tanks, docks, ship cradles | Containers, pipes, ship plates |
+| Albina and the rail yards | Rails, silos | Freight cars, rails, cable drums |
+| Central Eastside | Low halls, viaducts | Pallets, drums, machines |
+| Ladd's Addition, Laurelhurst | Diagonal streets, old trees, porches | Furniture, bicycles, garden things |
+| Mount Tabor | Volcano, reservoirs, firs | Fallen trees, and reservoirs full of plastic |
+| West Hills, Forest Park | Steep roads, forest | Little: cars off the road, landslides |
+| South Waterfront | Glass towers, tram | Facade parts, building machines |
+| St. Johns | Small main street, a tall green bridge with pointed towers | Cables, river barges, fishing gear |
 
 ### What happens to unloaded places
 
-Nothing ticks there. The game keeps a small record for each touched chunk, and works out the rest when you return.
+Nothing ticks there. The game keeps a small record for each touched place, and works out the rest when you return.
 
 | | While unloaded | When it loads again |
 |---|---|---|
-| **Broken trash** | One bit for each item of the chunk, about 250 bytes at most | The items are left out |
+| **Broken trash** | One bit for each item of a touched cell of 32 m, about 120 bytes at most. A clean cell is one flag | The items are left out |
 | **Falling trash** | Settles before the chunk unloads | Lies where it settled |
 | **Loose scrap** | Packed into bundles, as today when you leave a city | The bundles lie there |
-| **Healing** | One value for each 16 m cell of the whole city, 196,608 cells, always in memory | The fine map of 2 m cells is rebuilt from it. Growth is calculated from the time that passed |
-| **Helper robots and cranes** | A rate for each district: items for each minute, with the Watts they earn | The same number of items is gone, always in the same order |
+| **Healing** | One value for each 16 m cell of the whole city, 742,400 cells, always in memory | The fine map of 2 m cells is rebuilt from it. Growth is calculated from the time that passed |
+| **Helper robots and cranes** | A rate for each place: items for each minute | The same number of items is gone, always in the same order |
+| **Trucks on their own** | A position on a route, calculated from the clock | The truck stands or drives where the clock says |
 | **District progress** | A counter for each district, never a sum over items | |
 
-The fine healing map covers 512 m around the player and moves along. The far city reads the coarse map, so a restored district is green from the hills.
+The fine healing map covers 512 m around the player and moves along. The far city reads the coarse map, so a restored district is green from Mount Tabor.
 
-## Getting around
+## The base
 
-On foot, 50 km² is too large. Four ways of travel come in this order:
+**There is one base, in the middle of the city. All machines and all processing are there. There are no depots in the districts.**
 
-1. **On foot:** 4.3 m/s, and 6.7 m/s in a sprint. This stays right for one district.
-2. **The hauler:** an electric salvage truck that you repair in the first district. It drives at up to 25 m/s and carries several loads. It rolls over small trash, but heaps and wrecks stop it. So a street that you clear is a road that you gain.
-3. **Relay Pads:** fast travel between restored districts, as today.
-4. **City transit, later:** the light rail returns when the districts along it are restored. The aerial tram and a river boat follow.
+**It stands in Waterfront Park, just south of the Burnside Bridge.** That is 1.8 km from the exact middle of the map. Reasons:
 
-**Field depots.** Today, the base is the only place to unload. At this scale, that would be a drive after every few minutes of work. Each district gets one depot that pays the same for scrap and charges the battery. Machines, blocks, Chips and upgrades stay at the base, so it is still worth the trip.
+- **The roads meet there.** The river divides the city, so the best place is beside the bridges. Steel, Burnside, Morrison and Hawthorne Bridge are all within 1 km. The exact middle of the map is a hillside of houses and rails at the Fremont Bridge.
+- **It is open ground** in the real city, between the river and a wide street. The base and its trucks have room.
+- **It is the place of today.** The opening, the lessons and the first district stay where they are.
 
-The city map gets zoom levels and a marker that you can set. The compass shows districts within 1 km, and the marker.
+| From the base to | Straight line | By truck, about |
+|---|---|---|
+| Steel Bridge | 0.7 km | 40 s |
+| Laurelhurst Park | 3.5 km | 3 min |
+| Mount Tabor | 5.9 km | 5 min |
+| St. Johns | 10.2 km | 9 min |
 
-## Old saves
+The times count on cleared streets at 25 m/s, and on a way that is 1.3 times the straight line.
 
-**Every old save loads.** The bigger base that is under construction moves to its new place with everything in it.
+**The larger base of [#94](https://github.com/rdegges/clean-the-world/pull/94) is this base.** It needs no change for this plan. Its concrete of 19.2 × 19.2 m is placed from `CityDef.base` and moves as one piece. This plan adds a truck bay beside it, on the street side, next to the Drop-off machine. A truck tips its load into the same machine, so the conveyor, the lanes and the presses work as they do now.
 
-The five districts of today are real places that lie 1.4 km apart, from Salmon Street Springs to the Steel Bridge. Today they share 206 m. At true scale their trash cannot stay where it is, so the pieces cannot keep their numbers. The save is converted once:
+## Hauling and getting around
 
-| Kept exactly | Converted |
+On foot, HOD-7 walks at 4.3 m/s and sprints at 6.7 m/s. That is right for one neighborhood, and too slow for a city.
+
+### The truck loop
+
+1. **Fill.** You break trash as today. When your hopper is full, you empty it into the truck beside you. Helper robots do the same. A truck holds about 20 hoppers.
+2. **Drive.** You take the truck to the base. It drives at up to 25 m/s on a clear street, and at about 8 m/s through small trash, which it pushes aside. Heaps and wrecks stop it.
+3. **Tip.** At the bay, the load goes into the Drop-off machine and through the conveyor.
+4. **Return** with an empty truck and new upgrades.
+
+**So a street that you clear is a road that you gain.** The main streets have a lane with only small trash, so you can always reach each neighborhood. The short way is often blocked.
+
+The truck also charges the battery, because the base can be far away. If HOD-7 runs flat, the winch pulls it to the truck, or to the base if that is nearer.
+
+### From driver to dispatcher
+
+A new branch of the upgrade web, **Fleet**, turns the work of your hands into work that runs by itself:
+
+| Step | What it brings |
 |---|---|
-| Watts, Cores, Chips, OS, upgrades, machines, stored blocks | A district that is partly clean keeps its share: 60 % clean stays 60 % clean, from the middle outward |
-| Restored districts, memories, species, opened time capsules, open shifts | Loose scrap is paid out at its value |
-| The way to the next city | HOD-7 starts at the base |
+| **Salvage truck** | You find a wreck near the base and repair it. You drive it yourself |
+| **Bed, motor, plow** | More load, more speed, and a plow that breaks larger trash |
+| **Autopilot** | The truck learns one route. You set a **pickup** in a cleared street, and it drives between there and the base |
+| **Dispatcher** | More trucks, each with a route that you draw on the city map |
+| **Loader** | Helper robots, and later cranes, fill a waiting truck by themselves |
 
-- The five districts keep their names and their order. All new districts start buried.
-- Later shifts and the next city need the same five districts as today. Nobody loses a shift that is open.
-- The old file is kept as a backup before the conversion.
-- If a later version changes the trash of a chunk, the same rule by share applies to that chunk alone.
-- CI loads saves of v0.43: a new game, one that is half done, a restored city, and a later shift.
+- A pickup is only a marker on the street. It holds the scrap that waits, and it processes and pays nothing.
+- An automatic truck needs a cleared street all the way. This is the reason to open routes to St. Johns or Mount Tabor.
+- Watts come when the truck tips its load at the base, not when it is filled.
+- Near a player, a truck really drives. Elsewhere, only the clock counts: length of the route, speed and load.
+
+Watts, prices and sizes of loads need play tests. The numbers here are a first guess.
+
+### Fast travel
+
+**Relay Pads move HOD-7, and not the scrap of the city.** A restored district has a pad, as today.
+
+- A pad charges and leads to the other pads and to the base.
+- **A pad no longer unloads.** Today it does, and that would be a depot in every district. The text of the upgrade changes with it.
+- You keep what is in your hopper when you travel. That is one load of 20 in a truck, so trucks stay the way to move a lot.
+- A truck cannot use a pad. It stays where you parked it. With Autopilot, you can call it to you.
+
+So the usual trip is: drive out, fill the truck, send it home, and travel to the next place by pad.
+
+Light rail, the aerial tram and a boat come later as rides with a view. The city map gets zoom levels, truck routes and a marker that you can set. The compass shows districts within 1 km, and the marker.
+
+### Split screen
+
+Two players stay within 300 m of each other, so their rings overlap. At 250 m, both see a warning, and at 300 m, neither can go farther out. A second seat in the truck and fast travel take both along.
+
+## Saves
+
+**Saves from before this map do not carry over.** They come from test versions only. There is no conversion and no code for the old format. The save file gets a new schema number. If the game finds a file with an older number, it starts a new game and says so once. Settings are in their own file and stay.
+
+**From then on, the map can grow and change without breaking a save.** Today a save marks trash by its place in one long list, so each change to the city moves the numbers. The new save names each thing by where it is in the world.
+
+### Permanent names
+
+| Thing | Its name | Example |
+|---|---|---|
+| **Place** | The number of a cell of 32 m, counted east and south from a fixed point on Earth | cell 23, 52 |
+| **Piece of trash** | Cell, patch, and slot in that patch | cell 23, 52, patch `oldtown_07`, slot 412 |
+| **Piece in a heap made by hand** | Name of the heap, and slot | `burnside_ramp`, slot 88 |
+| **District, heart, landmark, time capsule** | A short text, never a number in a list | `st_johns` |
+| **Street with a truck route** | The cells that the route passes | |
+
+The fixed point is latitude 45.5365, longitude −122.68. Cells go in all directions from it and can have negative numbers. So the map can grow on any side. Chunks are not part of a name, so their size and the streaming rings can change too.
+
+The rules that keep the names true:
+
+1. **The patch of a cell is chosen by a fixed seed** made from the cell number, its neighborhood and the shift. The same cell always gets the same patch.
+2. **A touched cell remembers its patch.** The save stores the name of the patch beside the bits of the slots that are gone. If a later version chooses another patch for that cell, the save keeps the old one.
+3. **Slots are never used again.** A patch can get new pieces at the end of its list, and a removed piece leaves an empty slot. A patch that changes more gets a new name, and the old one stays in the game.
+4. **The map only hides slots.** If a house in the map data moves, other pieces of the patch fit or do not fit. The number of a slot does not change.
+5. **A new district** starts buried where the player was not. Cells that were cleaned before stay clean.
+
+OpenStreetMap numbers are not used as names, because they change when somebody edits the map there.
+
+### What is in the file
+
+- The schema number, and the version of the game that wrote it
+- For each touched cell: patch and one bit for each slot, about 120 bytes at most. A clean cell is one flag
+- For each district: restored or not, and the count for its hearts
+- The coarse healing map, bundles, trucks and routes
+- Everything about the player and the base, as today
+
+Only cells that changed since the last save are packed again. The file can grow to several megabytes in a long game, so it is binary and written in a thread.
+
+If the schema must change after this, the new version has to read the old one. The reset happens once.
+
+**Tests in CI:** a list of all patches with their slots is in the repository, and a check refuses a change to a slot that exists. A second test makes a save, bakes the map again with more chunks, a moved house and a new district, and compares what is gone.
 
 ## Performance target
 
@@ -165,7 +291,7 @@ The bar is the Steam Machine: 6 cores of Zen 4, a GPU with 28 compute units, [8 
 |---|---|
 | Frame time, 99th percentile | 16.67 ms |
 | Frames above 16.67 ms | 2 for each minute at most |
-| Longest frame, with streaming | 25 ms |
+| Longest frame, with streaming and a move of the origin | 25 ms |
 | GPU time, 99th percentile | 14 ms |
 | Main thread, 99th percentile | 12 ms |
 | Streaming on the main thread | 2 ms (99th percentile), 4 ms at most |
@@ -175,9 +301,35 @@ The bar is the Steam Machine: 6 cores of Zen 4, a GPU with 28 compute units, [8 
 | Live chunks that are not ready within 64 m of the player | 0 |
 | Start of a saved game | 10 s |
 | Fast travel | 3 s |
-| Installed size | 2.5 GB |
+| Installed size | 5 GB |
 
-These are targets, not results. The repository has no recorded Steam Machine result for the game of today, so the first step is to measure it.
+**What dense trash changes.** The limits for time and memory stay. The amounts below keep trash inside them. Before, one live ring held at most 22,000 items. With dense trash, it holds four to seven times as many, so only the nearest are drawn one by one.
+
+| Trash | Typical | Limit |
+|---|---|---|
+| Items with data in the live ring | 55,000 | 150,000 |
+| Items drawn one by one, up to 96 m | 14,000 | 30,000 |
+| Large wrecks drawn beyond 96 m | 1,000 | 3,000 |
+| Carpet patches in the near ring | 450 | 700 |
+| Triangles of all carpets | 0.6 million | 1 million |
+| Memory for item data | 10 MB | 25 MB |
+| Video memory for all patches | 50 MB | 150 MB |
+
+The game of today has about 23,000 items in its whole city, so the limit for single pieces is a little above what it handles now.
+
+How a frame is divided:
+
+| GPU | ms | Main thread | ms |
+|---|---|---|---|
+| Single pieces of trash | 3.5 | Trash, physics and effects | 5 |
+| Trash carpets | 1.5 | Players, robots, trucks | 2 |
+| Ground, houses, props | 3.5 | Streaming | 2 |
+| Shadows | 2 | Drawing commands | 3 |
+| Light, reflections, smoothing | 3 | | |
+| Reserve | 0.5 | | |
+| **Sum** | **14** | **Sum** | **12** |
+
+If a part is over its limit, these are the steps, in this order: draw single pieces only up to 80 m, make carpets coarser, lower "heavy" from 0.85 to 0.7. The frame rate does not give way.
 
 ### How it is measured
 
@@ -185,15 +337,19 @@ These are targets, not results. The repository has no recorded Steam Machine res
 
 | Part | Length | What it tests |
 |---|---|---|
-| Walk along the waterfront | 60 s | Normal play |
+| Walk along the waterfront | 60 s | Normal play in heavy trash |
 | Break a large heap | 30 s | Physics and effects |
-| Drive over the Burnside Bridge, through Downtown and back, at 25 m/s | 120 s | Streaming at full speed |
+| Drive over the Burnside Bridge, through Downtown and back, at 25 m/s | 120 s | Streaming at full speed, densest chunks |
 | Turn around and drive back at once | 20 s | Loading in the wrong direction |
+| Push through a trashed street at 8 m/s | 30 s | Many breaks and streaming together |
+| Drive from Downtown to St. Johns | 8 min | Long way, change of neighborhoods, moves of the origin |
 | Four jumps by fast travel | 30 s | Loading from nothing |
-| Look over the city from a height | 20 s | Far city |
-| The drive again, five times | 10 min | Growth of memory |
+| Look over the city from Mount Tabor | 20 s | Far city |
+| The first drive again, five times | 10 min | Growth of memory |
 
-**The tool.** A new `tools/bench-steam-machine` does these steps over SSH:
+Until the map is there, the gray-box test runs the same route on simple shapes.
+
+**The tool.** A new `tools/bench-steam-machine` copies test builds to the Steam Machine and runs them, which is agreed. It does these steps over SSH:
 
 1. It builds the package with `tools/steam-machine` and copies it to a folder of its own. It does not touch the installed game or its saves.
 2. It starts the route in Game Mode with the frame limit off. It records the SteamOS build, driver, clock speeds and power mode.
@@ -206,66 +362,76 @@ These are targets, not results. The repository has no recorded Steam Machine res
 - GPU, main-thread and streaming time: 99th percentile and maximum
 - Draw calls and triangles: maximum
 - Memory from `/proc`, video memory from Godot and from the AMD driver: maximum
-- Chunks loaded, chunks late, megabytes read
+- Items loaded and drawn, chunks loaded, chunks late, megabytes read
 - Start time, fast travel time, package size
 
 The table shows the worst of the three warm runs beside the last merged result. A pull request that touches the world does not go in if it misses a limit. If the 99th percentile gets more than 5 % worse, the text must give the reason.
 
 CI has no such GPU. It checks what does not depend on one: items, triangles and bytes for each chunk against their limits, and a headless drive that counts late chunks. Numbers from another computer are marked as such and do not count.
 
-Split screen has no target yet, as today.
+Split screen has no target yet, as today. Because the players stay within 300 m, it loads at most twice the live ring.
 
 ## Phases
 
-### Phase 1: a streamed slice that you can play
+### Phase 1: the whole map, with one finished part
 
-**1,536 × 1,792 m, 168 chunks:** the waterfront from the Steel Bridge to the Hawthorne Bridge. Downtown is in it up to the brick square, and the Eastside along the river. It has four bridges and seven districts: the five of today, Downtown and the Central Eastside. The far city around it is complete, so the skyline is right from the start.
+The bake makes the whole city, so all 190 km² are there from the first version: ground, river, bridges, streets, houses, trash and the skyline. You can drive to St. Johns and up Mount Tabor.
+
+**The finished part is 1,536 × 1,792 m, 168 chunks:** the waterfront from the Steel Bridge to the Hawthorne Bridge. Downtown is in it up to the brick square, and the Eastside along the river. It has the base, four bridges and seven districts: the five of today, Downtown and the Central Eastside. Only here are landmarks, hearts, memories and camera flights complete.
 
 It comes in this order, each as its own pull request:
 
 1. **The benchmark route and its tool,** with a result for the game of today
-2. **A streaming test with gray boxes** at the full number of houses and items. **This is the gate:** it must meet the frame and streaming limits on the Steam Machine before anybody builds art for it
+2. **A streaming test with gray boxes** at the full number of houses and items, with a moving origin. **This is the gate:** it must meet the limits on the Steam Machine before anybody builds art for it
 3. **Map data,** the bake script, credits and attribution
 4. **Ground, river, streets and bridges,** streamed
 5. **Houses and the far city**
-6. **Trash, healing and saves** for each chunk, with the conversion of old saves
-7. **The hauler, field depots** and the larger city map
-8. **Landmarks and districts:** names, memories, time capsules and camera flights
+6. **Trash patches** and the looks of the first neighborhoods. The other neighborhoods get the closest set for now
+7. **Healing and the new save format** with permanent names. Older saves reset here
+8. **The truck,** the bay at the base, the first Fleet upgrades and the larger city map
+9. **Landmarks and districts** of the finished part
 
-The game of today stays playable on `main` until step 8. The new city is behind a developer switch until then.
+The game of today stays playable on `main` until step 9. The new city is behind a developer switch until then.
 
 ### After that
 
 | Phase | Content |
 |---|---|
-| **2. The central city** | The Pearl, Rose Quarter, South Waterfront and Ladd's Addition. All bridges. Cranes. Light rail |
-| **3. The whole map** | West Hills, Washington Park and the remaining neighborhoods, up to 50 km². Aerial tram and boat |
-| **4. The next city** | The same tools with another extract |
+| **2. Center and fleet** | The Pearl, Rose Quarter, South Waterfront, Ladd's Addition. Autopilot, Dispatcher and Loader. Cranes |
+| **3. East and north** | Laurelhurst and Mount Tabor, Albina, Swan Island and St. Johns. Light rail and boat |
+| **4. West** | West Hills, Washington Park, Forest Park. Aerial tram |
+| **5. The next city** | The same tools with another extract |
 
 ## What happens to #93
 
 [#93](https://github.com/rdegges/clean-the-world/pull/93) let a city be larger than 256 m. It is closed, because its base does not fit:
 
-- It samples the whole city when it loads and keeps every tile in memory. At this size, that is 50 million cells.
-- Its save format numbers the trash of one core and then of whole districts. Here, every chunk has its own record.
+- It samples the whole city when it loads and keeps every tile in memory. At this size, that is 190 million cells.
+- Its save format numbers the trash of one core and then of whole districts. Here, every place has its own permanent name.
 
 Some of its parts return, one chunk at a time: ground tiles, physics height maps, pile tops that meet at the seams, trash groups in sectors, and the way home. The unfinished map of 768 m is not published. Some of its landmark and bridge models can be used again after a change of size.
 
 ## Risks
 
-- **Adding chunks may be too slow in GDScript.** The gray-box test shows it early. The fallback is a small native extension for the loader and the trash.
+- **Loading dense trash may be too slow in GDScript.** The gray-box test shows it early. The fallback is a small native extension for the loader and the trash.
+- **The change from single pieces to carpet can be visible.** Dust, fog and large wrecks cover it, and pieces fade over 10 m.
+- **Patches can repeat.** 40 for each neighborhood, four rotations and the cuts around houses hide it. Heaps made by hand break it up.
+- **A map this large can feel empty of things to do.** Hearts, blocked routes and landmarks must give a reason to stop. The finished part is the test for this.
 - **Real data has gaps.** Heights are missing and bridges overlap. A list of corrections in the repository repairs them, and the far city gets a look from above for each release.
-- **Large can mean empty.** Sites, blocked streets and landmarks must give a reason to stop every 100 to 200 m. The slice is the test for this.
-- **Checking takes longer.** The bake must reuse unchanged chunks, or CI becomes too slow.
+- **The bake can take too long for CI.** Pull requests bake only changed chunks. The whole city runs at night and for releases.
 
-## Open decisions
+## Decisions
 
-| # | Question | Proposal |
-|---|---|---|
-| 1 | Is true scale with 50 km² right, or must Mount Tabor and St. Johns be in from the start? | 50 km². Growing later is possible |
-| 2 | Is it acceptable that a partly clean district keeps its share and not its exact pieces? | Yes. The alternative is a small copy of the old waterfront inside a city of true scale |
-| 3 | Trash at sites with light litter between them, or dense everywhere? | Sites |
-| 4 | A truck to drive, and a depot in each district? Today, the base is the only place to unload | Both. The scale needs them |
-| 5 | May the benchmark tool copy test builds to the Steam Machine and run them? | Yes, in a folder of its own. Without it, no result counts |
-| 6 | May two players in split screen go anywhere? That can double the streaming | They stay within 300 m of each other |
-| 7 | Is OpenStreetMap with its attribution on the title screen acceptable? | Yes |
+Randall decided these on 30 December 2026:
+
+| Question | Answer |
+|---|---|
+| Scale | The full map now, with Mount Tabor and St. Johns |
+| Trash | Dense in most places, not uniform, and each area keeps its own look |
+| Hauling | One central base for all processing. Trucks that you unlock, drive, and later automate. No depots |
+| Test builds on the Steam Machine | Yes, in a folder of their own |
+| Split screen | The players stay within 300 m of each other |
+| Old saves | They reset once. No conversion. New saves use permanent names, so the map can change later |
+| OpenStreetMap | Yes, with attribution on the title screen, in the README and in `THIRD_PARTY.md` |
+
+**Still open:** is a district restored when its hearts are 90 % clean? This question is new and follows from dense trash. With 50 million items, "everything" cannot be the rule. This plan assumes yes. The answer is needed before step 6 of phase 1.
