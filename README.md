@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.34).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.35).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). No machines are connected to it yet, so everything still becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
+Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). You can build a Composter beside it, which turns organics into bricks. Everything else becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
 
 ### Controls
 
@@ -88,7 +88,11 @@ The line beside the Reclaimer has a lane for each kind of scrap: organics, steel
 - **Half:** half of what the station catches goes to the machine. Every lane starts with this.
 - **Machine:** all that the station catches goes to the machine.
 
-What a station misses, and what a machine has no room for, burns for full Watts. The machines themselves come in a later version. Until then, every setting pays the same.
+What a station misses, and what a machine has no room for, burns for full Watts.
+
+**The Composter** is the first machine. Build it on the same screen for 400 W. It turns 20 units of organics into a compost brick in 20 seconds, and the bricks pile up on its rack. Biogas pays 25% of what the organics were worth when they came in, and the brick keeps the other 75%. You cannot burn bricks yet, so set the lane to **Burn** if you need the Watts now. When the rack is full, all organics burn. The other machines come in later versions.
+
+![The Composter beside the sorting line, with bricks on its rack](docs/img/composter.jpg)
 
 ### Photo mode
 

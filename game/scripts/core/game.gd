@@ -147,6 +147,24 @@ func buy(id: String) -> bool:
 	return true
 
 
+## "" when this machine of the compound can be built, else the reason.
+func build_reason(id: String) -> String:
+	if compound.machines.has(id):
+		return "BUILT"
+	if not Data.machines[id].has("cost"):
+		return "Not in this version"
+	return "" if watts >= Data.machines[id].cost else "Needs %s W" % fmt(Data.machines[id].cost)
+
+
+func build(id: String) -> bool:
+	if build_reason(id) != "":
+		return false
+	watts -= Data.machines[id].cost
+	compound.machines[id] = new_machine()
+	watts_changed.emit(watts, 0)
+	return true
+
+
 func respec() -> void:
 	var back := 0.0
 	for id in skills:
@@ -334,10 +352,22 @@ func save() -> void:
 	has_save = true
 
 
+## A machine that was just built. All Watts in it are what the scrap was worth when it came in:
+## {"buffer": {stream: units that wait}, "value": their Watts, "load": units in the running batch, "load_value": their Watts,
+## "batch": seconds into it, "blocks": [{"units", "watts"}], the oldest first}
+static func new_machine() -> Dictionary:
+	return {"buffer": {}, "value": 0.0, "load": 0.0, "load_value": 0.0, "batch": 0.0, "blocks": []}
+
+
+## A number from a save: 0 if it is broken or negative.
+static func _amount(v: Variant) -> float:
+	return maxf(0, v) if (v is float or v is int) and is_finite(v) else 0.0
+
+
 ## The state of the compound from a save, with defaults for all that is missing or broken:
 ## {"queue": units per material that wait for the Reclaimer, "owed": Watts pressed but not paid out yet,
 ## "lanes": {stream: a key of Data.LANE_SHARE},
-## "machines": {id: {"buffer": {stream: units}, "batch": seconds into the running batch}}, only those that are built}
+## "machines": {id: machine, see new_machine()}, only those that are built}
 static func clean_compound(saved: Variant) -> Dictionary:
 	var out := {"queue": [0.0, 0.0, 0.0, 0.0, 0.0], "owed": 0.0, "lanes": {}, "machines": {}}
 	for stream in Data.lanes:
@@ -357,11 +387,18 @@ static func clean_compound(saved: Variant) -> Dictionary:
 	if had is Dictionary:
 		for id in had:
 			if Data.machines.has(id) and had[id] is Dictionary:
-				out.machines[id] = {"buffer": {}, "batch": float(had[id].get("batch", 0))}
+				var made := new_machine()
+				out.machines[id] = made
+				for k in ["value", "load", "load_value", "batch"]:
+					made[k] = _amount(had[id].get(k))
+				var blocks = had[id].get("blocks")
+				for b in blocks if blocks is Array else []:
+					if b is Dictionary:
+						made.blocks.append({"units": _amount(b.get("units")), "watts": _amount(b.get("watts"))})
 				var buffer = had[id].get("buffer")
 				if buffer is Dictionary:
 					for stream in buffer:
-						out.machines[id].buffer[stream] = maxf(0, float(buffer[stream]))
+						made.buffer[stream] = _amount(buffer[stream])
 	return out
 
 

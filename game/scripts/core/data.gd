@@ -273,6 +273,8 @@ static func compound_problems(stations: Array, plant: Dictionary) -> Array[Strin
 			out.append("nothing feeds the %s" % id)
 		if id != "reclaimer" and (plant[id].batch <= 0 or plant[id].seconds <= 0 or plant[id].capacity < plant[id].batch):
 			out.append("%s cannot run a batch" % id)
+		if plant[id].has("cost") and (plant[id].cost <= 0 or plant[id].storage < 1 or plant[id].biogas < 0 or plant[id].biogas > 1):
+			out.append("%s cannot be built" % id)
 	return out
 
 

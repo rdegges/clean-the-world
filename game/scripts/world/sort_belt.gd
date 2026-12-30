@@ -20,6 +20,7 @@ const FLAP := Vector3(.05, .26, .5)
 
 var world: CityWorld
 var running := false
+var composter: Composter
 var pieces: Array[MeshInstance3D] = []
 var gates: Array[Dictionary] = []    ## one per lane, then the residue: {"stream", "state", "flap", "lamp", "z"}
 var _meshes := {}                    ## stream -> mesh of its pieces
@@ -70,6 +71,9 @@ func _ready() -> void:
 		pieces.append(n)
 	_show_gates(true, 0)
 	world.compound.fed.connect(_feed)
+	composter = Composter.new()
+	composter.line = self
+	add_child(composter)
 	# Two fixed walls, so that nobody walks through the line. The pieces have no bodies.
 	world.block(to_global(Vector3(X, .75, (START + END) * .5)), Vector3(1.3, 1.5, END - START), rotation_degrees.y)
 	world.block(to_global(Vector3(-3.4, .75, 1.6)), Vector3(2.0, 1.5, .6), rotation_degrees.y)
@@ -81,6 +85,15 @@ func offer(p: Player) -> Dictionary:
 	if Vector2(p.position.x - at.x, p.position.z - at.z).length() > DESK_R or absf(p.position.y - at.y) > 2.0:
 		return {}
 	return {"text": "Compound", "priority": PRIORITY, "at": at, "run": func(): world.compound_asked.emit()}
+
+
+## The material of a lamp that shows this state of Compound.
+func lamp(gate: int) -> Material:
+	return _lamps[gate]
+
+
+func gate_z(stream: String) -> float:
+	return _gate_of[stream].z
 
 
 func _feed(stream: String, u: float, taken: float) -> void:

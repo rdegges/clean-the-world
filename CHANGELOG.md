@@ -2,6 +2,19 @@
 
 Notable changes per release. Older releases are on the [releases page](https://github.com/rdegges/clean-the-world/releases).
 
+## v0.35.0
+
+The first machine you can build: the Composter-Digester. It turns organics into solid compost bricks.
+
+- **Added:** the Composter, for 400 W on the Compound screen. It stands between the sorting line and the Reclaimer, with a turning drum, a gas dome, a light and a rack.
+- **Added:** compost bricks. The Composter takes organics as the lane is set (Burn, Half or Machine), and turns 20 units into a brick in 20 seconds. Up to 120 units wait at its input, and 12 bricks fit on the rack.
+- **Added:** the Compound screen shows the input, the running batch, the bricks and the Watts they keep.
+- **Balance:** scrap keeps the price of the moment it enters the Composter. When a batch is done, biogas pays 25% of that price, and the brick keeps the other 75%. Bricks cannot be burned yet, so for now the Composter lowers your income while its rack fills. Without it, or with the lane on Burn, you earn exactly as many Watts as before.
+- **Changed:** the gate of the organics opens once the Composter is built. It shuts when the input or the rack is full, and all organics then burn for full Watts.
+- **Changed:** the save holds the Composter with its scrap, batch and bricks, which come along to other cities and shifts. Older saves load as before.
+
+![The Composter beside the sorting line, with bricks on its rack](docs/img/composter.jpg)
+
 ## v0.34.0
 
 The sorting line gets its stations and settings. There are still no machines, so it earns exactly as many Watts as before.

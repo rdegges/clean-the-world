@@ -5,11 +5,13 @@ extends VBoxContainer
 
 const WIDE := [370.0, 210.0, 130.0, 210.0, 350.0, 270.0]      ## of the columns
 const HEADS := ["Station", "Takes", "Catches", "Setting", "Machine", "Watts"]
+const BLOCKS := {"compost": "Compost bricks"}
 const STATUS := ["not built yet", "ready", "full"]             ## Compound.MISSING, OPEN, FULL
 
 var world: CityWorld
 var rows := {}                       ## stream -> its Button
 var _cells := {}                     ## stream -> [setting, machine, watts]
+var plants := {}                     ## id of a machine that can be built -> {"build": its Button, "info": Label, "books": Label}
 var _sum := UiKit.label("", 26)
 var _plan := UiKit.label("", 23, UiKit.DIM, "Medium")
 
@@ -26,6 +28,9 @@ func _init(w: CityWorld) -> void:
 	add_child(_line(["Residue", "Everything else", "100%", "", "Reclaimer: ready", "100% burned"], 23, UiKit.DIM))
 	add_child(_sum)
 	add_child(_plan)
+	for id in Data.machines:
+		if Data.machines[id].has("cost"):
+			_plant(id)
 	refresh()
 
 
@@ -62,6 +67,29 @@ func _row(s: String) -> void:
 	rows[s] = b
 
 
+## A machine: the button that builds it, or what is in it.
+func _plant(id: String) -> void:
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(_build.bind(id))
+	b.focus_entered.connect(func(): Sfx.play("ui_move", -16))
+	b.mouse_entered.connect(func(): if not b.disabled and not Controls.pad: b.grab_focus())
+	plants[id] = {"build": b, "info": UiKit.label("", 26, UiKit.LIFE.lightened(.15)), "books": UiKit.label("", 23, UiKit.DIM, "Medium")}
+	for n in plants[id].values():
+		add_child(n)
+
+
+func _build(id: String) -> void:
+	if not Game.build(id):
+		return
+	Sfx.play("ui_select", -8)
+	refresh()
+	for s in rows:      # its button is gone, so go on to the lane that feeds it
+		if Data.lanes[s].machine == id:
+			rows[s].grab_focus()
+			break
+
+
 ## Left and right belong to the setting here, so they must not move the focus.
 func _on_input(e: InputEvent, s: String, b: Button) -> void:
 	for a in [["ui_left", -1], ["ui_right", 1]]:
@@ -91,3 +119,26 @@ func refresh() -> void:
 	var now := roundi(c.routed(world.heal) * 100)
 	_sum.text = "Your scrap now:  %d%% of its Watts routed to machines, %d%% burned" % [now, 100 - now]
 	_plan.text = "With every machine built and ready, these settings would route %d%%." % roundi(c.routed(world.heal, true) * 100)
+	for id in plants:
+		_refresh_plant(id)
+
+
+func _refresh_plant(id: String) -> void:
+	var spec: Dictionary = Data.machines[id]
+	var blocks: String = BLOCKS[spec.product]
+	var b: Button = plants[id].build
+	var reason := Game.build_reason(id)
+	b.disabled = reason != ""
+	b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+	b.visible = not Game.compound.machines.has(id)
+	plants[id].info.visible = not b.visible
+	if b.visible:
+		b.text = "Build the %s for %s W" % [spec.name, Game.fmt(spec.cost)] + ("" if reason == "" else "      " + reason)
+		plants[id].books.text = "%d units become one block in %d s. Its biogas pays %d%% of their Watts, and the block keeps the rest. Blocks cannot be burned yet." % [
+			spec.batch, spec.seconds, roundi(spec.biogas * 100)]
+		return
+	var it: Dictionary = Game.compound.machines[id]
+	var c := world.compound
+	var batch := "%d of %d s" % [int(it.batch), spec.seconds] if it.load > 0 else "rack full" if c.stocked(id) else "waits for %d units" % spec.batch
+	plants[id].info.text = "%s:   Input %d / %d      Batch: %s      %s %d / %d" % [spec.name, int(c.held(id) + .001), spec.capacity, batch, blocks, it.blocks.size(), spec.storage]
+	plants[id].books.text = "The blocks keep %s W. They cannot be burned yet." % Game.fmt(c.stock(id))

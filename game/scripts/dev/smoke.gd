@@ -2476,6 +2476,13 @@ func _rally(p: Player) -> void:
 	p.denied.connect(hear)
 	var goal := -1
 	var stand := Vector3.ZERO
+	p.cam.third = false
+	p.cam.blend = 0
+	var aim := func(i: int) -> void:
+		var to := t.center(i) - p.cam.cam.global_position
+		p.cam.yaw = atan2(-to.x, -to.z)
+		p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	var finder := WayFinder.new(w)
 	for i in t.count:      # a wreck in plain view, out of reach of a punch
 		if goal >= 0:
 			break
@@ -2485,27 +2492,39 @@ func _rally(p: Player) -> void:
 			var from := t.pos[i] + Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 8) * (t.rad[i] + 12.0)
 			from.y = t.floor_height(from.x, from.z)
 			var eye := from + Vector3(0, 1.6, 0)
-			if not w.is_water(from.x, from.z) and absf(from.y - t.pos[i].y) < 1.0 and Rally.pick(w, eye, eye.direction_to(t.center(i)), 30) == i:
-				goal = i
-				stand = from
-				break
+			var back := from + (from - t.pos[i]).normalized() * 6.0      # where the bots will wait
+			# An open place: what lies close by would push the robot aside, or hang between it and the sky.
+			if w.is_water(from.x, from.z) or w.is_water(back.x, back.z) or not w.def.bounds.grow(-10).has_point(Vector2(back.x, back.z)) or not t.near(from, 3.5).is_empty() or absf(from.y - t.pos[i].y) >= 1.0 or Rally.pick(w, eye, eye.direction_to(t.center(i)), 30) != i:
+				continue
+			# The robot has grown with its upgrades, so what counts is the view from its own eyes.
+			p.battery = Game.stat.battery
+			p.spawn_at(from, 0)
+			for k in 40:
+				aim.call(i)
+				await _frames(1)
+			if not t.alive[i] or Vector2(p.position.x - from.x, p.position.z - from.z).length() > .1 or Rally.pick(w, p.cam.aim_from(), p.cam.aim_dir(), 40) != i:
+				continue
+			var mid := t.center(i)
+			finder.find_all(t, [back, mid + (from - t.pos[i]).normalized() * (Rally.AREA + 6.0)] as Array[Vector3], mid)      # the pickers start further out
+			await _until(func(): return not finder.busy(), 5)
+			if finder.busy() or finder.ways.any(func(way): return way.is_empty() or way.size() * WayFinder.STEP > 40):      # walled in
+				continue
+			goal = i
+			stand = from
+			break
+	finder.finish()
 	_check("rally: finds a wreck far out of reach of a punch", goal >= 0)
 	if goal < 0:
 		return
 	var eyes := stand + Vector3(0, 1.6, 0)
 	_check("rally: not beyond its range, and never the sky", Rally.pick(w, eyes, eyes.direction_to(t.center(goal)), 4) != goal and Rally.pick(w, eyes, Vector3.UP, 60) == -1)
-	p.cam.third = false
-	p.cam.blend = 0
-	p.spawn_at(stand, 0)
 	p.battery = Game.stat.battery
 	var hold := func(s: float) -> void:
 		for on in [false, true]:
 			_hold_button(JOY_BUTTON_LEFT_SHOULDER, on)
 			var from := Time.get_ticks_msec()
 			while Time.get_ticks_msec() - from < (s * 1000 if on else 100.0):
-				var to := t.center(goal) - p.cam.cam.global_position
-				p.cam.yaw = atan2(-to.x, -to.z)
-				p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+				aim.call(goal)
 				await _frames(1)
 		_hold_button(JOY_BUTTON_LEFT_SHOULDER, false)
 		await _frames(3)
@@ -2519,8 +2538,13 @@ func _rally(p: Player) -> void:
 	Game.stat.scan = 40.0
 	Game.stats_changed.emit()
 	var crew: Array = main.bots.bots.filter(func(b): return b.kind in ["breaker", "picker"])
+	var bin: float = Game.stat.bot_bin
+	Game.stat.bot_bin = 1e6      # a picker that fills its bin before the call would go home first
 	for b in crew:      # some way off, busy with their own things
 		b.position = stand + (stand - t.pos[goal]).normalized() * 6.0
+		b.amount = 0
+		b.load_.fill(0)
+		b.state = "seek"
 	t._marked.clear()
 	p.scan_cd = 0
 	await hold.call(.2)
@@ -2534,7 +2558,9 @@ func _rally(p: Player) -> void:
 		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
 	t.hp[goal] = 1e5      # it must outlast this check
 	await _until(func(): return crew.all(func(b): return b._rush == 0), 12)
-	_check("rally: they run there (%.1f s left)" % r.left, r.left > Rally.TIME - 9 and crew.all(func(b): return r.reached(b.position)))
+	# The first ones there may already be after scrap that lies around it.
+	_check("rally: they run there (%.1f s left)" % r.left, r.left > Rally.TIME - 9 and crew.all(func(b): return b._rush == 0 and b.position.distance_to(r.at) < r.size + Rally.AREA + 4))
+	Game.stat.bot_bin = bin
 	var breakers := crew.filter(func(b): return b.kind == "breaker")
 	var pickers := crew.filter(func(b): return b.kind == "picker")
 	await _until(func(): return r.left < Rally.TIME - 10, 10)
@@ -2651,7 +2677,7 @@ func _compound() -> void:
 	# The Reclaimer burns every unit for the plain price.
 	var c := Compound.new()
 	for m in 5:
-		c.route(m, load_[m])
+		c.route(m, load_[m], main.world.heal)
 	_check("compound: without machines all scrap goes to the Reclaimer", c.queue == load_ and is_equal_approx(c.queued, 19.25) and Data.lanes.keys().all(func(s): return c.gate(s) == Compound.MISSING))
 	var had := Game.watts
 	var pressed := 0.0
@@ -2668,19 +2694,20 @@ func _compound() -> void:
 	# What the next steps build on: a machine takes its share until it is full, and the rest rides on.
 	Game.compound = Game.clean_compound({"machines": {"foundry": {"buffer": {"steel": 100.0}}, "oven": {}}, "lanes": {"nonferrous": "machine"}})
 	c = Compound.new()
-	c.route(2, 10.0)      # 8 steel, 60% caught, half of it kept. 2 non-ferrous, 60% caught, all kept
+	c.route(2, 10.0, main.world.heal)      # 8 steel, 60% caught, half of it kept. 2 non-ferrous, 60% caught, all kept
 	var buffer: Dictionary = Game.compound.machines.foundry.buffer
 	_check("compound: magnet and eddy current split the metals", is_equal_approx(buffer.steel, 102.4) and is_equal_approx(buffer.nonferrous, 1.2) and is_equal_approx(c.queued, 6.4) and c.gate("steel") == Compound.OPEN)
 	Game.compound.lanes.steel = "burn"
 	Game.compound.lanes.nonferrous = "burn"
-	c.route(2, 10.0)
+	c.route(2, 10.0, main.world.heal)
 	_check("compound: Burn sends all to the Reclaimer, machine or not", is_equal_approx(c.held("foundry"), 103.6) and is_equal_approx(c.queued, 16.4) and c.gate("steel") == Compound.SHUT and c.routed(0.0) == 0)
 	Game.compound.lanes.steel = "machine"
-	c.route(2, 100.0)
+	c.route(2, 100.0, main.world.heal)
 	_check("compound: what a full machine cannot take goes to the Reclaimer", is_equal_approx(c.held("foundry"), 120) and is_equal_approx(c.queued, 100) and c.gate("steel") == Compound.FULL and c.gate("nonferrous") == Compound.SHUT)
 	_check("compound: a machine that no longer exists is left out", Game.compound.machines.keys() == ["foundry"])
 	Game.compound = Game.clean_compound({})
 	_lanes(load_, worth)
+	_composter()
 
 	# The line itself.
 	var w: CityWorld = main.world
@@ -2711,6 +2738,7 @@ func _compound() -> void:
 	_check("sorter: stands still while nobody is near, but counts", not line.running and line._belt.uv1_offset.y == still and _units(line._waiting.values()) == 0 and w.compound.queued > queued + 20)
 
 	await _belt_gates(line)
+	await _composter_stands(line)
 	await _compound_screen()
 	Game.compound.lanes.steel = "burn"
 	Game.compound.lanes.glass = "machine"
@@ -2751,6 +2779,9 @@ func _compound() -> void:
 		p.battery = Game.stat.battery
 		p.hopper = PackedFloat32Array([0, 0, p.capacity(), 0, 0])
 		p.carried = p.capacity()
+		Game.compound.machines.composter = _some_compost()
+		Game.compound.lanes.organics = "machine"
+		lanes.organics = "machine"
 		w.press_add_all(load_)
 		await _until(func(): return not p.unloader.flying.is_empty(), 8)
 		_check("%s: an armful is in the air" % how, p.unloader.flying.size() == 1)
@@ -2770,21 +2801,28 @@ func _compound() -> void:
 		_check("%s: the press pays all it holds (%.2f W, due %.2f)" % [how, Game.watts, due], absf(Game.watts - due) < .05)
 		_check("%s: every load waits in the city (%.2f units, was %.2f)" % [how, _bundled(), stays], absf(_bundled() - stays) < .1)
 		_check("%s: nothing is counted twice" % how, _units(Game.compound.queue) == 0 and Game.compound.owed == 0 and p.carried == 0)
+		var plant: Dictionary = Game.compound.machines.composter.duplicate(true)
+		_check("%s: the Composter took its share and keeps its bricks (%.2f units wait)" % [how, _units(plant.buffer.values())], _units(plant.buffer.values()) >= 8.79 and plant.load == 20 and plant.blocks.size() == 2)
 		var watts := Game.watts
 		await _until(func(): return not main._busy and main.state == ("title" if how == "quit" else "play") and main.player != null)
 		if how == "quit":
 			Game.new_game()
 			_check("quit: the save has it too", Game.load_game() and absf(_bundled() - stays) < .1 and absf(Game.watts - watts) < 1)
+			_check("quit: and the Composter as it was", _same_plant(Game.compound.machines.get("composter"), plant))
 			main._drop_world()
 			main.menus.play_continue.emit()
 			await _until(playing)
 		_check("%s: the lane settings stay" % how, Game.compound.lanes == lanes)
+		var after: Dictionary = Game.compound.machines.composter
+		_check("%s: the batch goes on where it was, and the bricks lie on the rack" % how, after.load == 20 and is_equal_approx(after.load_value, plant.load_value) and after.batch >= plant.batch - .001 and after.batch < 19
+			and is_equal_approx(main.world.compound.stock("composter"), 27.5) and main.world.sort_belt.composter.visible and _on_rack(main.world.sort_belt) == 2)
 		var there: float = _loose() + main.player.carried + main.world.compound.queued
 		for q in main.bots.bots:
 			there += _units(q.load_)
 		_check("%s: and it is there afterwards (%.2f)" % [how, there], absf(there - stays) < 1)
 
-	# Closing the window.
+	# Closing the window. Far from where the robot starts, or it would pick the load up in one of the next tests.
+	main.player.spawn_at(main.world.reclaimer.position + Vector3(0, 0, -70), 0)
 	main.player.hopper = load_.duplicate()
 	main.player.carried = 19.25
 	main.store(false)
@@ -2805,6 +2843,9 @@ func _compound() -> void:
 	for junk in [null, 5, {"queue": "x", "machines": []}, {"machines": {"foundry": 1}}, {"lanes": 3}, {"lanes": {"steel": 1, "glass": ["burn"], "gold": "burn"}}]:
 		if Game.clean_compound(junk) != Game.compound:
 			_check("compound: a broken entry %s loads as empty" % [junk], false)
+	for junk in [{}, {"buffer": 3, "value": "x", "load": [], "load_value": null, "batch": {}, "blocks": 7}, {"buffer": [], "value": -5, "batch": -1, "blocks": ["x", null]}]:
+		if Game.clean_compound({"machines": {"composter": junk}}).machines != {"composter": Game.new_machine()}:
+			_check("composter: a broken entry %s loads as an empty machine" % [junk], false)
 
 
 ## The split of the metals, and what the settings of the lanes pay.
@@ -2831,7 +2872,7 @@ func _lanes(load_: PackedFloat32Array, worth: Callable) -> void:
 			var fed := {}
 			c.fed.connect(func(s, u, _taken): fed[s] = fed.get(s, 0.0) + u)
 			for m in 5:
-				c.route(m, load_[m])
+				c.route(m, load_[m], main.world.heal)
 			var kept: float = Game.compound.machines.keys().reduce(func(a, id): return a + c.held(id), 0.0)
 			_check("compound: %s, machines %s: every unit is somewhere (%.4f burns, %.4f kept)" % [setting, built, c.queued, kept], absf(c.queued + kept - 19.25) < 1e-4 and absf(_units(fed.values()) - 19.25) < 1e-4
 				and is_equal_approx(kept, 19.25 * .6 * Data.LANE_SHARE[setting] if built else 0.0))
@@ -2848,6 +2889,155 @@ func _lanes(load_: PackedFloat32Array, worth: Callable) -> void:
 	Game.compound = Game.clean_compound({})
 
 
+## A Composter in the middle of its work.
+func _some_compost() -> Dictionary:
+	return {"buffer": {"organics": 7.0}, "value": 9.0, "load": 20.0, "load_value": 22.0, "batch": 1.5, "blocks": [{"units": 20.0, "watts": 12.5}, {"units": 20.0, "watts": 15.0}]}
+
+
+func _same_plant(a: Variant, b: Dictionary) -> bool:
+	return a is Dictionary and ["value", "load", "load_value", "batch"].all(func(k): return absf(a[k] - b[k]) < 1e-6) and absf(_units(a.buffer.values()) - _units(b.buffer.values())) < 1e-6 and a.blocks == b.blocks
+
+
+func _on_rack(line: SortBelt) -> int:
+	return line.composter.bricks.filter(func(n): return n.visible).size()
+
+
+## The Composter: no unit gets lost in it, and it never pays more than the fire.
+func _composter() -> void:
+	var heal: float = main.world.heal
+	var had := [Game.watts, Game.shift]
+	var spec: Dictionary = Data.machines.composter
+	var price: float = Game.unit_value("organics", heal)
+	# Units, and the Watts they were worth, wherever they are.
+	var units := func(c: Compound) -> float:
+		var it: Dictionary = Game.compound.machines.composter
+		return c.queued + c.held("composter") + it.load + it.blocks.reduce(func(a, b): return a + b.units, 0.0)
+	var kept := func(c: Compound) -> float:
+		var it: Dictionary = Game.compound.machines.composter
+		return it.value + it.load_value + c.stock("composter")
+	var fresh := func(setting: String) -> Compound:
+		Game.compound = Game.clean_compound({"lanes": {"organics": setting}, "machines": {"composter": {}}})
+		Game.watts = 0
+		return Compound.new()
+
+	Game.compound = Game.clean_compound({})
+	Game.watts = spec.cost - 1
+	_check("composter: cannot be built without the Watts", not Game.build("composter") and Game.watts == spec.cost - 1 and Game.compound.machines.is_empty())
+	Game.watts = spec.cost + 5
+	_check("composter: is built for its price, once", Game.build("composter") and Game.watts == 5 and not Game.build("composter") and Game.watts == 5 and Game.compound.machines.composter == Game.new_machine())
+	Game.watts = 1e9
+	_check("composter: the other machines cannot be built yet", not Game.build("foundry") and not Game.build("reclaimer") and Game.watts == 1e9)
+
+	# 100 units on each setting. The books must balance at every step.
+	var paid := {}
+	for setting in Data.LANE_SHARE:
+		var c: Compound = fresh.call(setting)
+		c.route(0, 100.0, heal)
+		var takes: float = 60.0 * Data.LANE_SHARE[setting]
+		_check("composter: %s sends it %d of 100 units" % [setting, takes], is_equal_approx(c.held("composter"), takes) and is_equal_approx(c.queued, 100 - takes) and c.gate("organics") == (Compound.SHUT if setting == "burn" else Compound.OPEN))
+		var astray := 0.0
+		for i in 80 * 4:      # 80 s, time for three batches
+			c.work(.25)
+			astray = maxf(astray, maxf(absf(units.call(c) - 100), absf(kept.call(c) + Game.watts - takes * price)))
+		var blocks: Array = Game.compound.machines.composter.blocks
+		_check("composter: %s: every unit and every Watt is somewhere, always (%f astray)" % [setting, astray], astray < 1e-6)
+		_check("composter: %s: makes %d bricks and keeps what is no full batch" % [setting, blocks.size()], blocks.size() == int(takes / 20) and is_equal_approx(c.held("composter"), fmod(takes, 20)))
+		_check("composter: %s: biogas pays its share" % setting, absf(Game.watts - blocks.size() * 20 * price * spec.biogas) < 1e-6)
+		c.settle(heal)
+		paid[setting] = [Game.watts, Game.watts + kept.call(c)]
+	_check("composter: Burn pays the Watts of the plain fire, and no setting beats it, even with all bricks burned %s" % paid, absf(paid.burn[0] - 100 * price) < 1e-6
+		and paid.half[0] < paid.burn[0] and paid.machine[0] < paid.half[0] and paid.values().all(func(p): return p[1] <= 100 * price + 1e-6))
+
+	# The timer.
+	var c: Compound = fresh.call("machine")
+	var it: Dictionary = Game.compound.machines.composter
+	c.route(0, 19.0 / .6, heal)
+	c.work(60)
+	_check("composter: does not start with less than a batch", it.load == 0 and it.batch == 0 and is_equal_approx(c.held("composter"), 19) and Game.watts == 0)
+	c.route(0, 2.0 / .6, heal)
+	c.work(19.5)
+	_check("composter: nothing comes out before the time is up", is_equal_approx(it.load, 20) and is_equal_approx(c.held("composter"), 1) and it.blocks.is_empty() and Game.watts == 0)
+	Game.compound.lanes.organics = "burn"
+	_check("composter: a started batch is not paid back", Game.watts == 0 and is_equal_approx(it.load, 20))
+	var told := []
+	c.finished.connect(func(id, gas): told.append([id, gas]))
+	c.work(.6)
+	_check("composter: then there is a brick", it.blocks.size() == 1 and it.load == 0 and is_equal_approx(it.blocks[0].units, 20) and is_equal_approx(it.blocks[0].watts, 20 * price * (1 - spec.biogas)) and told.size() == 1 and is_equal_approx(told[0][1], Game.watts))
+
+	# A full hopper, then a full rack.
+	c = fresh.call("machine")
+	it = Game.compound.machines.composter
+	c.route(0, 1000.0, heal)
+	_check("composter: a full input shuts the gate, and the rest burns", is_equal_approx(c.held("composter"), spec.capacity) and is_equal_approx(c.queued, 1000 - spec.capacity) and c.gate("organics") == Compound.FULL)
+	c.route(0, 50.0, heal)
+	_check("composter: then all of it burns", is_equal_approx(c.queued, 1050 - spec.capacity) and absf(units.call(c) - 1050) < 1e-6)
+	c.work(.1)
+	_check("composter: the next batch makes room again", c.gate("organics") == Compound.OPEN and is_equal_approx(c.room("composter"), 20))
+	for i in 400:
+		c.route(0, 10.0, heal)
+		c.work(5)
+	_check("composter: the rack fills up, and the machine stops", it.blocks.size() == spec.storage and it.load == 0 and c.gate("organics") == Compound.FULL and absf(units.call(c) - 5050) < 1e-5)
+	it.buffer.clear()
+	it.value = 0.0
+	var queued := c.queued
+	c.route(0, 10.0, heal)
+	c.work(100)
+	_check("composter: with a full rack all burns, even if the input is empty", is_equal_approx(c.queued, queued + 10) and c.held("composter") == 0 and it.blocks.size() == spec.storage and c.gate("organics") == Compound.FULL)
+
+	# Scrap from the first shift is worth no more in the second.
+	Game.shift = 1
+	c = fresh.call("machine")
+	it = Game.compound.machines.composter
+	price = Game.unit_value("organics", heal)
+	c.route(0, 50.0, heal)      # 30 units: one batch that runs, and 10 that wait
+	c.work(1)
+	Game.shift = 2
+	_check("composter: the second shift pays more for scrap", is_equal_approx(Game.unit_value("organics", heal), price * 6))
+	c.work(20)
+	_check("composter: but not for a batch from the first", is_equal_approx(c.stock("composter") + Game.watts, 20 * price) and is_equal_approx(it.value, 10 * price))
+	c.route(0, 10.0 / .6, heal)      # 10 more, at the new price
+	c.work(1)
+	c.work(20)
+	_check("composter: each unit in a mixed batch keeps its own price", is_equal_approx(c.stock("composter") + Game.watts, (20 + 10 + 10 * 6) * price))
+	Game.compound = Game.clean_compound({"machines": {"composter": _some_compost()}})
+	_check("composter: a save keeps all of it", _same_plant(Game.clean_compound(JSON.parse_string(JSON.stringify(Game.compound))).machines.composter, _some_compost()))
+	Game.watts = had[0]
+	Game.shift = had[1]
+	Game.compound = Game.clean_compound({})
+
+
+## The machine beside the line, and its gate.
+func _composter_stands(line: SortBelt) -> void:
+	var w: CityWorld = main.world
+	var it := line.composter
+	var gate: Dictionary = line.gates.filter(func(g): return g.stream == "organics")[0]
+	_check("composter: is not there before it is built", not it.visible and gate.state == Compound.MISSING)
+	_check("composter: has no bodies, and a brick for each place", it.find_children("*", "CollisionObject3D", true, false).is_empty() and it.bricks.size() == Data.machines.composter.storage)
+	Game.compound.machines.composter = Game.new_machine()
+	Game.compound.lanes.organics = "machine"
+	await _until(func(): return gate.flap.rotation.z < -1.8, 3)
+	_check("composter: stands there once it is built, with an open gate", it.visible and gate.state == Compound.OPEN and it.state == Composter.IDLE and _on_rack(line) == 0)
+	w.press_add(0, 50.0)
+	await _frames(3)
+	var turned := it._drum.rotation.z
+	await _frames(5)
+	_check("composter: its drum turns while a batch runs", it.state == Composter.RUNS and it._drum.rotation.z > turned and is_equal_approx(Game.compound.machines.composter.load, 20))
+	Game.compound.machines.composter.batch = Data.machines.composter.seconds - .01
+	await _frames(5)
+	_check("composter: a brick comes out", _on_rack(line) == 1 and Game.compound.machines.composter.blocks.size() == 1)
+	await _until(func(): return it._slide == 0, 3)
+	_check("composter: and slides onto the rack", it.bricks[0].position.is_equal_approx(it._place(0)))
+	while Game.compound.machines.composter.blocks.size() < it.bricks.size():
+		Game.compound.machines.composter.blocks.append({"units": 20.0, "watts": 15.0})
+	await _until(func(): return gate.flap.rotation.z == 0, 3)
+	var queued := w.compound.queued
+	w.press_add(0, 10.0)
+	_check("composter: a full rack stops it and shuts the gate, and organics burn", it.state == Composter.FULL and gate.state == Compound.FULL and gate.flap.rotation.z == 0 and _on_rack(line) == 12 and absf(w.compound.queued - queued - 10) < .001)
+	Game.compound.machines.erase("composter")
+	Game.compound.lanes.organics = "half"
+	await _frames(3)
+
+
 ## The gates follow the settings and the machines, and the pieces follow the gates.
 func _belt_gates(line: SortBelt) -> void:
 	var p: Player = main.player
@@ -2855,7 +3045,7 @@ func _belt_gates(line: SortBelt) -> void:
 	await _until(func(): return line.running, 3)
 	var steel: Dictionary = line.gates.filter(func(g): return g.stream == "steel")[0]
 	var angle := func(): return steel.flap.rotation.z
-	Game.compound.machines.foundry = {"buffer": {}, "batch": 0.0}
+	Game.compound.machines.foundry = Game.new_machine()
 	Game.compound.lanes.steel = "machine"
 	await _until(func(): return angle.call() < -1.8, 3)
 	_check("sorter: a gate opens to a machine with room", steel.state == Compound.OPEN and angle.call() < -1.8)
@@ -2907,10 +3097,30 @@ func _compound_screen() -> void:
 	await _key(KEY_DOWN)
 	await _key(KEY_RIGHT)
 	_check("compound screen: the arrow keys do the same", on.call("nonferrous") and Game.compound.lanes.nonferrous == "machine")
-	Game.compound.machines.foundry = {"buffer": {}, "batch": 0.0}
+	Game.compound.machines.foundry = Game.new_machine()
 	screen.refresh()
 	_check("compound screen: shows what a machine gets", shown.call("nonferrous") == ["<  MACHINE  >", "Foundry: ready", "60% routed, 40% burned"] and shown.call("steel")[2] == "0% routed, 100% burned")
 	Game.compound.machines.erase("foundry")
+	# Building the Composter.
+	var plant: Dictionary = screen.plants.composter
+	var watts := Game.watts
+	Game.watts = 10
+	screen.refresh()
+	_check("compound screen: without the Watts the Composter cannot be built", plant.build.visible and plant.build.disabled and "Needs 400 W" in plant.build.text and not plant.info.visible)
+	Game.watts = 450
+	screen.refresh()
+	screen.rows.ewaste.grab_focus()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("compound screen: with them, down leads to its button", plant.build.has_focus())
+	await _press(JOY_BUTTON_A)
+	_check("compound screen: A builds it, and leads to its lane", Game.watts == 50 and Game.compound.machines.has("composter") and on.call("organics") and not plant.build.visible
+		and shown.call("organics").slice(1) == ["Composter: ready", "30% routed, 70% burned"])
+	_check("compound screen: shows an empty Composter", plant.info.text == "Composter:   Input 0 / 120      Batch: waits for 20 units      Compost bricks 0 / 12")
+	Game.compound.machines.composter = _some_compost()
+	screen.refresh()
+	_check("compound screen: shows its input, batch and bricks", plant.info.text == "Composter:   Input 7 / 120      Batch: 1 of 20 s      Compost bricks 2 / 12" and "keep 27 W" in plant.books.text)
+	Game.compound.machines.erase("composter")
+	Game.watts = watts
 	p.dash_cd = 0
 	await _press(JOY_BUTTON_B)
 	_check("compound screen: B closes it", not menus.is_open() and not get_tree().paused and p.dash_cd <= 0)

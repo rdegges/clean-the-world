@@ -440,6 +440,7 @@ class Bot extends Node3D:
 			_hit_t = .2
 		else:
 			_stuck = 0
+			_rush = 0      # at work, so it has arrived, even if this lies a little away from the middle of the rally
 			var d := tf.pos[item] - position
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-8.0 * dt))
 			if called:
