@@ -9,6 +9,7 @@ const R := 34.0
 const GLOW := Color(1, .74, .34)
 const HUB := "os"                ## the node in the middle: the OS, which is no upgrade of Data.SKILLS
 const HUB_R := 46.0
+const TAP := .3                  ## on a controller, pin and Rewire share a button: shorter than this pins
 
 var pos := {}
 var cur := "d_pow"
@@ -26,6 +27,7 @@ var _under := "?"                ## node the pointer lay on when the web opened:
 var _drag := false
 var _moved := 0.0
 var _confirm := 0.0
+var _pin_t := -1.0               ## seconds since the pin button went down in here, -1 when it is up
 var show_: UpgradeShow
 var _halo := GradientTexture2D.new()      ## light behind an upgrade that can be bought
 var _f := UiKit.font()
@@ -77,11 +79,12 @@ func open(who := Seat.new()) -> void:
 	_t = 0
 	var can := ready_nodes()
 	if can.size():
-		cur = can[0]
+		cur = Game.pin if Game.pin in can else can[0]
 	_goal = pos[cur]
 	view = _goal
 	_hold = 0
 	_held = false
+	_pin_t = -1
 	_still = true
 	_under = "?"
 	grab_focus.call_deferred()
@@ -174,6 +177,14 @@ func buy() -> void:
 		Sfx.play("denied", -10)
 
 
+## Make this upgrade the goal on the overlay, or let it go again.
+func pin() -> void:
+	if Game.toggle_pin(cur):
+		Sfx.play("ui_move", -8, 1.3 if Game.pin == cur else .8)
+	else:
+		Sfx.play("denied", -10)
+
+
 func _install() -> void:
 	if not Game.install_os():
 		Sfx.play("denied", -10)
@@ -222,6 +233,14 @@ func _process(dt: float) -> void:
 			_hold = .33
 			if cur != HUB and Game.locked_reason(cur) == "":
 				buy()
+	if seat.just("pin"):
+		_pin_t = 0
+	elif _pin_t >= 0:
+		_pin_t += dt
+	if _pin_t >= 0 and not seat.pressed("pin"):
+		if _pin_t < TAP:
+			pin()
+		_pin_t = -1
 	var z := Input.get_axis(seat.act("look_up"), seat.act("look_down"))
 	if absf(z) > .3:
 		zoom = clampf(zoom * (1 - z * dt * 1.2), .42, 1.4)
@@ -338,11 +357,12 @@ func _draw() -> void:
 	var keys := "[LB] [RB]" if seat.pad() else "[Q] [E]"
 	var hint := "%s  Cycle ready upgrades (%d)" % [keys, ready.size()] if ready else "No upgrades ready"
 	_txt(Vector2(size.x - 568, 58), hint, 26, UiKit.AMBER if ready else UiKit.DIM, 2, _fm)
-	var foot := "[A] Buy   Hold to repeat      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
+	var foot := "[A] Buy   Hold to repeat%s      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy%s      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
+	foot = foot % ("      [%s] %s" % [seat.glyph("pin"), "Unpin" if Game.pin == cur else "Pin as goal"] if Game.can_pin(cur) else "")
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
-	if _confirm > 0:
+	if _confirm > TAP:
 		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
-		draw_rect(Rect2(48, size.y - 62, 420 * clampf(_confirm / 1.2, 0, 1), 5), UiKit.WARN)
+		draw_rect(Rect2(48, size.y - 62, 420 * clampf((_confirm - TAP) / (1.2 - TAP), 0, 1), 5), UiKit.WARN)
 
 
 func _hub(c: Vector2) -> void:
@@ -397,6 +417,11 @@ func _node(id: String) -> void:
 		var lock := 26 * zoom
 		draw_circle(c + Vector2(rr * .8, -rr * .8), lock * .72, Color(.05, .05, .05))
 		draw_texture_rect(UiKit.icon("lock", UiKit.CORE), Rect2(c + Vector2(rr * .8, -rr * .8) - Vector2(lock, lock) * .5, Vector2(lock, lock)), false)
+	if id == Game.pin:
+		var at := c + Vector2(-rr * .8, -rr * .8)
+		var mark := 28 * zoom
+		draw_circle(at, mark * .72, UiKit.AMBER)
+		draw_texture_rect(UiKit.icon("pin", Color.BLACK), Rect2(at - Vector2(mark, mark) * .5, Vector2(mark, mark)), false)
 	if why == "" and id != cur:
 		draw_circle(c + Vector2(rr * .75, -rr * .75), 5 * zoom + 1, UiKit.AMBER)
 
@@ -438,6 +463,8 @@ func _panel() -> void:
 	var r := Game.rank(cur)
 	var cap := Data.max_rank(cur, Game.os)
 	_txt(Vector2(X, 74), B.name, 22, B.color, 0, _fs)
+	if cur == Game.pin:
+		_txt(Vector2(X + W, 74), "Your goal", 24, UiKit.AMBER, 2, _fb)
 	draw_texture_rect(UiKit.skill_icon(cur, Color.WHITE, 96), Rect2(X, 100, 76, 76), false, Color(1, .97, .9))
 	var name_: String = s[1]
 	var y := 226.0 + _txt(Vector2(X, 226), name_, 40, UiKit.TEXT, 0, _fb, W) - 30

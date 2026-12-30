@@ -66,6 +66,7 @@ const ICONS := {
 	"heart": "M12 20C4 14 3 10 5 7s6-2 7 1c1-3 5-4 7-1s1 7-7 13z",
 	"core": "M12 2l9 10-9 10L3 12zM12 7l4.500 5-4.500 5-4.500-5z",
 	"lock": "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
+	"pin": "M8 3h8M9 3v7l-3 4h12l-3-4V3M12 14v7",
 	"check": "M4 12l5 5L20 6",
 }
 const SKILL_ICON := {

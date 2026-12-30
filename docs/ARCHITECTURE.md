@@ -109,8 +109,12 @@ starts it for all robots near a player once no camera flight runs. A `Cheer` pos
 so a new move must do the same. A rally call ends it.
 
 `Game.ready_upgrades()` lists what can be bought now, the cheapest first. The upgrade screen lights those nodes and opens on the
-first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Drop-off machine or a pad.
-It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
+first one, or on the pinned one if that is ready.
+
+`ui/goal_line.gd` shows `Game.goal()` under the Watts on the HUD, with a bar for each currency it costs, and pulses once when it can be bought.
+The goal is `Game.pin`, which the player sets in the upgrade web, or else the cheapest upgrade: one that is ready before one that is not. Buying the pinned
+upgrade takes the pin off. The OS cannot be pinned. The save key `pin` is optional, and a pin that makes no sense is dropped on loading.
+The line gives way to the interact prompt, the travel list and district milestones. New HUD lines must do the same: only one shows at a time.
 
 `ui/lessons.gd` has the first lessons and the hints that show once. A lesson ends with what it teaches and is left out if that already
 happened. `Game.tutorial` is the lesson that is due and `Game.hinted` holds the hints that are done. Both are in the save, so keep the values.
