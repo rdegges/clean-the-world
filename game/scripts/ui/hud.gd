@@ -14,6 +14,7 @@ var _load := 0.0
 var _batt := 1.0
 var _pulse := 0.0
 var _core_pulse := 0.0
+var _chip_pulse := 0.0
 var _toasts: Array[Dictionary] = []
 var _card := {}                ## big announcement: {title, sub, body, t, color}
 var _cards: Array[Dictionary] = []
@@ -44,6 +45,11 @@ func _ready() -> void:
 	Game.watts_changed.connect(func(_v, d):
 		if d > 0: _pulse = 1.0)
 	Game.cores_changed.connect(func(_v): _core_pulse = 1.0)
+	Game.chips_changed.connect(func(_v, d):
+		if d > 0:
+			_chip_pulse = 1.0
+			if Game.total_chips == d:      # the first ones
+				card("RARE SALVAGE", "+" + Game.chips_text(d).to_upper(), "Robots and machines are built with Chips. Break electronics to find more.", UiKit.CHIP))
 	Game.toast.connect(toast)
 	Game.zone_restored.connect(_on_zone)
 	Game.city_unlocked.connect(func(c):
@@ -115,6 +121,7 @@ func _process(dt: float) -> void:
 		_watts = Game.watts
 	_pulse = maxf(0, _pulse - dt * 2.5)
 	_core_pulse = maxf(0, _core_pulse - dt * .8)
+	_chip_pulse = maxf(0, _chip_pulse - dt * .8)
 	_flash = maxf(0, _flash - dt * .7)
 	_hit_left = maxf(0, _hit_left - dt)
 	_fade = move_toward(_fade, _fade_goal, dt * .9)
@@ -264,11 +271,20 @@ func _draw() -> void:
 	var ww := _fb.get_string_size(Game.fmt(_watts), 0, -1, int(46 * Game.settings.text_scale)).x
 	_text(Vector2(M + 64 + ww, M + 32), "W", 26, UiKit.DIM)
 	var ly := M + 76
+	var cx := M      # Cores and Chips share a line
 	if Game.cores > 0 or Game.total_restored() > 0:
 		ly = M + 118
 		var cc := UiKit.CORE.lerp(Color.WHITE, _core_pulse)
 		draw_texture_rect(UiKit.icon("core", cc), Rect2(M + 4, M + 48, 34, 34), false)
-		_text(Vector2(M + 56, M + 76), "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"], 28, cc)
+		var held := "%d Core%s" % [Game.cores, "" if Game.cores == 1 else "s"]
+		_text(Vector2(M + 56, M + 76), held, 28, cc)
+		cx += 80 + _f.get_string_size(held, 0, -1, int(28 * Game.settings.text_scale)).x
+	if Game.total_chips > 0:
+		ly = M + 118
+		var hc := UiKit.CHIP.lerp(Color.WHITE, _chip_pulse)
+		var grow := 5 * _chip_pulse
+		draw_texture_rect(UiKit.icon("chip", hc), Rect2(cx + 4, M + 48, 34, 34).grow(grow), false)
+		_text(Vector2(cx + 56, M + 76), Game.chips_text(Game.chips), 28, hc)
 	if world.compound.queued > .5:
 		_text(Vector2(M, M + 118), "Pressing %s scrap" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
 		ly = M + 154
@@ -412,7 +428,7 @@ func _draw() -> void:
 	for k in _toasts.size():
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
-		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER}.get(t.kind, UiKit.TEXT)
+		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
 		if t.kind in Data.MATERIALS:      # a survey, in the colour of its marks
 			col = Survey.color(t.kind).lerp(UiKit.TEXT, .35)
 		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)

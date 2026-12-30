@@ -10,6 +10,7 @@ const AMBER := Color(.98, .66, .24)
 const LIFE := Color(.62, .80, .38)
 const WARN := Color(.90, .36, .22)
 const CORE := Color(.45, .82, .88)
+const CHIP := Color(.80, .66, 1.0)
 
 static var _theme: Theme
 static var _icons := {}

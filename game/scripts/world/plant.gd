@@ -17,7 +17,7 @@ var rack := Vector3.ZERO                   ## middle of the lowest row of blocks
 var across := Vector3.RIGHT                ## along a row
 var size := Vector3.ONE                    ## of a block
 var out := Vector3.ZERO                    ## where a new block comes from
-var top := Vector3.ZERO                    ## where the number for the biogas rises
+var top := Vector3.ZERO                    ## where the number for the biogas or the Chips rises
 var tone := 1.2                            ## pitch of the sound of a new block
 var blocks: Array[MeshInstance3D] = []     ## a pool, one for each place on the rack
 var state := -1
@@ -56,6 +56,8 @@ func _on_finished(which: String, gas: float) -> void:
 	Sfx.play_at("bale_done", to_global(out), -14, tone)
 	if gas > 0:
 		line.world.fx.number(to_global(top), "+%s W" % Game.fmt(gas), Color(.70, .92, .45))
+	if Data.machines[id].get("chips", 0) > 0:
+		line.world.fx.chips(to_global(top), int(Data.machines[id].chips))
 
 
 ## Shows what the books say.

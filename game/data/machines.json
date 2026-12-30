@@ -2,12 +2,12 @@
  {"id": "composter", "name": "Composter", "accepts": ["organics"], "capacity": 120, "batch": 20, "seconds": 20, "product": "compost",
   "cost": 400, "storage": 12, "biogas": 0.25},
  {"id": "foundry", "name": "Foundry", "accepts": ["steel", "nonferrous"], "capacity": 120, "batch": 20, "seconds": 30, "product": "ingot",
-  "cost": 800, "storage": 12, "biogas": 0},
+  "cost": 800, "chip_cost": 4, "storage": 12, "biogas": 0},
  {"id": "shredder", "name": "Shredder", "accepts": ["polymers"], "capacity": 120, "batch": 20, "seconds": 15, "product": "flakes",
-  "cost": 1400, "storage": 12, "biogas": 0},
+  "cost": 1400, "chip_cost": 6, "storage": 12, "biogas": 0},
  {"id": "glass_furnace", "name": "Glass Furnace", "accepts": ["glass"], "capacity": 120, "batch": 20, "seconds": 30, "product": "glass_block",
-  "cost": 2200, "storage": 12, "biogas": 0},
+  "cost": 2200, "chip_cost": 8, "storage": 12, "biogas": 0},
  {"id": "disassembler", "name": "Disassembler", "accepts": ["ewaste"], "capacity": 60, "batch": 10, "seconds": 25, "product": "parts",
-  "cost": 3200, "storage": 12, "biogas": 0},
+  "cost": 3200, "chip_cost": 3, "storage": 12, "biogas": 0, "chips": 1},
  {"id": "reclaimer", "name": "Reclaimer", "accepts": ["residue"], "capacity": 0, "batch": 0, "seconds": 0, "product": "power"}
 ]

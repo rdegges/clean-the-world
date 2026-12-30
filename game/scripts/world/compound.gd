@@ -8,7 +8,7 @@ extends RefCounted
 ## It presses its scrap into blocks. What scrap is worth is locked when it enters the machine, so waiting never pays.
 
 signal fed(stream: String, u: float, taken: float)      ## scrap came in, and `taken` of it goes to a machine
-signal finished(id: String, gas: float)                ## a machine made a block, and its biogas paid this many Watts
+signal finished(id: String, gas: float)                ## a machine made a block, and its biogas paid this many Watts. Its Chips are in Data.machines
 
 enum {MISSING, OPEN, FULL, SHUT}     ## what the gate of a lane shows. SHUT: the lane is set to burn
 
@@ -149,6 +149,8 @@ func work(dt: float) -> void:
 		it.batch = 0.0
 		if gas > 0:
 			Game.add_watts(gas)
+		if spec.get("chips", 0) > 0:      # on top: they are no Watts, and the block keeps all of those
+			Game.add_chips(int(spec.chips))
 		finished.emit(id, gas)
 
 
