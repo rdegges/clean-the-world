@@ -107,6 +107,9 @@ layers of `CamRig`. A new camera or render layer must fit that test. There is no
 first one, and `ui/ready_line.gd` counts them under the Watts on the HUD: for 8 s after a new one is ready, and at the Drop-off machine or a pad.
 It gives way to the interact prompt and the travel list. New HUD lines must do the same: only one shows at a time.
 
+`ui/lessons.gd` has the first lessons and the hints that show once. A lesson ends with what it teaches and is left out if that already
+happened. `Game.tutorial` is the lesson that is due and `Game.hinted` holds the hints that are done. Both are in the save, so keep the values.
+
 ## Dive punch
 
 A fresh press of punch in the air, after a jump or a fall over 1 m, belongs to `player/dive.gd`. No other attack starts while

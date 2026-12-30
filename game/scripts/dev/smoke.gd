@@ -4076,7 +4076,7 @@ func _chips() -> void:
 	Game.save_path = "user://smoke_chips.json"
 	Game.save()
 	var states := {}
-	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "throws", "first_haul_paid", "third_person", "cam_dist"]:
+	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "hinted", "throws", "first_haul_paid", "third_person", "cam_dist"]:
 		states[k] = Game.get(k)
 	Game.new_game()
 	_check("chips: a new game has none", Game.chips == 0 and Game.total_chips == 0 and Game.salvage == Data.CHIP_SALVAGE - Data.CHIP_FIRST)
@@ -4110,7 +4110,7 @@ func _cores() -> void:
 	for k in ["watts", "total_watts", "cores", "os", "chips", "total_chips", "salvage", "skills", "compound"]:
 		before[k] = Game.get(k)
 	var states := {}
-	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "throws", "first_haul_paid", "third_person", "cam_dist", "broken_total"]:
+	for k in ["city", "cities", "shift", "shifts", "unlocked", "kinds", "play_time", "tutorial", "hinted", "throws", "first_haul_paid", "third_person", "cam_dist", "broken_total"]:
 		states[k] = Game.get(k)
 	var reset := func(ranks := {}):
 		Game.watts = 0.0
@@ -5008,6 +5008,8 @@ func _run() -> void:
 	await _until(func(): return p.carried <= 0, 20)
 	_check("hopper empties (%.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0), p.carried <= 0)
 	_check("first haul pays on delivery", Game.first_haul_paid)
+	await _frames(2)
+	_check("lessons: the first haul ends those on collecting and carrying (%d)" % Game.tutorial, Game.tutorial >= Lessons.SPEND)
 	await _until(func(): return Game.watts > extra + Game.FIRST_HAUL, 8)
 	_check("scrap turns into watts", Game.watts > extra + Game.FIRST_HAUL)
 	await _rhythm()
@@ -5022,6 +5024,7 @@ func _run() -> void:
 	_check("upgrades can be bought (%d)" % bought, bought > 0)
 
 	await _check_ready(p)
+	_check_lessons(p)
 	await _weight_ok(p)
 	await _living_mix(p)
 	Game.add_watts(5000)
@@ -5516,6 +5519,141 @@ func _check_ready(p: Player) -> void:
 	Game.skills = had
 	Game.tutorial = lesson
 	Game.watts = watts
+	Game.recompute()
+
+
+## The lessons follow what the player did. No frame passes here, so the overlay does not teach meanwhile.
+func _check_lessons(p: Player) -> void:
+	var before := {}
+	for k in ["watts", "skills", "tutorial", "hinted", "first_haul_paid", "broken_total", "cities"]:
+		before[k] = Game.get(k)
+	var was := [p.position, p.hopper.duplicate(), p.carried, p.speed_now, p.scan_cd, p.cam.third, p._air, p.dive.state]
+	var open := func(state: Dictionary) -> Lessons:
+		var s := {"watts": 0.0, "skills": {}, "tutorial": 0, "hinted": [], "first_haul_paid": false, "broken_total": 0, "cities": {}}
+		s.merge(state, true)
+		for k in s:
+			Game.set(k, s[k])
+		var l := Lessons.new(p)
+		for n in 2:      # shown, then read
+			l.tick(p, .1, n > 0)
+		return l
+	p.position = p.base_spot()
+	p.speed_now = 0
+	p.carried = 0
+	p.scan_cd = 0
+	p._air = false
+	p.dive.state = Dive.NONE
+	var l: Lessons = open.call({})
+	_check("lessons: a new game starts with moving", "Move with" in l.text)
+	p.speed_now = 3
+	l.tick(p, .1, true)
+	_check("lessons: a finished one gets a tick", l.ticked and "Move with" in l.text and Game.tutorial == Lessons.BREAK)
+	l.tick(p, Lessons.TICK * 2, false)
+	_check("lessons: the tick waits until it can be seen", l.ticked)
+	l.tick(p, Lessons.TICK * 2, true)
+	_check("lessons: then the next one follows", not l.ticked and "Break trash apart" in l.text)
+	p.speed_now = 0
+	l = open.call({"broken_total": 9, "tutorial": 0})
+	_check("lessons: those already learned are left out, without a tick", not l.ticked and "Walk over scrap" in l.text and Game.tutorial == Lessons.COLLECT)
+	p.carried = p.capacity() * .6
+	l.tick(p, .1, true)
+	_check("lessons: a hopper that is not full yet does not end collecting", not l.ticked and Game.tutorial == Lessons.COLLECT)
+	p.carried = 0
+	Game.first_haul_paid = true
+	Game.watts = 5
+	l.tick(p, .1, true)
+	_check("lessons: a paid unload ends collecting and carrying, with one tick", l.ticked and "Walk over scrap" in l.text and Game.tutorial == Lessons.SPEND)
+	l.tick(p, Lessons.TICK * 2, true)
+	_check("lessons: too few Watts for an upgrade explain the belt", "The belt takes scrap" in l.text)
+	Game.watts = Lessons.FIRST_PRICE
+	l.tick(p, .1, true)
+	_check("lessons: enough Watts ask for the first upgrade", "Spend Watts" in l.text)
+	_check("lessons: which is what the cheapest one costs", Data.SKILLS.values().map(func(d): return d[4]).min() == Lessons.FIRST_PRICE)
+	Game.skills = {"d_pow": 1}
+	l.tick(p, .1, true)
+	_check("lessons: buying it gets a tick", l.ticked and "Spend Watts" in l.text and Game.tutorial == Lessons.VIEW)
+	l.tick(p, Lessons.TICK * 2, true)
+	p.cam.third = not p.cam.third
+	l.tick(p, .1, true)
+	_check("lessons: switching the view ends that lesson", l.ticked and "first and third person" in l.text and Game.tutorial == Lessons.RESTORE)
+	l = open.call({"broken_total": 9, "watts": 9.0})
+	_check("lessons: Watts from elsewhere ask for the upgrade first", "Spend Watts" in l.text and Game.tutorial == Lessons.COLLECT)
+	Game.skills = {"d_pow": 1}
+	l.tick(p, .1, true)
+	l.tick(p, Lessons.TICK * 2, true)
+	_check("lessons: and collecting is still taught after it", "Walk over scrap" in l.text)
+	# The hints that show once.
+	var first := {"tutorial": Lessons.COLLECT, "broken_total": Lessons.SURVEY_AFTER - 1}
+	l = open.call(first)
+	_check("hints: no survey yet after %d breaks" % Game.broken_total, "Walk over scrap" in l.text)
+	Game.broken_total += 1
+	l.tick(p, .1, true)
+	_check("hints: the survey comes after %d breaks" % Game.broken_total, "Survey" in l.text)
+	l.tick(p, Lessons.HINT + 1, false)
+	_check("hints: one that is covered waits", "Survey" in l.text and Game.hinted.is_empty())
+	l.tick(p, Lessons.HINT + 1, true)
+	l.tick(p, .1, true)
+	_check("hints: it shows once, and then the lesson comes back", not l.ticked and "Walk over scrap" in l.text and Game.hinted == ["survey"])
+	first.broken_total = Lessons.SURVEY_AFTER
+	l = open.call(first)
+	p.scan_cd = 1
+	l.tick(p, .1, true)
+	_check("hints: a survey gets a tick", l.ticked and "Survey" in l.text and Game.hinted == ["survey"])
+	first.broken_total = 9
+	l = open.call(first)
+	_check("hints: who has used the survey needs no hint", not l.ticked and Game.hinted == ["survey"])
+	p.scan_cd = 0
+	var t: TrashField = main.world.trash
+	var pile := -1
+	for i in t.count:
+		if t.alive[i] and t.heap_height(t.pos[i].x, t.pos[i].z) > Lessons.PILE:
+			pile = i
+			break
+	l = open.call(first)
+	_check("hints: no dive on open ground", "Walk over scrap" in l.text)
+	p.position = t.pos[pile]
+	p._air = true
+	l.tick(p, .1, true)
+	_check("hints: nor in the air", "Walk over scrap" in l.text)
+	p._air = false
+	l.tick(p, .1, true)
+	_check("hints: standing on a pile brings the dive", pile >= 0 and "dive fist first" in l.text)
+	p.dive.state = Dive.DROP
+	l.tick(p, .1, true)
+	_check("hints: a dive gets a tick", l.ticked and Game.hinted == ["dive"])
+	p.dive.state = Dive.NONE
+	l = open.call({"tutorial": 99, "broken_total": 500})
+	_check("hints: none in a save from before the lessons", l.text == "" and Game.tutorial == 99)
+	# The hints in the save.
+	var path := Game.save_path
+	var states := {}
+	for k in ["city", "unlocked", "shift", "shifts", "kinds", "play_time", "throws", "third_person", "cam_dist", "total_watts", "cores", "os", "chips", "total_chips", "salvage", "compound"]:
+		states[k] = Game.get(k)
+	Game.save_path = "user://smoke_lessons.json"
+	Game.tutorial = Lessons.CARRY
+	Game.hinted = ["dive"]
+	Game.save()
+	_check("lessons: a save keeps them and the hints", Game.load_game() and Game.tutorial == Lessons.CARRY and Game.hinted == ["dive"])
+	var past: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	past.erase("hinted")
+	var file := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(past))
+	file.close()
+	_check("hints: an older save has seen them", Game.load_game() and Game.hinted == Lessons.HINTS.values())
+	DirAccess.remove_absolute(Game.save_path)
+	Game.save_path = path
+	for k in states:
+		Game.set(k, states[k])
+	for k in before:
+		Game.set(k, before[k])
+	p.position = was[0]
+	p.hopper = was[1]
+	p.carried = was[2]
+	p.speed_now = was[3]
+	p.scan_cd = was[4]
+	p.cam.third = was[5]
+	p._air = was[6]
+	p.dive.state = was[7]
 	Game.recompute()
 
 

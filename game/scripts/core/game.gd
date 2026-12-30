@@ -40,7 +40,8 @@ var compound := {}        ## the Recycling Compound, see clean_compound()
 var play_time := 0.0
 var broken_total := 0
 var kinds := {}           ## trash id -> how many were broken, in all cities
-var tutorial := 0
+var tutorial := 0         ## the lesson that is due, see Lessons
+var hinted := []          ## one-time hints that were shown or not needed, Lessons.HINTS
 var throws := 0           ## items thrown, up to Carry.LESSONS
 var settings := DEFAULT_SETTINGS.duplicate()
 var third_person := true
@@ -67,7 +68,7 @@ func _process(dt: float) -> void:
 func new_game() -> void:
 	first_haul_paid = false
 	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
-	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; throws = 0; away_gain = 0
+	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; hinted = []; throws = 0; away_gain = 0
 	recompute()
 
 
@@ -428,7 +429,7 @@ func save() -> void:
 	if not save_enabled:
 		return
 	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "city": city, "unlocked": unlocked,
-		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "throws": throws, "third": third_person, "cam": cam_dist,
+		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "hinted": hinted, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -501,6 +502,8 @@ func load_game() -> bool:
 	watts = d.watts; total_watts = d.total; cores = int(_amount(d.get("cores"))); city = d.city
 	first_haul_paid = d.get("first_haul_paid", true)      # older saves have no delivery history
 	unlocked = d.unlocked; play_time = d.time; broken_total = int(d.broken); tutorial = int(d.get("tutorial", 99)); throws = int(d.get("throws", 0))
+	var told = d.get("hinted")
+	hinted = told if told is Array else Lessons.HINTS.values()      # older saves belong to players who have found their way
 	chips = int(_amount(d.get("chips"))); total_chips = maxi(chips, int(_amount(d.get("total_chips"))))      # older saves have none
 	if d.has("salvage"):
 		salvage = _amount(d.salvage)

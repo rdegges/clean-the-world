@@ -24,12 +24,13 @@ var _zone := -1
 var _zone_t := 0.0
 var _hint := ""
 var _idle := 0.0
-var _hauled := false           ## this player once filled the hopper
 var _flash := 0.0
 var _hit_left := 0.0
 var _critical := false
 var _ready_line := ReadyLine.new()
 var _district := DistrictPanel.new()
+var _lessons: Lessons
+var _taught := false           ## the line on the screen is that of _lessons
 var _f := UiKit.font()
 var _fb := UiKit.font("Bold")
 var _fm := UiKit.font("Medium")
@@ -66,6 +67,8 @@ func bind(w: CityWorld, p: Player) -> void:
 	partner = null
 	_ready_line = ReadyLine.new()
 	_district = DistrictPanel.new()
+	_lessons = Lessons.new(p)
+	_taught = false
 	for o in w.players:
 		if o != p:
 			partner = o
@@ -155,8 +158,8 @@ func _process(dt: float) -> void:
 		if z != _zone:
 			_zone = z
 			_zone_t = 0
-		_hauled = _hauled or player.carried >= player.capacity() * .8
-		_hint = _tutorial()
+		_lessons.tick(player, dt, _taught and _card.is_empty() and player.flight == null)
+		_hint = _lessons.text
 		var un := player.unloader
 		_idle = _idle + dt if player.near_base and player.carried > 0 and not un.busy() and not player.locked() and not player.carry.holding() else 0.0
 		if _idle > 1.0:
@@ -171,37 +174,11 @@ func _process(dt: float) -> void:
 			_hint = player.greeting.hint()
 		if player.travel.open:
 			_hint = ""
+		_taught = _hint != "" and _hint == _lessons.text
 		_ready_line.tick(player, dt)
 		if player.flight == null:      # it waits until the camera is back
 			_district.tick(world, _zone, dt)
 	queue_redraw()
-
-
-func _tutorial() -> String:
-	var g := player.seat.glyph
-	match Game.tutorial:
-		0:
-			if player.speed_now > 1.5: Game.tutorial = 1
-			return "Move with the left stick" if player.seat.pad() else "Move with W A S D"
-		1:
-			if Game.broken_total >= 3: Game.tutorial = 2
-			return "[%s]  Break trash apart" % g.call("punch")
-		2:
-			if player.carried >= player.capacity() * .8: Game.tutorial = 3
-			return "Walk over scrap to collect it.  Fill your hopper."
-		3:
-			if player.near_base and player.carried < player.capacity() * .3 and (_hauled or not partner): Game.tutorial = 4
-			return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
-		4:
-			if Game.skills.size() > 0: Game.tutorial = 5
-			return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if Game.watts >= 8 else "The belt takes scrap to the Reclaimer, which turns it into Watts."
-		5:
-			if Game.broken_total > 60: Game.tutorial = 6
-			return "[%s]  Switch between first and third person" % g.call("view")
-		6:
-			if Game.total_restored() > 0: Game.tutorial = 7
-			return "Clear 90% of a district and life will do the rest." if Game.broken_total < 110 else ""
-	return ""
 
 
 func _text(p: Vector2, s: String, size_: int, col: Color, al := 0, font: Font = null, shadow := .75) -> void:
@@ -402,9 +379,13 @@ func _draw() -> void:
 		_draw_partner_warning(Vector2(W * .5 - 62, M + 104))
 	# --- hints, toasts, cards
 	if _hint != "" and _card.is_empty():
-		var tw := minf(area.x - 104, _f.get_string_size(_hint, 0, -1, int(28 * Game.settings.text_scale)).x)
+		var tick := _taught and _lessons.ticked
+		var room := 38.0 if tick else 0.0      # for the tick, left of the text
+		var tw := minf(area.x - 104, _f.get_string_size(_hint, 0, -1, int(28 * Game.settings.text_scale)).x + room)
 		draw_style_box(UiKit.box(Color(.03, .03, .03, .72), Color(.4, .33, .22, .7), 1, 0), Rect2(c.x - tw / 2 - 28, H - 178, tw + 56, 52))
-		_text(Vector2(c.x, H - 143), _hint, 28, UiKit.TEXT, 1)
+		if tick:
+			draw_texture_rect(UiKit.icon("check", UiKit.LIFE), Rect2(c.x - tw / 2 - 4, H - 166, 28, 28), false)
+		_text(Vector2(c.x + room / 2, H - 143), _hint, 28, UiKit.LIFE if tick else UiKit.TEXT, 1)
 	var toast_y := H - 210 if _card.is_empty() else H * CARD_Y - 108      # above the card
 	for k in _toasts.size():
 		var t := _toasts[k]
