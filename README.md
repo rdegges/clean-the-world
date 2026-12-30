@@ -86,6 +86,8 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 
 The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
 
+The compass at the top of the view shows the districts too. Each is a ring that fills as you clear it, and becomes a leaf when it is restored. The one you look at has its name and distance.
+
 When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores, Chips and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
