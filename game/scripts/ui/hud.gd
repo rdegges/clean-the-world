@@ -594,7 +594,12 @@ func _compass(W: float, M: float) -> void:
 		var x := cx + f * cw * .5
 		var al := 1.0 - absf(f) * .55
 		if m[1] != "":
-			draw_texture_rect(UiKit.icon(m[1], m[2]), Rect2(x - 14, y - 18, 28, 28), false, Color(1, 1, 1, al))
+			var r := 14.0
+			if m[1] == "home" and player.hopper_full.on:      # a full load belongs there
+				var beat := .5 + .5 * sin(Time.get_ticks_msec() * .001 * 7)
+				r += 7.0 * beat
+				al = lerpf(al, 1.0, .4 + .6 * beat)
+			draw_texture_rect(UiKit.icon(m[1], m[2]), Rect2(x - r, y - 4 - r, r * 2, r * 2), false, Color(1, 1, 1, al))
 			if m[1] == "home":
 				_text(Vector2(x, y + 36), "%d m" % int(d.length()), 23, Color(UiKit.DIM, al), 1, _fm)
 		else:

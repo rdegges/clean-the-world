@@ -73,6 +73,7 @@ var travel: PadTravel
 var streak: BreakStreak
 var way_home: WayHome
 var low_power: LowPower
+var hopper_full: HopperFull
 var impact := Impact.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
@@ -127,6 +128,9 @@ func _ready() -> void:
 	greeting.player = self
 	add_child(greeting)
 	interact.add(greeting.offer)
+	hopper_full = HopperFull.new()
+	hopper_full.player = self
+	add_child(hopper_full)      # before the rig, which puts its lamps on the hopper
 	rig = Rig.new()
 	rig.player = self
 	add_child(rig)
