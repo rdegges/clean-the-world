@@ -1776,13 +1776,19 @@ func _coop() -> void:
 	Game.watts = had_watts
 	Game.chips = had_chips
 	# Both take a block from one rack. The two are worth the same, but they are two.
-	for i in 3:
+	for i in 12:
 		Game.compound.machines.shredder.blocks.append({"units": 20.0, "watts": 26.0})
 	var shredder: Plant = main.world.sort_belt.plants.shredder
 	a.spawn_at(shredder.to_global(shredder.rack + Vector3(1.2, 0, .5)), -PI / 2)      # west of the belt, so its rack lies to the east
 	b.spawn_at(shredder.to_global(shredder.rack + Vector3(1.2, 0, -.3)), -PI / 2)
 	await _frames(20)
+	var sees := func(q: Player) -> bool: return shredder._label.visible and shredder._label.layers & q.cam.cam.cull_mask != 0
+	_check("co-op: both see the label of a full rack", sees.call(a) and sees.call(b))
 	await _press(JOY_BUTTON_X, 1)
+	await _until(func(): return a.blocks.holding(), 2)
+	await _frames(2)
+	_check("co-op: it is gone only for the one who carries a block", not sees.call(a) and sees.call(b))
+	Game.compound.machines.shredder.blocks = Game.compound.machines.shredder.blocks.slice(9)
 	await _press(JOY_BUTTON_X, 2)
 	await _until(func(): return a.blocks.lifted() >= 1 and b.blocks.lifted() >= 1, 3)
 	_check("co-op: each player holds a block of their own", a.blocks.holding() and b.blocks.holding() and not is_same(a.blocks.block, b.blocks.block) and main.world.compound.on_rack("shredder").size() == 1)
@@ -3772,6 +3778,7 @@ func _compound() -> void:
 	await _composter_stands(line)
 	await _machines_stand(line)
 	await _machine_arrives(line)
+	await _rack_calls(line)
 	await _burn_blocks()
 	await _watts_flow()
 	await _compound_screen()
@@ -4596,6 +4603,67 @@ func _machine_arrives(line: SortBelt) -> void:
 	loaded.queue_free()
 	Game.compound.machines.erase("shredder")
 	await _until(func(): return c.queued <= 0, 1)
+	await _frames(3)
+
+
+## A rack that is nearly full glows, and has a label for players who are close and have free hands.
+func _rack_calls(line: SortBelt) -> void:
+	var p: Player = main.player
+	var chime: AudioStream = Sfx._banks.rack_full[0]
+	var rings := func(): return Sfx._p3.filter(func(a): return a.stream == chime).size()
+	for id in line.plants:
+		var plant: Plant = line.plants[id]
+		var it: Dictionary = Game.new_machine()
+		Game.compound.machines[id] = it
+		await _at_rack(p, id)
+		plant.settle()
+		for a in Sfx._p3:
+			a.stream = null
+		var glow := []
+		for n in range(1, 13):
+			it.load = 20.0
+			it.load_value = 15.0
+			it.batch = Data.machines[id].seconds
+			main.world.compound.work(0.0)
+			await _frames(2)
+			glow.append(plant._glow.material_override.emission_energy_multiplier if plant._glow.visible else 0.0)
+			if n == 8:
+				_check("%s: a rack with 8 blocks is dark and has no label" % id, glow.max() == 0 and not plant._label.visible)
+			if n == 11:
+				_check("%s: no chime before the rack is full" % id, rings.call() == 0)
+		_check("%s: from 9 blocks on it glows, brightest at 12" % id, glow[8] > 0 and range(9, 12).all(func(i): return glow[i] > glow[i - 1]))
+		_check("%s: one chime from the full rack" % id, rings.call() == 1 and Sfx._p3.any(func(a): return a.stream == chime and a.global_position.is_equal_approx(plant.to_global(plant.rack))))
+		var watts := Game.fmt(12 * 15.0 * (1.0 - Data.machines[id].biogas))
+		_check("%s: the label says what waits (%s)" % [id, plant._label.text], plant._label.visible and plant._label.text == "12 %s, %s W" % [Data.BLOCKS[Data.machines[id].product][1].to_lower(), watts])
+		Game.compound.machines.erase(id)
+	var foundry: Plant = line.plants.foundry
+	var composter: Plant = line.plants.composter
+	for id in ["foundry", "composter"]:
+		Game.compound.machines[id] = Game.new_machine()
+		for i in 12:
+			Game.compound.machines[id].blocks.append({"units": 20.0, "watts": 15.0})
+	for a in Sfx._p3:
+		a.stream = null
+	var labels := func() -> Array: return [foundry._label.visible, composter._label.visible]
+	p.spawn_at(main.world.dropoff.to_global(Dropoff.PLATE), PI)
+	foundry.settle()
+	composter.settle()
+	await _frames(5)
+	_check("racks: from the steel plate, both sides of the line have their label", labels.call() == [true, true])
+	await _at_rack(p, "foundry")
+	_check("racks: beside the line, only the racks of that side", labels.call() == [true, false])
+	await _press(JOY_BUTTON_X)
+	await _until(func(): return p.blocks.lifted() >= 1, 2)
+	_check("racks: no label with a block in the hands, but the rack still glows", p.blocks.holding() and labels.call() == [false, false] and foundry._glow.visible)
+	await _press(JOY_BUTTON_X)
+	await _until(func(): return main.world.compound.on_rack("foundry").size() == 12, 3)
+	await _frames(3)
+	_check("racks: the label is back with the block, without a chime", labels.call() == [true, false] and foundry._label.text.begins_with("12 ") and rings.call() == 0)
+	for far in [11.5, 12.5]:
+		p.spawn_at(foundry.to_global(foundry.rack + Vector3(far, 0, 0)), 0)
+		await _frames(3)
+		_check("racks: %.1f m away, the label is %s" % [far, "there" if far < 12 else "gone"], foundry._label.visible == (far < 12) and foundry._glow.visible)
+	Game.compound.machines.clear()
 	await _frames(3)
 
 

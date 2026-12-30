@@ -737,6 +737,13 @@ def _(r, i):
     return room(soft(y, 1.3), .16, .7)
 
 
+@sfx("rack_full", 1, False, False, -6.0)
+def _(r, i):
+    # two soft bars, a third apart. The full battery climbs a fourth
+    y = mix(1.7, (0, .45, chime(r, 74, 1.4, .3, .9)), (.22, .5, chime(r, 78, 1.4, .38, .9)))
+    return room(y, .16, .7)
+
+
 @sfx("view_toggle", 1, False, False, -6.0)
 def _(r, i):
     s = servo(r, [140, 260, 190], .2) * np.sin(np.pi * tt(.2) / .2)

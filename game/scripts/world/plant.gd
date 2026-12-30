@@ -11,6 +11,11 @@ const ROWS := .06                          ## metres between two rows of it, and
 const SLIDE := .9                          ## seconds from the machine to the rack
 const FRAME := Color("6a6f70")
 const DARK := Color("33383a")
+const CALLS := 9                           ## from this many blocks on, the rack glows and has a label
+const NEAR := 12.0                         ## the label shows to players this close to the rack, m
+const ACROSS := 1.9                        ## and up to here on the other side of the belt. Beyond, it would hang over the racks there
+const LABEL_Y := .55                       ## the label hangs this far above the rack ...
+const LABEL_STEP := .65                    ## ... and higher for each bay down the line, so that neighbours do not cover each other
 
 var id := ""
 var line: SortBelt
@@ -30,6 +35,8 @@ var _light: MeshInstance3D
 var _frame: MeshInstance3D                 ## the mesh with the most shapes, all that stands still
 var _frame_shapes: Array[Array] = []       ## what it was made of: arguments of _add()
 var _shapes: Array[Array] = []             ## since the last _show()
+var _glow: MeshInstance3D                  ## the edges of the rack
+var _label: Label3D
 var _slide := 0.0                          ## seconds until the newest block lies still
 var _st: SurfaceTool
 
@@ -37,6 +44,7 @@ var _st: SurfaceTool
 func _ready() -> void:
 	_start()
 	_build()
+	_add_beacon()
 	_st = null
 	_on_state()      # nothing glows yet
 	line.world.compound.finished.connect(_on_finished)
@@ -63,6 +71,8 @@ func _on_finished(which: String, gas: float) -> void:
 		return
 	_slide = SLIDE
 	Sfx.play_at("bale_done", to_global(out), -14, tone)
+	if line.world.compound.stocked(id):
+		Sfx.play_at("rack_full", to_global(rack), -8)
 	if gas > 0:
 		line.world.fx.number(to_global(top), "+%s W" % Game.fmt(gas), Color(.70, .92, .45))
 	if Data.machines[id].get("chips", 0) > 0:
@@ -114,10 +124,36 @@ func refresh() -> void:
 		for i in blocks.size():
 			blocks[i].visible = i < _shown
 			blocks[i].position = place(i)
+		_call(compound.on_rack(id))
+
+
+## The fuller the rack, the brighter it glows, from CALLS blocks on.
+func _call(there: Array) -> void:
+	var places := blocks.size()
+	_glow.visible = there.size() >= CALLS
+	var full := clampf(float(there.size() - CALLS + 1) / (places - CALLS + 1), 0, 1)
+	_glow.material_override.emission_energy_multiplier = 1.8 * full
+	_label.text = "%d %s, %s W" % [there.size(), String(Data.BLOCKS[Data.machines[id].product][1]).to_lower(), Game.fmt(there.reduce(func(a, b): return a + b.watts, 0.0))]
+
+
+## Only the cameras of the players it is meant for draw the label.
+func _show_label() -> void:
+	var layers := 0
+	for p in line.world.players:
+		if _glow.visible and _is_for(p):
+			layers |= CamRig.hands_layer(p.seat.index)
+	_label.visible = layers != 0
+	_label.layers = layers
+
+
+func _is_for(p: Player) -> bool:
+	var at := to_local(p.position)
+	return not p.dead and not p.blocks.holding() and at.x > -Yard.BAY_X - ACROSS and Vector2(at.x - rack.x, at.z - rack.z).length() < NEAR
 
 
 func _process(dt: float) -> void:
 	refresh()
+	_show_label()
 	if not visible or not line.running:
 		return
 	if state == RUNS or arrival:
@@ -273,6 +309,40 @@ func _add_rack(block := Vector3(.40, .16, .18)) -> void:
 	for s in [-1, 1]:
 		for x in [-.5, .5]:
 			_post(Vector3(RACK_X + x * size.x, rack.y + rows * (size.y + ROWS) - .08, s * wide * .5), .04)
+
+
+## What calls the players over once the rack is nearly full: light along its edges, and a label. See _call().
+func _add_beacon() -> void:
+	var rows := ceili(float(blocks.size()) / ROW)
+	var high := rows * (size.y + ROWS)
+	var low := rack.y - size.y * .5 - .03
+	var wide := ROW * (size.z + .03) + .02
+	for s in [-1, 1]:
+		for x in [-.5, .5]:
+			_box(Vector3(rack.x + x * size.x, low + high * .5, s * wide * .5), Vector3(.07, high, .07), Color.WHITE)
+	for r in rows:      # the front of each shelf
+		_box(Vector3(rack.x + size.x * .5 + .035, low + r * (size.y + ROWS), 0), Vector3(.03, .05, wide), Color.WHITE)
+	_glow = _show(Vector3.ZERO, false)
+	var color: Color = Data.STREAMS[Data.machines[id].accepts[-1]].color
+	var light := StandardMaterial3D.new()
+	light.albedo_color = Color.BLACK
+	light.emission_enabled = true
+	light.emission = Color.from_hsv(color.h, minf(1, color.s * 1.7), 1)      # bright light looks paler than paint
+	_glow.material_override = light
+	_glow.visible = false
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.fixed_size = true
+	_label.pixel_size = .0011
+	_label.font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
+	_label.font_size = 46
+	_label.outline_size = 10
+	_label.outline_modulate = Color(0, 0, 0, .7)
+	_label.modulate = color.lightened(.45)
+	var row: Array = Data.yard.bays.filter(func(b): return b.side == Data.bay_of(id).side).map(func(b): return b.z)
+	_label.position = Vector3(rack.x, low + high + LABEL_Y + LABEL_STEP * row.find(Data.bay_of(id).z), 0)
+	add_child(_label)
 
 
 ## A chute from the gate of a stream down to the machine.
