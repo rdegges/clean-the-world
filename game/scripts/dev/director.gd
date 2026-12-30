@@ -12,7 +12,7 @@ extends Node
 ##         item:van_wreck,1   stand in front of trash of one kind   aim   look at it   stat:name,value
 ##         capsule:n[,away]   stand this far from time capsule n (id), looking at it.  capsules   list them
 ##         part:zone,share,x,z  clear one district around a point, up to a share of it, without its milestones
-##         machine:id   as if this machine of the compound was built   deliver:units   mixed scrap for the sorting line   blocks:n   the Composter has made n bricks
+##         machine:id   as if this machine of the compound was built   deliver:units   mixed scrap for the sorting line   blocks:id,n   this machine has made n blocks
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
@@ -606,8 +606,8 @@ func _step(k: String, v: String) -> void:
 			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
 		"machine": Game.compound.machines[v] = Game.new_machine()      # id: as if it was built
 		"blocks":
-			for _i in int(v):
-				Game.compound.machines.composter.blocks.append({"units": 20.0, "watts": 15.0})
+			for _i in int(v.get_slice(",", 1)):
+				Game.compound.machines[v.get_slice(",", 0)].blocks.append({"units": 20.0, "watts": 15.0})
 		"deliver":   # units: a mixed load for the sorting line
 			for m in 5:
 				w.press_add(m, float(v) * Data.trash[Data.slabs[0]].mix[Data.MATERIALS[m]])

@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.35).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.36).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). You can build a Composter beside it, which turns organics into bricks. Everything else becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
+Your first battery lasts about 30 seconds. It charges inside the lit ring around the Reclaimer. To unload, stand still on the steel plate in front of it. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. The line beside the Reclaimer sorts what you deliver, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring.
 
 ### Controls
 
@@ -90,9 +90,23 @@ The line beside the Reclaimer has a lane for each kind of scrap: organics, steel
 
 What a station misses, and what a machine has no room for, burns for full Watts.
 
-**The Composter** is the first machine. Build it on the same screen for 400 W. It turns 20 units of organics into a compost brick in 20 seconds, and the bricks pile up on its rack. Biogas pays 25% of what the organics were worth when they came in, and the brick keeps the other 75%. You cannot burn bricks yet, so set the lane to **Burn** if you need the Watts now. When the rack is full, all organics burn. The other machines come in later versions.
+**The machines** are built on the same screen. Each presses the scrap of its lanes into solid blocks, which pile up on its rack:
 
-![The Composter beside the sorting line, with bricks on its rack](docs/img/composter.jpg)
+| Machine | Price | Takes | Makes |
+|---|---|---|---|
+| Composter | 400 W | 20 organics, 20 s | a compost brick, and biogas |
+| Foundry | 800 W | 20 steel or non-ferrous metal, 30 s | a metal ingot |
+| Shredder | 1,400 W | 20 polymers, 15 s | a polymer bale |
+| Glass Furnace | 2,200 W | 20 glass, 30 s | a glass block |
+| Disassembler | 3,200 W | 10 e-waste, 25 s | a crate of parts |
+
+![The five machines beside the sorting line, with blocks on their racks](docs/img/machines.jpg)
+
+**Burn a block** when you need the Watts. Look at a rack and press Interact to take one. Carry it to the steel plate and press Interact or punch to throw it into the Reclaimer. Anywhere else, the same buttons send it back to its rack. A block pays exactly what its scrap was worth when it entered the machine, however long you wait. The Composter pays a quarter of that at once, as biogas, and its brick keeps the rest.
+
+A rack holds 12 blocks. When the rack or the input of a machine is full, its scrap burns for full Watts.
+
+![HOD-7 on the steel plate, about to burn a glass block](docs/img/blocks.jpg)
 
 ### Photo mode
 

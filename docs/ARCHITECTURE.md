@@ -112,7 +112,7 @@ interact.add(func() -> Dictionary: return {} if nothing_here else {"text": "Trav
 ```
 
 * The source is asked every frame, so it must be cheap. It returns `{}` while it has nothing to offer. There is nothing to unregister.
-* The highest `priority` wins, then the nearest `at`. In use: the Compound desk 30, travel 20, greeting an animal 10, picking up and throwing 1. Use something between for things that the player only walks past.
+* The highest `priority` wins, then the nearest `at`. In use: the Compound desk 30, blocks of the machines 25, travel 20, greeting an animal 10, picking up and throwing 1. Use something between for things that the player only walks past.
 * The HUD shows the winner as `[E]  text`. An empty text still works but shows nothing. `interact.best` is the winner, or `{}`.
 * Nothing is offered while `Player.locked()` is true.
 
@@ -270,17 +270,21 @@ Five steps. `CityWorld` and `Player` keep the real amounts; steps 1, 2, 3 and 5 
 Each stream has a lane. Its station catches a share of it (`capture`), and the setting of the lane in `Game.compound.lanes` says how much of that
 goes to the machine: `burn` none, `half` half, `machine` all (`Data.LANE_SHARE`). The machine takes it as far as it has room. The rest, with
 all that was missed, goes to the Reclaimer. A machine exists once it has an entry in `Game.compound.machines`, which
-`Game.build()` adds for its price. So far only the Composter has one. All that burns is pressed at `Game.unit_value()`.
+`Game.build()` adds for its price. All but the Reclaimer have one. All that burns is pressed at `Game.unit_value()`.
 
 `Compound.work()` runs the machines. When `batch` units wait and there is a place for the block, they move from the `buffer` to the `load`. After
 `seconds`, the load becomes a block. `route()` locks the Watts of scrap as it enters, and they move along with the units: the `biogas` share
 is paid when the batch is done, and the block keeps the rest. A machine with a full buffer or a full rack has no room, so its gate shuts.
 Machines belong to the player and not to a city, so they come along when you travel.
 
+`player/block_carry.gd` takes a block from a rack to the Reclaimer. `Compound.lift()` marks it as being in someone's hands, `put_back()` clears the
+mark, and only `burn()` removes the block from the books and pays its Watts. Until then it is in the save as a block of its machine and keeps its place on the rack.
+Blocks are compared with `is_same()`, as two of them can hold the same numbers. `Carry.holding()` is true for blocks too: ask it whether the hands are full.
+
 * `sorters.json`, in the order of the belt: `{"id", "name", "optional": true if it may take nothing, "gates": [{"material", "stream", "capture": 0..1, "machine"}]}`.
   Exactly one gate takes each stream. The last station sends the `residue` of every material to the Reclaimer.
 * `machines.json`: `{"id", "name", "accepts": [streams], "capacity": units that can wait, "batch": units per batch, "seconds": per batch, "product"}`.
-  One that can be built also has `"cost"` in Watts, `"storage"` for that many blocks, and `"biogas"`, the share of the Watts paid at once (0..1).
+  One that can be built also has a name for its product in `Data.BLOCKS`, and `"cost"` in Watts, `"storage"` for that many blocks, and `"biogas"`, the share of the Watts paid at once (0..1).
   The Reclaimer has zeros: it is never full, and its speed is `Game.stat.press`.
 * `Data.compound_problems()` checks both when the game starts. The save key `compound` is described at `Game.clean_compound()`.
 
@@ -291,13 +295,14 @@ shut and amber while the lane burns.
 
 ![The line with the gates of the two metal lanes open](img/lanes.jpg)
 
-The Foundry cannot be built in the game yet. For this picture, `tools/direct` added a Foundry with `machine:foundry` and sent scrap with `deliver:300`.
+For this picture, `tools/direct` added a Foundry with `machine:foundry` and sent scrap with `deliver:300`.
 
-`world/composter.gd` shows the Composter in the pocket between the line and the Reclaimer: a drum that turns while a batch runs, a light (green while
-it runs, amber while it waits, red when the rack is full) and a pool of bricks, one for each place on the rack. It is a child of the line, has no
-bodies, stands still when the line does, and is hidden until it is built.
+`world/plant.gd` is what the machines on the line share: a light (green while it runs, amber while it waits, red when the rack is full), a pool of
+blocks, one for each place on the rack, and tools to build the models. `composter.gd`, `foundry.gd`, `shredder.gd`, `glass_furnace.gd` and `disassembler.gd` add the
+shape and the moving parts. They are children of the line (`SortBelt.plants`), have no bodies, stand still when the line does, and are hidden until they are built.
+The Composter stands in the pocket between the line and the Reclaimer. The others stand behind the line, with their racks below the belt.
 
-![The Composter with bricks on its rack](img/composter.jpg)
+![The five machines with blocks on their racks](img/machines.jpg)
 
 `ui/compound_screen.gd` is a screen of `Menus` with a row for each lane, and below them the machines that can be built. `SortBelt.offer()` opens it at the desk (`SortBelt.DESK`), and so does
 the pause menu. `Compound.routed()` estimates the share of the Watts that goes to machines, from what was delivered since the city was loaded.

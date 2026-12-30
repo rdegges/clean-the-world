@@ -1,0 +1,218 @@
+class_name Plant
+extends Node3D
+## What the machines of the compound share: a status light, a rack with a pool of blocks, and tools to build their models.
+## Only for show and without bodies: Compound keeps the books. A machine lies in the space of the SortBelt, stands still when the line
+## does, and is hidden until it is built. Each machine extends this with _build() and _work().
+
+enum {IDLE, RUNS, FULL}                    ## what the light shows
+const ROW := 4                             ## blocks side by side on the rack
+const ROWS := .06                          ## metres between two rows of it, and .03 between two blocks
+const SLIDE := .9                          ## seconds from the machine to the rack
+const FRAME := Color("6a6f70")
+const DARK := Color("33383a")
+
+var id := ""
+var line: SortBelt
+var rack := Vector3.ZERO                   ## middle of the lowest row of blocks
+var across := Vector3.RIGHT                ## along a row
+var size := Vector3.ONE                    ## of a block
+var out := Vector3.ZERO                    ## where a new block comes from
+var top := Vector3.ZERO                    ## where the number for the biogas rises
+var tone := 1.2                            ## pitch of the sound of a new block
+var blocks: Array[MeshInstance3D] = []     ## a pool, one for each place on the rack
+var state := -1
+var _shown := -1                           ## how many blocks the rack was last set to
+var _light: MeshInstance3D
+var _slide := 0.0                          ## seconds until the newest block lies still
+var _st: SurfaceTool
+
+
+func _ready() -> void:
+	_start()
+	_build()
+	_st = null
+	line.world.compound.finished.connect(_on_finished)
+	refresh()
+
+
+func _build() -> void:
+	pass
+
+
+## Moves the parts while a batch runs.
+func _work(_dt: float) -> void:
+	pass
+
+
+## Called when a batch begins or ends.
+func _on_state() -> void:
+	pass
+
+
+func _on_finished(which: String, gas: float) -> void:
+	if which != id or not line.running:
+		return
+	_slide = SLIDE
+	Sfx.play_at("bale_done", to_global(out), -14, tone)
+	if gas > 0:
+		line.world.fx.number(to_global(top), "+%s W" % Game.fmt(gas), Color(.70, .92, .45))
+
+
+## Shows what the books say.
+func refresh() -> void:
+	visible = Game.compound.machines.has(id)
+	if not visible:
+		return
+	var compound := line.world.compound
+	var now := RUNS if Game.compound.machines[id].load > 0 else FULL if compound.stocked(id) else IDLE
+	if now != state:
+		state = now
+		_light.material_override = line.lamp([Compound.SHUT, Compound.OPEN, Compound.FULL][now])
+		_on_state()
+	var there := compound.on_rack(id).size()
+	if there != _shown:
+		if there < _shown:      # a robot took the newest one
+			_slide = 0.0
+		_shown = there
+		for i in blocks.size():
+			blocks[i].visible = i < _shown
+			blocks[i].position = place(i)
+
+
+func _process(dt: float) -> void:
+	refresh()
+	if not visible or not line.running:
+		return
+	if state == RUNS:
+		_work(dt)
+	var newest := mini(_shown, blocks.size()) - 1
+	if _slide > 0 and newest >= 0:
+		_slide = maxf(0, _slide - dt)
+		blocks[newest].position = place(newest).lerp(out, smoothstep(0, 1, _slide / SLIDE))
+
+
+## Where block i lies.
+func place(i: int) -> Vector3:
+	return rack + across * (i % ROW - (ROW - 1) * .5) * (absf(size.dot(across)) + .03) + Vector3.UP * (i / ROW) * (size.y + ROWS)
+
+
+# ---- models ---------------------------------------------------------------------------
+## Adds a shape in the look of the other models: layer as in tools/blender/kit.py, 0 paint, 2 steel, 3 plastic, 4 rubber, 7 brick,
+## 11 organic. A code from .5 to .74 glows.
+func _add(shape: PrimitiveMesh, at: Transform3D, color: Color, layer := 2, code := .15) -> void:
+	var arr := shape.get_mesh_arrays()
+	for i in arr[Mesh.ARRAY_INDEX]:
+		_st.set_normal((at.basis * arr[Mesh.ARRAY_NORMAL][i]).normalized())
+		_st.set_uv(Vector2((layer + .5) / 16.0, code))
+		_st.set_color(color)
+		_st.add_vertex(at * arr[Mesh.ARRAY_VERTEX][i])
+
+
+func _box(center: Vector3, extent: Vector3, color: Color, layer := 2, code := .15) -> void:
+	_bar(Transform3D(Basis(), center), extent, color, layer, code)
+
+
+## A box that is turned.
+func _bar(at: Transform3D, extent: Vector3, color: Color, layer := 2, code := .15) -> void:
+	var box := BoxMesh.new()
+	box.size = extent
+	_add(box, at, color, layer, code)
+
+
+## A tube along z, or upright.
+func _tube(center: Vector3, radius: float, length: float, color: Color, layer := 2, upright := false, code := .15) -> void:
+	_cone(center, radius, radius, length, color, layer, upright, 20, code)
+
+
+func _cone(center: Vector3, wide: float, narrow: float, length: float, color: Color, layer := 2, upright := true, sides := 20, code := .15) -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = wide
+	tube.bottom_radius = narrow
+	tube.height = length
+	tube.radial_segments = sides
+	tube.rings = 1
+	_add(tube, Transform3D(Basis() if upright else Basis(Vector3.RIGHT, PI / 2), center), color, layer, code)
+
+
+func _dome(center: Vector3, radius: float, height: float, color: Color, layer := 0) -> void:
+	var dome := SphereMesh.new()
+	dome.radius = radius
+	dome.height = height
+	dome.is_hemisphere = true
+	dome.radial_segments = 20
+	dome.rings = 6
+	_add(dome, Transform3D(Basis(), center), color, layer)
+
+
+## Puts everything added since the last call on one mesh.
+func _show(at := Vector3.ZERO, shadows := true) -> MeshInstance3D:
+	_st.index()
+	var n := MeshInstance3D.new()
+	n.mesh = _st.commit()
+	n.material_override = Mats.surf()
+	n.position = at
+	if not shadows:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	_start()
+	return n
+
+
+func _start() -> void:
+	_st = SurfaceTool.new()
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+
+## Height of the ground at a place, a little below it.
+func _foot(at: Vector3) -> float:
+	var spot := to_global(at)
+	return line.world.height_at(spot.x, spot.z) - to_global(Vector3.ZERO).y - .3
+
+
+## A post from the ground up to this point.
+func _post(at: Vector3, wide := .1, color := FRAME) -> void:
+	var foot := _foot(at)
+	_box(Vector3(at.x, (foot + at.y) * .5, at.z), Vector3(wide, at.y - foot, wide), color)
+
+
+func _lamp(at: Vector3) -> void:
+	_tube(Vector3.ZERO, .09, .22, Color.WHITE, 0, true)
+	_light = _show(at, false)
+
+
+## The shape added last becomes the blocks of the rack.
+func _pool() -> void:
+	blocks.append(_show(Vector3.ZERO, false))
+	for i in range(1, int(Data.machines[id].storage)):
+		blocks.append(blocks[0].duplicate())
+		add_child(blocks[i])
+
+
+# ---- machines behind the line -----------------------------------------------------------
+const BACK := -6.42                        ## x of their middle: between the belt and the kerb
+const RACK_X := SortBelt.X + .29           ## their racks stand below the belt, open to the side of the steel plate
+
+
+## The rack between two stations, with its middle at z.
+func _rack_below(z: float) -> void:
+	size = Vector3(.40, .16, .18)
+	across = Vector3.BACK
+	rack = Vector3(RACK_X, .34, z)      # above the screw of the Composter
+	var rows := ceili(float(Data.machines[id].storage) / ROW)
+	for r in rows:
+		_box(Vector3(RACK_X, rack.y + r * (size.y + ROWS) - size.y * .5 - .03, z), Vector3(size.x + .04, .03, .86), DARK)
+	_box(Vector3(RACK_X - .24, .56, z), Vector3(.03, .64, .86), DARK)
+	for s in [-1, 1]:
+		for x in [-.2, .2]:
+			_post(Vector3(RACK_X + x, .88, z + s * .43), .04)
+
+
+## A chute from the gate of a stream down to the machine.
+func _chute(stream: String, to: Vector3, color: Color) -> void:
+	var from := Vector3(SortBelt.X - .58, SortBelt.TOP - .12, line.gate_z(stream))
+	var way := to - from
+	var turn := Basis.looking_at(way.normalized())
+	var middle := from + way * .5
+	_bar(Transform3D(turn, middle), Vector3(.30, .03, way.length()), DARK)
+	for s in [-1, 1]:
+		_bar(Transform3D(turn, middle + turn * Vector3(s * .16, .06, 0)), Vector3(.03, .15, way.length()), color, 0)

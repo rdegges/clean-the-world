@@ -69,6 +69,7 @@ var streak: BreakStreak
 var way_home: WayHome
 var impact := Impact.new()
 var carry := Carry.new()
+var blocks := BlockCarry.new()
 var dive := Dive.new()
 var greeting := Greeting.new()
 var rally_call := RallyCall.new()
@@ -129,6 +130,9 @@ func _ready() -> void:
 	carry.player = self
 	add_child(carry)      # after the rig and the camera, which it follows
 	interact.add(carry.offer)
+	blocks.player = self
+	add_child(blocks)      # after them too
+	interact.add(blocks.offer)
 	Game.stats_changed.connect(func(): battery = minf(battery, Game.stat.battery))
 
 
