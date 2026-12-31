@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.49).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.50).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -89,6 +89,12 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
+
+**Community garden.** Look for a sprout east of the river. Clear the path between the four raised beds. Use Interact to send 4 compost bricks and 2 polymer bales from the compound, then plant the beds. Cleared ground within 80 m grows back twice as fast.
+
+| Empty beds | Planted garden |
+|---|---|
+| ![Before planting](docs/img/garden-before.jpg) | ![Garden in bloom](docs/img/garden-after.jpg) |
 
 **School solar array.** Follow the sun on the Portland map southwest of the base. Clear the switch box outside the school. Use Interact there to send up to 10 glass blocks, 5 metal ingots and 3 crates of parts from the compound racks. You can send a few at a time. Anything in a player’s hands stays there. After the first request, the survey pulse highlights materials you still need. Interact again when the order is full to unfold the panels and light the classrooms. The school earns 2 W per second and stays lit on later shifts. If all 36 districts are clean, an empty delivery recovers missing supplies from swept scrap.
 

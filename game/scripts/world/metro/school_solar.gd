@@ -1,5 +1,5 @@
 class_name SchoolSolar
-extends Node3D
+extends RestorationSite
 ## School w31732607. The north wall runs from (-136.6, 2616) to (-80.8, 2637.2).
 ## The baked roof sits 13.4 m above the highest corner. Local +Z points into the school.
 
@@ -9,33 +9,17 @@ const ROOF := 54.14
 const FRAME := Color("bcc9cc")
 const CELL := Color("174476")
 
-var world: MetroWorld
-var job: Dictionary
 var rows: Array[MeshInstance3D] = []
 var lamps: MeshInstance3D
-var signpost := Label3D.new()
 
 
 func _ready() -> void:
 	position = Vector3(-107.3, 37.5, 2623)
 	rotation.y = -atan2(21.2, 55.8)
-	var city := Game.record(world.key)
-	job = city.get_or_add("school_solar", {"on": false, "delivered": {}})
+	setup("school_solar", NEED, "solar", "School solar", "Switch on school solar")
 	_model()
 	if job.on:
 		_light(false)
-	signpost.position.y = 4
-	signpost.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	signpost.font_size = 46
-	signpost.pixel_size = .004
-	signpost.visibility_range_end = 42
-	signpost.outline_size = 10
-	add_child(signpost)
-	_refresh()
-
-
-func remaining(id: String) -> int:
-	return NEED[id] - int(job.delivered.get(id, 0))
 
 
 func status() -> String:
@@ -46,57 +30,14 @@ func status() -> String:
 	return "Needed  ·  %d glass  ·  %d ingots  ·  %d parts" % [remaining("glass_furnace"), remaining("foundry"), remaining("disassembler")]
 
 
-func ready_to_build() -> bool:
-	for id in NEED:
-		if remaining(id) > 0:
-			return false
-	return true
-
-
-func _refresh() -> void:
-	signpost.text = status() if job.on else "SCHOOL SOLAR\n" + status()
-	signpost.modulate = UiKit.LIFE if job.on else UiKit.AMBER
-
-
-func offer(p: Player) -> Dictionary:
-	if job.on or p.truck or p.carry.holding() or p.blocks.holding() or p.position.distance_to(position) > 5:
-		return {}
-	var text := "Switch on school solar" if ready_to_build() else "Send blocks from the compound"
-	if not world.metro.near(position, 3).is_empty():
-		text = "Clear the school switch box"
-	return {"text": text, "priority": 12, "at": position, "run": work.bind(p)}
-
-
-func work(p: Player) -> void:
-	if offer(p).is_empty() or not world.metro.near(position, 3).is_empty():
-		return
-	if ready_to_build():
-		job.on = true
-		var watch := world.players.size() == 1 and not p.flight
-		if watch:
-			CamFlight.start(p, 5.0, func(u: float) -> Transform3D:
-				var at := to_global(Vector3(lerpf(-5, 5, u), 43.5, -9))
-				var target := to_global(Vector3(0, ROOF - position.y, 14))
-				return Transform3D(Basis.looking_at(target - at), at))
-		_light(true, 1.25 if watch else 0.0)
-		Sfx.play("memory_found", -6)
-		Game.toast.emit(status(), "solar")
-	else:
-		job.tracking = true
-		var count := 0
-		for id in NEED:
-			var n := world.compound.deliver(id, remaining(id))
-			job.delivered[id] = int(job.delivered.get(id, 0)) + n
-			count += n
-		# Once all the streets are swept, reclaim missing supplies directly into the job.
-		if count == 0 and Game.record(world.key).restored.count(true) == world.def.zones.size():
-			job.delivered = NEED.duplicate()
-			p.told.emit("Recovered the missing blocks from swept scrap", "solar")
-		elif count == 0:
-			p.denied.emit("Make more blocks at the compound")
-		else:
-			p.told.emit("%d blocks delivered" % count, "solar")
-	_refresh()
+func activate(p: Player) -> void:
+	var watch := world.players.size() == 1 and not p.flight
+	if watch:
+		CamFlight.start(p, 5.0, func(u: float) -> Transform3D:
+			var at := to_global(Vector3(lerpf(-5, 5, u), 43.5, -9))
+			var target := to_global(Vector3(0, ROOF - position.y, 14))
+			return Transform3D(Basis.looking_at(target - at), at))
+	_light(true, 1.25 if watch else 0.0)
 
 
 func _light(animate: bool, delay := 0.0) -> void:

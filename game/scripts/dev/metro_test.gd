@@ -69,18 +69,26 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
-	if OS.get_cmdline_user_args().has("--solar-test"):
+	if OS.get_cmdline_user_args().has("--repair-test"):
 		await _solar()
+		await _garden()
 		main.store()
 		MetroSave.finish()
 		_check("reload", Game.load_game())
 		await main._load_city("portland")
 		_check("solar survives a reload", main.world.school.job.on and main.world.school.lamps.visible)
+		_check("garden survives a reload", main.world.garden.job.on and main.world.garden.plants != null)
 		main._drop_world()
 		await get_tree().process_frame
 		MetroSave.finish()
 		for file in [Game.save_path, MetroSave.path("portland")]:
 			DirAccess.remove_absolute(file)
+		# Let the audio mixer release active streams before the headless test exits.
+		Sfx.set_process(false)
+		for source in Sfx.get_children():
+			if source is AudioStreamPlayer or source is AudioStreamPlayer3D:
+				source.stop()
+		await get_tree().create_timer(.25).timeout
 		get_tree().quit(_failed)
 		return
 	# The street cleanup belongs to both players and leaves district mass alone.
@@ -151,6 +159,7 @@ func _run() -> void:
 
 	await _cranes()
 	await _solar()
+	await _garden()
 
 	# Restore a district.
 	var z := _zone_of(spot)
@@ -190,6 +199,7 @@ func _run() -> void:
 		_check("the loaded city has the same %s" % ["pieces", "mass", "count", "total", "open ground"][k], before[k] == after[k])
 	_check("the restored fountain survives reload", w.fountain.cleared == YardFountain.GOAL and w.fountain.visible)
 	_check("the solar array survives reload", w.school.job.on and w.school.lamps.visible and w.school.rows[0].visible)
+	_check("the planted garden survives reload", w.garden.job.on and w.garden.plants != null)
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	crane = w.cranes.all[0]
 	var crane_is := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]
@@ -554,3 +564,29 @@ func _solar() -> void:
 	_check("a spare ingot stays on the rack", w.compound.on_rack("foundry").size() == 1)
 	_check("the windows come on", await _until(func(): return site.lamps.visible, 4))
 	await _until(func(): return p.flight == null, 6)
+
+
+func _garden() -> void:
+	var w: MetroWorld = main.world
+	var g := w.garden
+	var p: Player = main.player
+	var at := g.position
+	await _go(at.x, at.z)
+	for i in w.metro.near(at, 7):
+		w.metro.damage(i, 1e9, at, p)
+	await _until(_quiet)
+	var centre := Vector2(at.x, at.z)
+	_check("garden starts empty", g.plants == null and g.speed(centre) == 1.0)
+	_check("garden path sits on dry ground", absf(w.stream.ground(at.x, at.z) - at.y) < .4 and not w.is_water(at.x, at.z))
+	_check("garden reachable on foot", not g.offer(p).is_empty())
+	for id in CommunityGarden.NEED:
+		Game.compound.machines[id] = Game.new_machine()
+		for i in CommunityGarden.NEED[id]:
+			Game.compound.machines[id].blocks.append({"units": 20.0, "watts": 12.0})
+		g.work(p)
+		_check("delivery of " + id, g.remaining(id) == 0 and w.compound.on_rack(id).is_empty())
+	_check("garden waits for planting", not g.job.on and g.ready_to_build())
+	g.work(p)
+	_check("planted beds", g.job.on and g.plants != null and g.plants.get_child_count() == 3)
+	_check("growth doubles only within 80 m", g.speed(centre + Vector2(80, 0)) == 2.0 and g.speed(centre + Vector2(81, 0)) == 1.0)
+	_check("solar stays on", w.school.job.on)

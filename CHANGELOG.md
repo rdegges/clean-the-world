@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.50.0] - 2026-12-31
+
+### Added
+
+- Plant a community garden east of the river with compost bricks and polymer bales. The beds fill with ferns, poppies and wildflowers. Nearby cleared land recovers twice as fast.
+
 ## [0.49.0] - 2026-12-31
 
 ### Added
@@ -607,6 +613,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.50.0]: https://github.com/rdegges/clean-the-world/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/rdegges/clean-the-world/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/rdegges/clean-the-world/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/rdegges/clean-the-world/compare/v0.46.0...v0.47.0
