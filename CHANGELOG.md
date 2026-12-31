@@ -4,7 +4,9 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [Unreleased]
+## [0.44.0] - 2026-12-31
+
+The base is larger and feels like a place: bigger machines, a wider charging ring, and a conveyor twice as long that turns around a lit court.
 
 ### Added
 
@@ -18,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The charging ring has a radius of 7 m instead of 5 m, so it covers about twice the ground. The steel plate is larger too.
 - Scrap rides about 7 seconds to the Reclaimer instead of 5, so the first payout of a delivery comes 2 seconds later. Prices are the same as before.
 - The label of a nearly full rack shows from about 17 m instead of 12 m.
+
+![The larger base: the Drop-off machine, the conveyor with its bays, and the Reclaimer after the turn](docs/img/yard.jpg)
 
 ## [0.43.0] - 2026-12-30
 
@@ -543,6 +547,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.44.0]: https://github.com/rdegges/clean-the-world/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/rdegges/clean-the-world/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/rdegges/clean-the-world/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/rdegges/clean-the-world/compare/v0.40.0...v0.41.0
