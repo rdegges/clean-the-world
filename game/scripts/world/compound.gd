@@ -179,6 +179,21 @@ func on_rack(id: String) -> Array:
 	return Game.compound.machines[id].blocks.filter(func(b): return not _is_lifted(b))
 
 
+## Send only blocks still on the rack. Blocks in a player’s hands stay in the books.
+func deliver(id: String, wanted: int) -> int:
+	var sent := 0
+	if not Game.compound.machines.has(id):
+		return 0
+	var blocks: Array = Game.compound.machines[id].blocks
+	for i in range(blocks.size() - 1, -1, -1):
+		if sent >= wanted:
+			break
+		if not _is_lifted(blocks[i]):
+			blocks.remove_at(i)
+			sent += 1
+	return sent
+
+
 ## A robot takes the newest block off the rack. {} if there is none. The block stays in the books until it burns, so a save, a
 ## trip or a shutdown on the way to the fire cannot lose it.
 func lift(id: String) -> Dictionary:

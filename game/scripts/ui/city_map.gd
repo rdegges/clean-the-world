@@ -170,6 +170,11 @@ func _draw() -> void:
 	mark(self, "home", at(base.x, base.z), 17)
 	if world.truck and (world.truck.own or world.truck.position.distance_to(world.player.position) < 400):
 		mark(self, "truck", at(world.truck.position.x, world.truck.position.z), 14)
+	if world.school:
+		var q := at(world.school.position.x, world.school.position.z)
+		mark(self, "solar" if world.school.job.on else "solar_off", q, 14)
+		if m > .15:
+			_text(q + Vector2(0, 38), world.school.status(), 20, UiKit.AMBER)
 	for c: Crane in world.cranes.known() if world.cranes else []:
 		var q := at(c.position.x, c.position.z)
 		mark(self, "crane" if c.own else "crane_off", q, 14)
@@ -295,6 +300,8 @@ static func legend(w: CityWorld) -> Control:
 	rows.append(["home", "Drop-off", 12])
 	if w.truck:
 		rows.append(["truck", "Truck", 12])
+	if w.school:
+		rows.append(["solar", "School solar array", 12])
 	if w.cranes and not w.cranes.known().is_empty():
 		rows.append(["crane", "Scrap crane, green when it runs", 12])
 	if Game.stat.relay > 0 and not w.pads.is_empty():
@@ -336,8 +343,8 @@ static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0)
 		"bundle":
 			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
-		"home", "pad", "truck", "crane", "crane_off":
-			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind == "crane" else UiKit.AMBER
+		"home", "pad", "truck", "crane", "crane_off", "solar", "solar_off":
+			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind in ["crane", "solar"] else UiKit.AMBER
 			on.draw_circle(c, r + 3, ink)
 			on.draw_arc(c, r + 3, 0, TAU, 40, col, 2, true)
 			on.draw_texture_rect(UiKit.icon(kind.trim_suffix("_off"), col), Rect2(c - Vector2.ONE * r * .8, Vector2.ONE * r * 1.6), false)

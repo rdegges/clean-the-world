@@ -42,6 +42,7 @@ var pads: Array[Vector3] = []
 var pads_unload := true                ## robots can empty their hoppers at the pads
 var truck: Truck                      ## only where the city is too large to walk
 var cranes: Cranes                    ## the same
+var school: SchoolSolar
 var pad_of: Array[int] = []            ## the district of each pad
 
 var _noise := FastNoiseLite.new()

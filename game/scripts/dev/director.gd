@@ -12,6 +12,7 @@ extends Node
 ##         item:van_wreck,1   stand in front of trash of one kind   aim   look at it   stat:name,value
 ##         capsule:n[,away]   stand this far from time capsule n (id), looking at it.  capsules   list them
 ##         part:zone,share,x,z  clear one district around a point, up to a share of it, without its milestones
+##         school_clear   break trash within 7 m of the school switch
 ##         machine:id   as if this machine of the compound was built   deliver:units   mixed scrap for the sorting line   blocks:id,n   this machine has made n blocks
 ##         away:hours       close the game for so long, then Continue on the title screen
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
@@ -643,6 +644,9 @@ func _step(k: String, v: String) -> void:
 					k2 += 1
 		"stat":   # name,value: until the next purchase
 			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
+		"school_clear":
+			for i in w.trash.near(w.school.position, 7):
+				w.trash.damage(i, 1e9, w.school.position, p)
 		"machine": Game.compound.machines[v] = Game.new_machine()      # id: as if it was built
 		"blocks":
 			for _i in int(v.get_slice(",", 1)):

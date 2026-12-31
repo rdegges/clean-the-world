@@ -69,6 +69,20 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--solar-test"):
+		await _solar()
+		main.store()
+		MetroSave.finish()
+		_check("reload", Game.load_game())
+		await main._load_city("portland")
+		_check("solar survives a reload", main.world.school.job.on and main.world.school.lamps.visible)
+		main._drop_world()
+		await get_tree().process_frame
+		MetroSave.finish()
+		for file in [Game.save_path, MetroSave.path("portland")]:
+			DirAccess.remove_absolute(file)
+		get_tree().quit(_failed)
+		return
 	# The street cleanup belongs to both players and leaves district mass alone.
 	var job := w.fountain
 	var original := t.zone_mass[0]
@@ -136,6 +150,7 @@ func _run() -> void:
 	await _truck()
 
 	await _cranes()
+	await _solar()
 
 	# Restore a district.
 	var z := _zone_of(spot)
@@ -174,6 +189,7 @@ func _run() -> void:
 	for k in 5:
 		_check("the loaded city has the same %s" % ["pieces", "mass", "count", "total", "open ground"][k], before[k] == after[k])
 	_check("the restored fountain survives reload", w.fountain.cleared == YardFountain.GOAL and w.fountain.visible)
+	_check("the solar array survives reload", w.school.job.on and w.school.lamps.visible and w.school.rows[0].visible)
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	crane = w.cranes.all[0]
 	var crane_is := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]
@@ -503,3 +519,38 @@ func _heap() -> Vector3:
 
 func _zone_of(p: Vector3) -> int:
 	return main.world.zone_at(p.x, p.z)
+
+
+func _solar() -> void:
+	var w: MetroWorld = main.world
+	var site := w.school
+	var at := site.position
+	await _go(at.x, at.z)
+	var p: Player = main.player
+	for i in w.metro.near(at, 6):
+		w.metro.damage(i, 1e9, at, p)
+	await _until(_quiet)
+	_check("the switch is reachable from the street", not site.offer(p).is_empty())
+	for id in SchoolSolar.NEED:
+		Game.compound.machines[id] = Game.new_machine()
+		for i in SchoolSolar.NEED[id]:
+			Game.compound.machines[id].blocks.append({"units": 20.0, "watts": 25.0})
+	Game.compound.machines.foundry.blocks.append({"units": 20.0, "watts": 25.0})
+	var extra := w.compound.lift("foundry")
+	var held := w.compound.lift("foundry")
+	var watts := Game.watts
+	site.work(p)
+	_check("deliveries leave lifted blocks alone and pay no Watts", not held.is_empty() and site.remaining("foundry") == 1 and site.remaining("glass_furnace") == 0 and Game.watts == watts)
+	site.work(p)
+	_check("the last ingot is required", not site.job.on and not site.ready_to_build())
+	w.compound.put_back(held)
+	w.compound.put_back(extra)
+	site.work(p)
+	_check("full racks supply the roof, the player switches it on", site.ready_to_build() and not site.job.on)
+	var income := Game.passive_income()
+	site.work(p)
+	site.work(p)
+	_check("the school pays once", site.job.on and is_equal_approx(Game.passive_income(), income + SchoolSolar.RATE))
+	_check("a spare ingot stays on the rack", w.compound.on_rack("foundry").size() == 1)
+	_check("the windows come on", await _until(func(): return site.lamps.visible, 4))
+	await _until(func(): return p.flight == null, 6)
