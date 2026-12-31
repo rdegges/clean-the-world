@@ -1505,7 +1505,7 @@ func _living_mix(p: Player) -> void:
 	main.hud._cards.clear()
 	Engine.time_scale = .03
 	Sfx.duck(7)
-	await get_tree().create_timer(1.2, true, false, true).timeout
+	await _until(func(): return Sfx._dip() == 0, 5)      # a busy computer loses time. If the stop held the dip, it would take 27 s
 	_check("mix: a stop in time does not hold the dip", Sfx._dip() == 0)
 	Engine.time_scale = 1.0
 
