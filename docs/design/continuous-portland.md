@@ -485,7 +485,7 @@ The bake makes the whole city, so all 190 km² are there from the first version:
 It comes in this order, each as its own pull request:
 
 1. **The benchmark route and its tool,** with a result for the game of today
-2. **A streaming test with gray boxes** at the full number of houses and items, with a moving origin. **This is the gate:** it must meet the limits on the Steam Machine before anybody builds art for it
+2. **A streaming test with gray boxes** at the full number of houses and items, with a moving origin. **This is the gate:** it must meet the limits on the Steam Machine before anybody builds art for it. It met them on December 31, 2026, see [the results](../STEAM_MACHINE.md#measure-a-commit-on-a-steam-machine)
 3. **Map data,** the bake script, credits and attribution
 4. **Ground, river, streets and bridges,** streamed
 5. **Houses and the far city**

@@ -11,13 +11,15 @@ const PATCH := 32.0
 const NEAR := [384.0, 480.0]       ## load and unload, metres to the nearest edge
 const LIVE := [160.0, 224.0]
 const MID := [1280.0, 1536.0]
-const SINGLE := [96.0, 116.0]      ## patches whose trash is drawn piece by piece
+const SINGLE := [80.0, 98.0]       ## patches whose trash is drawn piece by piece
 const SOLID := [40.0, 56.0]        ## patches whose large pieces stop the player
 const SAFE := 64.0                 ## a live chunk this near that is not ready is late
 const OPEN := 4                    ## requests at a time. Many can freeze Godot 4.8, see godotengine/godot#125989
 const BUDGET := 1000               ## microseconds of a frame for new jobs. The last job can pass it
 const SHIFT := 2048.0              ## metres from the scene's origin until it moves
 const SLOTS := 96                  ## chunks that the ground textures have room for
+const LOD := .25                    ## how early trash gets simpler. Measured on a Steam Machine: .5 costs 2 ms more of the GPU
+const NO_SHADOW := 3               ## the largest tier without a shadow
 const SMALL_END := [72.0, 112.0]   ## where the two smallest tiers stop
 const FALLING := 180
 
@@ -612,7 +614,7 @@ func _add_many(c: Chunk) -> void:
 		var i := _instance(m[0], _mats.trash if m[1] == 0 else m[2][1], c.data.box, _corner(c.at))
 		RenderingServer.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_ON)
 		if m[1] == 0:
-			RenderingServer.instance_geometry_set_lod_bias(i, .5)
+			RenderingServer.instance_geometry_set_lod_bias(i, LOD)
 			var slots: PackedInt32Array = m[2][1]
 			var buffer: PackedFloat32Array = m[2][2]
 			var run := [m[0], buffer, false]
@@ -708,9 +710,10 @@ func _add_runs(p: Patch, from: int) -> void:
 		var i := RenderingServer.instance_create2(r[2], _scenario)
 		RenderingServer.instance_set_transform(i, t)
 		RenderingServer.instance_geometry_set_material_override(i, _mats.trash.get_rid())
-		RenderingServer.instance_geometry_set_lod_bias(i, .5)
-		if r[4] <= 2:
+		RenderingServer.instance_geometry_set_lod_bias(i, LOD)
+		if r[4] <= NO_SHADOW:
 			RenderingServer.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		if r[4] <= 2:
 			RenderingServer.instance_geometry_set_visibility_range(i, 0, SMALL_END[r[4] - 1], 0, 0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
 		r[3] = i
 	if from + 8 >= p.runs.size():
