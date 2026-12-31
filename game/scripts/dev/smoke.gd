@@ -2747,11 +2747,15 @@ func _aim_help(p: Player, who := "aim help") -> void:
 		p.battery = Game.stat.battery
 		tf.hp[pick] = 1e6
 	var aim := func() -> void:
-		for q in 6:      # the camera swings round the robot, so it takes a few times
+		# The shoulder moves as the camera pitches down. Aim again from the new lens position.
+		for q in 20:
 			var to := tf.center(pick) - p.cam.cam.global_position
 			p.cam.yaw = atan2(-to.x, -to.z)
 			p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 			await get_tree().create_timer(.1).timeout
+			if help._miss(pick) <= 0:
+				break
+		_check(who + ": the reticle reaches the target", help._miss(pick) <= 0)
 	var was_third := p.cam.third
 	p.cam.third = true
 	Controls.pad = true
