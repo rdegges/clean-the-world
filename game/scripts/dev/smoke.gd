@@ -1390,7 +1390,7 @@ func _furnace() -> void:
 		rhythm.chain = hits
 		await _until(func(): return is_equal_approx(press.heat, p.unloader.heat()), 2)
 		fire.append(press._fire.light_energy)
-	_check("furnace: burns brighter with each step (%.1f, %.1f)" % fire, press.heat > .7 and fire[1] > fire[0] + 1.0 and press._embers.emitting and main.world.dropoff._light.visible)
+	_check("furnace: burns brighter with each step (%.1f, %.1f)" % fire, press.heat > .7 and fire[1] > fire[0] + 1.0 and press._glow.visible and main.world.dropoff._light.visible)
 	var cools := []
 	for miss in [false, true]:
 		rhythm.chain = 4
@@ -1403,7 +1403,7 @@ func _furnace() -> void:
 		var t := Time.get_ticks_msec()
 		await _until(func(): return press.heat <= 0, 8)
 		cools.append((Time.get_ticks_msec() - t) / 1000.0)
-	_check("furnace: cools slowly after a load (%.1f s), and within a second after a miss (%.1f s)" % cools, cools[0] > 3 and cools[1] < 1.2 and not press._embers.emitting)
+	_check("furnace: cools slowly after a load (%.1f s), and within a second after a miss (%.1f s)" % cools, cools[0] > 3 and cools[1] < 1.2 and not press._glow.visible)
 	rhythm.chain = 4
 	p.near_base = false
 	_check("furnace: a chain on a Relay Pad does not heat it", p.unloader.heat() == 0)
