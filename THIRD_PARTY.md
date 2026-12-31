@@ -16,6 +16,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Godot's own third-party components are listed at https://godotengine.org/license.
 
+## Map data
+
+Map data © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0. See https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/.
+
+This covers `streets.json.gz`, `land.json.gz`, `buildings.json.gz` and `places.json.gz` in `map/portland` of the source repository. They are an extract of the OpenStreetMap database, made by `tools/map/import_osm.py`.
+
+Heights of the ground: map services and data available from U.S. Geological Survey, National Geospatial Program. Public domain.
+
 ## Barlow Condensed (font)
 
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)

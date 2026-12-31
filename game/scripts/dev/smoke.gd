@@ -5640,7 +5640,14 @@ func _run() -> void:
 	_check("loading: the screen goes away", not bar.visible)
 	_check("title opens", main.menus.stack == ["title"])
 	_check("title does not write a save", not FileAccess.file_exists(Game.save_path))
-	# Work the title screen with a controller only: New game, Split screen co-op, Settings, Controls, Quit.
+	var texts := func(): return main.menus._root.find_children("*", "Label", true, false).map(func(l): return l.text)
+	_check("title names the source of the map data", texts.call().any(func(t): return Menus.MAP_CREDIT in t))
+	main.menus.open("credits")
+	_check("credits name the map data and link to its licence", texts.call().any(func(t): return Menus.MAP_CREDIT in t)
+		and main.menus._buttons().any(func(b): return "openstreetmap.org/copyright" in b.text))
+	main.menus.back()
+	await get_tree().process_frame
+	# Work the title screen with a controller only: New game, Split screen co-op, Settings, Controls, Credits, Quit.
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)

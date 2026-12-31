@@ -167,3 +167,5 @@ Models come from Python scripts in `tools/blender`, textures from `tools/texture
 ## Licence
 
 [MIT](LICENSE) for code and assets. The Barlow Condensed font and Godot Engine have their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License. The files in [`map/portland`](map/portland) are under that licence and not under MIT, except for the heights, which come from the U.S. Geological Survey and are in the public domain.

@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Checks the map data: counts, places that everybody knows, and shapes. With a file name, it also draws the map.
+
+  tools/run python3 tools/map/check.py [map.jpg]"""
+import sys, os
+import numpy as np
+sys.path.insert(0, os.path.dirname(__file__))
+import portland as pdx
+
+LEAST = {"streets": 45000, "land": 8000, "places": 100, "buildings": 140000}
+bad = []
+
+
+def check(what, ok, seen=""):
+    print("ok  " if ok else "FAIL", what, seen)
+    if not ok:
+        bad.append(what)
+
+
+def middle(layer, **tags):
+    p = [r for _, t, rings in pdx.load(layer) if all(t.get(k) == v for k, v in tags.items()) for _, r in rings]
+    return np.concatenate(p).mean(0) if p else np.array([np.nan, np.nan])
+
+
+for name, least in LEAST.items():
+    check(f"{name} are there", len(pdx.load(name)) >= least, len(pdx.load(name)))
+x, z = pdx.metres(*pdx.degrees(1234.5, -987.6))
+check("places convert there and back", abs(x - 1234.5) < .001 and abs(z + 987.6) < .001)
+x, z = middle("streets", name="Burnside Bridge")
+check("the Burnside Bridge is 1 km east and 1.5 km south of the fixed point", 500 < x < 1300 and 1300 < z < 1700, f"{x:.0f}, {z:.0f}")
+x, z = middle("streets", name="Saint Johns Bridge")
+if np.isnan(x):
+    x, z = middle("streets", name="St. Johns Bridge")
+check("the St. Johns Bridge is in the northwest", -7000 < x < -5500 and -6400 < z < -4500, f"{x:.0f}, {z:.0f}")
+g = np.stack(np.meshgrid(np.arange(5800, 7424, 20), np.arange(1800, 4200, 20)), -1).reshape(-1, 2)
+top = pdx.height(g[:, 0], g[:, 1]).max()
+check("Mount Tabor is a hill of about 195 m", 180 < top < 210, f"{top:.0f} m")
+river = [r for _, t, rings in pdx.load("land") if t.get("natural") == "water" for k, r in rings if k == "o"]
+check("the river has a surface", max(np.ptp(r[:, 1]) for r in river) > 5000, f"{max(np.ptp(r[:, 1]) for r in river):.0f} m long")
+closed = np.mean([np.array_equal(r[0], r[-1]) for _, _, rings in pdx.load("buildings") for _, r in rings])
+check("outlines of buildings are closed", closed > .999, f"{closed:.2%}")
+tall = [i for i, t, _ in pdx.load("buildings") if t.get("building:levels", "0").isdigit() and int(t.get("building:levels", 0)) > 45]
+check("no building has more floors than the tallest one in the city", not tall, tall)
+names = {t["name"] for _, t, _ in pdx.load("buildings") if "name" in t}
+check("no names of shops or buildings", not names)
+
+if len(sys.argv) > 1:
+    from PIL import Image, ImageDraw
+    k = 8                                                  # metres for each pixel, drawn at double size
+    w, h = pdx.HALF_X * 2 // k * 2, pdx.HALF_Z * 2 // k * 2
+    gx, gz = np.meshgrid(np.linspace(-pdx.HALF_X, pdx.HALF_X, w), np.linspace(-pdx.HALF_Z, pdx.HALF_Z, h))
+    y = pdx.height(gx, gz)
+    light = np.clip(1 + (np.gradient(y, axis=1) + np.gradient(y, axis=0)) * .25, .72, 1.12)
+    img = Image.fromarray((np.array([233, 228, 216]) * light[..., None]).clip(0, 255).astype("u1"))
+    d = ImageDraw.Draw(img)
+    at = lambda r: [tuple(p) for p in (r + (pdx.HALF_X, pdx.HALF_Z)) / k * 2]
+    green, water = (190, 208, 165), (150, 185, 205)
+    for want, color in ((lambda t: t.get("natural") == "wood" or t.get("leisure") in ("park", "nature_reserve", "garden") or t.get("landuse") in ("grass", "forest"), green),
+            (lambda t: t.get("natural") == "water", water)):
+        for _, t, rings in pdx.load("land"):
+            if want(t):
+                for kind, r in rings:
+                    if len(r) > 2 and np.array_equal(r[0], r[-1]):
+                        d.polygon(at(r), fill=color if kind == "o" else (233, 228, 216))
+    for _, t, rings in pdx.load("buildings"):
+        for kind, r in rings:
+            if kind == "o" and len(r) > 2:
+                d.polygon(at(r), fill=(176, 160, 146))
+    for _, t, rings in pdx.load("land"):
+        if t.get("railway") in ("rail", "light_rail"):
+            d.line(at(rings[0][1]), fill=(130, 120, 130), width=1)
+    wide = {"motorway": 6, "trunk": 5, "primary": 4, "secondary": 3, "tertiary": 2, "residential": 1, "unclassified": 1}
+    for kind, size in sorted(wide.items(), key=lambda v: v[1]):
+        for _, t, rings in pdx.load("streets"):
+            if t["highway"] in (kind, kind + "_link"):
+                d.line(at(rings[0][1]), fill=(222, 150, 80) if size > 4 else (245, 205, 110) if size > 2 else (255, 255, 255), width=size)
+    img.resize((w // 2, h // 2), Image.LANCZOS).save(sys.argv[1], quality=88)
+
+if bad:
+    sys.exit(f"{len(bad)} checks failed")
+print("MAP DATA PASSED")
