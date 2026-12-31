@@ -43,12 +43,11 @@ jobs:
         run: godot --headless --path game --import
       - name: Smoke test
         run: tools/smoke
-      - name: Stream the gray city
+      - name: Stream the city
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-numpy python3-pil python3-scipy
-          tools/gray-city --check
-          PLAIN=1 tools/gray-city --check
+          tools/stream-city --check
       - name: Check the map data
         run: /usr/bin/python3 tools/map/check.py
       - name: Verify Linux lighting shader specialization

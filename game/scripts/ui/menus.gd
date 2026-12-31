@@ -413,7 +413,8 @@ func _map() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 36)
 	mid.add_child(row)
-	row.add_child(CityMap.new(world, 920))
+	var map := CityMap.of(world, 920)
+	row.add_child(map)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -423,6 +424,9 @@ func _map() -> void:
 	v.add_child(l)
 	v.add_child(UiKit.label("%s alive     %d / %d districts" % [CityMap.percent(world.heal), Game.zones_restored(world.key), world.def.zones.size()], 26, UiKit.LIFE))
 	v.add_child(CityMap.legend(world))
+	if map is MetroMap:
+		_btn(v, "Zoom out", func(): map.zoom(1))
+		_btn(v, "Zoom in", func(): map.zoom(-1))
 	_btn(v, "World map", func(): open("world", true))
 	_btn(v, "Back", back)
 

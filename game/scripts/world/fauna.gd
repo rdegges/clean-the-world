@@ -228,6 +228,11 @@ func _process(dt: float) -> void:
 		tick(minf(dt, .1))
 
 
+## The healing that decides which species are here.
+func _alive() -> float:
+	return world.heal
+
+
 func _look_near(p: Vector3) -> void:
 	for e in _eyes:
 		if e.distance_squared_to(p) < _eye.distance_squared_to(p):
@@ -342,7 +347,7 @@ func tick(dt: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			_eye = cam.global_position
-	var heal: float = world.heal
+	var heal := _alive()
 	for s in _species:
 		_populate(s, heal, dt)
 		if s.list.is_empty() or s.how == "insect":

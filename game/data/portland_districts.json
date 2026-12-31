@@ -1,0 +1,538 @@
+[
+ {
+  "id": "waterfront",
+  "name": "Waterfront Park",
+  "stage": 1,
+  "hoods": [],
+  "memory": "A pink ribbon, tied to a branch. The tag says: \"See you when they bloom.\"",
+  "capsules": [
+   "A pressed blossom in wax paper. On the back, a date, and: \"Best year yet.\"",
+   "Two ticket stubs and a coat button. The note says: \"She will know.\"",
+   "A photograph of strangers, laughing at something just outside the frame."
+  ]
+ },
+ {
+  "id": "old_town",
+  "name": "Old Town",
+  "stage": 1,
+  "hoods": [
+   "Old Town"
+  ],
+  "memory": "A menu board, chalk under glass: \"Soup today. Tomorrow too, if you'll have us.\"",
+  "capsules": [
+   "A bread recipe in four different hands. The last line says: \"Make too much.\"",
+   "A domino and an unpaid bar tab. Across the tab: \"Next time.\"",
+   "A shop sign: \"Back in 5 minutes.\" On the other side: \"Take what you need.\""
+  ]
+ },
+ {
+  "id": "pearl",
+  "name": "The Pearl",
+  "stage": 1,
+  "hoods": [
+   "Pearl District"
+  ],
+  "memory": "A brewery ledger. The last page lists everyone who got the final barrel for free.",
+  "capsules": [
+   "A loft key on a brass ring. \"Third floor. The elevator is moody.\"",
+   "A gallery card: \"Untitled.\" Someone has written a title below: \"Tuesday.\"",
+   "A dog's collar tag. The phone number is worn off. The name is not: \"Biscuit.\""
+  ]
+ },
+ {
+  "id": "downtown",
+  "name": "Downtown",
+  "stage": 2,
+  "hoods": [
+   "Downtown"
+  ],
+  "memory": "A chess set in Director Park, stopped after nine moves. White was going to win.",
+  "capsules": [
+   "A bus transfer with a poem on it. It rhymes \"delay\" with \"stay.\"",
+   "A library card, stamped so often that the paper has gone soft.",
+   "A paper cup of pencils. \"For anyone who has an idea.\""
+  ]
+ },
+ {
+  "id": "goose_hollow",
+  "name": "Goose Hollow",
+  "stage": 2,
+  "hoods": [
+   "Goose Hollow"
+  ],
+  "memory": "A scarf in green and gold. Section 107, row A. It is still tied to the rail.",
+  "capsules": [
+   "A drumstick, split down the middle. \"We won that one.\"",
+   "A theater program with every actor's name circled. In the corner: \"All of them.\"",
+   "A tin goose. Its foot has been rubbed shiny for luck."
+  ]
+ },
+ {
+  "id": "lloyd",
+  "name": "Lloyd",
+  "stage": 2,
+  "hoods": [
+   "Lloyd District"
+  ],
+  "memory": "An ice rink ticket for two. On the back: \"Hold my hand, I'll hold the wall.\"",
+  "capsules": [
+   "A name badge from a convention. It says only: \"Ask me about bees.\"",
+   "A movie stub and a very long list of better endings.",
+   "A pair of small skates. The laces are tied in one bow."
+  ]
+ },
+ {
+  "id": "central_eastside",
+  "name": "Central Eastside",
+  "stage": 2,
+  "hoods": [
+   "Buckman"
+  ],
+  "memory": "A workbench with one unfinished chair. The plans call it \"Mum's chair.\"",
+  "capsules": [
+   "A roller derby whistle. The case is labeled: \"Do not lend to Dee.\"",
+   "A jar of brass screws, sorted by somebody who had time.",
+   "A coffee sack, used as an envelope. Inside: \"You start Monday. Bring nothing.\""
+  ]
+ },
+ {
+  "id": "south_waterfront",
+  "name": "South Waterfront",
+  "stage": 2,
+  "hoods": [
+   "South Portland"
+  ],
+  "memory": "A tram pass for the hill. The photo shows someone who is trying not to grin.",
+  "capsules": [
+   "A ferry timetable for a ferry that never ran. \"One day,\" says the margin.",
+   "A shipyard glove, left hand. It holds a small wooden boat.",
+   "A visitor sticker from the hospital, dated: \"The day you were born.\""
+  ]
+ },
+ {
+  "id": "northwest",
+  "name": "Nob Hill",
+  "stage": 2,
+  "hoods": [
+   "Northwest District"
+  ],
+  "memory": "A window box, still planted. The label says: \"Water me if they forget.\"",
+  "capsules": [
+   "A dress pattern, cut out but never sewn. The size is penciled in: \"Yours.\"",
+   "A streetcar bell. It rings a clean, high note.",
+   "Four invitations to the same dinner. All of them say yes."
+  ]
+ },
+ {
+  "id": "albina",
+  "name": "Albina",
+  "stage": 3,
+  "hoods": [
+   "Eliot",
+   "Boise"
+  ],
+  "memory": "A church fan from a hot Sunday. The choir's names fill the back.",
+  "capsules": [
+   "A jazz club flyer. \"No cover. Bring your mother.\"",
+   "A barbershop price list. The last line: \"First haircut: on us.\"",
+   "A key to a community garden. \"Plot 12. The beans are for everyone.\""
+  ]
+ },
+ {
+  "id": "ladds",
+  "name": "Ladd's Addition",
+  "stage": 3,
+  "hoods": [
+   "Hosford-Abernethy"
+  ],
+  "memory": "A rose label, handwritten: \"Peace.\" The bush behind it is alive.",
+  "capsules": [
+   "A child's map of the diagonal streets. X marks \"where we always get lost.\"",
+   "A bakery box string, saved and wound into a ball.",
+   "A bicycle bell shaped like a ladybug."
+  ]
+ },
+ {
+  "id": "kerns",
+  "name": "Kerns",
+  "stage": 3,
+  "hoods": [
+   "Kerns"
+  ],
+  "memory": "A film reel labeled \"Neighbors.\" Everyone in it waves.",
+  "capsules": [
+   "A food cart punch card. Nine of ten holes.",
+   "A bowling score sheet. Someone drew a crown on last place.",
+   "A letter to a landlord: \"Thank you for the tomatoes.\""
+  ]
+ },
+ {
+  "id": "irvington",
+  "name": "Irvington",
+  "stage": 3,
+  "hoods": [
+   "Irvington",
+   "Sabin"
+  ],
+  "memory": "A porch swing with a carved armrest: every summer since 1961, one line.",
+  "capsules": [
+   "A piano tuner's note: \"She was only sad. She is fine now.\"",
+   "A house number, painted by six children, one digit each and no agreement.",
+   "A recipe card for lemon bars. \"Do not give to Carol.\" Below: \"Too late. Carol.\""
+  ]
+ },
+ {
+  "id": "overlook",
+  "name": "Overlook",
+  "stage": 3,
+  "hoods": [
+   "Overlook"
+  ],
+  "memory": "A dock worker's thermos. Taped to the lid: \"Sunset is at 8:51. Look up.\"",
+  "capsules": [
+   "A ship's christening ribbon with a chip of green glass.",
+   "A bus driver's glove. Inside, a list of every regular's birthday.",
+   "A picnic blanket. The grass stains have been embroidered over."
+  ]
+ },
+ {
+  "id": "grant_park",
+  "name": "Grant Park",
+  "stage": 3,
+  "hoods": [
+   "Grant Park",
+   "Sullivan's Gulch"
+  ],
+  "memory": "A bronze plaque for a girl in a raincoat. Someone has left her a new umbrella.",
+  "capsules": [
+   "A book, read to pieces. A name on every page: the same child, growing up.",
+   "A lost mitten notice. The mitten is pinned to it.",
+   "A track medal. \"4th. But you should have seen it.\""
+  ]
+ },
+ {
+  "id": "laurelhurst",
+  "name": "Laurelhurst",
+  "stage": 3,
+  "hoods": [
+   "Laurelhurst"
+  ],
+  "memory": "A paper boat, sealed in varnish. It has crossed the pond 212 times.",
+  "capsules": [
+   "A stone lion's paw. The note says: \"It fell off. We were six. Sorry.\"",
+   "A concert ticket: \"Laurelhurst Park, bring a blanket, free.\"",
+   "A duck census in crayon. Total: \"a lot.\""
+  ]
+ },
+ {
+  "id": "marquam_hill",
+  "name": "Marquam Hill",
+  "stage": 3,
+  "hoods": [
+   "Homestead",
+   "Healy Heights"
+  ],
+  "memory": "A night nurse's crossword. The last clue is filled in by another hand.",
+  "capsules": [
+   "A radio tower lamp. It took two people an hour to change it.",
+   "A get-well card for a doctor, signed by a whole ward.",
+   "A trail marker. Scratched on the back: \"Keep going. Bench soon.\""
+  ]
+ },
+ {
+  "id": "brooklyn",
+  "name": "Brooklyn",
+  "stage": 3,
+  "hoods": [
+   "Brooklyn"
+  ],
+  "memory": "A brakeman's lantern. The wick is trimmed and ready.",
+  "capsules": [
+   "A railroad punch that cuts a tiny heart. Nobody ever complained.",
+   "A roundhouse chalkboard. Engine 700: \"She's home.\"",
+   "A lunch pail with two spoons."
+  ]
+ },
+ {
+  "id": "humboldt",
+  "name": "Humboldt",
+  "stage": 4,
+  "hoods": [
+   "Humboldt",
+   "King"
+  ],
+  "memory": "A block party sign. \"Street closed for good reasons.\"",
+  "capsules": [
+   "A yearbook. Every photo has the same comment: \"Stay loud.\"",
+   "A set of dominoes with one hand-made piece.",
+   "A tailor's chalk and a hem marked for a wedding."
+  ]
+ },
+ {
+  "id": "alberta",
+  "name": "Alberta",
+  "stage": 4,
+  "hoods": [
+   "Vernon",
+   "Concordia"
+  ],
+  "memory": "A mural sketch on graph paper, 1 square to 1 foot. The wall was never big enough.",
+  "capsules": [
+   "A unicycle pedal. \"Last Thursday. Worth it.\"",
+   "A clown nose and a business card. Both are serious.",
+   "An ice cream spoon signed by the whole queue."
+  ]
+ },
+ {
+  "id": "alameda",
+  "name": "Alameda",
+  "stage": 4,
+  "hoods": [
+   "Alameda",
+   "Beaumont-Wilshire"
+  ],
+  "memory": "A stairway key. The city had public stairs here, and somebody swept them.",
+  "capsules": [
+   "A telescope lens cap. \"Mars tonight. Wake me.\"",
+   "A garden glove with a robin's feather in the thumb.",
+   "Forty years of height marks, cut from a door frame."
+  ]
+ },
+ {
+  "id": "hollywood",
+  "name": "Hollywood",
+  "stage": 4,
+  "hoods": [
+   "Hollywood",
+   "Rose City Park"
+  ],
+  "memory": "A theater organ pipe, wrapped in a velvet curtain.",
+  "capsules": [
+   "A popcorn scoop. \"Employee of every month.\"",
+   "A golf ball with a face drawn on it. It looks worried.",
+   "A ticket: \"Saturday matinee, one adult, five not adults.\""
+  ]
+ },
+ {
+  "id": "hawthorne",
+  "name": "Hawthorne",
+  "stage": 4,
+  "hoods": [
+   "Sunnyside",
+   "Richmond"
+  ],
+  "memory": "A record sleeve, no record. \"I know every note anyway.\"",
+  "capsules": [
+   "A juggling ball filled with rice and one coin.",
+   "A thrift shop tag: \"$2, or a good story.\"",
+   "A lava lamp, wrapped like a baby."
+  ]
+ },
+ {
+  "id": "washington_park",
+  "name": "Washington Park",
+  "stage": 4,
+  "hoods": [
+   "Arlington Heights",
+   "Sylvan-Highlands"
+  ],
+  "memory": "A rose garden log. Ten thousand bushes, each with a first name.",
+  "capsules": [
+   "An elephant keeper's glove. It is very large, and very worn.",
+   "A teacup from the Japanese garden. The crack is filled with gold.",
+   "A train ticket for the smallest railway in the city."
+  ]
+ },
+ {
+  "id": "southwest_hills",
+  "name": "Southwest Hills",
+  "stage": 4,
+  "hoods": [
+   "Southwest Hills",
+   "Hillsdale"
+  ],
+  "memory": "A map of the lights below, with one window marked \"us.\"",
+  "capsules": [
+   "A farmers market token. \"Good for one peach.\"",
+   "A bus stop haiku. The bus was late enough for three drafts.",
+   "A flashlight that is still on."
+  ]
+ },
+ {
+  "id": "northwest_industrial",
+  "name": "Northwest Industrial",
+  "stage": 4,
+  "hoods": [
+   "Northwest Industrial"
+  ],
+  "memory": "A crane operator's log. \"Lifted a piano today. Nobody asked why.\"",
+  "capsules": [
+   "A hard hat with a paper crown glued to it.",
+   "A steel offcut, polished until it is a mirror.",
+   "A truck stop mug. On the bottom: \"You found the bottom. Refill?\""
+  ]
+ },
+ {
+  "id": "kenton",
+  "name": "Kenton",
+  "stage": 4,
+  "hoods": [
+   "Kenton",
+   "Arbor Lodge",
+   "Piedmont"
+  ],
+  "memory": "A lumberjack's boot, 3 meters long. Somebody has filled it with flowers.",
+  "capsules": [
+   "A racetrack program with all the horses renamed after aunts.",
+   "A playground plan, signed by the children who designed it.",
+   "A bottle cap collection. Every one is labeled with who was there."
+  ]
+ },
+ {
+  "id": "mount_tabor",
+  "name": "Mount Tabor",
+  "stage": 4,
+  "hoods": [
+   "Mount Tabor",
+   "North Tabor",
+   "South Tabor"
+  ],
+  "memory": "A jar of volcanic ash. The label says: \"Extinct. Probably.\"",
+  "capsules": [
+   "A soapbox racer's helmet. \"Brakes are for later.\"",
+   "A reservoir keeper's key. \"Please keep the sky in it.\"",
+   "A blanket for watching the sun go down. It is big enough for all of you."
+  ]
+ },
+ {
+  "id": "st_johns",
+  "name": "St. Johns",
+  "stage": 5,
+  "hoods": [
+   "Cathedral Park",
+   "Saint Johns",
+   "Linnton"
+  ],
+  "memory": "A wedding program, held under the bridge. The guest list ends with: \"and the bridge.\"",
+  "capsules": [
+   "A painter's rag in verde green. It took 1,500 gallons.",
+   "A tugboat whistle. One long, one short: \"I see you.\"",
+   "A church key that also opens bottles."
+  ]
+ },
+ {
+  "id": "university_park",
+  "name": "University Park",
+  "stage": 5,
+  "hoods": [
+   "University Park",
+   "Portsmouth"
+  ],
+  "memory": "A letter home, never sent: \"I think I like it here.\"",
+  "capsules": [
+   "A rowing medal and one blistered glove.",
+   "A lab notebook. Experiment 41: \"It worked!!!\" Experiment 42: \"It did not.\"",
+   "A bluff-top bench plate: \"For Ann, who liked to be early.\""
+  ]
+ },
+ {
+  "id": "forest_park",
+  "name": "Forest Park",
+  "stage": 5,
+  "hoods": [
+   "Forest Park",
+   "Northwest Heights",
+   "Hillside"
+  ],
+  "memory": "A trail log, 30 miles, signed every spring by the same shaky hand.",
+  "capsules": [
+   "A stone from a house in the woods. \"The witch says hello.\"",
+   "An owl pellet in a matchbox, with a full report.",
+   "A compass that points to a coffee shop."
+  ]
+ },
+ {
+  "id": "cully",
+  "name": "Cully",
+  "stage": 5,
+  "hoods": [
+   "Cully",
+   "Roseway",
+   "Madison South"
+  ],
+  "memory": "A farm stand cash box. It was never locked, and it never came up short.",
+  "capsules": [
+   "A seed packet: \"Grandmother's corn. Plant some, keep some.\"",
+   "A quinceanera shoe. The other one is in someone's scrapbook.",
+   "A chicken's leg band. \"Return to anyone on 60th.\""
+  ]
+ },
+ {
+  "id": "creston",
+  "name": "Creston",
+  "stage": 5,
+  "hoods": [
+   "Creston-Kenilworth",
+   "Reed",
+   "Eastmoreland",
+   "Woodstock",
+   "Sellwood-Moreland"
+  ],
+  "memory": "A carousel horse's glass eye. It has seen everything twice.",
+  "capsules": [
+   "A swimming hole map. \"Jump here. Not there.\"",
+   "A thesis with the title crossed out: \"Never Mind.\"",
+   "A salmon count for Crystal Springs. The last number is the highest."
+  ]
+ },
+ {
+  "id": "foster",
+  "name": "Foster",
+  "stage": 5,
+  "hoods": [
+   "Foster-Powell",
+   "Mount Scott-Arleta",
+   "Montavilla"
+  ],
+  "memory": "A phone booth receiver. \"Free calls, always. Especially if you're lost.\"",
+  "capsules": [
+   "A pinball. \"The high score was mine. Ask anyone.\"",
+   "A laundromat sock board, with 61 hopeful socks.",
+   "A noodle shop stool. \"Reserved for Mr. Tran.\""
+  ]
+ },
+ {
+  "id": "west_slope",
+  "name": "West Slope",
+  "stage": 5,
+  "hoods": [
+   "West Slope",
+   "Bridlemile",
+   "Hayhurst",
+   "Central Beaverton",
+   "Denney Whitford/Raleigh West"
+  ],
+  "memory": "A carpool sign: \"Honk if you brought snacks.\"",
+  "capsules": [
+   "A model rocket. The parachute is a handkerchief.",
+   "A piano recital program. One name has three stars.",
+   "A key hook with five hooks and six names."
+  ]
+ },
+ {
+  "id": "columbia",
+  "name": "Columbia Slough",
+  "stage": 5,
+  "hoods": [
+   "East Columbia",
+   "Sunderland",
+   "Woodlawn"
+  ],
+  "memory": "A heron counted, a heron drawn, a heron named: \"Gerald.\"",
+  "capsules": [
+   "A flight log for a very short flight. \"Whole family aboard.\"",
+   "A canoe paddle with a bite mark. \"Beaver. Fair enough.\"",
+   "A windsock, patched with a party dress."
+  ]
+ }
+]

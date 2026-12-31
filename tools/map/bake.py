@@ -3,17 +3,18 @@
 
   tools/run python3 tools/map/bake.py <out folder> [all | part,part]      full chunks everywhere, or only near the benchmark route or some of its parts
 
-The blocks have the form of tools/bake_gray.py, and game/scripts/dev/gray_city.gd streams them. Shapes are plain: this is the street
+The blocks have the form of tools/map/blocks.py, and game/scripts/world/metro/city_stream.gd streams them. Shapes are plain: this is the street
 plan and the right amount of everything, not art."""
 import heapq, json, os, sys, zlib
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage
+from scipy import ndimage, sparse
+from scipy.sparse import csgraph
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.dirname(HERE)]
+sys.path.insert(0, HERE)
 import portland as pdx
-import bake_gray as gray
-from bake_gray import CHUNK, NX, NZ, X0, Z0, HEAVY, DENSE, MEDIUM, LIGHT, Shape, code, seed, smooth, var
+import blocks
+from blocks import CHUNK, NX, NZ, X0, Z0, HEAVY, DENSE, MEDIUM, LIGHT, Shape, code, seed, smooth, var
 
 W, H = NX * CHUNK, NZ * CHUNK
 BRICK, CONCRETE, ASPHALT, WOOD, DIRT, GRASS, SAND, PLASTER = 7, 5, 6, 8, 12, 13, 14, 15
@@ -23,6 +24,14 @@ WALK = {"footway": 2.2, "path": 1.6, "cycleway": 3, "pedestrian": 6, "steps": 2.
 MAIN = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 CLEAR = 5.2                        # metres that a bridge leaves under it for each layer
 LIMIT = {"items": 14000, "triangles": 120000, "near_bytes": 2_500_000, "live_bytes": 200_000}
+RIVER = 2.0                        # height of the Willamette and the Columbia Slough. Ponds have their own, and are shallow
+DRIVE = ((777., 1646.6), (752., 1643.))   # from the truck bay to the lane of the nearest street, without any trash
+BASE, YARD = (788.5, 1655.), 24.   # middle and radius of the flat ground for the base, in Waterfront Park
+LANE = 8.                          # metres of a main street where a truck gets through: no large things, and little of the rest
+THIN = .10                         # share of the small trash that stays there
+NOTHING = 255                      # no district: water
+HEARTS = [4, 4, 5, 5, 6]           # places in a district of each stage that bring it back
+GOAL = [3000, 5000, 8000, 10000, 12000]      # and the pieces of trash in all of them together
 at_px = lambda p: [(float(a), float(b)) for a, b in np.asarray(p) + (W / 2, H / 2)]
 
 
@@ -92,13 +101,155 @@ def paint():
         for side, r in rings:
             if len(r) > 3 and t["building"] != "roof":
                 db.polygon(at_px(r), fill=int(side == "o"))
-    return [np.asarray(i) for i in (kind, water, built, wood, main)]
+    lane = Image.new("L", (W, H), 0)
+    dl = ImageDraw.Draw(lane)
+    for t, p, w in streets:
+        if t["highway"] in MAIN:
+            dl.line(at_px(p), fill=1, width=round(LANE), joint="curve")
+    dl.line(at_px(np.array(DRIVE)), fill=2, width=14)
+    kind, water, built, wood, main, lane = (np.asarray(i) for i in (kind, water, built, wood, main, lane))
+    # A river is wide and low. Everything else that is wet is a pond with a level of its own.
+    small = water[::4, ::4] > 0
+    label, n = ndimage.label(small, np.ones((3, 3)))
+    y = ndimage.zoom(pdx._heights()[:-1, :-1], 2, order=1)[:small.shape[0], :small.shape[1]]
+    size, low = np.bincount(label.ravel(), minlength=n + 1) * 16, ndimage.median(y, label, np.arange(n + 1))
+    level = np.where((size > 60000) & (low < 6), RIVER, low).astype("f4")
+    level = np.where(small, level[label], np.nan)
+    near = ndimage.distance_transform_edt(~small, return_distances=False, return_indices=True)
+    return kind, water, built, wood, main, lane, level[near[0], near[1]]
+
+
+def district_map():
+    """For each patch of 32 m its district, and the number of its heart from 1, or 0. Then what the game needs to know of each district."""
+    text = json.load(open(os.path.join(blocks.ROOT, "game", "data", "portland_districts.json")))
+    w, h = W // 32, H // 32
+    img = Image.new("L", (w, h), NOTHING)
+    d = ImageDraw.Draw(img)
+    areas = {}
+    for _, t, rings in pdx.load("places"):
+        rings = [r for side, r in rings if side == "o" and len(r) > 4]
+        if rings:
+            areas.setdefault(t.get("name"), []).extend(rings)
+    for n, one in enumerate(text):
+        for hood in one["hoods"]:
+            for r in areas[hood]:
+                d.polygon([(a / 32, b / 32) for a, b in at_px(r)], fill=n)
+    zone = np.array(img)
+    wet = WATER.reshape(h, 32, w, 32).mean((1, 3))
+    built = BUILT.reshape(h, 32, w, 32).mean((1, 3))
+    x, z = np.meshgrid((np.arange(w) + .5) * 32 - W / 2, (np.arange(h) + .5) * 32 - H / 2)
+    river = (LEVEL[::8, ::8] == RIVER) & (wet > .5)
+    bank = ndimage.distance_transform_edt(~river) * 32
+    zone[(bank < 110) & (x < 960) & (z > 1470) & (z < 2660) & (wet < .5) & (x > 350)] = 0      # the park on the west bank
+    near = ndimage.distance_transform_edt(zone == NOTHING, return_distances=False, return_indices=True)
+    zone = zone[near[0], near[1]]
+    zone[wet > .6] = NOTHING
+    # A heart lies where main streets meet, or in a park, and never in a wood or among houses only.
+    grass = (KIND.reshape(h, 32, w, 32) == GRASS).mean((1, 3))
+    wood = TREES.reshape(h, 8, w, 8).mean((1, 3))
+    busy = ndimage.uniform_filter((BUSY == 1).astype(float), 3)
+    worth = busy + .5 * (grass > .5) - 2 * built - 3 * wet - 1.5 * wood + seed(9).random((h, w)) * .2
+    free = 870 * (1 - np.clip(built + wet, 0, 1))
+    heart = np.zeros((h, w), "u1")
+    inside = np.hypot(x - BASE[0], z - BASE[1])
+    out = []
+    for n, one in enumerate(text):
+        stage = one["stage"] - 1
+        mine = (zone == n) & (free > 350) & (inside > YARD + 30)
+        deep = ndimage.distance_transform_edt(np.pad(zone == n, 1))[1:-1, 1:-1]
+        j, i = np.nonzero(mine & (deep > (1 if n == 0 else 2)))
+        score = worth[j, i]
+        at = np.stack([x[j, i], z[j, i]], 1)
+        first = np.array([BASE[0], BASE[1]]) if n == 0 else at.mean(0)
+        area = np.ptp(at, 0).max()
+        picks = []
+        gap = np.full(len(at), 1e9)
+        for k in range(HEARTS[stage]):
+            far = np.hypot(*(at - first).T) if k == 0 else gap
+            v = score - far / 300 if k == 0 else score + 1.4 * np.minimum(gap, area * .45) / (area * .45) - 9 * (gap < (110 if stage == 0 else 200))
+            picks.append(int(np.argmax(v)))
+            gap = np.minimum(gap, np.hypot(*(at - at[picks[-1]]).T))
+        hearts = []
+        for k, c in enumerate(picks):
+            order = np.lexsort((np.arange(len(at)), np.round(np.hypot(*(at - at[c]).T) + 6 * built[j, i])))
+            left, cells = GOAL[stage] / HEARTS[stage], []
+            for q in order:
+                if left <= 60:
+                    break
+                if heart[j[q], i[q]] == 0:
+                    heart[j[q], i[q]] = k + 1
+                    cells.append(q)
+                    left -= free[j[q], i[q]]
+            m = at[cells].mean(0)
+            hearts.append({"pos": [float(m[0]), float(m[1])], "radius": float(np.hypot(*(at[cells] - m).T).max() + 23)})
+        m = np.mean([q["pos"] for q in hearts], 0)
+        out.append({"id": one["id"], "stage": one["stage"], "pos": [float(v) for v in m], "radius": float(max(np.hypot(*(np.array(q["pos"]) - m)) + q["radius"] for q in hearts)),
+            "area": int((zone == n).sum()) * 1024, "hearts": hearts, "tiers": [0] * 6})
+    return zone, heart, out
+
+
+def way_map():
+    """For each 32 m of the city whether a robot gets through: 0 = no, 1 = street or bridge, 2 = anything else. For long ways."""
+    w, h = W // 32, H // 32
+    part = lambda a, n: a.reshape(h, 32 // n, w, 32 // n).mean((1, 3))
+    wet, deck = part(WATER > 0, 1) > .4, part(SHADE > 0, 2) > .12
+    over = wet & deck                          # a bridge above water. You get on it only where it begins
+    beside = ndimage.binary_dilation(over, np.ones((3, 3))) & ~deck
+    return np.where(wet & ~deck | beside, 0, np.where(deck | (part(KIND == ASPHALT, 1) > .12), 1, np.where(part(BUILT > 0, 1) > .8, 0, 2))).astype("u1")
+
+
+def road_net():
+    """The main streets and bridges as places and links, for trucks: all that can be reached from the base."""
+    index, place, links = {}, [], set()
+
+    def node(q):
+        k = (round(q[0] * 2), round(q[1] * 2))
+        if k not in index:
+            index[k] = len(place)
+            place.append(q)
+        return index[k]
+    lines = [np.asarray(r[0][1], float) for _, t, r in pdx.load("streets") if t["highway"] in MAIN | {m + "_link" for m in MAIN} and t.get("tunnel") in (None, "no")]
+    for p in lines:
+        for a, b in zip(p, p[1:]):
+            n = max(1, int(np.hypot(*(b - a)) // 14))
+            ids = [node(a + (b - a) * k / n) for k in range(n)] + [node(b)]
+            links.update((min(i, j), max(i, j)) for i, j in zip(ids, ids[1:]) if i != j)
+    at = np.array(place)
+    door = node(np.array(DRIVE[0]))
+    links.add((int(np.hypot(*(at - DRIVE[1]).T).argmin()), door))
+    at, links = np.array(place), np.array(sorted(links))
+    inside = (np.abs(at[:, 0]) < W / 2 - 20) & (np.abs(at[:, 1]) < H / 2 - 20)
+    links = links[inside[links].all(1)]
+    _, part = csgraph.connected_components(sparse.coo_matrix((np.ones(len(links)), links.T), (len(at), len(at))), False)
+    keep = part == part[door]
+    new = np.cumsum(keep) - 1
+    links = new[links[keep[links].all(1)]]
+    print(f"ROADS places={keep.sum()} of {len(at)} links={len(links)}")
+    return at[keep].astype("<f4").tobytes(), links.astype("<i4").tobytes()
+
+
+def drawn_map():
+    """What the map in the game shows for each 8 m: 0 = open ground, 1 = street, 2 = main street, 3 = bridge, 4 = house."""
+    h, w = H // 8, W // 8
+    part = lambda a: a.reshape(h, 8, w, 8).mean((1, 3))
+    main = Image.new("L", (w, h), 0)
+    dm = ImageDraw.Draw(main)
+    for _, t, r in pdx.load("streets"):
+        if t["highway"] in MAIN and t.get("tunnel") in (None, "no"):
+            dm.line([(a / 8, b / 8) for a, b in at_px(r[0][1])], fill=1, width=2 if t["highway"] in ("motorway", "trunk", "primary") else 1)
+    deck = SHADE.reshape(h, 4, w, 4).mean((1, 3)) > .6
+    out = np.where(part(KIND == ASPHALT) > .3, 1, 0)
+    out = np.where(part(BUILT > 0) > .4, 4, out)
+    out = np.where(np.asarray(main) > 0, 2, out)
+    return np.where(deck, 3, out).astype("u1")
 
 
 def fine_height(x0, z0, w, h, step=1.):
     """Smooth heights from the values each 8 m."""
     gx, gz = np.meshgrid(x0 + np.arange(w) * step, z0 + np.arange(h) * step)
-    return ndimage.map_coordinates(SMOOTH, [(gz + pdx.HALF_Z) / pdx.STEP, (gx + pdx.HALF_X) / pdx.STEP], order=3, prefilter=False, mode="nearest")
+    y = ndimage.map_coordinates(SMOOTH, [(gz + pdx.HALF_Z) / pdx.STEP, (gx + pdx.HALF_X) / pdx.STEP], order=3, prefilter=False, mode="nearest")
+    flat = smooth(YARD + 12, YARD, np.hypot(gx - BASE[0], gz - BASE[1]))
+    return y + (FLOOR - y) * flat
 
 
 def crop(a, x0, z0, w, h, step=1, fill=0):
@@ -112,17 +263,21 @@ def crop(a, x0, z0, w, h, step=1, fill=0):
 
 
 def bed(x0, z0, w, h):
-    """Ground with the beds of rivers and ponds, the water mask, and the level of the water."""
+    """Ground with the beds of rivers and ponds, and the level of the water at each metre, or -100."""
     m = 12
     y = fine_height(x0 - m, z0 - m, w + 2 * m, h + 2 * m)
     wet = crop(WATER, x0 - m, z0 - m, w + 2 * m, h + 2 * m) > 0
-    level = -100.
+    level = np.full(y.shape, -100.)
     if wet.any():
-        level = float(np.median(y[wet]))
-        deep = ndimage.distance_transform_edt(wet)
-        y = np.where(wet, np.minimum(y, level + .6) - np.minimum(deep * .45, 4), y)
-        y = np.where(~wet & (y < level + .5) & (ndimage.distance_transform_edt(~wet) < m), level + .5, y)
-    return y[m:-m, m:-m], wet[m:-m, m:-m], level
+        gx, gz = (np.arange(w + 2 * m) + x0 - m + W // 2) // 4, (np.arange(h + 2 * m) + z0 - m + H // 2) // 4
+        top = LEVEL[gz.clip(0, H // 4 - 1)[:, None], gx.clip(0, W // 4 - 1)]
+        river = wet & (top == RIVER)
+        deep, shore = ndimage.distance_transform_edt(wet), ndimage.distance_transform_edt(~wet)
+        y = np.where(river, RIVER + .5 - np.minimum(deep * .45, 4), np.where(wet, top + .1 - np.minimum(deep * .2, .5), y))
+        y = np.where(~wet & (shore < m), np.maximum(y, top + .6), y)
+        level = np.where(wet, top, level)
+    y = np.where(wet, y, np.maximum(y, RIVER + .6))      # so that only a river is lower than its level
+    return np.round(y[m:-m, m:-m] * 128) / 128, wet[m:-m, m:-m], level[m:-m, m:-m]
 
 
 # ---- bridges -------------------------------------------------------------------------------------------------------------
@@ -189,6 +344,22 @@ def bridges():
     return [(place[ids], y[ids], w) for ids, w in lines]
 
 
+def rails_of(p, y, w, side):
+    """Which parts of a railing are needed: not those that cross the road of another bridge, where two of them join."""
+    a, b, h, half = SPANS
+    near = np.hypot(*((a + b) / 2 - p.mean(0)).T) < np.hypot(*np.ptp(p, axis=0)) / 2 + 40
+    a, b, h, half = a[near], b[near], h[near], half[near]
+    out = np.ones(len(p) - 1, bool)
+    for k in range(len(p) - 1):
+        for f in (.15, .5, .85):
+            m, up = (p[k] + side[k]) * (1 - f) + (p[k + 1] + side[k + 1]) * f, y[k] * (1 - f) + y[k + 1] * f
+            t = (((m - a) * (b - a)).sum(1) / ((b - a) ** 2).sum(1).clip(1e-6)).clip(0, 1)
+            gap = np.hypot(*(a + (b - a) * t[:, None] - m).T)
+            if ((gap < half - .6) & (np.abs(h[:, 0] + (h[:, 1] - h[:, 0]) * t - up) < 2.5)).any():
+                out[k] = False
+    return out
+
+
 def deck_shape(p, y, w, x0, z0, small):
     """Road, sides, railing and pillars. The small form is for the mid ring and the far city."""
     s = Shape()
@@ -203,13 +374,15 @@ def deck_shape(p, y, w, x0, z0, small):
     top = .95 if not small else .12
     n = np.concatenate([side, side[-1:]])[:-1] / (w / 2)
     n3 = np.stack([n[:, 0], np.zeros(len(n)), n[:, 1]], 1)[:-1]
-    parts.append((strip(at(r, y + top), at(r, y - 1.1)), n3, (165, 160, 150, 235), CONCRETE))
-    parts.append((strip(at(l, y - 1.1), at(l, y + top)), -n3, (165, 160, 150, 235), CONCRETE))
+    rr, rl = rails_of(p, y, w, side), rails_of(p, y, w, -side)
+    ends = lambda keep: np.where(keep, top, .12)[:, None] * np.array([1, 1, 0, 0])      # without a railing the side ends at the road
+    edge = lambda q, keep, up: q + np.stack([np.zeros((len(q), 4)), ends(keep) if up else ends(keep)[:, ::-1], np.zeros((len(q), 4))], 2)
+    parts.append((edge(strip(at(r, y), at(r, y - 1.1)), rr, True), n3, (165, 160, 150, 235), CONCRETE))
+    parts.append((edge(strip(at(l, y - 1.1), at(l, y)), rl, False), -n3, (165, 160, 150, 235), CONCRETE))
     if not small:
-        parts.append((strip(at(r - n * .3, y), at(r - n * .3, y + top)), -n3, (165, 160, 150, 235), CONCRETE))
-        parts.append((strip(at(l + n * .3, y + top), at(l + n * .3, y)), n3, (165, 160, 150, 235), CONCRETE))
-        parts.append((strip(at(r - n * .3, y + top), at(r, y + top)), (0, 1, 0), (165, 160, 150, 255), CONCRETE))
-        parts.append((strip(at(l, y + top), at(l + n * .3, y + top)), (0, 1, 0), (165, 160, 150, 255), CONCRETE))
+        for keep, q, up in ((rr, strip(at(r - n * .3, y), at(r - n * .3, y + top)), -n3), (rl, strip(at(l + n * .3, y + top), at(l + n * .3, y)), n3),
+                            (rr, strip(at(r - n * .3, y + top), at(r, y + top)), n3 * 0 + (0, 1, 0)), (rl, strip(at(l, y + top), at(l + n * .3, y + top)), n3 * 0 + (0, 1, 0))):
+            parts.append((q[keep], up[keep], (165, 160, 150, 235), CONCRETE))
     for q, normal, color, layer in parts:
         # A quad turns the right way if its winding fits its normal.
         nn = np.broadcast_to(np.asarray(normal, float), (len(q), 3))
@@ -219,7 +392,7 @@ def deck_shape(p, y, w, x0, z0, small):
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
     for k in np.flatnonzero(np.diff(run // 30) > 0):
         g = float(pdx.height(*p[k]))
-        if y[k] - g > 3:
+        if y[k] - g > 3 and not (crop(KIND, p[k][0] - 3, p[k][1] - 3, 7, 7) == ASPHALT).any():      # no pillar stands in a street
             for x, z, nx, nz in ((1, 0, 0, 1), (-1, 0, 0, 1), (0, 1, 1, 0), (0, -1, 1, 0)):
                 e = .9
                 c = np.array([p[k][0] - x0, 0, p[k][1] - z0])
@@ -228,6 +401,37 @@ def deck_shape(p, y, w, x0, z0, small):
                     q = q[::-1]
                 s.quads([q], (x, 0, z), (150, 146, 138, 220), code(CONCRETE) if not small else (0, 0))
     return s
+
+
+def deck_heights(i, j):
+    """The lowest and the highest road above each metre of a chunk, or None. A robot can walk on them."""
+    x0, z0 = i * CHUNK, j * CHUNK
+    low, high = np.full((129, 129), 9999., "f4"), np.full((129, 129), -9999., "f4")
+    for a in range(i - 1, i + 2):
+        for b in range(j - 1, j + 2):
+            for p, y, w in DECKS.get((a, b), []):
+                if (p.max(0) + w < (x0, z0)).any() or (p.min(0) - w > (x0 + 128, z0 + 128)).any():
+                    continue
+                for k in range(len(p) - 1):
+                    d = p[k + 1] - p[k]
+                    n = np.hypot(*d)
+                    if n < .01:
+                        continue
+                    u = d / n
+                    lo, hi = np.minimum(p[k], p[k + 1]) - w / 2 - 1 - (x0, z0), np.maximum(p[k], p[k + 1]) + w / 2 + 1 - (x0, z0)
+                    a0, b0, a1, b1 = (int(v) for v in np.r_[lo, hi].clip(0, 129))
+                    if a1 <= a0 or b1 <= b0:
+                        continue
+                    gx, gz = np.meshgrid(np.arange(a0, a1 + (a1 < 129)) + x0 - p[k][0], np.arange(b0, b1 + (b1 < 129)) + z0 - p[k][1])
+                    t = (gx * u[0] + gz * u[1]) / n
+                    on = (t > -.5 / n) & (t < 1 + .5 / n) & (np.abs(gx * u[1] - gz * u[0]) < w / 2 + .3)
+                    h = y[k] + (y[k + 1] - y[k]) * t.clip(0, 1) + .12
+                    s = np.s_[b0:b0 + gx.shape[0], a0:a0 + gx.shape[1]]
+                    low[s] = np.where(on, np.minimum(low[s], h), low[s])
+                    high[s] = np.where(on, np.maximum(high[s], h), high[s])
+    if not (high > -9999).any():
+        return None
+    return np.where(high > -9999, np.round(low * 128) / 128, -1000), np.where(high > -9999, np.round(high * 128) / 128, -1000)
 
 
 # ---- houses ----------------------------------------------------------------------------------------------------------------
@@ -354,11 +558,14 @@ def add_house(s, b, x0, z0, mark):
 
 # ---- blocks ------------------------------------------------------------------------------------------------------------------
 CENTER = (450, 1750)
+TIERS = None                       # of the kinds of trash
 
 
 def trash_class(x, z):
     """For a cell of 32 m, from its corner. See the densities in docs/design/continuous-portland.md."""
     cx, cz = x + 16, z + 16
+    if crop(HEART, x, z, 1, 1, 32)[0, 0]:
+        return HEAVY
     if crop(TREES, x, z, 8, 8, 4).mean() > .5:
         return LIGHT
     main = crop(BUSY, x, z, 1, 1, 32)[0, 0]
@@ -405,7 +612,13 @@ def chunk(i, j):
     ground = ground.astype("<f4")
     kind = crop(KIND, x0, z0, CHUNK, CHUNK).copy()
     kind[wet[:128, :128]] = SAND
-    off = (crop(BUILT, x0, z0, CHUNK, CHUNK) > 0) | wet[:128, :128]
+    gx, gz = np.meshgrid(np.arange(CHUNK) + x0 + .5, np.arange(CHUNK) + z0 + .5)
+    yard = np.hypot(gx - BASE[0], gz - BASE[1])
+    kind[yard < YARD - 6] = CONCRETE
+    off = (crop(BUILT, x0, z0, CHUNK, CHUNK) > 0) | wet[:128, :128] | (yard < YARD - 2)
+    lane, drive = crop(LANES, x0, z0, CHUNK, CHUNK) > 0, crop(LANES, x0, z0, CHUNK, CHUNK) == 2
+    # A pile sinks by fields of 8 m, so a whole field belongs to a lane or not.
+    trail = np.repeat(np.repeat(lane.reshape(16, 8, 16, 8).mean((1, 3)) > .22, 8, 0), 8, 1)
     shape, walls = Shape(), Shape()
     for n in HOUSES.get((i, j), []):
         add_house(shape, n, x0, z0, None)
@@ -415,53 +628,67 @@ def chunk(i, j):
         walls.add(deck_shape(*n, x0, z0, True), (0, 0, 0))
     plants = trees(i, j, off)
     hy = lambda x, z: float(ground[min(128, int(z + .5)), min(128, int(x + .5))])
-    names, places, gone, wrecks, items = [], [], [], {}, 0
+    names, gone, wrecks, items = [], [], {}, 0
+    left, zones, hearts, tiers = [], [], [], []
     for q in range(16):
         a, b = q % 4 * 32, q // 4 * 32
         cx, cz = a + 16, b + 16
         r = seed(6, i * 4 + q % 4, j * 4 + q // 4)
         cls, look = trash_class(x0 + a, z0 + b), look_of(x0 + cx, z0 + cz)
-        own = [k for k in range(gray.PER_LOOK) if gray.PATCHES[look * gray.PER_LOOK + k]["class"] == cls]
-        name, turn = look * gray.PER_LOOK + int(r.choice(own)), int(r.integers(0, 4))
-        p = gray.PATCHES[name]
+        own = [k for k in range(blocks.PER_LOOK) if blocks.PATCHES[look * blocks.PER_LOOK + k]["class"] == cls]
+        name, turn = look * blocks.PER_LOOK + int(r.choice(own)), int(r.integers(0, 4))
+        p = blocks.PATCHES[name]
         c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][turn]
         x, z = c * p["_xz"][:, 0] + s * p["_xz"][:, 1] + cx, -s * p["_xz"][:, 0] + c * p["_xz"][:, 1] + cz
-        hide = off[z.astype(int).clip(0, 127), x.astype(int).clip(0, 127)].copy()
+        at = z.astype(int).clip(0, 127), x.astype(int).clip(0, 127)
+        hide = off[at] | drive[at] | trail[at] & ((TIERS[p["types"]] >= 3) | (r.random(len(x)) > THIN))
         for tx, tz, *_ in plants:
             hide |= np.hypot(x - tx, z - tz) < .8
         g = ground[b:b + 33, a:a + 33]
         u = np.arange(33) - 16.
         sx, sz = float((g * u).sum() / (u * u).sum() / 33), float((g.T * u).sum() / (u * u).sum() / 33)
-        slope = [float(g.mean()), sx, sz]
+        up = np.array([-sx, 1, -sz]) / np.sqrt(1 + sx * sx + sz * sz)
+        v = np.array([[0, up[0], 0], [-up[0], 0, -up[2]], [0, up[2], 0]])
+        lean = np.eye(3) + v + v @ v / (1 + up[1])          # large pieces lie as steep as the ground
         names.append(name * 4 + turn)
-        places += slope
         gone.append(np.packbits(hide, bitorder="little").tobytes())
         items += int((~hide).sum())
+        left.append(np.bincount(p["_field"][~hide], minlength=16))
+        zones.append(int(crop(ZONE, x0 + a, z0 + b, 1, 1, 32, NOTHING)[0, 0]))
+        hearts.append(int(crop(HEART, x0 + a, z0 + b, 1, 1, 32)[0, 0]))
+        if hearts[-1]:
+            tiers.append((zones[-1], np.bincount(TIERS[p["types"]][~hide], minlength=7)[1:]))
         for slot in range(p["small"], p["n"]):
             if hide[slot]:
                 continue
             w = p["buffer"].reshape(-1, 16)[slot].copy()
-            m = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) @ w[[0, 1, 2, 4, 5, 6, 8, 9, 10]].reshape(3, 3)
+            m = lean @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) @ w[[0, 1, 2, 4, 5, 6, 8, 9, 10]].reshape(3, 3)
             w[[0, 1, 2, 4, 5, 6, 8, 9, 10]] = m.ravel()
             w[3], w[11] = x[slot], z[slot]
             w[7] += hy(x[slot], z[slot])
             wrecks.setdefault(int(p["types"][slot]), []).append((q * 1024 + slot, w))
-    near = {"ground": ground.astype("<f2").tobytes(), "layer": kind.tobytes(), "low": float(ground.min()), "high": float(ground.max()),
-        "patches": np.array(names, "<i4"), "places": np.array(places, "<f4"), "gone": gone,
+    near = {"ground": ground.tobytes(), "left": np.concatenate(left).astype("u1").tobytes(), "zone": np.array(zones, "u1").tobytes(), "heart": np.array(hearts, "u1").tobytes(), "layer": kind.tobytes(), "built": np.packbits(crop(BUILT, x0, z0, CHUNK, CHUNK) > 0, bitorder="little").tobytes(), "low": float(ground.min()), "high": float(ground.max()),
+        "patches": np.array(names, "<i4"), "gone": gone,
         "wrecks": [[t, np.array([v[0] for v in e], "<i4"), np.concatenate([v[1] for v in e]).astype("<f4")] for t, e in wrecks.items()], "trees": []}
     tris = 0
     if shape.p:
         near["houses"] = shape.surface()
         tris = near["houses"]["indices"] // 3
-    if wet.any():
-        zz, xx = np.nonzero(wet)
-        near["water"] = np.array([level, xx.min() - 1, zz.min() - 1, xx.max() + 1, zz.max() + 1], "<f4").clip(-1000, 1000)
+    pools = []
+    for v in np.unique(level[wet]):
+        zz, xx = np.nonzero(level == v)
+        pools += [v, xx.min() - 1, zz.min() - 1, xx.max() + 1, zz.max() + 1]
+    if pools:
+        near["water"] = np.array(pools, "<f4")
+    deck = deck_heights(i, j)
+    if deck:
+        near["deck"], near["deck_top"] = (d.astype("<f4").tobytes() for d in deck)
     for k in (0, 1):
         rows = [[np.cos(a) * s, 0, np.sin(a) * s, x, 0, s, 0, hy(x, z) - .1, -np.sin(a) * s, 0, np.cos(a) * s, z] for x, z, a, s, v in plants if v == k]
         near["trees"].append(np.array(rows, "<f4").ravel())
     faces = np.concatenate([q.reshape(-1, 4, 3)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3) for q in walls.p]) if walls.p else np.zeros((0, 3))
-    live = {"ground": ground.ravel(), "solids": np.zeros(0, "<f4"), "faces": faces.astype("<f4").ravel()}
-    return near, live, items, tris
+    live = {"faces": faces.astype("<f4").ravel()}
+    return near, live, items, tris, tiers
 
 
 COLOR = np.zeros((16, 3))
@@ -483,6 +710,8 @@ def tile(ti, tj, chunks, step, close):
             n = CHUNK // step
             y = fine_height(x0, z0, n + 1, n + 1, step)
             wet = crop(WATER, x0, z0, CHUNK, CHUNK)[step // 2::step, step // 2::step] > 0
+            river = np.pad(wet, ((0, 1), (0, 1)), mode="edge") & (np.pad(crop(LEVEL, x0, z0, 32, 32, 4)[step // 8::step // 4, step // 8::step // 4], ((0, 1), (0, 1)), mode="edge") == RIVER)
+            y = np.where(river, RIVER, y)
             color = COLOR[crop(KIND, x0, z0, CHUNK, CHUNK)[step // 2::step, step // 2::step]]
             wood = crop(TREES, x0, z0, 32, 32, 4)[step // 8::step // 4, step // 8::step // 4]
             color = np.where(wood[..., None] > 0, (48, 60, 36), color)
@@ -575,21 +804,23 @@ def make_route():
 def work(job):
     what, i, j = job
     if what == "chunk":
-        near, live, items, tris = chunk(i, j)
+        near, live, items, tris, tiers = chunk(i, j)
         a, b = var(near), var(live)
-        return job, [("near", zlib.compress(a, 6), len(a)), ("live", zlib.compress(b, 6), len(b))], items, tris
+        return job, [("near", zlib.compress(a, 6), len(a)), ("live", zlib.compress(b, 6), len(b))], (items, tiers), tris
     s = tile(i, j, 2, 8, True) if what == "mid" else tile(i, j, 4, 32, False)
     a = var(s)
     return job, [(what, zlib.compress(a, 6), len(a))], 0, s["indices"] // 3
 
 
 def main():
-    global SMOOTH, KIND, WATER, BUILT, TREES, BUSY, HOUSES, DECKS, SHADE
+    global SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
     from multiprocessing import get_context
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     SMOOTH = ndimage.spline_filter(pdx._heights(), order=3)
-    KIND, WATER, BUILT, TREES, BUSY = paint()
+    FLOOR = float(pdx.height(*BASE))
+    KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL = paint()
+    ZONE, HEART, districts = district_map()
     HOUSES, DECKS = {}, {}
     for i, t, rings in pdx.load("buildings"):
         for side, r in rings:
@@ -598,21 +829,35 @@ def main():
                 m = b[0].mean(0)
                 HOUSES.setdefault((int(m[0] // CHUNK), int(m[1] // CHUNK)), []).append(b)
     shade = Image.new("L", (W // 2, H // 2), 0)      # below a deck, where no tree fits
-    for p, y, w in bridges():       # in pieces that stay near their chunk
+    decks = bridges()
+    SPANS = [np.concatenate(v) for v in zip(*[(p[:-1], p[1:], np.stack([y[:-1], y[1:]], 1), np.full(len(p) - 1, w / 2)) for p, y, w in decks])]
+    lanes = Image.fromarray(LANES)
+    for p, y, w in decks:      # no pile sticks out of a road
+        low = np.array([a - float(pdx.height(*q)) < 4.2 for q, a in zip(p, y)])
+        for k in np.flatnonzero(low[:-1] | low[1:]):
+            ImageDraw.Draw(lanes).line(at_px(p[k:k + 2]), fill=2, width=round(w + 5))
+    LANES = np.asarray(lanes)
+    for p, y, w in decks:           # in pieces that stay near their chunk
         ImageDraw.Draw(shade).line([(a / 2, b / 2) for a, b in at_px(p)], fill=1, width=round(w / 2 + 4), joint="curve")
         for a in range(0, len(p) - 1, 5):
             q = slice(a, min(a + 6, len(p)))
             m = p[q].mean(0)
             DECKS.setdefault((int(m[0] // CHUNK), int(m[1] // CHUNK)), []).append((p[q], y[q], w))
     SHADE = np.asarray(shade)
-    types = gray.TYPES = gray.trash_types()
-    gray.PATCHES = [gray.patch(look, k, types) for look in range(gray.LOOKS) for k in range(gray.PER_LOOK)]
-    gray.ROUTE = make_route()
-    chunks = [(i, j) for i in range(X0, X0 + NX) for j in range(Z0, Z0 + NZ)] if "all" in sys.argv else gray.wanted([p for p in " ".join(sys.argv[2:]).split(",") if p])
+    types = blocks.TYPES = blocks.trash_types()
+    TIERS = np.array([t["tier"] for t in types])
+    blocks.PATCHES = [blocks.patch(look, k, types) for look in range(blocks.LOOKS) for k in range(blocks.PER_LOOK)]
+    blocks.ROUTE = make_route()
+    chunks = [(i, j) for i in range(X0, X0 + NX) for j in range(Z0, Z0 + NZ)] if "all" in sys.argv else blocks.wanted([p for p in " ".join(sys.argv[2:]).split(",") if p])
     jobs = [("chunk", *c) for c in chunks]
     jobs += [("mid", i, j) for i in range(X0 // 2, (X0 + NX) // 2) for j in range(Z0 // 2, (Z0 + NZ) // 2)]
     jobs += [("far", i, j) for i in range(X0 // 4, (X0 + NX + 3) // 4) for j in range(Z0 // 4, (Z0 + NZ + 3) // 4)]
-    gray.write(out, jobs, work, LIMIT)
+    step = 16                       # one value for the middle of each 16 m, for what is not loaded, and for the map
+    coarse = fine_height(-W / 2 + 8, -H / 2 + 8, W // step, H // step, step)
+    wet = (WATER[8::step, 8::step] > 0) & (LEVEL[2::4, 2::4] == RIVER)
+    roads = road_net()
+    blocks.write(out, jobs, work, LIMIT, {"height": np.where(wet, RIVER - 2, np.maximum(coarse, RIVER + .6)).astype("<f4").tobytes(), "kind": KIND[8::step, 8::step].tobytes(),
+        "zone": ZONE.tobytes(), "way": way_map().tobytes(), "drawn": drawn_map().tobytes(), "heart": HEART.tobytes(), "roads": roads[0], "links": roads[1]}, districts)
 
 
 if __name__ == "__main__":

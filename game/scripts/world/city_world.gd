@@ -39,6 +39,8 @@ var bots: BotManager                  ## once the robots are here
 var rally := Rally.new()               ## where the player called the bots
 var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
+var pads_unload := true                ## robots can empty their hoppers at the pads
+var truck: Truck                      ## only where the city is too large to walk
 var pad_of: Array[int] = []            ## the district of each pad
 
 var _noise := FastNoiseLite.new()
@@ -234,6 +236,8 @@ func pack_up() -> void:
 
 ## Writes all scrap of this city into Game, wherever it is now. Changes nothing here, so an autosave can do it too.
 func store_scrap() -> void:
+	if truck:
+		truck.store()
 	var landing := PackedFloat32Array([0, 0, 0, 0, 0])
 	var carried := []      # [where, units]
 	for p in players:
@@ -372,6 +376,16 @@ func duck_music(at: Vector3, db: float) -> void:
 
 func height_at(x: float, z: float) -> float:
 	return def.height(x, z)
+
+
+## Split screen: does this step take a robot too far from the other one? Only a city that loads around its players has a limit.
+func too_far(_p: Player, _from: Vector3, _to: Vector3) -> bool:
+	return false
+
+
+## Waits until a player who was set down here can see and touch the place.
+func arrive(_p: Player, _at: Vector3) -> void:
+	pass
 
 
 func natural_at(x: float, z: float) -> float:
@@ -1320,11 +1334,8 @@ func openness(cx: int, cz: int, zone: int) -> float:
 	return 0.0 if _mass0[i] > .3 and gone <= .5 else gone * (1.0 - .75 * _target_heal(i))
 
 
-func _process(dt: float) -> void:
-	if trash == null or not trash.ready_:
-		return
-	_press(dt)
-	_sample_progress()
+## Lets a part of the cells heal a little further.
+func _heal_step(dt: float) -> void:
 	var n := 512
 	var k: float = dt * (CELLS * CELLS / float(n)) * .045 * Game.stat.heal_speed
 	for q in n:
@@ -1348,6 +1359,14 @@ func _process(dt: float) -> void:
 			_sum = 0
 			_sum_n = 0
 			Game.city_state(key).heal = heal
+
+
+func _process(dt: float) -> void:
+	if trash == null or not trash.ready_:
+		return
+	_press(dt)
+	_sample_progress()
+	_heal_step(dt)
 	_t += dt
 	if _t > .2:
 		_bloom(_t)

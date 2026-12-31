@@ -253,6 +253,9 @@ func _step(k: String, v: String) -> void:
 				await _wait(.1)
 		"key":      # action,0/1: keep a button down while the next steps run, for a tap in the middle of a walk
 			_press(v.get_slice(",", 0), v.get_slice(",", 1) == "1")
+		"restore":   # zone: the streamed city restores this district now
+			var t: TrashField = w.trash
+			t.zone_mass[int(v)] = 0.0
 		"almost":   # zone,x,z[,yaw]: clear a district down to its last piece, stand in front of a crate near x,z. Then punch: it restores
 			var n := v.split_floats(",")
 			_almost(int(n[0]), Vector2(n[1], n[2]), deg_to_rad(n[3]) if n.size() > 3 else 0.0)
@@ -639,6 +642,31 @@ func _step(k: String, v: String) -> void:
 		"deliver":   # units: a mixed load for the sorting line
 			for m in 5:
 				w.press_add(m, float(v) * Data.trash[Data.slabs[0]].mix[Data.MATERIALS[m]])
+		"truck":   # own | in | out | load,share | put,x,z,yaw | where
+			var tr := w.truck
+			var how := v.split(",")
+			match how[0]:
+				"own":
+					tr.own = true
+					tr._fit()
+				"in": tr.enter(p)
+				"out": tr.leave(p)
+				"load":
+					for m in 5:
+						tr.load_[m] = Truck.capacity() * float(how[1]) * [.2, .2, .4, .1, .1][m]
+					tr.amount = Truck.capacity() * float(how[1])
+					tr._show_load()
+				"put": tr.put(Vector3(float(how[1]), w.height_at(float(how[1]), float(how[2])), float(how[2])), deg_to_rad(float(how[3])))
+				"to":   # x,z: the pilot drives there. Then: seconds at most
+					tr.pilot = TruckPilot.to((w as MetroWorld).stream, Vector2(tr.position.x, tr.position.z), Vector2(float(how[1]), float(how[2])))
+					print("WHERE way of %.0f m" % tr.pilot.metres())
+				"drive":
+					var left := float(how[1])
+					while left > 0 and tr.pilot and not tr.pilot.arrived:
+						left -= .1
+						await get_tree().create_timer(.1, false).timeout
+				"stop": tr.pilot = null
+				"where": print("WHERE truck %s yaw %.0f speed %.1f pile %.2f load %.0f/%.0f" % [tr.position, rad_to_deg(tr.yaw), tr.speed, tr._pile, tr.amount, Truck.capacity()])
 		"battery": p.battery = Game.stat.battery * float(v)      # share that is left
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))

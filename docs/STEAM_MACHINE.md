@@ -29,33 +29,31 @@ On the device, run it from the extracted package as in the steps above. Results 
 
 - The machine must be awake and in Game Mode. `tools/steam-machine-idle` looks for a running game or a waiting deploy first. If somebody starts a game during the run, the benchmark stops at once.
 - It does not touch the installed game, its saves or its settings. It deletes its folder at the end.
-- `RUNS="cold"` makes one run. `GRAY=1` measures the gray city below. That city stays in `~/ctw-bench` for the next run, so delete this folder when you are done.
+- `RUNS="cold"` makes one run. `CITY=1` measures the streamed Portland below, without the game on top. That city stays in `~/ctw-bench` for the next run, so delete this folder when you are done.
 - `tools/bench_table.py <folder> <result> <older result>` shows an older result beside the new one.
 
 Results of December 31, 2026, SteamOS 3.9.10, 1080p Ultra, worst of three warm runs in milliseconds. The long drive ran once, with cold caches:
 
 | City | 99 % of frames | Longest frame | GPU 99 % | Main thread 99 % | Frames above 16.67 | Limits |
 |---|---|---|---|---|---|---|
-| The gray city, eight parts | 14.4 | 15.7 | 13.8 | 4.2 | 0 | all met |
-| The gray city, long drive | 13.6 | 20.3 | 13.3 | 3.6 | 3 of 101,455 | all met |
+| The streamed test city, eight parts | 14.4 | 15.7 | 13.8 | 4.2 | 0 | all met |
+| The streamed test city, long drive | 13.6 | 20.3 | 13.3 | 3.6 | 3 of 101,455 | all met |
 | The game, version 0.45.0 | 19.1 | 32.3 | 13.9 | 16.9 | 1 to 42 in each part | missed in the jumps and the push. One long frame in each part |
 
 So streaming a city of this size is fast enough. The GPU is close to its limit of 14 ms, so new art must replace something and not only add to it. The game needs most of its time on the main thread when much trash moves.
 
-## The gray city
+## The streamed Portland
 
-The [plan for one continuous Portland](design/continuous-portland.md) needs a streamed city of 190 km². The gray city tests that before anybody builds art for it. It has the real streets, ground, rivers, bridges and houses of Portland from [the map data](../map/portland/README.md), as plain shapes without art. The game's own trash models lie on it in the planned counts. Players cannot reach it.
+[One continuous Portland](design/continuous-portland.md) of 190 km² is in progress. It has the real streets, ground, rivers, bridges and houses from [the map data](../map/portland/README.md). Players cannot reach it yet. `tools/direct build/shots portland ...` with `METRO=1` plays it, or the game with `-- --metro`.
 
-`tools/gray-city` bakes it into `build/gray` (about 330 MB, 20 seconds) and drives through it. With `PLAIN=1` it uses a city without real geography, which has the planned counts in each place. `tools/gray-city drive,push shot:8` runs only two parts and saves a picture of the first after 8 seconds.
+`tools/stream-city` bakes it into `build/city` (about 940 MB, one minute) and drives through it without the game on top. `tools/stream-city drive,push shot:8` runs only two parts and saves a picture of the first after 8 seconds.
 
-- `tools/map/bake.py` makes the chunks, the far city and the route from the map data. It lays decks over water and streets, cuts river beds, and gives each house its outline and its floors. It fails if one chunk has more than 14,000 items, 120,000 triangles, or too many bytes.
-- `tools/bake_gray.py` makes the trash patches and the plain city, and writes the file of both.
-- `game/scripts/dev/gray_city.gd` streams it. One thread reads and prepares. The main thread adds and removes in small jobs until 1 ms of the frame is used. The scene's origin moves when the player is more than 2,048 m away from it.
-- `game/scripts/dev/gray_run.gd` follows the route and prints a `GRAY` line for each part, with the numbers of the benchmark route, the streaming time, late chunks, the items and the moves of the origin. `over_limit` names each limit of the plan that the part missed.
+- `tools/map/bake.py` and `tools/map/blocks.py` make the chunks, the trash, the districts, the roads for trucks and the far city from the map data. The bake fails if one chunk has more than 14,000 items, 120,000 triangles, or too many bytes.
+- `game/scripts/world/metro/city_stream.gd` streams it. One thread reads and prepares. The main thread adds and removes in small jobs until 1 ms of the frame is used.
+- `game/scripts/world/metro/metro_world.gd` is the city for the rest of the game. `metro_trash.gd` gives the trash near the players to the normal rules for breaking, piles and scrap.
+- `game/scripts/dev/stream_run.gd` follows the route and prints a `STREAM` line for each part, with the numbers of the benchmark route, the streaming time, late chunks and the items. `over_limit` names each limit of the plan that the part missed.
 
-CI runs `tools/gray-city --check`. It has no GPU, so it checks only the size of the chunks, and that no chunk within 64 m of the player is late on a drive at 25 m/s and after four long jumps.
-
-The test does not have robots, tools, pickup of scrap or real physics for each piece. Their time comes on top.
+CI runs `tools/stream-city --check`. It has no GPU, so it checks the size of the chunks, and that no chunk within 64 m of the player is late on a drive at 25 m/s and after four long jumps. Then `game/scripts/dev/metro_test.gd` plays: it breaks a pile, crosses the river, repairs and drives the truck, restores a district, saves and loads.
 
 ## Render paths
 

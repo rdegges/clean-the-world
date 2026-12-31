@@ -9,6 +9,7 @@ const NEAR := .80           ## from here on the bar glows and says what is left 
 const LARGE := Vector2(280, 12)
 const SMALL := Vector2(84, 5)
 const LEAST := 5.0          ## width of the bright end right after a break, however little that was
+const MOST_ROWS := 6       ## of a survey
 const BRIGHT := Color(1, .96, .84)
 
 var zone := -1
@@ -66,17 +67,22 @@ func draw(h: Hud, right: float, top: float) -> void:
 	var goal := near * grow
 	var goal_h := 24 * scale + 6
 	var more := (LARGE.y + 10) * grow + goal_h * goal      # what the large bar adds to its row
-	var rows := zones.size() if all else 1
+	var list := [zone]
+	if all:
+		list = range(zones.size())
+		if zones.size() > MOST_ROWS:      # only those around here
+			var me := Vector2(h.player.position.x, h.player.position.z)
+			list.sort_custom(func(a, b): return b != zone and (a == zone or me.distance_squared_to(zones[a].pos) < me.distance_squared_to(zones[b].pos)))
+			list.resize(MOST_ROWS)
+	var rows := list.size()
 	var news := world.milestones.news      # a district milestone, on a row of its own that folds away again
 	var extra: float = row_h * smoothstep(0, .3, news.t) * smoothstep(Milestones.SHOW, Milestones.SHOW - .3, news.t) if not news.is_empty() else 0.0
 	var tall := rows * row_h + 10 + more
 	h.draw_rect(Rect2(right - 396, top, 406, tall + extra), Color(.018, .027, .032, .69))
 	h.draw_rect(Rect2(right - 396, top, 4, tall + extra), UiKit.LIFE)
 	var y := top + 4 + row_h * .5
-	for i in zones.size():
+	for i: int in list:
 		var here := i == zone
-		if not all and not here:
-			continue
 		var done: bool = Game.city_state(world.key).restored[i]
 		var col := UiKit.LIFE if done else (UiKit.TEXT if here else UiKit.DIM)
 		if not here and not done:

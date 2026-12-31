@@ -28,6 +28,19 @@ times, so adjust them when you add a slow step. The city stands still until `tra
 The title screen shows the saved city, so Continue, and co-op on a saved game, take that world over and only
 add new robots.
 
+## The streamed Portland
+
+`game/scripts/world/metro/` holds one Portland of 14.8 by 12.8 km. It is still in progress, and only `-- --metro` loads it. `MetroWorld`, `MetroTrash` and
+the others extend the classes of the small cities and replace what cannot hold a whole city in memory.
+
+* `CityStream` loads chunks of 128 m from `build/city`. Trash comes in patches of 32 m. Only the patches near a player have items in `MetroTrash`.
+* What the player changed is in `CityStream.states`: for each chunk the fields that are clean, the pieces that are gone and the pieces that moved.
+  `MetroSave` writes them to a file beside the save. A piece has the same number in every run, so a new bake must not renumber the pieces.
+* Healing is kept in squares of 16 m for the whole city. A district is restored when 90 % of the trash in its heart is gone.
+* `Truck` is a depot on wheels: it takes scrap from robots and bots beside it, charges them, and tips at its bay. `TruckPilot` drives it along the baked roads.
+* A bridge has ground below it. Ask `TrashField.floor_below(x, z, y)` when the height of the asker matters. `height_at()` uses the nearest player.
+* Two players stay within 300 m of each other (`MetroWorld.too_far()`), and who travels far takes the other one along.
+
 ## Shifts
 
 A restored city can be cleaned again. `Game.shift` is the shift of the loaded city: 1 is the first one, with its state in `Game.cities`. A later

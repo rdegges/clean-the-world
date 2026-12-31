@@ -25,7 +25,7 @@ func _ready() -> void:
 	world.rally.called.connect(_answer)
 	Game.zone_restored.connect(_celebrate)
 	world.milestones.reached.connect(func(): _party = maxf(_party, Cheer.SHORT))
-	_finder = WayFinder.new(world)      # now, because it takes a few frames' time
+	_finder = WayFinder.of(world)      # now, because it takes a few frames' time
 
 
 ## Draw a faded bot once behind the loading screen, or the first one in play would cost a long frame.
@@ -216,6 +216,7 @@ class Bot extends Node3D:
 			world.fx._fire("spark", global_position + Vector3(0, .6, 0), 1.2)
 			world.fx._fire("dust", global_position, .8)
 
+	const FOLLOW := 95.0                ## m from the player at which a bot catches up, in the large city
 	const LOOK := {"grime": .2, "tex_scale": 1.6}
 
 	static func faded_material() -> ShaderMaterial:
@@ -335,14 +336,47 @@ class Bot extends Node3D:
 				return m
 		return 0
 
-	## Beside the Drop-off machine, so that the steel plate stays free for the player.
+	## Beside the Drop-off machine, so that the steel plate stays free for the player. A truck that is nearer and has room comes first.
 	func home() -> Vector3:
+		if truck():
+			var side := 1.0 if world.truck.to_local(position).x > 0 else -1.0
+			return world.truck.to_global(Vector3(side * (Truck.HALF.x + .8), 0, .2 + (index % 3) * .9))
 		return world.dropoff.tray(index)
+
+	func truck() -> Truck:
+		var t := world.truck
+		return t if t and t.own and t.riders.is_empty() and t.room() > 0 and t._tip < 0 \
+			and t.position.distance_to(position) < minf(FOLLOW * 1.5, world.dropoff.position.distance_to(position)) else null
+
+	## In the large city: no place to unload that a robot can walk to. It keeps its scrap until there is one.
+	func _far_from_home() -> bool:
+		return world.truck != null and truck() == null and world.dropoff.position.distance_to(position) > FOLLOW * 2
+
+	## Nobody walks after a player for kilometers. Whoever is left behind comes on its thrusters once the player stops.
+	func _keep_up() -> void:
+		if world.truck == null or player == null or player.truck or player.velocity.length() > 9 or position.distance_to(player.position) < FOLLOW:
+			return
+		for k in 8:
+			var at: Vector3 = player.position + Vector3.FORWARD.rotated(Vector3.UP, index * 1.3 + kind.length() + k) * (4.0 + index % 3)
+			if world.is_water(at.x, at.z):
+				continue
+			world.fx.life(position)
+			position = Vector3(at.x, world.trash.floor_height(at.x, at.z), at.z)
+			_pop = minf(_pop, .3)
+			world.fx._fire("spark", position + Vector3(0, .5, 0), .8)
+			item = -1
+			stash = null
+			state = "seek"
+			_dest = position
+			_think = 0
+			_stuck = 0
+			return
 
 	## Pickers hand their scrap over piece by piece.
 	func _unload(dt: float) -> void:
 		_hit_t -= dt * Game.stat.bot_speed * eff()
-		var to := world.dropoff.position - position
+		var into := truck()
+		var to := (into.position if into else world.dropoff.position) - position
 		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
 		_ground(dt)
 		_swing = minf(1, _swing + dt * 3)
@@ -353,12 +387,16 @@ class Bot extends Node3D:
 		_swing = 0
 		var g := minf(amount, maxf(1.0, Game.stat.bot_bin * .25))
 		var m := _main_material()
+		var parts := PackedFloat32Array([0, 0, 0, 0, 0])
 		for k in 5:
-			var part: float = load_[k] * g / maxf(.001, amount)
-			load_[k] -= part
-			world.press_add(k, part)
+			parts[k] = load_[k] * g / maxf(.001, amount)
+			load_[k] -= parts[k]
+		if into:
+			into.add(parts)
+		else:
+			world.press_add_all(parts)
 		amount -= g
-		world.toss(position + Vector3(0, 1.0, 0), world.dropoff.mouth(), m, true)
+		world.toss(position + Vector3(0, 1.0, 0), into.mouth(position) if into else world.dropoff.mouth(), m, into == null)
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
 		if amount < .05:
@@ -370,9 +408,13 @@ class Bot extends Node3D:
 				get_parent()._asked = true
 
 	func _deliver() -> void:
-		world.press_add_all(load_)
+		var into := truck()
+		if into:
+			into.add(load_)
+		else:
+			world.press_add_all(load_)
 		for n in 7:
-			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), world.dropoff.mouth(), _main_material(), true)
+			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), into.mouth(position) if into else world.dropoff.mouth(), _main_material(), into == null)
 		load_ = PackedFloat32Array([0, 0, 0, 0, 0])
 		amount = 0
 		if player and position.distance_to(player.position) < 25:
@@ -391,6 +433,7 @@ class Bot extends Node3D:
 				Sfx.play_at("bot_chirp", position, -4, .95 + .05 * (index % 4))
 		if _cheers(dt):
 			return
+		_keep_up()
 		if waits:
 			_vel = 0
 			_ground(dt)
@@ -456,6 +499,13 @@ class Bot extends Node3D:
 	func _picker(dt: float) -> void:
 		var sp: float = 1.45 * Game.stat.bot_speed * eff() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
+		if (state == "home" or full) and _far_from_home():      # it walks along with its full bin
+			state = "home"
+			if player and position.distance_to(player.position) > 7:
+				_drive(player.position, sp, dt)
+			else:
+				_ground(dt)
+			return
 		if state == "home" or full:
 			state = "home"
 			if _drive(home(), sp, dt) < 1.6:
@@ -499,6 +549,8 @@ class Bot extends Node3D:
 			if item < 0:
 				if amount > Game.stat.bot_bin * .2:
 					state = "home"
+				elif player and world.truck:
+					_drive(player.position + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 5, sp * .7, dt)
 				elif player:
 					_drive(home() + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 4, sp * .5, dt)
 				return
@@ -532,7 +584,7 @@ class Bot extends Node3D:
 			item = _find()
 			_sent = world.rally.on()
 			if item < 0:
-				_drive(world.dropoff.to_global(Vector3(4 + index, 0, -4)), 1.5, dt)
+				_drive(player.position + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 5 if world.truck and player else world.dropoff.to_global(Vector3(4 + index, 0, -4)), 1.5, dt)
 				return
 		var tf := world.trash
 		var reach := tf.rad[item] + 1.3 + tier * .28
@@ -610,7 +662,7 @@ class Bot extends Node3D:
 		var sp: float = 3.6 * Game.stat.bot_speed * eff()
 		var to: Vector3
 		var cap: float = Game.stat.bot_bin * 3.0 * eff()
-		var loaded := func(p: Player) -> bool: return p.carried > minf(p.capacity() * .45, cap) and not p.near_base
+		var loaded := func(p: Player) -> bool: return p.carried > minf(p.capacity() * .45, cap) and not p.near_base and p.truck == null and not _far_from_home()
 		var who := world.players[index % world.players.size()]      # split screen: the drones share out, and help whoever needs it
 		for p in world.players:
 			if not loaded.call(who):
@@ -657,8 +709,11 @@ class Bot extends Node3D:
 			var best := position
 			var bs := -INF
 			for k in 14:
-				var x := randf_range(world.def.bounds.position.x + 6, world.def.bounds.end.x - 6)
-				var z := randf_range(world.def.bounds.position.y + 6, world.def.bounds.end.y - 6)
+				var field := world.def.bounds.grow(-6)
+				if world.truck and player:
+					field = field.intersection(Rect2(player.position.x - 45, player.position.z - 45, 90, 90))
+				var x := randf_range(field.position.x, field.end.x)
+				var z := randf_range(field.position.y, field.end.y)
 				if world.is_water(x, z):
 					continue
 				var h := world.heal_at(x, z)

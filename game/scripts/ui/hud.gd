@@ -88,10 +88,15 @@ func bind(w: CityWorld, p: Player) -> void:
 	p.winch.cut.connect(func():
 		_fade = 1
 		_fade_goal = 1)
+	p.covered.connect(func(yes: bool):
+		_fade = 1
+		_fade_goal = 1 if yes else 0
+		_fade_speed = 2.5)
 	p.rebooted.connect(func():
 		_fade_goal = 0
 		_fade_speed = 4.0      # in time to see it drop onto the plate
-		toast("Rebooted at the Drop-off", "info"))
+		toast("Rebooted " + ("at the Drop-off" if p.position.distance_to(w.dropoff.position) < 30 \
+			else "beside the truck" if w.truck and p.position.distance_to(w.truck.position) < 12 else "beside the other robot"), "info"))
 	p.denied.connect(func(r):
 		toast(r, "warn")
 		Sfx.play("denied", -10))
@@ -329,7 +334,7 @@ func _draw() -> void:
 	draw_texture_rect(UiKit.icon("battery", bc), Rect2(M, by - 86, 42, 42), false)
 	_bar(Rect2(M + 48, by - 74, 270, 18), _batt, bc, int(clampf(Game.stat.battery / 25.0, 4, 16)))
 	if _batt < .2 and not player.near_base and not player.near_pad:
-		_text(Vector2(M, by - 104), "LOW BATTERY", 26, bc, 0, _fb)
+		_text(Vector2(M, by - (146 if world.truck and world.truck.gap(player.position) < 14 else 104)), "LOW BATTERY", 26, bc, 0, _fb)
 	var full := player.carried >= player.capacity()
 	var lc := UiKit.AMBER if full else Color(.80, .77, .70)
 	draw_texture_rect(UiKit.icon("hopper", lc), Rect2(M, by - 44, 42, 42), false)
@@ -346,6 +351,13 @@ func _draw() -> void:
 		_text(Vector2(M + 334, by - 57), "Charging" if _batt < .985 else "Charged", 24, UiKit.CORE)
 	elif _batt < .3:
 		_text(Vector2(M + 334, by - 57), "%d s left" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
+	var truck := world.truck
+	if truck and truck.own and (player.truck or truck.gap(player.position) < 14):
+		var share := truck.amount / Truck.capacity()
+		var tc := UiKit.AMBER if truck.room() <= 0 else Color(.80, .77, .70)
+		draw_texture_rect(UiKit.icon("truck", tc), Rect2(M, by - 128, 42, 42), false)
+		_bar(Rect2(M + 48, by - 116, 270, 18), share, tc)
+		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.amount)), Game.fmt(Truck.capacity())], 24, tc)
 	# --- bottom right: unlocked abilities
 	var ax := W - M
 	for a in [["scan", "scan", player.scan_cd / Player.SCAN_COOLDOWN], ["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
@@ -365,7 +377,8 @@ func _draw() -> void:
 	var c := area * .5
 	var i := player.aim_help.target()
 	var hot := i >= 0
-	draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
+	if player.truck == null:
+		draw_circle(c, 2.6, Color(1, .82, .5) if hot else Color(1, 1, 1, .55))
 	if hot:
 		if i == player.aim_item:
 			draw_arc(c, 13, 0, TAU, 32, Color(1, .8, .45, .5), 1.6, true)
@@ -449,7 +462,7 @@ func _power_lost() -> void:
 	var at := Vector2(area.x * .5, area.y * .84)
 	var a := smoothstep(.1, .5, player.winch.t)
 	_text(at, "POWER LOST", 54, Color(UiKit.WARN, a), 1, _title)
-	_text(at + Vector2(0, 46), "The Drop-off winch drags you home. %s" % ("Half your load stays behind." if Game.stat.blackbox <= 0 else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
+	_text(at + Vector2(0, 46), "A winch drags you back. %s" % ("Half your load stays behind." if Game.stat.blackbox <= 0 else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
 
 
 ## Fixed ticks leave the aim dot clear. Critical hits point inward, even without colour.

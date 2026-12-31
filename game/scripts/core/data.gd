@@ -102,6 +102,7 @@ const BASE := {
 	"v_organics": 1.0, "v_polymers": 1.0, "v_metals": 1.0, "v_glass": 1.0, "v_circuits": 1.0, "charge_on_deposit": 0.0,
 	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 4.0,
 	"bot_eff": 1.0, "bot_near": 1.0, "bot_away": 0.0,
+	"truck_bed": 1.0, "truck_speed": 1.0, "truck_plow": 0.0,
 	"heal_speed": 1.0, "heal_spread": 1.0, "photo": 0.0, "species": 0.0, "heal_drain": 0.0, "pollen": 0.0, "canopy": 0.0,
 	"zone_power": 0.0, "memory": 0.0, "life_income": 1.0,
 }

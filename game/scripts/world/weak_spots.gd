@@ -79,6 +79,16 @@ func aimed(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 	return -1
 
 
+## This item is no longer there, see MetroTrash.
+func forget(i: int) -> void:
+	var at := _big.find(i)
+	if at >= 0:
+		_big.remove_at(at)
+	_shut.erase(i)
+	if _spots.has(i):
+		_drop(i)
+
+
 func flare(i: int) -> void:
 	if _spots.has(i) and _spots[i].glow:
 		_spots[i].glow.flare = 1.0

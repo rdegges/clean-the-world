@@ -12,6 +12,7 @@ const HEAD := 2.2           ## what hangs higher does not block
 var way := PackedVector2Array()       ## the last way found: x and z, a point every STEP metres. Read it when find() has finished
 var ways: Array[PackedVector2Array] = []      ## the same after find_all(), one for each start. Empty = no way
 var clear := false          ## nothing has to be broken on it
+var partial := false        ## the goal is far, and `way` ends on the way there
 const STEP := .25
 
 var _def: CityDef
@@ -26,11 +27,13 @@ var _scenery: Array[Array] = []        ## [body, the cells it closes]
 var _task := -1
 
 
+static func of(world: CityWorld) -> WayFinder:
+	return MetroFinder.new(world) if world is MetroWorld else WayFinder.new(world)
+
+
 func _init(world: CityWorld) -> void:
 	_def = world.def
-	_t0 = world.trash._t0
-	_w = world.trash._tw
-	_h = world.trash._th
+	_frame(world)
 	region = Rect2i(0, 0, _w, _h)
 	diagonal_mode = DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	update()
@@ -41,6 +44,12 @@ func _init(world: CityWorld) -> void:
 				_cover(c, world, cells)
 		if not cells.is_empty():
 			_scenery.append([body, cells])
+
+
+func _frame(world: CityWorld) -> void:
+	_t0 = world.trash._t0
+	_w = world.trash._tw
+	_h = world.trash._th
 
 
 ## Collects the cells in which a robot would touch this piece of scenery.

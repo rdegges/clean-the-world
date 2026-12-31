@@ -9,6 +9,7 @@ const FADE := .2               ## seconds from one name to the next
 const HOLD := .04              ## another district must be this much closer to the centre to take the name, as a share of the strip
 const GAP := 14.0              ## between a name and the distance to the Drop-off machine
 const RING := 7.0
+const FAR := 1000.0            ## a district further away than this is not on the strip, m
 
 var named := -1                ## district whose name shows, or -1
 var alpha := 0.0
@@ -17,7 +18,7 @@ var _side := 1                 ## the name keeps to this side of the distance to
 
 func tick(h: Hud, dt: float) -> void:
 	var goal := _nearest(h)
-	if named >= 0 and (absf(_at(h, named)) > 1 or _done(h, named)):      # nothing left to fade out at
+	if named >= 0 and (absf(_at(h, named)) > 1 or _done(h, named) or not _close(h, named)):      # nothing left to fade out at
 		named = -1
 		alpha = 0
 	var side := _free_side(h, goal) if goal >= 0 else _side
@@ -78,12 +79,14 @@ func draw(h: Hud, top: float) -> void:
 				Color(UiKit.AMBER, (1.0 - absf(f) * .55) * smoothstep(70, 45, far)))
 	for i in w.def.zones.size():
 		var f := _at(h, i)
-		if absf(f) <= 1:
+		if absf(f) <= 1 and _close(h, i):
 			_district(h, i, Vector2(cx + f * cw * .5, y - 3), 1.0 - absf(f) * .55)
 	var marks: Array = [[w.dropoff.position, "home", UiKit.AMBER]]
 	for pad in w.pads:
 		if Game.stat.relay > 0:
 			marks.append([pad, "pad", UiKit.CORE])
+	if w.truck and w.truck.own and p.truck == null:
+		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
 	if h.partner:
 		marks.append([h.partner.position, "bot", h._partner_color()])
 	for t in w.capsules.all:      # time capsules that came free
@@ -134,7 +137,7 @@ func _nearest(h: Hud) -> int:
 	var least := 1.0
 	for i in h.world.def.zones.size():
 		var off := absf(_at(h, i))
-		if _done(h, i) or off > 1:
+		if _done(h, i) or off > 1 or not _close(h, i):
 			continue
 		if i == named:
 			off -= HOLD
@@ -190,6 +193,11 @@ func _pos(h: Hud, zone: int) -> Vector3:
 
 func _at(h: Hud, zone: int) -> float:
 	return bearing(h.player, _pos(h, zone))
+
+
+## The way to the nearest edge of the district counts.
+func _close(h: Hud, zone: int) -> bool:
+	return zone == h._zone or _flat(_pos(h, zone) - h.player.position) - float(h.world.def.zones[zone].radius) < FAR
 
 
 func _done(h: Hud, zone: int) -> bool:

@@ -21,6 +21,10 @@ static var _owners := PackedByteArray()      ## they never change, so work them 
 static var _owners_of := 0
 
 
+static func of(w: CityWorld, height: float) -> CityMap:
+	return MetroMap.new(w, height) if w is MetroWorld else CityMap.new(w, height)
+
+
 func _init(w: CityWorld, height: float) -> void:
 	world = w
 	var b := w.def.bounds
@@ -164,6 +168,8 @@ func _draw() -> void:
 	var base := world.dropoff.position
 	draw_arc(at(world.charge.middle.x, world.charge.middle.z), Data.CHARGE_R * m, 0, TAU, 40, Color(UiKit.AMBER, .7), 2, true)
 	mark(self, "home", at(base.x, base.z), 17)
+	if world.truck and (world.truck.own or world.truck.position.distance_to(world.player.position) < 400):
+		mark(self, "truck", at(world.truck.position.x, world.truck.position.z), 14)
 	for i in world.def.zones.size():
 		_name_zone(i)
 	for capsule in _capsules:
@@ -268,12 +274,12 @@ static func legend(w: CityWorld) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	var rows := []
-	var owner_of := owners(w)
+	var owner_of := owners(w) if not w is MetroWorld else PackedByteArray()
 	for i in w.players.size():
 		var who := "You" if w.players.size() < 2 else "Player %d" % (i + 1)
 		var pos := w.players[i].position
 		var cell := w._cell(pos.x, pos.z)
-		var z := owner_of[cell] if cell >= 0 else 255
+		var z := owner_of[cell] if cell >= 0 and not w is MetroWorld else w.zone_at(pos.x, pos.z) & 255
 		if z < w.def.zones.size():
 			who += " · " + w.def.zones[z].name
 			if Game.city_state(w.key).restored[z]:
@@ -282,6 +288,8 @@ static func legend(w: CityWorld) -> Control:
 				who += "\n" + next_goal(w.trash.zone_progress(z))
 		rows.append(["player_%d" % i, who, 11])
 	rows.append(["home", "Drop-off", 12])
+	if w.truck:
+		rows.append(["truck", "Truck", 12])
 	if Game.stat.relay > 0 and not w.pads.is_empty():
 		rows.append(["pad", "Relay Pad", 12])
 	if not w.bundles.all.is_empty():
@@ -321,8 +329,8 @@ static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0)
 		"bundle":
 			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
-		"home", "pad":
-			var col: Color = UiKit.AMBER if kind == "home" else UiKit.CORE
+		"home", "pad", "truck":
+			var col: Color = UiKit.CORE if kind == "pad" else UiKit.AMBER
 			on.draw_circle(c, r + 3, ink)
 			on.draw_arc(c, r + 3, 0, TAU, 40, col, 2, true)
 			on.draw_texture_rect(UiKit.icon(kind, col), Rect2(c - Vector2.ONE * r * .8, Vector2.ONE * r * 1.6), false)

@@ -25,7 +25,7 @@ var _t := 0.0
 
 func _ready() -> void:
 	top_level = true
-	_finder = WayFinder.new(player.world)      # now, because it takes a few frames' time
+	_finder = WayFinder.of(player.world)      # now, because it takes a few frames' time
 	_glow.resize(COUNT)
 	_slot.resize(COUNT)
 	_slot.fill(-1)
@@ -51,7 +51,7 @@ func _process(dt: float) -> void:
 	# Only a charging trail stays on past LOW. A full hopper can still need directions inside the ring.
 	var charging := not (player.near_base or player.near_pad) and share < (.4 if on and not _unloading else Player.LOW)
 	var unload := not charging and player.carried >= player.capacity() and player.unloader.spot() == Vector3.INF
-	on = not player.dead and (charging or unload)
+	on = not player.dead and player.truck == null and (charging or unload)
 	if not on or unload != _unloading:
 		way.clear()
 		_asked = false
@@ -73,8 +73,10 @@ func _find(dt: float) -> void:
 	if way.is_empty():      # just now, or there was no way at all: then look again now and then
 		_wait -= dt
 	else:
-		var off := way[nearest()].distance_to(Vector2(player.position.x, player.position.z))
-		_wait = _wait - dt if off > STRAY else .4
+		var here := nearest()
+		var off := way[here].distance_to(Vector2(player.position.x, player.position.z))
+		var ends := _finder.partial and (way.size() - here) * WayFinder.STEP < COUNT * GAP + 6
+		_wait = _wait - dt if off > STRAY or ends else .4
 	if _wait > 0 or _finder.busy():      # a discarded search may still be running
 		return
 	_finder.find(player.world.trash, player.position, places())
@@ -82,11 +84,14 @@ func _find(dt: float) -> void:
 	_wait = 1.5
 
 
-## Active Relay Pads serve both needs. At home only the plate takes scrap.
+## Active Relay Pads charge, and in a small city they take scrap too. At home only the plate does. A truck serves both needs.
 func places() -> Array[Vector3]:
 	var w := player.world
 	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if _unloading else w.charge.middle]
-	if Game.stat.relay > 0:
+	var t := w.truck
+	if t and t.own and t.riders.is_empty() and (t.room() > 0 or not _unloading):
+		out.append(t.beside(player))
+	if Game.stat.relay > 0 and (w.pads_unload or not _unloading):
 		out.append_array(w.pads)
 	return out
 

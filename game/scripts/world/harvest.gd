@@ -8,6 +8,7 @@ const MOST := 40                     ## bundles in the air at a time. The rest s
 const LIFT := .7                     ## how long a bundle rises before it flies off, s
 const HEIGHT := 2.2                  ## how high, m
 const SINK := .5                     ## s
+const REACH := 160.0                 ## the scrap flies home if a player is this near to the Drop-off machine, else it only sinks, m
 const PATIENCE := 4.0                ## longest wait for scrap that still falls or rolls, s
 
 var world: CityWorld
@@ -72,10 +73,14 @@ func _present(zone: int, units: float, gone: Array[Dictionary]) -> void:
 		return
 	# The largest ones fly.
 	gone.sort_custom(func(a, b): return a.size > b.size)
-	for k in mini(gone.size(), MOST - _flying):
+	var home := world.dropoff.position
+	var near := world.nearest(home).position.distance_to(home) < REACH
+	for k in mini(gone.size(), MOST - _flying) if near else 0:
 		gone[k].flies = true
 		_flying += 1
 	var mid: Vector2 = world.def.zones[zone].pos
+	if not near:
+		mid = Vector2(world.player.position.x, world.player.position.z)
 	var far := func(it: Dictionary) -> float: return Vector2(it.at.x, it.at.z).distance_squared_to(mid)
 	gone.sort_custom(func(a, b): return far.call(a) > far.call(b))
 	for k in gone.size():

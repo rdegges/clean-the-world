@@ -8,6 +8,7 @@ signal shutdown_started
 signal rebooted
 signal denied(reason: String)
 signal wave_refused      ## it recharges, or the battery is too low
+signal covered(yes: bool)                    ## black while the place of arrival loads
 signal told(text: String, kind: String)      ## a message for this player only
 
 const SCAN_COOLDOWN := 4.0
@@ -77,6 +78,7 @@ var low_power: LowPower
 var hopper_full: HopperFull
 var impact := Impact.new()
 var winch := Winch.new()
+var truck: Truck                      ## it sits in this one
 var charge_fx := ChargeFx.new()
 var carry := Carry.new()
 var blocks := BlockCarry.new()
@@ -121,6 +123,7 @@ func _ready() -> void:
 	travel.player = self
 	add_child(travel)
 	interact.add(travel.offer)
+	interact.add(func(): return world.truck.offer(self) if world.truck else {})
 	interact.add(func(): return world.sort_belt.offer(self))
 	streak = BreakStreak.new()
 	streak.player = self
@@ -223,6 +226,9 @@ func _physics_process(dt: float) -> void:
 	prev_pos = position
 	if winch.pulls():
 		return
+	if truck:      # Truck moves whoever sits in it
+		_power(dt, 0)
+		return
 	_fit_body()
 	var wish := Vector2.ZERO if locked() else seat.move()
 	var dir := Vector3(wish.x, 0, wish.y).rotated(Vector3.UP, cam.yaw)
@@ -261,6 +267,9 @@ func _physics_process(dt: float) -> void:
 	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
 		position.x = prev_pos.x
 		position.z = prev_pos.z
+	if world.too_far(self, prev_pos, position):
+		position.x = prev_pos.x
+		position.z = prev_pos.z
 	_coyote = maxf(0, _coyote - dt)
 	_jump_buffer = maxf(0, _jump_buffer - dt)
 	_vy -= GRAVITY * dt
@@ -295,7 +304,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ else -1
+	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ and truck == null else -1
 	aim_weak = aim_item >= 0 and world.trash.weak.aimed(cam.aim_from(), cam.aim_dir(), chest(), reach()) == aim_item
 	aim_help.look(dt)
 	_punch_cd -= dt
@@ -314,7 +323,11 @@ func _process(dt: float) -> void:
 		_punch_hit -= dt
 		if _punch_hit < 0:
 			_land_punch()
-	rally_call.tick(dt, awake())
+	rally_call.tick(dt, awake() and truck == null)
+	if truck and awake():
+		if seat.just("interact"):
+			interact.use()
+		return
 	if not awake():
 		_clear_jump()
 		slam_charge = -1
@@ -390,6 +403,8 @@ func _power(dt: float, moving: float) -> void:
 		for p in world.pads:
 			if position.distance_to(p) < PAD_R:
 				near_pad = true
+	if world.truck and world.truck.charges(position):
+		near_pad = true
 	if near_base or near_pad:
 		battery = minf(Game.stat.battery, battery + dt * Game.stat.battery * .42)
 	var h := world.heal_at(position.x, position.z)
@@ -689,6 +704,9 @@ func beam_to(at: Vector3) -> void:
 	if flight:      # a district came back in this moment: go when the camera is here again
 		await flight.finished
 	spawn_at(at, cam.yaw)
+	await world.arrive(self, at)
+	if not is_inside_tree():
+		return
 	world.fx.ring(position, 2.5, .6, Color(.4, .8, 1, .8))
 	input_locked = false
 
@@ -696,6 +714,35 @@ func beam_to(at: Vector3) -> void:
 ## On the steel plate, facing the Drop-off machine, with room for both players.
 func base_spot() -> Vector3:
 	return world.dropoff.to_global(Vector3(0.0 if seat.index < 1 else 1.3, 0, -2.95))
+
+
+## Where the winch brings it: to the truck if that is nearer than the base.
+func rescue_spot() -> Vector3:
+	var t := world.truck
+	var spot := base_spot()
+	if t and t.own and t.riders.is_empty() and position.distance_to(t.position) < position.distance_to(world.dropoff.position):
+		spot = t.beside(self)
+	for q in world.players:      # split screen: back to the other player if the way would be too long
+		if q != self and not q.dead and world is MetroWorld and q.position.distance_to(spot) > MetroWorld.WARN:
+			spot = q.position + Vector3(1.3, 0, 0).rotated(Vector3.UP, q.cam.yaw)
+	return spot
+
+
+## Into the truck, or out of it.
+func boards(yes: bool) -> void:
+	_clear_jump()
+	dive.stop()
+	slam_charge = -1
+	_punch_hit = -1
+	sprinting = false
+	_dash_t = 0
+	_vy = 0
+	_air = false
+	velocity = Vector3.ZERO
+	_set_pulling(false)
+	rig.visible = not yes
+	cam.hands.visible = not yes
+	_body.disabled = yes
 
 
 func _shutdown() -> void:
@@ -722,7 +769,11 @@ func _shutdown() -> void:
 	if not is_inside_tree():
 		return
 	winch.stop()
-	spawn_at(base_spot(), cam.yaw)
+	var at := rescue_spot()
+	spawn_at(at, cam.yaw)
+	await world.arrive(self, at)
+	if not is_inside_tree():
+		return
 	position.y += Winch.DROP      # the winch lets go above the plate
 	prev_pos = position
 	_vy = 0
