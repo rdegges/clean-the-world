@@ -1392,7 +1392,7 @@ def sower_n(t):
 
 
 def reclaimer():
-    """Home base: an old recycling press. Hopper mouth at the front (+Y), chimney, furnace at the side.
+    """Home base: an old recycling press. Hopper mouth at the front (+Y), Tesla coil, furnace at the side.
 
     Moving parts, driven by game/scripts/world/reclaimer.gd: DrumA and DrumB (crushing drums in the mouth), Ram (press on
     the roof, moves down .38), Wheel (flywheel). Bales leave the body at the right, slide down the chute and into the furnace.
@@ -1428,9 +1428,7 @@ def reclaimer():
             m.box((.03, .12, .5), (-.6 + s * 1.33, 1.05 + i * .28, 1.45), (28, 0, 0), color=(.08, .08, .08))
     m.box((2.0, .10, .95), (-.6, .80, 1.5), color=(.03, .03, .03))
     m.box((2.2, .16, .14), (-.6, .86, 2.05), color=H, bevel=.02)
-    # flywheel, pipes, stack
-    m.cyl(.28, 3.4, (.3, -1.3, 4.5), mat="rust", color=(.9, .8, .7), seg=16, rings=3, dent=.02)
-    m.cyl(.36, .2, (.3, -1.3, 6.2), mat="rust", color=(.5, .45, .4), seg=16)
+    # Steam vent and pipes
     m.tube([(.95, -.9, .6), (1.5, -.9, .6), (1.6, -.9, 1.4), (1.6, -.9, 2.6), (.9, -.9, 2.8)], .11, "steel", GUN, 10)
     m.tube([(.95, -.2, .5), (1.35, -.2, .5), (1.4, -.2, 1.8), (.95, -.2, 2.0)], .07, "rust", (.9, .8, .7), 8)
     # bale chute at the side
@@ -1474,6 +1472,39 @@ def reclaimer():
     for s in (-1, 1):
         m.cyl(.13, 1.5, (-.6 + s * .62, -.5, 4.25), mat="steel", color=(.75, .75, .75), seg=14, gloss=.3)
         m.cyl(.19, .14, (-.6 + s * .62, -.5, 3.62), color=DARK, seg=14, bevel=.02)
+    # The fixed crosshead rests on two insulators, clear of the moving ram.
+    m.part("Coil", (0, 0, 0))
+    x, y = -.6, -.55
+    for s in (-1, 1):
+        post = x + s * 1.36
+        m.cyl(.12, 1.32, (post, y, 4.38), color=GUN)
+        for i in range(5):
+            m.cyl(.20, .105, (post, y, 3.94 + i * .195), mat="paint", color=DARK, bevel=.02)
+        tip = x + s * 1.98
+        m.tube([(x + s * 1.43, y, 5.15), (tip, y, 5.44), (tip, y, 5.89)], .085, "steel", COPPER, 10, False)
+        m.ball(.16, (tip, y, 5.91), mat="steel", color=TUNGSTEN, sub=2)
+    m.box((3.36, 1.62, .24), (x, y, 5.04), color=DARK, bevel=.07)
+    m.box((3.24, 1.53, .07), (x, y, 5.16), color=H, bevel=.02)
+    for r, h, z in ((.88, .27, 5.33), (.62, .15, 5.53), (.62, .15, 6.94), (.90, .18, 7.2), (.13, .36, 7.42)):
+        m.cyl(r, h, (x, y, z), color=GUN, seg=24, bevel=.02)
+    for z, r, t in ((5.49, .77, .085), (6.98, .73, .085), (7.23, 1.0, .19)):
+        m.torus(r, t, (x, y, z), mat="steel", color=TUNGSTEN, seg=36, tseg=12)
+    for i in range(12):
+        m.torus(.508, .044, (x, y, 5.62 + i * .11), mat="steel", color=COPPER, seg=28)
+    # One luminous insert behind the winding and the nine lamps on the crosshead.
+    m.part("Charge", (0, 0, 0))
+    m.cyl(.49, 1.32, (x, y, 6.24), seg=28)
+    for i in range(9):
+        m.box((.22, .04, .07), (x + (i - 4) * .32, .275, 5.03))
+    # Both arcs share a mesh. The shader moves the bends and leaves the contacts fixed.
+    m.part("Arcs", (0, 0, 0))
+    for s in (-1, 1):
+        pts = []
+        for i in range(17):
+            u = i / 16
+            reach = 1.06 + .92 * u + .82 * math.sin(math.pi * u)
+            pts.append((x + s * reach, y, 7.23 - 1.32 * u))
+        m.tube(pts, .031, smooth_path=False)
     m.export_opts = dict(ao_dist=1.0)
     return m
 
