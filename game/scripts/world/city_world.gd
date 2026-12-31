@@ -273,7 +273,10 @@ func _build_yard() -> void:
 	block(dropoff.to_global(Vector3(0, 1.1, -.05)), Vector3(2.7, 2.2, 1.6) * Yard.SIZE, def.base_yaw)
 	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
 		block(reclaimer.to_global(b[0]), b[1] * Yard.SIZE, def.base_yaw + Reclaimer.YAW)      # body, furnace, chute
-	charge = ChargeZone.make(self, dropoff.to_global(Dropoff.RING), Data.CHARGE_R, true)
+	var center := yard * Yard.PAD
+	center.y = height_at(center.x, center.z)
+	charge = ChargeZone.make(self, center, Data.CHARGE_R, true)
+	_ground_material.set_shader_parameter("pad", Vector3(center.x, center.z, charge.radius))
 	var plate := Mats.model("res://assets/models/robots/unload_plate.glb")
 	plate.position = dropoff.to_global(Dropoff.PLATE + Vector3(0, .05, 0))
 	plate.rotation.y = dropoff.rotation.y

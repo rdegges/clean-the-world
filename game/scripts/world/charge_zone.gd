@@ -3,7 +3,7 @@ extends Node3D
 ## Shows where the robot charges: a ring of light on the ground, posts around it, and sound when you step in or out.
 
 var world: CityWorld
-var radius := 7.0
+var radius: float
 var middle := Vector3.ZERO           ## world space
 var posts := true
 var _ring: MeshInstance3D
@@ -32,18 +32,18 @@ func _ready() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const SEG := 96
-	const RINGS := 8
-	for r in RINGS + 3:      # the disc, then the curtain
+	var rings := maxi(8, ceili(radius))
+	for r in rings + 3:      # the disc, then the curtain
 		for s in SEG + 1:
 			var a := TAU * s / SEG
-			var k := minf(1.0, float(r) / RINGS)
+			var k := minf(1.0, float(r) / rings)
 			var x := middle.x + cos(a) * radius * k
 			var z := middle.z + sin(a) * radius * k
-			var up := .05 if r <= RINGS else (.05 if r == RINGS + 1 else .95)
-			st.set_uv(Vector2(float(s) / SEG, k if r <= RINGS else (1.021 if r == RINGS + 1 else 2.02)))
+			var up := .05 if r <= rings + 1 else .95
+			st.set_uv(Vector2(float(s) / SEG, k if r <= rings else (1.021 if r == rings + 1 else 2.02)))
 			st.add_vertex(Vector3(x, world.height_at(x, z) + up, z))
-	for r in RINGS + 2:
-		if r == RINGS:
+	for r in rings + 2:
+		if r == rings:
 			continue
 		for s in SEG:
 			var a := r * (SEG + 1) + s
@@ -67,9 +67,6 @@ func _ready() -> void:
 		for k in 8:
 			var a := TAU * (k + .5) / 8
 			var at := middle + Vector3(cos(a), 0, sin(a)) * (radius + .12)
-			var local := world.dropoff.to_local(at)
-			if local.z > -.5 and absf(local.x) < 3.4:      # the machine itself stands here, or the line
-				continue
 			at.y = world.height_at(at.x, at.z)
 			var n := Mats.model("res://assets/models/robots/charge_post.glb")
 			n.position = at

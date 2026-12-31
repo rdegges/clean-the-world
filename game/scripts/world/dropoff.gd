@@ -8,7 +8,6 @@ const AT := Vector3(0, 0, -7.6)              ## in the yard
 const MOUTH := Vector3(0, 1.62, .05)         ## what is thrown in aims for this
 const PLATE := Vector3(0, 0, -2.05)          ## the middle of the steel plate: stand here to unload
 const PLATE_HALF := Vector2(1.75, 1.35)
-const RING := Vector3(0, 0, -1.45)           ## the middle of the charging ring
 const TRAY := Vector3(-2.15, 0, -.45)        ## helper robots stand at their tray, beside the plate and not on it
 const SHOVE := .32
 const COLD := Color("89e7ff")               ## light in the throat, and how it looks while the furnace is hot

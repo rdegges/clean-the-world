@@ -1,6 +1,8 @@
 extends Node
 ## End-to-end check of the real game flow, without a display. Run with tools/smoke. Exits 1 on failure.
 
+const POWER_TEST_SPOT := Vector3(40, 0, 17)      ## open river walk, outside the pad so charging cannot mask battery costs
+
 var main: Node
 var _failed := 0
 var _landed := 0     ## armfuls of the last _unload() that landed with a beat
@@ -345,6 +347,9 @@ func _wrecks_burst(p: Player) -> void:
 	var at_hand := func(tier: int) -> int:
 		var best := -1
 		for i in t.count:
+			# Use a ground-level wreck so the bounce test has a fixed fall distance, even as piles move.
+			if t.pos[i].y > w.height_at(t.pos[i].x, t.pos[i].z) + .5:
+				continue
 			if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and not Data.trash[t.type[i]].has("volatile") and Data.trash[t.type[i]].tier == tier and \
 					(best < 0 or t.pos[i].distance_to(p.position) < t.pos[best].distance_to(p.position)):
 				best = i
@@ -622,7 +627,7 @@ func _throwing(p: Player) -> void:
 			p.cam.yaw = atan2(-d.x, -d.z)
 			p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
 			await _frames(2)
-	p.spawn_at(Vector3(18, 0, 12), 0)      # open ground
+	p.spawn_at(POWER_TEST_SPOT, 0)      # open ground
 	p.battery = Game.stat.battery
 	await _frames(10)
 	var slab := t.slab.find(1)
@@ -657,7 +662,7 @@ func _throwing(p: Player) -> void:
 	_check("throw: no slam and no unloading with full hands", p.slam_charge < 0 and not p.unloader.busy() and c.holding())
 	p.hopper.fill(0)
 	p.carried = 0
-	p.spawn_at(Vector3(18, 0, 12), 0)
+	p.spawn_at(POWER_TEST_SPOT, 0)
 	await face.call(t.center(target))
 	var end := c._preview()
 	_check("throw: the guide stops at the obstacle", c._trail.visible and c._trail.layers == p.cam.hands.layer
@@ -716,7 +721,7 @@ func _throwing(p: Player) -> void:
 	_check("throw: nothing gets through the edge of the city", main.world.def.bounds.has_point(Vector2(t.pos[edge].x, t.pos[edge].z)))
 	Game.third_person = true
 	p.cam.third = true
-	p.spawn_at(Vector3(18, 0, 12), 0)
+	p.spawn_at(POWER_TEST_SPOT, 0)
 	await _until(func(): return not p.rig.fp, 3)
 	var drum: int = free.call(3, true)
 	put.call(drum, p.position + Vector3(0, 0, -1.4))
@@ -3346,11 +3351,11 @@ func _dash() -> void:
 	var th := p.thrusters
 	var dash: float = Game.stat.dash
 	var magnet: float = Game.stat.magnet
-	var stand: Vector3 = main.world.def.spawn
+	var stand := POWER_TEST_SPOT
 	Game.stat.dash = 1
 	Game.stat.magnet = 0
 	for i in t.count:
-		if t.alive[i] and t.pos[i].distance_to(stand) < 6:      # what _dive() cleared, no more: piles that come down leave scrap for later checks
+		if t.alive[i] and t.pos[i].distance_to(stand) < 6:
 			t._remove(i)
 	p.spawn_at(stand, 0)
 	p.battery = Game.stat.battery
@@ -5219,7 +5224,6 @@ func _yard() -> void:
 		return b.machine == "" or line.plants[b.machine].position.is_equal_approx(Vector3(b.side * Yard.BAY_X, 0, b.z)) and is_equal_approx(line.plants[b.machine].scale.x, Yard.SIZE)))
 	_charging_ring()
 	_bays_are_open(line)
-	_check("yard: no trash lies in it", range(w.trash.count).all(func(i): return not w.def.in_yard(w.trash.home[i].x, w.trash.home[i].y)))
 	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
 	# The helper robots of earlier checks stand still, or one could deliver before HOD-7 does.
 	main.bots.process_mode = PROCESS_MODE_DISABLED
@@ -5230,8 +5234,9 @@ func _yard() -> void:
 	Game.stat.press = 1000.0
 	p.hopper.fill(0)
 	p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)
+	p.battery = Game.stat.battery * .5
 	await _frames(5)
-	_check("yard: nobody unloads at the Reclaimer", p.unloader.spot() == Vector3.INF and not p.near_base)
+	_check("yard: the Reclaimer charges the robot without unloading", p.unloader.spot() == Vector3.INF and p.near_base and p.battery > Game.stat.battery * .5)
 	# Pieces of earlier deliveries would still fall into the Reclaimer.
 	await _until(func(): return line.running and _units(line._waiting.values()) <= .01 and not line.pieces.any(func(n): return n.visible), 30)
 	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
@@ -5324,11 +5329,14 @@ func _spots_beside() -> Array:
 	return out
 
 
-## The ring is as large as it looks, and nothing but the machine and the line stands in it.
+## Charging covers the whole compound up to the lit edge.
 func _charging_ring() -> void:
 	var ring: ChargeZone = main.world.charge
-	var edge := func(far: float) -> bool: return range(8).any(func(k): return ring.holds(ring.middle + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * far))
-	_check("ring: 7 m around the middle, and it holds the plate", ring.radius == Data.CHARGE_R and Data.CHARGE_R >= 7.0 and edge.call(Data.CHARGE_R - .1) and not edge.call(Data.CHARGE_R + .1)
+	_check("ring: all four floodlight masts fit inside", Court.MASTS.all(func(at): return ring.holds(main.world.yard * at)))
+	var edge := func(k: int) -> bool:
+		var dir := Vector3(cos(k * PI / 4), 0, sin(k * PI / 4))
+		return ring.holds(ring.middle + dir * (ring.radius - .1)) and not ring.holds(ring.middle + dir * (ring.radius + .1))
+	_check("ring: the lit edge bounds the charge area and the plate fits inside", ring.radius == Data.CHARGE_R and range(8).all(edge)
 		and ring.holds(main.world.dropoff.to_global(Dropoff.PLATE + Vector3(Dropoff.PLATE_HALF.x, 0, -Dropoff.PLATE_HALF.y))))
 
 
@@ -5729,6 +5737,11 @@ func _run() -> void:
 		await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
+	# Check before physics can turn an item and change its horizontal radius.
+	var initial: TrashField = main.world.trash
+	var pad: ChargeZone = main.world.charge
+	var pad_center := Vector2(pad.middle.x, pad.middle.z)
+	_check("yard: no trash starts on the pad", range(initial.count).all(func(i): return initial.home[i].distance_to(pad_center) >= pad.radius + initial.rad[i]))
 	await _opening()
 
 	# Time capsules: hidden well, and dug free one at a time.
@@ -6455,7 +6468,7 @@ func _check_goal(p: Player) -> void:
 	Game.chips = 0
 	Game.cores = 0
 	Game.os = 1
-	p.spawn_at(at + Vector3(0, 0, 14), 0)
+	p.spawn_at(p.world.charge.middle + Vector3.RIGHT * (Data.CHARGE_R + 3.0), 0)
 	await _until(func(): return line.alpha >= 1 and line.id == "c_carry" and not p.near_base, 3)
 	_check("goal line: without a pin it names the cheapest upgrade, away from the Drop-off machine too", line.alpha >= 1 and not p.near_base and
 		Game.pin == "" and line.id == "c_carry" and line.text(p.seat).ends_with(" / 10 W") and line._fill[0] < .1)      # healed land may pay a little

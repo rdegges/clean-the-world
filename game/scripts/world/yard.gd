@@ -7,6 +7,7 @@ extends RefCounted
 ## All places are in metres in the space CityWorld.yard. The belt starts at x = 0 and runs towards +z, past the bays. Then it turns to
 ## +x and climbs to the Reclaimer, so that the line stands around a court.
 
+const PAD := Vector3(4.5, 0, 0)       ## halfway across the yard, between the plate and the back fence
 const SIZE := 1.4                    ## how much larger the machines and the belt stand here than they are modelled
 const START := -7.95                 ## z of the belt's first end, below the throat of the Drop-off machine
 const TURN := 5.9                    ## z where the bays end and the belt begins to turn
