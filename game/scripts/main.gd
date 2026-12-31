@@ -66,6 +66,11 @@ func _ready() -> void:
 		t.main = self
 		add_child(t)
 		return
+	if OS.get_cmdline_user_args().has("--gray"):
+		var g: Node = load("res://scripts/dev/gray_run.gd").new()
+		g.main = self
+		add_child(g)
+		return
 	if OS.get_cmdline_user_args().has("--dev"):
 		var d: Node = load("res://scripts/dev/director.gd").new()
 		d.main = self
