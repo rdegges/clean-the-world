@@ -1,6 +1,6 @@
 # One continuous Portland
 
-**Status:** proposed, fourth version. This page is the plan. No code for it exists yet.
+**Status:** design plan. The restoration projects below are proposed additions to the playable city.
 
 Portland becomes one large map that you cross without a loading screen, like the city of an open-world game. The river, the bridges, the street grid, the hills and the landmarks are where a local expects them. Trash lies almost everywhere, and every neighborhood still looks like itself.
 
@@ -126,7 +126,7 @@ A typical chunk has about 5,000 items, and none has more than 14,000. The whole 
 - Up to 96 m, each piece is drawn and can be hit. Beyond that, the patch is one simple mesh, the carpet. All copies of a patch share it.
 - A carpet has 16 fields of 8 m. A field sinks away when its trash is gone, so the street that you cleared is also clear from far away.
 
-**What finishes a district.** With 50 million items, "clear 90 % of everything" can never be done. Each of about 36 districts has four to six **hearts**: a square, a main crossing, a park, the foot of a landmark. Together they hold 3,000 items near the base and up to 12,000 far away. When the hearts are 90 % clean, the district is restored: the healing runs through all of its streets and takes the rest of its trash along. All other trash still pays, and it opens streets for trucks. What opens the next city is an [open question](#decisions).
+**What cleans a district.** With 50 million items, "clear 90 % of everything" can never be done. Each of about 36 districts has four to six **hearts**: a square, a main crossing, a park, the foot of a landmark. Together they hold 3,000 items near the base and up to 12,000 far away. When the hearts are 90 % clean, the district is **cleaned**. The healing runs through all of its streets and takes the rest of its trash along. All other trash still pays, and it opens streets for trucks. What opens the next city is an [open question](#decisions).
 
 ### Every neighborhood keeps its look
 
@@ -165,7 +165,43 @@ Nothing ticks there. The game keeps a small record for each touched place, and w
 | **Trucks on their own** | A position on a route, calculated from the clock | The truck stands or drives where the clock says |
 | **District progress** | A counter for each district, never a sum over items | |
 
-The fine healing map covers 512 m around the player and moves along. The far city reads the coarse map, so a restored district is green from Mount Tabor.
+The fine healing map covers 512 m around the player and moves along. The far city reads the coarse map, so a cleaned district is green from Mount Tabor.
+
+## Restoring a district
+
+**Cleaned** earns the Core payout and Relay Pad as soon as the hearts reach 90 %. **Restored** means the district is also finished with its major repairs. It earns the district gift. Show both on the map, for example “Cleaned · 2 of 3 repairs”. If the last repair comes first, award the gift when the hearts catch up. Keep existing travel and shift unlocks tied to cleanup. A player can keep cleaning for hours without building anything.
+
+Give each district three to five projects, including one landmark you can recognize from a distance. Choose them for the neighborhood. The first test is a single school roof. Leave the full district goal off the map until all its projects are playable.
+
+### A school roof
+
+1. **Find the school.** Clear the entrance to uncover the work site. The bare brackets on the roof hint at what belongs there. You can start now, even if the rest of the district is buried.
+2. **Pick a load.** The site and its map marker show what's missing. Try 10 glass blocks, 5 metal ingots and 3 crates of parts. Track the job and the survey pulse picks out useful piles. A heap of broken windows is suddenly worth a detour.
+3. **Bring it home.** The Glass Furnace, Foundry and Disassembler already make everything on the list. Burn a block for Watts or set it aside for the roof. Deliver what you have in small loads. Later, helpers load the truck and Autopilot brings the order out on its return trip from the base.
+4. **Switch it on.** HOD-7 starts the work at the school. Little robots climb the wall, panels unfold into place, a relay clicks and the classroom lights come on. The roof earns Watts in daylight. From the street after dark you can still see which school you fixed.
+
+### What belongs where
+
+| Project | What you bring from the base | What changes |
+|---|---|---|
+| Downtown school solar array | Glass blocks, metal ingots, crates of parts | Lit classrooms and daytime Watts |
+| Community garden in a residential street | Compost bricks, polymer bales | Planted beds speed up nearby regrowth |
+| Waterfront water treatment plant | Metal ingots, polymer bales, crates of parts | Pumps clear an inlet and fish return |
+| Charging station on a long truck route | Metal ingots, crates of parts | HOD-7 can recharge beside the road |
+| Downtown streetlights | Glass blocks, crates of parts | A whole walking route lights up at dusk |
+| Mount Tabor greenhouse | Glass blocks, metal ingots, compost bricks | New plants spread into the park and attract wildlife |
+| St. Johns drawbridge | Metal ingots, crates of parts | The span comes down and trucks gain a shortcut |
+| Central Eastside recycling facility | Metal ingots, polymer bales | Faster local collection for trucks heading to the central base |
+| Wind turbine by the river | Metal ingots, crates of parts | Turning blades generate Watts even at night |
+| Downtown electric tram | Metal ingots, crates of parts, glass blocks | A tram runs between stops and you can ride it |
+
+Let a few repairs work together. A solar roof can power the waterfront pumps. Fish gather in the clear water, then a heron comes to feed. Show the cable and the dark pump light before the connection is made. Keep chains local and short so the player can see the cause and the effect.
+
+### Keeping repairs fun
+
+- Use two or three existing machine outputs per job. Match the first jobs to machines the player can afford. No intermediate recipes, upkeep or recurring repairs.
+- Check the worst case where every usable block was burned and cleanup swept away the last pile. Let the base reclaim missing supplies from swept trash on demand, even after the district is clean. Make this a fallback for outstanding repairs only, with no resale for Watts.
+- Count each delivery once, including in split screen. Only the player starts the final repair. Unloaded sites keep their appearance and benefits from the saved state. Compute power from elapsed daylight or running time without simulating each building.
 
 ## The base
 
@@ -224,7 +260,7 @@ Watts, prices and sizes of loads need play tests. The numbers here are a first g
 
 ### Fast travel
 
-**Relay Pads move HOD-7, and not the scrap of the city.** A restored district has a pad, as today.
+**Relay Pads move HOD-7, and not the scrap of the city.** A cleaned district has a pad, as today.
 
 - A pad charges and leads to the other pads and to the base.
 - **A pad no longer unloads.** Today it does, and that would be a depot in every district. The text of the upgrade changes with it.
@@ -298,7 +334,7 @@ HOD-7 and the robots change their looks with each stage, as they do now with upg
 ### Robots, crews and cranes
 
 - **Crews:** you send a group of five robots to a place on the city map. It clears trash there while you are elsewhere, at a rate for the unloaded place.
-- **Robots prepare, you finish.** Crews break trash up to tier 5. In a heart, crews and cranes stop when it is 85 % clean. The last part is yours, so a district is never restored without you.
+- **Robots prepare, you finish.** Crews break trash up to tier 5. In a heart, crews and cranes stop when it is 85 % clean. The last part is yours, so a district is never cleaned without you.
 - **At most 24 robots walk near a player.** All others are only numbers until you come close.
 
 **Cranes are the step from stage 2 to stage 3.** You do not buy the first one. You find it.
@@ -324,7 +360,7 @@ A crane with a truck on Autopilot is the first complete chain that needs no hand
 
 - **The work for one district grows four times, and the time stays about one hour.** That is the whole idea of the curve.
 - "Items for each minute" is an average over all time, with walking, driving and menus. In a heap, it is much faster.
-- The hours count only the hearts. Streets, capsules, species and wrecks in between are extra.
+- The hours count only the hearts. Measure restoration time separately, including delivery trips and Watts spent on repairs instead of upgrades. Streets, capsules, species and wrecks in between are extra.
 - 800 ranks in 40 hours is one upgrade every three minutes. A new tool, robot, machine, truck or crane comes about every 30 minutes.
 - Prices follow the Watts that a stage earns. The tree of today is paid off during stage 3.
 
@@ -333,7 +369,7 @@ A crane with a truck on Autopilot is the first complete chain that needs no hand
 - At any time, something that you want costs at most ten minutes of play.
 - Hauling is at most a quarter of the time. If play tests show more, trucks come earlier or carry more.
 - Your own hands always matter: near you, one player is worth more than one crew.
-- Crews and trucks earn while the game is closed, as robots do now, with the same limits. They never restore a district then.
+- Crews and trucks earn while the game is closed, as robots do now, with the same limits. They cannot finish cleanup or start a repair then.
 
 **How we check it:** a script plays the economy without graphics and prints the hours for each stage. CI fails if a stage takes 25 % more or less than planned, or if the next upgrade is out of reach for too long. The game writes the time for each district into a local file for play tests. It sends nothing.
 
@@ -354,7 +390,7 @@ A wide tool can break 1,700 items at once. So wide effects run as a wave of at m
 | **Place** | The number of a cell of 32 m, counted east and south from a fixed point on Earth | cell 23, 52 |
 | **Piece of trash** | Cell, patch, and slot in that patch | cell 23, 52, patch `oldtown_07`, slot 412 |
 | **Piece in a heap made by hand** | Name of the heap, and slot | `burnside_ramp`, slot 88 |
-| **District, heart, landmark, time capsule** | A short text, never a number in a list | `st_johns` |
+| **District, heart, landmark, project, time capsule** | A short text, never a number in a list | `st_johns` |
 | **Street with a truck route** | The cells that the route passes | |
 
 The fixed point is latitude 45.5365, longitude −122.68. Cells go in all directions from it and can have negative numbers. So the map can grow on any side. Chunks are not part of a name, so their size and the streaming rings can change too.
@@ -373,7 +409,8 @@ OpenStreetMap numbers are not used as names, because they change when somebody e
 
 - The schema number, and the version of the game that wrote it
 - For each touched cell: patch and one bit for each slot, about 120 bytes at most. A clean cell is one flag
-- For each district: restored or not, and the count for its hearts
+- For each district, keep the heart count, cleanup and gift flags. Treat the old restored flag as cleaned and preserve earned rewards.
+- For each project, save discovery, deliveries by material, completion and the last power payout. Test reloading before and after activation for lost materials or duplicate payouts.
 - The coarse healing map, bundles, trucks and routes
 - Everything about the player and the base, as today
 
@@ -493,7 +530,7 @@ It comes in this order, each as its own pull request:
 7. **Healing and the new save format** with permanent names. Older saves reset here
 8. **The truck,** the bay at the base, the first Fleet upgrades and the larger city map
 9. **Stages 1 and 2:** Sweeper, tier 7, larger truck, district gifts, and the script that checks the pace
-10. **Landmarks and districts** of the finished part
+10. **Landmarks and districts** of the finished part, including a playable school roof to test the first repair
 
 The game of today stays playable on `main` until step 10. The new city is behind a developer switch until then.
 
@@ -530,7 +567,7 @@ Some of its parts return, one chunk at a time: ground tiles, physics height maps
 
 ## Decisions
 
-Randall decided these on 30 December 2026. The numbers in this plan are proposals.
+The decisions of 30 December 2026 use the updated term “cleaned” below. The restoration projects and numbers are proposals.
 
 | Question | Answer |
 |---|---|
@@ -539,7 +576,7 @@ Randall decided these on 30 December 2026. The numbers in this plan are proposal
 | Hauling | One central base for all processing. Trucks that you unlock, drive, and later automate. No depots |
 | Test builds on the Steam Machine | Yes, in a folder of their own |
 | Split screen | The players stay within 300 m of each other |
-| What restores a district | Its hearts are 90 % clean |
+| What cleans a district | Its hearts are 90 % clean |
 | Progression | Scaled up with the map: deeper trees, stronger tools and robots, more tiers of trucks and automation |
 | Old saves | They reset once. No conversion. New saves use permanent names, so the map can change later |
 | OpenStreetMap | Yes, with attribution on the title screen, in the README and in `THIRD_PARTY.md` |
@@ -549,5 +586,5 @@ Randall decided these on 30 December 2026. The numbers in this plan are proposal
 | # | Question | Proposal | Needed before |
 |---|---|---|---|
 | 1 | Is about 40 hours for all districts the right length? | Yes, and the pace of stages 1 and 2 is tested first | Phase 2 |
-| 2 | Can robots and cranes restore a district alone? | No. They stop at 85 % of a heart, and the rest is yours | Phase 2 |
-| 3 | When does the next city open? Today, three restored districts are enough, which is now after 3 of 40 hours | Decide when the next city is built | Phase 5 |
+| 2 | Can robots and cranes clean a district alone? | No. They stop at 85 % of a heart, and the rest is yours | Phase 2 |
+| 3 | When does the next city open? Today, three cleaned districts are enough, which is now after 3 of 40 hours | Decide when the next city is built | Phase 5 |
