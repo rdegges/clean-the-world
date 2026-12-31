@@ -569,6 +569,8 @@ func load_game() -> bool:
 	for k in d.cities:
 		if Data.CITIES.has(k):
 			var c: Dictionary = d.cities[k]
+			if k == "portland" and not c.has("fountain"):
+				c.fountain = mini(broken_total, YardFountain.GOAL)  # credit earlier play on the old save
 			c.memories = c.memories.map(func(x): return int(x))
 			c.capsules = c.get("capsules", []).map(func(x): return int(x))
 			c.met = c.get("met", {})

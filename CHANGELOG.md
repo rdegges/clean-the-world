@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.48.0] - 2026-12-31
+
+### Added
+
+- Bring the yard fountain back to life by breaking 16 pieces of nearby street trash. Water flows, ferns grow and a robin visits. Both players share the job. Older saves get credit for up to 16 pieces already broken.
+- The overlay points the way to the first Waterfront Park cleanup and shows which targets count toward restoration.
+
 ## [0.47.0] - 2026-12-31
 
 ### Added
@@ -594,6 +601,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.48.0]: https://github.com/rdegges/clean-the-world/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/rdegges/clean-the-world/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/rdegges/clean-the-world/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.45.0

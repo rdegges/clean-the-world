@@ -391,6 +391,12 @@ func _draw() -> void:
 			for k in 4:
 				draw_line(c + Vector2.from_angle(PI * (.25 + .5 * k)) * 12, c + Vector2.from_angle(PI * (.25 + .5 * k)) * 22, Color(1, .42, .26), 3.0, true)
 		var d: Dictionary = Data.trash[world.trash.type[i]]
+		if world is MetroWorld and not player.pulling:
+			var yard_job := (world as MetroWorld).fountain
+			var local := yard_job.counts(i)
+			var restores := world.trash.zone[i] < world.def.zones.size()
+			var label := "Clear for fountain" if local else ("Restores district" if restores else "Scrap for Watts")
+			_text(c - Vector2(0, 38), label, 22, UiKit.LIFE if local or restores else UiKit.AMBER, 1)
 		var hp := world.trash.hp[i] / world.trash.hp0[i]
 		if d.tier >= 2 or hp < 1:
 			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)

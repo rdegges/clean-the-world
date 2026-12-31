@@ -63,3 +63,18 @@ func _find_spots(spots: Dictionary) -> void:
 	for k in ["water", "shore"]:      # a place far from here, so that the species are known
 		if _spots[k].is_empty() and _species.is_empty():
 			_spots[k].append(Vector3(world.def.base.x + 90, world.water_level, world.def.base.z))
+
+
+## A robin flies in to drink. After landing it belongs to the normal flock.
+func visit_fountain(rim: Vector3) -> void:
+	for s in _species:
+		if s.id == "songbird" and s.list.is_empty():
+			var bird := Animal.new()
+			bird.pos = rim + Vector3(14, 8, -15)
+			bird.fade = 1.0
+			bird.size = s.d.size
+			bird.tint = s.tints[0]
+			_launch(s, bird, rim)
+			s.list.append(bird)
+			_announce(s)
+			return

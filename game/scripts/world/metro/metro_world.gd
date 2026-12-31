@@ -14,6 +14,7 @@ const SPEED := 512                    ## squares for each frame
 
 var stream: CityStream
 var metro: MetroTrash
+var fountain: YardFountain
 
 var _open := PackedByteArray()        ## how much of the trash of a square is gone, 0 to 255
 var _ground := PackedByteArray()      ## 1 = land
@@ -95,6 +96,10 @@ func setup(city: String) -> void:
 	_build_yard()
 	pads_unload = false
 	_build_bay()
+	fountain = YardFountain.new()
+	fountain.world = self
+	fountain.position = yard * Vector3(10, 0, -16)
+	add_child(fountain)
 	await pace(.81)
 	bundles.restore()
 	cranes = Cranes.new()
