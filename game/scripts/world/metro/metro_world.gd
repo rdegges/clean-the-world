@@ -108,7 +108,10 @@ func setup(city: String) -> void:
 	cranes.setup()
 	school = SchoolSolar.new()
 	garden = CommunityGarden.new()
-	repairs.assign([school, garden])
+	pipe = RiverPipe.new()
+	bell = OldTownBell.new()
+	siding = PearlSiding.new()
+	repairs.assign([school, garden, pipe, bell, siding])
 	for site in repairs:
 		site.world = self
 		add_child(site)

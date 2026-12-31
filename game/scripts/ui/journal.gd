@@ -102,6 +102,9 @@ func _memories(v: Control) -> void:
 	if lines.size() < all:
 		_line(v, "Use the survey pulse near piles. Dig where they glow, then walk up to uncovered capsules.", UiKit.CORE)
 	_line(v, "Clear %d%% of a district to restore it and uncover its memory." % int(Data.ZONE_RESTORE * 100))
+	for site in world.repairs:
+		if site is NeighborhoodJob and (site.job.on or site.job.get("discovered", false)):
+			_line(v, site.title + " · " + (site.story if site.job.on else site.status()), UiKit.LIFE if site.job.on else UiKit.CORE)
 	for z in zones.size():
 		_district(v, z)
 		if z in st.memories:

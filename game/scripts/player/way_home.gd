@@ -91,6 +91,10 @@ func places() -> Array[Vector3]:
 	var t := w.truck
 	if t and t.own and t.riders.is_empty() and (t.room() > 0 or not _unloading):
 		out.append(t.beside(player))
+	if w.pipe and w.pipe.job.on and not _unloading:
+		out.append(w.pipe.position)
+	if w.siding and w.siding.job.on and _unloading:
+		out.append(w.siding.position)
 	if Game.stat.relay > 0 and (w.pads_unload or not _unloading):
 		out.append_array(w.pads)
 	return out
