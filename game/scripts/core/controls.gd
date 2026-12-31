@@ -203,9 +203,9 @@ func _input(e: InputEvent) -> void:
 				_use(true, e.device)
 		elif absf(e.axis_value) > .5:
 			_use(true, e.device)
-	elif e is InputEventJoypadButton:
+	elif e is InputEventJoypadButton and e.pressed:
 		_use(true, e.device)
-	elif e is InputEventKey or e is InputEventMouseButton:
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.is_pressed() and not e.is_echo():
 		_use(false)
 	elif e is InputEventMouseMotion and e.relative.length() > 6 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_use(false)   # not in play: Steam Input sends trackpad and gyro aim as mouse motion
