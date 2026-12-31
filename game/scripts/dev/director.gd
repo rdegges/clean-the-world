@@ -17,6 +17,7 @@ extends Node
 ##         tap:action       press and release a button, as the player would (tap:map, tap:ui_cancel)
 ##         hold:action,s    press, keep it down and release
 ##         stick:x,y,s   push the look stick (-1..1)
+##         route[:part,part]   replay the way of tools/benchmark route and measure it
 ##         litter:n,dist[,yaw off]   put the reticle on the n-th small thing from dist m away, with nothing else in reach
 ##         act:name   HOD-7 does this now, as if idle (IdleActs.ACTS)
 ##         walk:s  punch:s  slam  wave  buy:id*n  watts:n  cores:n  chips:n  os:tier  tree:id[,2]  install:id  fits:yaw,share  hud:0/1  pad:0/1  ui:pause  bright:1.5  stats  quit is implied
@@ -365,6 +366,13 @@ func _step(k: String, v: String) -> void:
 					_press("punch", false)
 					t += .07
 		"pad": Controls.pad = v == "1"
+		"route":   # [part,part]: replay the benchmark way through the city, see BenchRoute
+			var route := BenchRoute.new()
+			route.main = main
+			route.out = out
+			add_child(route)
+			await route.run([] if v == "" else Array(v.split(",")))
+			route.queue_free()
 		"stick":
 			var n := v.split_floats(",")
 			var push := {"look_right": n[0], "look_left": -n[0], "look_down": n[1], "look_up": -n[1]}

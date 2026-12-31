@@ -11,6 +11,18 @@ The release target is native 1920×1080 at 60 FPS on Ultra with TAA and Forward+
 
 Use `tools/benchmark` for the same scene sequence in the local Docker editor build. Its virtual display and driver affect throughput. For driver-level attribution on AMD, use the [RDNA performance guide](https://gpuopen.com/learn/rdna-performance-guide/) to investigate shader register pressure, texture traffic and occupancy before drawing conclusions from triangle counts.
 
+## Benchmark route
+
+`./benchmark route` replays the same way through the city in every build, about nine minutes long. `game/scripts/dev/route.gd` holds its parts: a walk, a collapsing heap, drives at 25 m/s, a push through trash, jumps, a look from above, and five minutes of driving in a circle to find memory that grows. The robot follows the physics clock along fixed points and not an autopilot, so two builds draw the same views. `tools/benchmark route` does the same in Docker, and `route:walk,heap` as a step of `tools/direct` plays only some parts.
+
+For each part, `route.json` and the `ROUTE` lines in the log have:
+
+- the frame interval as median, 99th and 99.9th percentile and maximum, and the number of frames above 16.67 ms
+- the GPU time of the frame, and the time that the main thread really ran (from `/proc/self/schedstat`, so waiting for the GPU does not count)
+- the most draw calls and triangles in one frame, the resident memory and the video memory that Godot reports
+
+On the device, run it from the extracted package as in the steps above. Results from another computer do not count towards the target.
+
 ## Render paths
 
 - Before drawing, the camera tests groups of stationary, non-shadow-casting debris against its four side planes. Each 3.5 m cell uses the combined mesh bounds of its members, including damage poses and a margin for jitter. Both the depth and opaque passes draw the same compacted instance list. The original batch bounds keep detail selection stable across camera turns. Moving and newly uncovered items leave the static groups and can extend the batch bounds. Gameplay still sees offscreen items.
