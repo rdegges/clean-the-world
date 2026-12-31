@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The charging pad now spans 34 metres across the whole compound. Your robot recharges beside any machine, along the conveyor and in the courtyard. Stand on the steel plate at the Drop-off to unload.
 - A Tesla coil replaces the Reclaimer’s chimney. Blue light climbs the copper winding as a bale slides into the furnace. Lightning jumps to both arms when a bale or block pays out Watts. Burn several in quick succession to keep the arcs going.
 
 ## [0.44.1] - 2026-12-31
