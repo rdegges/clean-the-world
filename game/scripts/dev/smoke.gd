@@ -6033,6 +6033,7 @@ func _run() -> void:
 	Input.joy_connection_changed.emit(Controls.pad_id, false)
 	await _frames(3)
 	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
+	_check("controller: after a disconnect prompts follow the remaining devices", Controls.pad == (not Input.get_connected_joypads().is_empty()))
 	await _press(JOY_BUTTON_START)
 	await _city_map()
 	p.spawn_at(w.yard * Vector3(8, 0, -3), 0)      # in the court, where Interact finds nothing to pick up
@@ -6546,6 +6547,38 @@ func _check_lessons(p: Player) -> void:
 	p.dive.state = Dive.NONE
 	var l: Lessons = open.call({})
 	_check("lessons: a new game starts with moving", "Move with" in l.text)
+	var was_pad := Controls.pad
+	var old_id := Controls.pad_id
+	Controls._use(false)
+	var mode := Controls.game_mode
+	if Input.get_connected_joypads().is_empty():
+		Controls.game_mode = true
+		l.tick(p, .1, true)
+		_check("controller: Game Mode explains how to reconnect a missing pad", "No gamepad" in l.text)
+		Controls.game_mode = false
+		l.tick(p, .1, true)
+		_check("controller: desktop still teaches the movement keys", "W A S D" in l.text)
+		Controls.game_mode = mode
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 2
+	stick.axis = JOY_AXIS_LEFT_Y
+	stick.axis_value = -.21
+	Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	_check("controller: drift leaves the keyboard prompt alone", not Controls.pad)
+	stick = stick.duplicate()
+	stick.axis = JOY_AXIS_LEFT_X
+	Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	l.tick(p, .1, true)
+	_check("controller: a gentle diagonal moves and teaches the left stick", p.seat.move().y < 0 and "left stick" in l.text and Controls.pad_id == 2)
+	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		stick = stick.duplicate()
+		stick.axis = axis
+		stick.axis_value = 0
+		Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	Controls._use(was_pad, old_id)
 	p.speed_now = 3
 	l.tick(p, .1, true)
 	_check("lessons: a finished one gets a tick", l.ticked and "Move with" in l.text and Game.tutorial == Lessons.BREAK)

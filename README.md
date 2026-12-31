@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.44).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.44.1).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -99,6 +99,8 @@ Animals run from a moving robot. Stand still in a healed place, and one may come
 With a controller, *Aim help* slows the right stick over small things, and a punch steps up to a piece just out of reach. You can switch it off in Settings.
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
+
+If the game says **No gamepad detected**, turn the controller off and back on while the game is open. If the sticks still do nothing, open the game's controller settings in Steam and select a Gamepad layout.
 
 ### The Compound
 

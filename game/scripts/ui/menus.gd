@@ -378,8 +378,7 @@ func apply_video() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	# SteamOS Game Mode shows one game at a time on the TV, so a small window would only be stretched and blurry.
-	var on_tv := OS.get_environment("SteamGamepadUI") == "1" or "gamescope" in OS.get_environment("XDG_CURRENT_DESKTOP")
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen or on_tv else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.fullscreen or Controls.game_mode else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Game.settings.vsync else DisplayServer.VSYNC_DISABLED)
 	get_viewport().use_taa = Game.settings.taa
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if Game.settings.taa else Viewport.SCREEN_SPACE_AA_SMAA

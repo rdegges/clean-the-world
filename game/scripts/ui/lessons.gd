@@ -116,7 +116,12 @@ func _next(p: Player) -> int:
 func _line(seat: Seat) -> String:
 	var g := seat.glyph
 	match _now:
-		MOVE: return "Move with the left stick" if seat.pad() else "Move with W A S D"
+		MOVE:
+			if seat.pad():
+				return "Move with the left stick"
+			if seat.index < 0 and Controls.game_mode and Input.get_connected_joypads().is_empty():
+				return "No gamepad detected. Turn your controller off and back on."
+			return "Move with W A S D"
 		BREAK: return "[%s]  Break trash apart" % g.call("punch")
 		COLLECT: return "Walk over scrap to collect it.  Fill your hopper."
 		CARRY: return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
