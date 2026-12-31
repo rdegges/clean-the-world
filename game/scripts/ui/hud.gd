@@ -114,6 +114,8 @@ func bind(w: CityWorld, p: Player) -> void:
 		if p.seat.index < 1:
 			Sfx.play("memory_found", -10))
 	w.capsules.opened.connect(func(line, watts): card("TIME CAPSULE", "+%s W" % Game.fmt(watts), line, UiKit.AMBER))
+	if w.cranes:
+		w.cranes.told.connect(func(title, sub, body): card(title, sub, body, UiKit.AMBER))
 	_card = {}      # of the game before
 	_cards.clear()
 	_fade = 1
@@ -401,6 +403,7 @@ func _draw() -> void:
 			var tip := marker + Vector2(25 * side, 0)
 			for dy in [-7, 7]:
 				draw_line(tip, tip + Vector2(8 * side, dy), UiKit.CORE, 3, true)
+	CraneTag.draw(self)
 	var stash := world.bundles.closest(player.position, 7.0)
 	if stash:
 		var at := stash.position + Vector3(0, .75 * stash.size_ + .35, 0)

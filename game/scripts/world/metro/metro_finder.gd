@@ -12,6 +12,7 @@ static var _long: AStarGrid2D          ## shared, because it is large
 static var _lock := Mutex.new()
 
 var _stream: CityStream
+var _world: MetroWorld
 var _yard0 := Vector2.ZERO
 var _yard: Array[Array] = []           ## [body, world cells]
 var _chunks := {}                      ## as they were when the search began
@@ -19,7 +20,8 @@ var _from := Vector3.ZERO
 
 
 func _frame(world: CityWorld) -> void:
-	_stream = (world as MetroWorld).stream
+	_world = world
+	_stream = _world.stream
 	_t0 = Vector2(world.def.base.x, world.def.base.z).round() - Vector2(SIDE / 2, SIDE / 2)
 	_yard0 = _t0
 	_w = SIDE
@@ -58,6 +60,15 @@ func _copy(field: TrashField) -> Array:
 			var x := cells[n] % SIDE + int(_yard0.x - _t0.x)
 			var z := cells[n] / SIDE + int(_yard0.y - _t0.y)
 			cells[n] = z * SIDE + x if x >= 0 and z >= 0 and x < SIDE and z < SIDE else -1
+	for c: Crane in _world.cranes.all if _world.cranes else []:
+		var cells := PackedInt32Array()
+		var mid := Vector2i((Vector2(c.position.x, c.position.z) - _t0).round())
+		for x in range(-2, 3):
+			for z in range(-2, 3):
+				if Rect2i(0, 0, SIDE, SIDE).has_point(mid + Vector2i(x, z)):
+					cells.append((mid.y + z) * SIDE + mid.x + x)
+		if not cells.is_empty():
+			city[2].append(cells)
 	return city
 
 

@@ -97,6 +97,10 @@ func setup(city: String) -> void:
 	_build_bay()
 	await pace(.81)
 	bundles.restore()
+	cranes = Cranes.new()
+	cranes.world = self
+	add_child(cranes)
+	cranes.setup()
 	capsules = MetroCapsules.new()
 	capsules.world = self
 	add_child(capsules)

@@ -594,6 +594,40 @@ func _remove(i: int) -> void:
 		bodies.wake_above(i)
 
 
+## A crane takes slot i of patch q out in one piece, near a player or not. Returns its units of each material.
+func lift(c: CityStream.Chunk, q: int, i: int) -> PackedFloat32Array:
+	var kind: Array = _kinds[stream.form(c, q).types[i]]
+	var d: Dictionary = Data.trash[kind[0]]
+	var u: float = Data.TIER_UNITS[kind[3] - 1]
+	var b: Block = blocks.get(Vector3i(c.at.x, c.at.y, q))
+	if b and b.state == 3:
+		_remove(b.number * SLOTS + i)
+	else:      # _fill() leaves out what goes while a patch loads
+		stream.remove(c, q, i)
+		if c.heart[q] and c.zone[q] != CityStream.NONE:
+			var z := c.zone[q]
+			zone_mass[z] = maxf(0, zone_mass[z] - u)
+			if zone_left[z] > 0:
+				alive_total -= 1
+				zone_left[z] -= 1
+	Game.broken_total += 1
+	Game.kinds[d.id] = Game.kinds.get(d.id, 0) + 1
+	Game.break_circuits(u * d.mix.get("circuits", 0.0))
+	var out := PackedFloat32Array([0, 0, 0, 0, 0])
+	for m in 5:
+		out[m] = u * d.mix.get(Data.MATERIALS[m], 0.0)
+	return out
+
+
+## Somebody holds this piece, or it is in the air.
+func busy_piece(key: Vector3i, i: int) -> bool:
+	var b: Block = blocks.get(key)
+	if not b:
+		return false
+	var j := b.number * SLOTS + i
+	return b.state == 2 or b.state == 3 and (held.has(j) or moving[j] != 0)
+
+
 func _check_zones() -> void:
 	super()
 	if _ends.is_empty() or not _sweep.is_empty() or _sweep_wait > 0:

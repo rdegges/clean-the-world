@@ -121,6 +121,8 @@ func _run() -> void:
 
 	await _truck()
 
+	await _cranes()
+
 	# Restore a district.
 	var z := _zone_of(spot)
 	t.zone_mass[z] = t.zone_mass0[z] * (1.0 - Data.ZONE_RESTORE) * .5
@@ -144,6 +146,8 @@ func _run() -> void:
 	main.store()
 	MetroSave.finish()
 	var before := _facts()
+	var crane := w.cranes.all[0]
+	var crane_was := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]
 	var load_ := w.truck.amount
 	var size := FileAccess.get_file_as_bytes(MetroSave.path("portland")).size()
 	_check("the city is saved (%d KB)" % (size / 1024), size > 100)
@@ -156,6 +160,10 @@ func _run() -> void:
 	for k in 5:
 		_check("the loaded city has the same %s" % ["pieces", "mass", "count", "total", "open ground"][k], before[k] == after[k])
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
+	crane = w.cranes.all[0]
+	var crane_is := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]
+	_check("and the crane with its pile (%s, was %s)" % [crane_is, crane_was], crane_is == crane_was and crane.own and crane.pile() > 1 and crane.state() == Crane.WORKS)
+	_check("and a crane that nobody found stays hidden", w.cranes.known().size() == 1)
 	_check("a restored district is green at once", w.heal_at(spot.x, spot.z) > .95)
 
 	# A save of the small Portland stays on the disk, and a new game begins.
@@ -276,6 +284,160 @@ func _truck() -> void:
 	t.add(PackedFloat32Array([0, 0, 7, 0, 0]))
 	Game.skills.erase("s_pick")
 	Game.recompute()
+
+
+## Every site is a place where a crane can stand and has work. Then the first one: find it, dig it out, power it, let it work near and far.
+func _cranes() -> void:
+	var w: MetroWorld = main.world
+	var p: Player = main.player
+	var t := w.metro
+	var all := w.cranes
+	var base := w.yard.origin
+	_check("eight cranes stand in the city, all more than 1 km from the base", all.all.size() == 8 and all.all.all(func(c): return c.position.distance_to(base) > 1000))
+	_check("nobody knows one at the start", all.known().is_empty())
+	var bad := []
+	for c in all.all.slice(1):      # from outside of what a player sees, so that it stays hidden
+		await _go(c.position.x + Crane.FIND + 12, c.position.z)
+		await _until(func(): return c._next == c._keys.size(), 20)
+		bad += _site_faults(c)
+	_check("each has open ground, a pile over its foot and much in its reach %s" % [bad], bad.is_empty())
+	_check("walking past at 60 m does not find one", all.known().is_empty())
+
+	var c := all.all[0]
+	await _go(c.position.x + 4, c.position.z)
+	await _until(func(): return c._next == c._keys.size(), 20)
+	bad = _site_faults(c)
+	_check("so has the first one %s" % [bad], bad.is_empty())
+	await _until(func(): return c.seen, 5)
+	_check("a robot beside it finds it, buried", c.state() == Crane.BURIED and c.dug == 0 and all.known().size() == 1)
+	_check("a buried crane has no switch", all.offer(p).is_empty())
+	# Break only a part, then the rest.
+	var foot := Array(c._at_foot)
+	for n in foot.slice(0, foot.size() / 4):
+		_smash(c, n)
+	await _until(func(): return c.dug > 0, 5)
+	_check("its foot comes free step by step (%.2f)" % c.dug, c.dug > 0 and c.dug < 1 and not c.free)
+	for n in foot:
+		_smash(c, n)
+	await _until(func(): return c.free, 5)
+	_check("then it can be powered", c.state() == Crane.READY)
+	await _until(_quiet)
+	await _go(c.position.x + 3, c.position.z)
+	for i in w.scrap.MAX:      # what was broken here must not count as the work of the crane
+		if w.scrap.state[i] != 0:
+			w.scrap.remove(i)
+	for b_: ScrapBundles.Bundle in w.bundles.all.duplicate():
+		if b_.position.distance_to(c.position) < 60:
+			w.bundles.recycle(w.bundles.take(b_), b_.kind)
+	Game.watts = all.price() - 1
+	all.offer(p).run.call()
+	_check("but not without %d W" % all.price(), not c.own)
+	Game.add_watts(1)
+	var first := all.price()
+	all.offer(p).run.call()
+	_check("the power costs its price", c.own and Game.watts < 1 and c.state() == Crane.WORKS)
+	_check("and the next one costs more (%d W, was %d W)" % [all.price(), first], all.price() > first * 1.5)
+
+	# One grab in real time.
+	var us := Time.get_ticks_usec()
+	for k in 10:
+		c.choose()
+	print("a crane chooses in %.2f ms" % ((Time.get_ticks_usec() - us) / 10000.0))
+	Engine.time_scale = 4
+	var left := t.alive_total
+	await _until(func(): return Array(c.load_).any(func(u): return u > 0), 40)
+	var held := Array(c.load_).reduce(func(a, b): return a + b, 0.0) as float
+	_check("the claw takes trash (%.0f units)" % held, held >= 1 and c.pile() == 0 and c.rig._cargo.get_child_count() > 0)
+	var saved := all.in_claws()
+	_check("which a save would keep", saved.any(func(e): return Array(e[1]).any(func(u): return u > 0)))
+	await _until(func(): return c.pile() > 0, 40)
+	Engine.time_scale = 1
+	_check("and puts it on its pile (%.1f of %.1f)" % [c.pile(), held], absf(c.pile() - held) < .1 and absf(c.lifted - held) < .1)
+	_check("the pile lies beside the crane, in reach of a robot", c.drop.distance_to(c.position) < 9 and c.pile() == w.bundles.closest(c.drop, 4).total)
+	_check("trash outside of a heart does not count for its district", t.alive_total == left or _in_heart(c))
+
+	# The last part of a heart is for the players.
+	var key := c._keys[0]
+	var chunk := w.stream.chunk_at((key.x + .5) * CityStream.CHUNK, (key.y + .5) * CityStream.CHUNK)
+	var z := chunk.zone[key.z]
+	var was := [chunk.heart[key.z], t.zone_mass[z]]
+	chunk.heart[key.z] = 1
+	t.zone_mass[z] = t.zone_mass0[z] * .2
+	var yes := c._allowed(0)
+	t.zone_mass[z] = t.zone_mass0[z] * .14
+	_check("it leaves a heart alone from 85 % on", yes and not c._allowed(0))
+	chunk.heart[key.z] = was[0]
+	t.zone_mass[z] = was[1]
+
+	# While nobody is near.
+	await _go(base.x + 6, base.z)
+	var had := c.pile()
+	var picks := c.picks
+	c.due = 0
+	await _until(func(): return c.due > .2, 10)
+	_check("away from it, only the time counts", c.due > .2 and c.pile() == had and not c.here())
+	c.due = Crane.CYCLE * 4.5
+	_check("the map tells about how much there will be (%.0f)" % c.expected(), c.expected() > had)
+	await _go(c.position.x + 3, c.position.z + 14)
+	await _until(func(): return c.due < Crane.CYCLE, 10)
+	_check("back again, it has done %d grabs (%.0f units)" % [c.picks - picks, c.pile()], c.picks - picks in [4, 5] and c.pile() > had + 4)
+	c.due = Crane.CYCLE * 500
+	await _until(func(): return c.state() == Crane.FULL and c.due == 0, 20)
+	_check("it stops when its pile is full (%.0f)" % c.pile(), c.pile() >= Crane.MOST and c.pile() < Crane.MOST + 80)
+	var stands := c.picks
+	c.t = 0
+	await _until(func(): return c.picks > stands, 3)
+	_check("and waits", c.picks == stands)
+	# Take most of it away, as a truck would.
+	var b := w.bundles.closest(c.drop, 4)
+	for m in 5:
+		b.units[m] *= .1
+	b.total *= .1
+	await _until(func(): return c.t > 0, 5)
+	_check("it goes on when there is room", c.state() == Crane.WORKS and c.t > 0)
+	var f := MetroFinder.new(w)
+	f.find(t, c.position + Vector3(-12, 0, 0), [c.position + Vector3(12, 0, 0)] as Array[Vector3])
+	await _until(func(): return not f.busy())
+	_check("bots walk around it", f.way.size() > 1 and Array(f.way).all(func(q): return Vector2(q.x - c.position.x, q.y - c.position.z).length() > 1.4))
+
+
+func _in_heart(c: Crane) -> bool:
+	for k in c._keys:
+		if main.world.stream.chunk_at((k.x + .5) * CityStream.CHUNK, (k.y + .5) * CityStream.CHUNK).heart[k.z]:
+			return true
+	return false
+
+
+func _smash(c: Crane, n: int) -> void:
+	var t: MetroTrash = main.world.trash
+	var b: MetroTrash.Block = t.blocks.get(c._keys[n >> 10])
+	if b and t.alive[b.number * 1024 + (n & 1023)]:
+		t.damage(b.number * 1024 + (n & 1023), 1e9, c.position + Vector3.UP)
+
+
+func _site_faults(c: Crane) -> Array:
+	var s: CityStream = main.world.stream
+	var out := []
+	for q: Vector3 in [c.position, c.drop]:
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				var chunk := s.chunk_at(q.x + x, q.z + z)
+				var u := int(q.x + x - chunk.at.x * CityStream.CHUNK)
+				var v := int(q.z + z - chunk.at.y * CityStream.CHUNK)
+				if chunk.data.built[(v * 128 + u) >> 3] >> (u & 7) & 1 and not c.id + " is in a house" in out:
+					out.append(c.id + " is in a house")
+				if s.ground(q.x + x, q.z + z) < main.world.water_level and not c.id + " is in the water" in out:
+					out.append(c.id + " is in the water")
+	if c.had < 100:
+		out.append("%s has %.0f units at its foot" % [c.id, c.had])
+	var units := 0.0
+	for cell in c._cells:
+		for n: int in c._cells[cell]:
+			if c.place_of(n).is_finite():
+				units += Data.TIER_UNITS[c._tier(n) - 1]
+	if units < 2000:
+		out.append("%s has %.0f units in reach" % [c.id, units])
+	return out
 
 
 func _ways() -> void:

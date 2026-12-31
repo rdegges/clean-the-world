@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [Unreleased]
+
+### Added
+
+- Scrap cranes. Eight big tower cranes stand buried in Portland, at docks, rail yards and industrial streets, all more than 1 km from the base. Go near one to find it, then dig out its foot and pay Watts to power it.
+- A running crane takes trash out of a circle of 22 m, one claw every 36 seconds, and puts the scrap on a pile beside it. It goes on while you are elsewhere in the city, until the pile has 240 scrap. You bring the pile to the Drop-off machine.
+- The first crane costs 1,500 W, and each further one costs more. The map and the compass show the cranes you found, and the map tells how much scrap waits there.
+
 ## [0.46.0] - 2026-12-31
 
 Portland is now one continuous city of 190 km², made from its real streets, hills, river and bridges. Saves from earlier versions do not carry over.

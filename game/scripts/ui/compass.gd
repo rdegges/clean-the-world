@@ -87,6 +87,9 @@ func draw(h: Hud, top: float) -> void:
 			marks.append([pad, "pad", UiKit.CORE])
 	if w.truck and w.truck.own and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
+	for c: Crane in w.cranes.known() if w.cranes else []:
+		if _flat(c.position - p.position) < FAR:
+			marks.append([c.position, "crane", UiKit.LIFE if c.own else UiKit.AMBER])
 	if h.partner:
 		marks.append([h.partner.position, "bot", h._partner_color()])
 	for t in w.capsules.all:      # time capsules that came free

@@ -124,6 +124,7 @@ func _ready() -> void:
 	add_child(travel)
 	interact.add(travel.offer)
 	interact.add(func(): return world.truck.offer(self) if world.truck else {})
+	interact.add(func(): return world.cranes.offer(self) if world.cranes else {})
 	interact.add(func(): return world.sort_belt.offer(self))
 	streak = BreakStreak.new()
 	streak.player = self

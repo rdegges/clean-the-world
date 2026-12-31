@@ -129,6 +129,12 @@ func add(at: Vector3, m: int, u: float) -> Bundle:
 	return b
 
 
+## The bundle at one certain place, even if there are too many already.
+func pile_at(at: Vector3) -> Bundle:
+	var b := closest(at, JOIN)
+	return b if b else _make(at)
+
+
 ## Hand scrap to who, piece by piece. room: how much who can still take.
 func give(b: Bundle, who: Object, room: float, cannon := false) -> void:
 	var s := world.scrap

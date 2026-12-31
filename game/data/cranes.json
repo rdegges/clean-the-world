@@ -1,0 +1,10 @@
+[
+	{"id": "water_avenue", "name": "Water Avenue crane", "at": [1147.5, 2906.5], "drop": 247.5},
+	{"id": "south_waterfront", "name": "South Waterfront crane", "at": [802.5, 4139.5], "drop": 67.5},
+	{"id": "albina_yard", "name": "Albina Yard crane", "at": [-188.5, -1045.5], "drop": 337.5},
+	{"id": "brooklyn_yard", "name": "Brooklyn Yard crane", "at": [2849.5, 5206.5], "drop": 157.5},
+	{"id": "northwest_industrial", "name": "Northwest Industrial crane", "at": [-3284.5, -1176.5], "drop": 67.5},
+	{"id": "swan_island", "name": "Swan Island crane", "at": [-3126.5, -2957.5], "drop": 45},
+	{"id": "columbia_slough", "name": "Columbia Slough crane", "at": [71.5, -5847.5], "drop": 67.5},
+	{"id": "st_johns", "name": "St. Johns crane", "at": [-6165.5, -5460.5], "drop": 292.5}
+]
