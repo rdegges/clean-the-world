@@ -1,6 +1,6 @@
 # Map data of Portland
 
-The base for the [continuous map](../../docs/design/continuous-portland.md). The game does not read these files yet.
+The base for the [continuous map](../../docs/design/continuous-portland.md). The game does not read these files yet. `tools/map/bake.py` builds the [gray city](../../docs/STEAM_MACHINE.md#the-gray-city) from them.
 
 | File | What it is | Source and licence |
 |---|---|---|

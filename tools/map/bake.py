@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bakes Portland from the map data in map/portland: ground, river, streets, bridges, houses and trash patches, for each chunk.
 
-  tools/run python3 tools/map/bake.py <out folder> [all]      without "all", full chunks only near the benchmark route
+  tools/run python3 tools/map/bake.py <out folder> [all | part,part]      full chunks everywhere, or only near the benchmark route or some of its parts
 
 The blocks have the form of tools/bake_gray.py, and game/scripts/dev/gray_city.gd streams them. Shapes are plain: this is the street
 plan and the right amount of everything, not art."""
@@ -608,7 +608,7 @@ def main():
     types = gray.TYPES = gray.trash_types()
     gray.PATCHES = [gray.patch(look, k, types) for look in range(gray.LOOKS) for k in range(gray.PER_LOOK)]
     gray.ROUTE = make_route()
-    chunks = [(i, j) for i in range(X0, X0 + NX) for j in range(Z0, Z0 + NZ)] if "all" in sys.argv else gray.wanted([])
+    chunks = [(i, j) for i in range(X0, X0 + NX) for j in range(Z0, Z0 + NZ)] if "all" in sys.argv else gray.wanted([p for p in " ".join(sys.argv[2:]).split(",") if p])
     jobs = [("chunk", *c) for c in chunks]
     jobs += [("mid", i, j) for i in range(X0 // 2, (X0 + NX) // 2) for j in range(Z0 // 2, (Z0 + NZ) // 2)]
     jobs += [("far", i, j) for i in range(X0 // 4, (X0 + NX + 3) // 4) for j in range(Z0 // 4, (Z0 + NZ + 3) // 4)]
