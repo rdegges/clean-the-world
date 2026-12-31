@@ -98,7 +98,9 @@ def heights():
         south, west = pdx.degrees(-pdx.HALF_X - half, pdx.HALF_Z + half)
         north, east = pdx.degrees(pdx.HALF_X + half, -pdx.HALF_Z - half)
         q = urllib.parse.urlencode({"bbox": f"{west},{south},{east},{north}", "bboxSR": 4326, "imageSR": 4326, "size": f"{w},{h}", "format": "tiff", "pixelType": "F32",
-            "noData": -9999, "noDataInterpretation": "esriNoDataMatchAny", "interpolation": "RSP_BilinearInterpolation", "f": "image"})
+            "noData": -9999, "noDataInterpretation": "esriNoDataMatchAny", "interpolation": "RSP_BilinearInterpolation",
+            "adjustAspectRatio": "false",       # otherwise the server makes the box taller, and the hills do not fit the streets
+            "f": "image"})
         url = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?" + q
         open(path, "wb").write(urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=300).read())
     a = np.array(Image.open(path))

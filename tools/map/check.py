@@ -37,6 +37,21 @@ top = pdx.height(g[:, 0], g[:, 1]).max()
 check("Mount Tabor is a hill of about 195 m", 180 < top < 210, f"{top:.0f} m")
 river = [r for _, t, rings in pdx.load("land") if t.get("natural") == "water" for k, r in rings if k == "o"]
 check("the river has a surface", max(np.ptp(r[:, 1]) for r in river) > 5000, f"{max(np.ptp(r[:, 1]) for r in river):.0f} m long")
+from PIL import Image, ImageDraw
+wet = Image.new("1", (pdx.HALF_X // 4 + 1, pdx.HALF_Z // 4 + 1))      # a dot for each 8 m: the middle of the Willamette between downtown and Swan Island
+for _, t, rings in pdx.load("land"):
+    if t.get("natural") == "water" and t.get("water") == "river" or t.get("natural") == "water" and max(np.ptp(r[:, 1]) for _, r in rings) > 5000:
+        for kind, r in rings:
+            if len(r) > 2:
+                ImageDraw.Draw(wet).polygon([tuple(p) for p in (r + (pdx.HALF_X, pdx.HALF_Z)) / 8], fill=kind == "o")
+wet = np.array(wet)
+inner = wet.copy()
+for _ in range(5):                                                      # 40 m from the shore
+    inner[1:-1, 1:-1] = inner[1:-1, 1:-1] & inner[:-2, 1:-1] & inner[2:, 1:-1] & inner[1:-1, :-2] & inner[1:-1, 2:]
+j, i = np.nonzero(inner)
+level = pdx.height(i * 8 - pdx.HALF_X, j * 8 - pdx.HALF_Z)
+flat = np.mean(np.abs(level - np.median(level)) < 1.5)
+check("the river is flat, so heights and streets fit each other", len(level) > 20000 and flat > .97, f"{flat:.1%} of {len(level)} points at {np.median(level):.1f} m")
 closed = np.mean([np.array_equal(r[0], r[-1]) for _, _, rings in pdx.load("buildings") for _, r in rings])
 check("outlines of buildings are closed", closed > .999, f"{closed:.2%}")
 tall = [i for i, t, _ in pdx.load("buildings") if t.get("building:levels", "0").isdigit() and int(t.get("building:levels", 0)) > 45]
@@ -45,7 +60,6 @@ names = {t["name"] for _, t, _ in pdx.load("buildings") if "name" in t}
 check("no names of shops or buildings", not names)
 
 if len(sys.argv) > 1:
-    from PIL import Image, ImageDraw
     k = 8                                                  # metres for each pixel, drawn at double size
     w, h = pdx.HALF_X * 2 // k * 2, pdx.HALF_Z * 2 // k * 2
     gx, gz = np.meshgrid(np.linspace(-pdx.HALF_X, pdx.HALF_X, w), np.linspace(-pdx.HALF_Z, pdx.HALF_Z, h))
