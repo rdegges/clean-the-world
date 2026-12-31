@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [Unreleased]
+## [0.47.0] - 2026-12-31
 
 ### Added
 
@@ -594,6 +594,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.47.0]: https://github.com/rdegges/clean-the-world/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/rdegges/clean-the-world/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/rdegges/clean-the-world/compare/v0.44.0...v0.44.1
