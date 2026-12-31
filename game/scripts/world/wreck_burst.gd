@@ -110,6 +110,11 @@ func burst(at: Vector3, half: Vector3, d: Dictionary, from: Vector3) -> void:
 	b.mark.texture_emission = _splat("embers") if soot else null
 	b.mark.emission_energy = EMBERS
 
+	# A truck can break several wrecks in one pass. Keep the latest caption.
+	if world.nearest(at).truck:
+		for previous in bursts:
+			previous.title.hide()
+			previous.units.hide()
 	b.title.text = String(d.name).to_upper()
 	b.units.text = "%d units" % Data.TIER_UNITS[d.tier - 1]
 	b.top = at.y + half.y * .6 + .6

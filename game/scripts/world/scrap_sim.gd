@@ -164,7 +164,7 @@ func pull_to(i: int, who: Object, cannon := false) -> void:
 
 
 ## A piece with no value that flies from a to b in an arc.
-func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0) -> void:
+func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0, duration := 0.0) -> void:
 	if MAX - live < 40 or _used[m] > PER - 10:
 		return
 	var i := spawn(a, Vector3.ZERO, m, randf_range(.6, 2.2) * big)
@@ -173,7 +173,7 @@ func toss(a: Vector3, b: Vector3, m: int, chew: bool, big := 1.0) -> void:
 	_arc_from[i] = a
 	_arc_to[i] = b
 	_arc_time[i] = 0.0
-	_arc_duration[i] = .42 + a.distance_to(b) * .07
+	_arc_duration[i] = duration if duration > 0 else .42 + a.distance_to(b) * .07
 	_chew[i] = 1 if chew else 0
 
 

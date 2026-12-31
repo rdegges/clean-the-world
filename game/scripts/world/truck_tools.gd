@@ -1,0 +1,234 @@
+class_name TruckTools
+extends Node
+## One shared capacitor. Only the driver can select or fire a tool.
+const TRAILER_OFFSET := 4.2
+const COST := {"f_pulse": 30, "f_vortex": 85, "f_gun": 12, "f_bomb": 35, "f_cluster": 55, "f_sonic": 65, "f_siege": 100, "f_implosion": 75, "f_artillery": 40}
+var truck: Truck
+var active := ""
+var power := 100.0
+var vortex := 0.0
+var cooling := 0.0
+var sweep := 0.0
+var deployed := false
+var bots: Array[Node3D] = []
+var _ids := PackedInt32Array()
+var _pieces := PackedInt32Array()
+var _work := 0.0
+var _clock := 0.0
+var _shots: Array[Dictionary] = []
+var _trailer: Node3D
+var _press := 0.0
+var blocks := PackedInt32Array([0, 0, 0, 0, 0])
+
+
+func setup(t: Truck) -> void:
+	truck = t
+	_pieces.resize(48)
+	refit()
+	Game.stats_changed.connect(refit)
+
+
+func refit() -> void:
+	if not Game.rank(active):
+		active = ""
+		cycle()
+	if not Game.rank("f_vortex"):
+		vortex = 0
+	var count := Game.rank("f_dock") + Game.rank("f_docks") if truck.own else 0
+	while bots.size() > count:
+		bots.pop_back().queue_free()
+	while bots.size() < count:
+		var bot := Mats.model("res://assets/models/robots/picker_0.glb")
+		add_child(bot)
+		bot.scale *= .52
+		bot.position = dock(bots.size())
+		bots.append(bot)
+	if _trailer:
+		_trailer.visible = truck.own and Game.rank("f_trailer") > 0
+	elif truck.own and Game.rank("f_trailer"):
+		_trailer = Mats.model("res://assets/models/robots/truck.glb")
+		add_child(_trailer)
+		for part in _trailer.find_children("*", "MeshInstance3D", true, false):
+			part.visible = part.name in ["Bed", "Gate", "WheelBL", "WheelBR", "Sides"]
+		_trailer.position = truck.to_global(Vector3(0, 0, TRAILER_OFFSET))
+		_trailer.rotation.y = truck.yaw
+
+
+func dock(i: int) -> Vector3:
+	return truck.to_global(Vector3(-1.37 if i % 2 == 0 else 1.37, 1.73, .3 + floorf(i / 2.0) * .94))
+
+
+func cycle() -> void:
+	var list := COST.keys().filter(func(id): return Game.rank(id) > 0)
+	if list.size():
+		active = list[(list.find(active) + 1) % list.size()]
+
+
+func tick(dt: float, driver: Player) -> void:
+	_clock += dt
+	cooling -= dt
+	power = minf(100, power + dt * 6)
+	vortex = maxf(0, vortex - dt)
+	if _trailer and _trailer.visible:
+		_trailer.position = truck.to_global(Vector3(0, 0, TRAILER_OFFSET))
+		_trailer.rotation.y = lerp_angle(_trailer.rotation.y, truck.yaw, 1 - exp(-6 * dt))
+	if driver and not driver.locked() and truck._tip < 0:
+		if driver.seat.just("scan"):
+			cycle()
+		if driver.seat.just("slam"):
+			fire(driver)
+		if driver.seat.just("wave"):
+			deployed = not deployed
+	for index in range(_shots.size() - 1, -1, -1):
+		var shot := _shots[index]
+		shot.delay -= dt
+		if shot.delay <= 0:
+			blast(shot.at, shot.radius, shot.tier, shot.limit)
+			if shot.implode:
+				var b := truck.world.bundles.closest(shot.at, 3)
+				if b:
+					for i in 8:
+						if b.total > .01:
+							truck.world.bundles.give(b, truck, truck.room())
+			_shots.remove_at(index)
+	if truck._tip >= 0:
+		for i in bots.size():
+			bots[i].position = dock(i)
+		blocks.fill(0)
+		return
+	if Game.rank("f_press"):
+		_press -= dt
+		if _press <= 0:
+			_press = .4 if Game.rank("f_factory") else 2.0
+			for m in 5:
+				if truck.load_[m] >= (blocks[m] + 1) * 20:
+					blocks[m] += 1
+					truck._show_load()
+					break
+	sweep -= dt
+	if sweep <= 0 and Game.rank("f_mag") and truck.room() > 0 and (driver or vortex > 0):
+		sweep = .1 if Game.rank("f_coil") else .2
+		var radius := 26 if vortex > 0 else (13 if Game.rank("f_coil") else (9 if Game.rank("f_side") else 6))
+		pull(truck.position, radius)
+		var bundle := truck.world.bundles.closest(truck.position, radius)
+		if bundle and not truck.world.cranes.all.any(func(c): return c.own and c.drop.distance_to(bundle.position) < ScrapBundles.JOIN):
+			truck.world.bundles.give(bundle, truck, truck.room())
+		if Game.rank("f_crusher"):
+			break_near(truck.position, radius, 3 if vortex > 0 else 1, 5 if vortex > 0 else 1)
+		if vortex > 0:
+			truck.world.fx.ring(truck.position, radius, .7, Color(.1, .9, 1, .5))
+	if not bots.is_empty():
+		crew(dt)
+
+
+func pull(at: Vector3, radius: float, collector: Object = null) -> void:
+	var s := truck.world.scrap
+	for n in s.near_into(_pieces, at, radius, 48):
+		s.pull_to(_pieces[n], collector if collector else truck)
+
+
+func crew(dt: float) -> void:
+	if absf(truck.speed) > .5:
+		deployed = false
+	var working := not truck.routes.travelling() and (deployed or Game.rank("f_deploy") and truck._still > .8) and truck.room() > 0
+	_work -= dt
+	var fly := Game.rank("f_fly") > 0
+	for i in bots.size():
+		var bot := bots[i]
+		var goal := dock(i)
+		if working:
+			var a := _clock * .42 + TAU * i / bots.size()
+			var reach := 15 if Game.rank("f_hive") else (9 if Game.rank("f_scavenge") else 5)
+			goal = truck.position + Vector3(sin(a), 0, cos(a)) * reach
+			goal.y = truck.world.trash.floor_height(goal.x, goal.z) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .12)
+		var delta := goal - bot.position
+		if delta.length() > .05:
+			bot.rotation.y = atan2(delta.x, delta.z)
+		bot.position = bot.position.move_toward(goal, dt * 10) if working else bot.position.lerp(goal, 1 - exp(-8 * dt))
+		if working and _work <= 0:
+			var pile := truck.world.bundles.closest(bot.position, 6 if Game.rank("f_scavenge") else 3)
+			if pile:
+				truck.world.bundles.give(pile, truck, truck.room())
+			pull(bot.position, 10 if Game.rank("f_mdrone") else (6 if Game.rank("f_scavenge") else 3))
+			if Game.rank("f_break"):
+				var bomb := Game.rank("f_botbomb") > 0
+				var point := bot.position + (bot.position - truck.position).normalized() * 3 if bomb else bot.position
+				if break_near(point, 5 if bomb or fly else 2, 4 if Game.rank("f_hive") else 2, 3 if bomb else 1) and bomb:
+					truck.world.fx.ring(point, 4)
+	if _work <= 0:
+		_work = .65
+
+
+func break_near(at: Vector3, radius: float, tier: int, limit: int) -> int:
+	var tf := truck.world.trash
+	var count := 0
+	for n in tf.near_into(_ids, at, radius):
+		var i := _ids[n]
+		if tf.alive[i] and not tf.held.has(i) and Data.trash[tf.type[i]].tier <= tier:
+			tf.damage(i, tf.hp0[i] * 2 + 1, at, null, 5)
+			count += 1
+			if count >= limit:
+				break
+	return count
+
+
+func blast(at: Vector3, radius: float, tier: int, limit: int) -> void:
+	break_near(at, radius, tier, limit)
+	truck.world.fx.ring(at, radius)
+	truck.world.fx._fire("dust", at, 2)
+	Sfx.play_at("land", at, 1, .65)
+
+
+func queue_blast(at: Vector3, radius: float, tier: int, limit: int, delay: float, implode := false) -> void:
+	_shots.append({"at": at, "radius": radius, "tier": tier, "limit": limit, "delay": delay, "implode": implode})
+
+
+func fire(driver: Player) -> void:
+	if active == "" or cooling > 0:
+		return
+	if power < COST[active]:
+		driver.denied.emit("Truck charging")
+		return
+	if active == "f_artillery":
+		if truck.amount < 10:
+			driver.denied.emit("Needs 10 scrap")
+			return
+		var left := 10.0
+		for m in 5:
+			var used := minf(left, truck.load_[m])
+			truck.load_[m] -= used
+			truck.amount -= used
+			left -= used
+			blocks[m] = mini(blocks[m], floori(truck.load_[m] / 20))
+		truck._show_load()
+	power -= COST[active]
+	cooling = .6
+	driver.cam.kick(.1)
+	driver.seat.rumble(.45, .8, .2)
+	var at := truck.position
+	var forward := -truck.basis.z
+	var target := at + forward * (30 if active == "f_artillery" else 15) + Vector3.UP
+	match active:
+		"f_pulse", "f_vortex":
+			vortex = 6 if active == "f_vortex" else 0
+			break_near(at, 22, 2, 30)
+			pull(at, 22)
+			truck.world.fx.ring(at, 22, .6, Color(.1, .85, 1, .8))
+			Sfx.play_at("scan", at)
+		"f_sonic":
+			for i in 6:
+				queue_blast(at + forward * (6 + i * 5), 5, 4, 12, i * .09)
+		_:
+			truck.world.scrap.toss(at + Vector3.UP * 3 + forward * 4, target, 0, false, 32, .85 if active == "f_artillery" else .4)
+			match active:
+				"f_gun": queue_blast(target, 3, 3, 8, .4)
+				"f_siege": queue_blast(target, 20, 6, 180, .4)
+				"f_artillery": queue_blast(target, 16, 5, 120, .85)
+				"f_implosion":
+					pull(target, 18, truck.world.bundles.pile_at(target))
+					queue_blast(target, 13, 5, 100, 1, true)
+				_:
+					queue_blast(target, 7, 4, 40, .4)
+					if active == "f_cluster":
+						for i in 4:
+							queue_blast(target + Vector3.RIGHT.rotated(Vector3.UP, i * PI / 2) * 8, 5, 3, 20, .6 + i * .08)

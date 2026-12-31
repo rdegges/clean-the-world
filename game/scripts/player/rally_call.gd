@@ -36,7 +36,9 @@ func tick(dt: float, free: bool) -> void:
 
 
 func _call() -> void:
-	if not Rally.unlocked():
+	if item < 0 and Game.rank("f_summon") and player.world.truck:
+		player.world.truck.routes.summon(player)
+	elif not Rally.unlocked():
 		player.denied.emit("Unlock Picker Bots in Upgrades to call them here")
 	elif item < 0:
 		player.denied.emit("Aim at trash to call the bots to it")

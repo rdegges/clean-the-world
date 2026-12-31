@@ -355,11 +355,21 @@ func _draw() -> void:
 		_text(Vector2(M + 334, by - 57), "%d s left" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
 	var truck := world.truck
 	if truck and truck.own and (player.truck or truck.gap(player.position) < 14):
-		var share := truck.amount / Truck.capacity()
+		var share := truck.volume() / Truck.capacity()
 		var tc := UiKit.AMBER if truck.room() <= 0 else Color(.80, .77, .70)
 		draw_texture_rect(UiKit.icon("truck", tc), Rect2(M, by - 128, 42, 42), false)
 		_bar(Rect2(M + 48, by - 116, 270, 18), share, tc)
-		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.amount)), Game.fmt(Truck.capacity())], 24, tc)
+		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.volume())), Game.fmt(Truck.capacity())], 24, tc)
+		if player.truck and truck.riders[0] == player:
+			var kit := truck.tools
+			if kit.bots.size() and not Game.rank("f_deploy"):
+				_text(Vector2(M,by-242),"%s  Deploy or recall pickers" % Controls.glyph("wave",player.seat.pad()),21,tc)
+			if kit.active != "":
+				_text(Vector2(M,by-149), "%s  %s    %s  Fire  %d / %d" % [Controls.glyph("scan",player.seat.pad()),Data.SKILLS[kit.active][1],Controls.glyph("slam",player.seat.pad()),kit.power,kit.COST[kit.active]],22,UiKit.AMBER)
+			if Game.rank("f_sort"):
+				_text(Vector2(M,by-180), "Organic %d   Plastic %d   Metal %d   Glass %d   Circuits %d   Blocks %d" % [truck.load_[0],truck.load_[1],truck.load_[2],truck.load_[3],truck.load_[4],Array(kit.blocks).reduce(func(a,b): return a+b,0)],20,tc)
+			if Game.rank("f_gps"):
+				_text(Vector2(M,by-211),truck.routes.hint,21,tc)
 	# --- bottom right: unlocked abilities
 	var ax := W - M
 	for a in [["scan", "scan", player.scan_cd / Player.SCAN_COOLDOWN], ["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:

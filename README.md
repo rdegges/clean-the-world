@@ -90,6 +90,32 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
 
+**Truck upgrades.** Buy Longer Bed and Reinforced Chassis in Fleet. The five paths can all be installed together. OS 2 through 4 open later tools. The driver controls the equipment in split screen.
+
+| Repaired truck | Fully equipped truck |
+|---|---|
+| ![Before upgrades](docs/img/truck-before.jpg) | ![After upgrades](docs/img/truck-after.jpg) |
+
+| Path | What it does |
+|---|---|
+| Magnets | Pull scrap from the roadside. The crusher breaks small items, and Industrial Vortex sweeps a 26 m circle for six seconds. |
+| Robotics | Park and honk to deploy up to six pickers. Rapid Deployment sends them out automatically. They return when you drive away. |
+| Demolition | Ram bigger piles or fire ahead. Choose a cannon, explosive or cluster charge, sonic wave or siege blast. These tools target trash. |
+| Hauling | Add a compactor and trailer. The sorter sends the selected share directly to each available machine. The mobile press packs 20 units into 10 units of bed space. Unload at the bay as usual. |
+| Logistics | Follow directions to cleanup sites or powered cranes. With Autopilot, leave the cab when the truck is full and it returns home. Extra haulers run between powered cranes and the bay. Auto favors the fullest pile. Pick a crane to give it priority. |
+
+| Action | Controller | Mouse and keyboard |
+|---|---|---|
+| Next truck tool | LB | Q |
+| Fire selected tool | RB | Right mouse |
+| Horn and manual crew deployment | Y | R |
+| Change priority crane | B | Ctrl |
+| Summon an empty cab to a road on foot | Hold LB facing away from trash | Hold Q facing away from trash |
+
+![The five Fleet paths](docs/img/fleet-web.jpg)
+
+The truck stores 100 power and recovers 6 per second. The numbers next to Fire show available power and shot cost. At OS 4, combine paths for the Implosion Bomb, Magnetic Drones, Bombardier Bots, Vacuum Compactor, Cleanup Convoy or Scrap Artillery. Artillery also spends 10 units of cargo per shot.
+
 **Neighborhood jobs.** Follow the amber symbols on the Portland map. Clear scrap at each marker and use Interact on foot with your hands free. If a piece is hard to see, Interact marks it. The jobs are optional, and both players share progress. The journal keeps a story from each place.
 
 - **River pipe.** Follow the sign from valve to valve. Open all three to bring back the water and poppies. Stop anywhere along the pipe to charge.

@@ -338,6 +338,12 @@ func _draw() -> void:
 		var d := Vector2.from_angle(a)
 		draw_line(cc + d * 50 * zoom, cc + d * 150 * zoom, Color(B.color, .5), 3, true)
 		var lp := _to_screen(d * (70 + STEP * 8.0)) if b == "demolition" else _to_screen(d * (70 + STEP * 7.0))
+		if b == "fleet":
+			lp = _to_screen(d * (70 + STEP * 13))
+			for lane in 5:
+				var label := ["MAGNETS", "ROBOTICS", "DEMOLITION", "HAULING", "LOGISTICS"][lane] as String
+				var at := _to_screen(pos[["f_mag","f_dock","f_ram","f_spring","f_gps"][lane]])
+				_txt(at - Vector2(0, 54 * zoom), label, maxi(12, int(20*zoom)), UiKit.AMBER, 1, _fb)
 		_txt(lp, B.name, int(30 * clampf(zoom, .6, 1)), Color(B.color, .8), 1, _fs)
 	# links
 	for id in Data.SKILLS:
@@ -346,6 +352,8 @@ func _draw() -> void:
 		for q in s[7]:
 			var ok: bool = Game.rank(q[0]) >= q[1]
 			var focus: bool = id == cur or q[0] == cur
+			if s[0] == "fleet" and ((s[9][0] >= 11 and id != cur) or (s[7].size() > 1 and q != s[7][0] and not focus)):
+				continue
 			var line := Color(col, .75) if ok else Color(.3, .29, .27, .7)
 			draw_line(_to_screen(pos[q[0]]), _to_screen(pos[id]), col.lightened(.2) if focus else line, (5.0 if focus else (3.0 if ok else 2.0)) * zoom, true)
 	for f in Data.FORKS:
@@ -497,6 +505,8 @@ func _panel() -> void:
 	if repair:
 		y += _txt(Vector2(X, y), "First, repair the wreck beside the Drop-off. Pin this goal to save %d W for it." % Truck.PRICE, 26, UiKit.TEXT, 0, _fm, W) + 26
 		var price := Game.fmt(Game.cost(cur)) + " W"
+		if Game.chip_cost(cur):
+			price += " + %d Chips" % Game.chip_cost(cur)
 		if Game.core_cost(cur):
 			price += " + " + Game.cores_text(Game.core_cost(cur))
 		var next := "%s   ·   %s" % [s[1], price if r < s[3] else "Installed"]
@@ -505,6 +515,10 @@ func _panel() -> void:
 			if Game.rank(need[0]) < need[1]:
 				y += _txt(Vector2(X, y), "Requires %s rank %d" % [Data.SKILLS[need[0]][1], need[1]], 23, UiKit.DIM, 0, _fm, W) + 10
 	y += _txt(Vector2(X, y), s[2], 27, UiKit.TEXT, 0, _fm, W) + 18
+	if s[0] == "fleet" and not repair and s[7].size() > 1:
+		for need in s[7]:
+			var color := UiKit.LIFE if Game.rank(need[0]) >= need[1] else UiKit.DIM
+			y += _txt(Vector2(X, y), "Requires " + Data.SKILLS[need[0]][1], 23, color, 0, _fm, W) + 10
 	# before -> after
 	var after := Game.skills.duplicate()
 	after[cur] = mini(r + 1, s[3])
@@ -573,7 +587,7 @@ func _os_panel(x: float) -> void:
 	draw_texture_rect(UiKit.icon("core", UiKit.CORE, 96), Rect2(X, 100, 76, 76), false)
 	_txt(Vector2(X, 226), "OS %d" % tier, 40, UiKit.TEXT, 0, _fb)
 	var y := 268.0
-	y += _txt(Vector2(X, y), "It runs the sorting line and the helper robots. Rewiring keeps it.", 27, UiKit.TEXT, 0, _fm, W) + 18
+	y += _txt(Vector2(X, y), "It runs the sorting line, helper robots and advanced truck equipment. Rewiring keeps it.", 27, UiKit.TEXT, 0, _fm, W) + 18
 	var rows := [["Stations catch", "%d%%" % catches(Game.os), "%d%%" % catches(tier)]]
 	for id in Data.SKILLS if newest else _opened(tier):
 		if Data.SKILLS[id][0] == "swarm" and Data.SKILLS[id][3] > 1:

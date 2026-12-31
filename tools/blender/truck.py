@@ -143,6 +143,85 @@ def truck():
     return m
 
 
+def equipment(m):
+    fit(m, "f_chassis", 1, "Body")
+    for s in (-1, 1):
+        m.box((.18, 5.8, .18), (s*1.08, .35, .94), color=GUN, bevel=.03)
+    modules = [
+        ('f_mag', 1, 0, 0),
+        ('f_side', 1, 0, 1),
+        ('f_coil', 1, 0, 2),
+        ('f_crusher', 1, 0, 3),
+        ('f_pulse', 1, 0, 4),
+        ('f_vortex', 1, 0, 5),
+        ('f_dock', 1, 1, 0),
+        ('f_docks', 5, 1, 1),
+        ('f_deploy', 1, 1, 2),
+        ('f_scavenge', 1, 1, 3),
+        ('f_break', 1, 1, 4),
+        ('f_fly', 1, 1, 5),
+        ('f_hive', 1, 1, 6),
+        ('f_ram', 1, 2, 0),
+        ('f_jaw', 1, 2, 1),
+        ('f_gun', 1, 2, 2),
+        ('f_bomb', 1, 2, 3),
+        ('f_cluster', 1, 2, 4),
+        ('f_sonic', 1, 2, 5),
+        ('f_siege', 1, 2, 6),
+        ('f_spring', 1, 3, 0),
+        ('f_compact', 1, 3, 1),
+        ('f_trailer', 1, 3, 2),
+        ('f_sort', 1, 3, 3),
+        ('f_press', 1, 3, 4),
+        ('f_factory', 1, 3, 5),
+        ('f_gps', 1, 4, 0),
+        ('f_summon', 1, 4, 1),
+        ('f_auto', 1, 4, 2),
+        ('f_second', 1, 4, 3),
+        ('f_loader', 1, 4, 4),
+        ('f_route', 1, 4, 5),
+        ('f_fleet', 1, 4, 6),
+        ('f_implosion', 1, 5, 0),
+        ('f_mdrone', 1, 5, 1),
+        ('f_botbomb', 1, 5, 2),
+        ('f_vacuum', 1, 5, 3),
+        ('f_convoy', 1, 5, 4),
+        ('f_artillery', 1, 5, 5),
+    ]
+    for key, ranks, group, step in modules:
+        for rank in range(ranks):
+            fit(m, key, rank + 1, "Body")
+            if group == 0:
+                for s in (-1, 1):
+                    y = 3.55 - step * .49
+                    m.cyl(.235, .19, (s*1.23, y, 1.25), axis="x", color=GUN, seg=12)
+                    m.cyl(.17, .22, (s*1.23, y, 1.25), axis="x", color=(.1,.85,1), seg=12, emit=.8)
+            elif group == 1 and step < 2:
+                i = step + rank
+                x, y = (-1 if i%2 == 0 else 1)*1.37, -.3 - (i//2)*.94
+                m.box((.54,.82,.12), (x,y,1.62), color=GUN, bevel=.03)
+                m.box((.50,.62,.05), (x,y,1.70), color=AMBER, emit=.6)
+            elif group == 2 and step < 2:
+                for s in (-1,1):
+                    m.box((.85,.25,.22), (s*.56,3.76,.84+step*.26), color=YELLOW, bevel=.04)
+            elif group == 2:
+                y = 1.64+(step-2)*.47
+                m.cyl(.31,.52,(0,y,3.08),axis="y",color=GUN,seg=16)
+                m.cyl(.34,.10,(0,y+.20,3.08),axis="y",color=AMBER,seg=16)
+                if step == 2:
+                    m.box((.95,.74,.32),(0,y,2.87),color=DARK,bevel=.08)
+            elif group in (1,4):
+                x = -1 if group == 1 else 1
+                y = 1.15 + (step-2 if group == 1 else step)*.22
+                m.cyl(.082,.42,(x*.74,y,2.94),color=GUN,seg=8)
+                m.cyl(.085,.10,(x*.74,y,3.18),color=(.3,1,.55),seg=8,emit=.8)
+            else:
+                x = -1 if group == 3 else 1
+                y = -.16-step*.47
+                m.box((.18,.36,.32),(x*1.22,y,2.42),color=YELLOW if group==3 else GUN,bevel=.035)
+                m.box((.21,.24,.08),(x*1.22,y,2.46),color=(.1,.85,1),emit=.7)
+
+
 def fit_truck():
     """One new part for each rank of a Fleet upgrade, see fits.py."""
     m = Model("fit_truck")
@@ -168,6 +247,7 @@ def fit_truck():
             m.box((.05, .30, .42), (s * 1.30, y, .44), (0, -s * 32, s * 14), "paint", YELLOW if i % 2 == 0 else DARK, bevel=.01, cuts=1, dent=.01)
             m.beam((s * .70, y, .82), (s * 1.24, y, .52), .05, .05, "steel", GUN)
             m.box((.06, .30, .04), (s * 1.42, y, .24), (0, -s * 32, s * 14), color=(.8, .8, .82))
+    equipment(m)
     fit(m, "f_plow", 1, "Body")
     for s in (-1, 1):
         piston(m, (s * .62, 3.45, 1.02), (s * .66, 4.02, .66), .055)

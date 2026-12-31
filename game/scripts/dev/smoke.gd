@@ -2747,11 +2747,15 @@ func _aim_help(p: Player, who := "aim help") -> void:
 		p.battery = Game.stat.battery
 		tf.hp[pick] = 1e6
 	var aim := func() -> void:
-		for q in 6:      # the camera swings round the robot, so it takes a few times
+		# The shoulder moves as the camera pitches down. Aim again from the new lens position.
+		for q in 20:
 			var to := tf.center(pick) - p.cam.cam.global_position
 			p.cam.yaw = atan2(-to.x, -to.z)
 			p.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 			await get_tree().create_timer(.1).timeout
+			if help._miss(pick) <= 0:
+				break
+		_check(who + ": the reticle reaches the target", help._miss(pick) <= 0)
 	var was_third := p.cam.third
 	p.cam.third = true
 	Controls.pad = true
@@ -2874,15 +2878,19 @@ func _target_in_view(p: Player) -> void:
 				break
 		_check("target in view: an open place for tier %d" % tier, found)
 		var covered := {}
-		for f in 45:
-			if f % 15 == 5:
-				p.rig.punch(1 if f < 30 else -1, .5)
-			await get_tree().create_timer(.03).timeout
-			var from := cam.cam.global_position
-			for m: MeshInstance3D in p.rig._model.find_children("*", "MeshInstance3D", true, false):
-				var into := m.global_transform.affine_inverse()
-				if m.is_visible_in_tree() and m.mesh and m.mesh.get_aabb().intersects_ray(into * from, into.basis * cam.aim_dir()) != null:
-					covered[m.name] = true
+		# The guard hand can cross the reticle for just one frame during recoil.
+		var meshes := p.rig._model.find_children("*", "MeshInstance3D", true, false)
+		for side in [0, 1, 1, -1]:
+			if side:
+				p.rig.punch(side, .5)
+			var window := get_tree().create_timer(.6 if side else .15)
+			while window.time_left > 0:
+				await get_tree().process_frame
+				var from := cam.cam.global_position
+				for m: MeshInstance3D in meshes:
+					var into := m.global_transform.affine_inverse()
+					if m.is_visible_in_tree() and m.mesh and m.mesh.get_aabb().intersects_ray(into * from, into.basis * cam.aim_dir()) != null:
+						covered[m.name] = true
 		_check("target in view: the reticle misses the robot at -45 degrees, tier %d %s" % [tier, covered.keys()], covered.is_empty())
 		var wide: float = aside.call()
 		await look.call(-12.0)
@@ -4645,7 +4653,7 @@ func _chips() -> void:
 	Game.chips = 5
 	var pay := Game.cost("s_pick")
 	_check("chips: with both, a robot is bought for both", Game.buy("s_pick") and Game.chips == 3 and Game.watts == 1e6 - pay and Game.stat.pickers == 2 and Game.chip_cost("s_pick") == 3)
-	_check("chips: every upgrade that adds a robot needs them", Data.SKILLS.keys().all(func(id): return (Game.chip_cost(id, 0) > 0) == ["pickers", "breakers", "haulers", "sowers"].any(func(b): return Data.SKILLS[id][8].has(b))))
+	_check("chips: every upgrade that adds a robot needs them", Data.SKILLS.keys().all(func(id): return (Game.chip_cost(id, 0) > 0) == (id in ["f_dock","f_docks","f_deploy","f_scavenge","f_break","f_fly","f_hive","f_second","f_fleet","f_convoy","f_botbomb","f_mdrone"] or ["pickers", "breakers", "haulers", "sowers"].any(func(b): return Data.SKILLS[id][8].has(b)))))
 	Game.respec()
 	_check("chips: Rewire gives them back", Game.chips == 6 and Game.skills.is_empty())      # 1 + 2 for the pickers, and 3 were left
 
@@ -4725,8 +4733,8 @@ func _cores() -> void:
 	# The tiers.
 	_check("os: each tier costs more, catches more and opens more ranks than the one before", last == 4 and Data.OS_TIERS[0].cores == 0
 		and ["cores", "capture", "ranks"].all(func(k): return range(1, last).all(func(i): return Data.OS_TIERS[i][k] > Data.OS_TIERS[i - 1][k])))
-	_check("os: the newest opens every rank, and only the robots wait for it", Data.SKILLS.keys().all(func(id): return Data.max_rank(id, last) == Data.SKILLS[id][3] and (id in swarm or Data.max_rank(id, 1) == Data.SKILLS[id][3])))
-	_check("os: every upgrade can be reached with the first", Data.SKILLS.values().all(func(s): return s[7].all(func(q): return q[1] <= Data.max_rank(q[0], 1))))
+	_check("os: the newest opens every rank, and robots and advanced Fleet tools wait for it", Data.SKILLS.keys().all(func(id): return Data.max_rank(id, last) == Data.SKILLS[id][3] and (id in swarm or id in Data.FLEET_OS or Data.max_rank(id, 1) == Data.SKILLS[id][3])))
+	_check("os: every prerequisite is reachable by its upgrade tier", Data.SKILLS.keys().all(func(id): return Data.SKILLS[id][7].all(func(q): return q[1] <= Data.max_rank(q[0], Data.os_for(id, 1)))))
 	_check("os: one clean city pays for the second and the third", Data.OS_TIERS[1].cores + Data.OS_TIERS[2].cores <= 7)
 
 	# A Core out of Chips.
@@ -5480,13 +5488,18 @@ func _compound_screen() -> void:
 	_check("compound screen: a Core takes the Disassembler first", tags.call(screen.core) == ["Disassembler", "12 Chips"] and short.call(screen.core) == [true, true])
 	Game.compound.machines.erase("foundry")
 	# Building the Composter.
+	# The city resumes during _press(). Passive income can land before the button is released.
+	var balances := {}
+	var record_purchase := func(id: String): balances[id] = Game.watts
+	w.machine_bought.connect(record_purchase)
 	Game.watts = 450
 	screen.refresh()
 	_check("compound screen: without a machine its lanes are gone again", screen.lanes.is_empty() and short.call(screen.rows.composter) == [false])
 	screen.rows.composter.button.grab_focus()
 	await _press(JOY_BUTTON_A)
 	var stands: Plant = w.sort_belt.plants.composter
-	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.watts == 50 and Game.compound.machines.has("composter") and not menus.is_open()
+	_check("compound screen: the Composter costs exactly 400 W", balances.get("composter") == 50)
+	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.compound.machines.has("composter") and not menus.is_open()
 		and not get_tree().paused and p.flight != null and stands.arrival != null and not stands.visible)
 	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
 	await _press(JOY_BUTTON_A)
@@ -5505,6 +5518,7 @@ func _compound_screen() -> void:
 	screen.install.button.grab_focus()
 	Game.compound.machines.erase("composter")
 	# The other machines, in the order of their price.
+	balances.clear()
 	Game.watts = 1e4
 	Game.chips = 2
 	screen.refresh()
@@ -5523,7 +5537,8 @@ func _compound_screen() -> void:
 		main._open_screen("compound")
 		await _frames(3)
 		screen = find.call()
-		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and absf(Game.watts - due) < 1 and screen.rows[id].built)
+		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and balances.get(id) == due and screen.rows[id].built)
+	w.machine_bought.disconnect(record_purchase)
 	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
 	var seen := []
 	screen.lanes.organics.button.grab_focus()

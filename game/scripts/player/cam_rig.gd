@@ -204,6 +204,8 @@ func _cab_view(t: Truck, dt: float) -> Transform3D:
 	var eye := Vector3(-.45 if player == t.riders[0] else .45, 2.32, -2.92)
 	if reverse:
 		eye = Vector3(0, 2.32, 3.15)
+		if Game.rank("f_trailer"):
+			eye.z += TruckTools.TRAILER_OFFSET
 	var turn := _cab_turn + (PI if reverse else 0.0)
 	var view := t._shown.global_transform * Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, pitch), eye)
 	yaw = view.basis.get_euler().y
@@ -221,7 +223,7 @@ func _chase_view(t: Truck, dt: float) -> Transform3D:
 	var body := t._shown.global_transform
 	var from := body.origin + Vector3(0, 3.0, 0)
 	var back := rot * Vector3.BACK
-	var goal := 6.5 + dist * .75
+	var goal := (10.5 if Game.rank("f_trailer") else 6.5) + dist * .75
 	_boom_ray.exclude = [t.get_rid()]
 	goal = minf(goal, _wall(from, from + back * goal) - .3)
 	_boom_ray.exclude = []
@@ -272,7 +274,7 @@ func _process(dt: float) -> void:
 	# Looking down, the hopper and the right arm would cover the reticle: step further aside, and up a little.
 	var down := smoothstep(deg_to_rad(15), deg_to_rad(45), -pitch) * b
 	piv.y += .12 * size * down
-	var out := heading * Vector3((.42 + player.rig.tiers.arms * .04) * size * down, 0, 0)
+	var out := heading * Vector3((.54 + player.rig.tiers.arms * .04) * size * down, 0, 0)
 	_aside = lerpf(_aside, _room_aside(from, piv, out, rot * Vector3.BACK, boom), 1.0 - exp(-8.0 * dt))
 	piv += out * _aside
 	var back := piv + rot * Vector3(0, 0, boom)
