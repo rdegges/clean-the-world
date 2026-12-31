@@ -395,6 +395,11 @@ func reach() -> float:
 
 
 # ---- power and hopper ---------------------------------------------------------------
+func needs_charge() -> bool:
+	return battery > 0 and battery < Game.stat.battery * LOW and not (
+		near_base or near_pad or dead or flight or truck or Game.settings.assist_battery)
+
+
 func _power(dt: float, moving: float) -> void:
 	if dead:
 		return
@@ -419,13 +424,13 @@ func _power(dt: float, moving: float) -> void:
 	battery = minf(battery, Game.stat.battery)
 	if Game.settings.assist_battery:
 		battery = maxf(battery, Game.stat.battery * .5)
-	var low: bool = battery < Game.stat.battery * LOW
-	if low and not _low_warn:
+	if needs_charge() and not _low_warn:
 		Sfx.play("battery_low", -6)
 		_low_told += 1
 		if _low_told <= 4:
 			told.emit("Battery low. Follow the light to a charging ring.", "warn")
-	_low_warn = low
+	# Stepping in and out of a ring shouldn't repeat the alert.
+	_low_warn = battery < Game.stat.battery * LOW
 	if battery <= 0 and not flight:
 		_shutdown()
 
