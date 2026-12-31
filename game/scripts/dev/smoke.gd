@@ -2861,15 +2861,19 @@ func _target_in_view(p: Player) -> void:
 				break
 		_check("target in view: an open place for tier %d" % tier, found)
 		var covered := {}
-		for f in 45:
-			if f % 15 == 5:
-				p.rig.punch(1 if f < 30 else -1, .5)
-			await get_tree().create_timer(.03).timeout
-			var from := cam.cam.global_position
-			for m: MeshInstance3D in p.rig._model.find_children("*", "MeshInstance3D", true, false):
-				var into := m.global_transform.affine_inverse()
-				if m.is_visible_in_tree() and m.mesh and m.mesh.get_aabb().intersects_ray(into * from, into.basis * cam.aim_dir()) != null:
-					covered[m.name] = true
+		# The guard hand can cross the reticle for just one frame during recoil.
+		var meshes := p.rig._model.find_children("*", "MeshInstance3D", true, false)
+		for side in [0, 1, 1, -1]:
+			if side:
+				p.rig.punch(side, .5)
+			var window := get_tree().create_timer(.6 if side else .15)
+			while window.time_left > 0:
+				await get_tree().process_frame
+				var from := cam.cam.global_position
+				for m: MeshInstance3D in meshes:
+					var into := m.global_transform.affine_inverse()
+					if m.is_visible_in_tree() and m.mesh and m.mesh.get_aabb().intersects_ray(into * from, into.basis * cam.aim_dir()) != null:
+						covered[m.name] = true
 		_check("target in view: the reticle misses the robot at -45 degrees, tier %d %s" % [tier, covered.keys()], covered.is_empty())
 		var wide: float = aside.call()
 		await look.call(-12.0)

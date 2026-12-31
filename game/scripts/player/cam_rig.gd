@@ -274,7 +274,7 @@ func _process(dt: float) -> void:
 	# Looking down, the hopper and the right arm would cover the reticle: step further aside, and up a little.
 	var down := smoothstep(deg_to_rad(15), deg_to_rad(45), -pitch) * b
 	piv.y += .12 * size * down
-	var out := heading * Vector3((.42 + player.rig.tiers.arms * .04) * size * down, 0, 0)
+	var out := heading * Vector3((.54 + player.rig.tiers.arms * .04) * size * down, 0, 0)
 	_aside = lerpf(_aside, _room_aside(from, piv, out, rot * Vector3.BACK, boom), 1.0 - exp(-8.0 * dt))
 	piv += out * _aside
 	var back := piv + rot * Vector3(0, 0, boom)
