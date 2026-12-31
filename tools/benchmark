@@ -5,8 +5,8 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 steps=(ultra1080 wait:2 stats:opening shot:opening wait:1 playstats:salvage shot:salvage wait:1 stressstats:collapse shot:collapse
-  clear:1 cam:27,1.48,16,-51,5,62 wait:2 stats:cherries shot:cherries
-  cam:42.5,2,2,-83,9,49 wait:1 stats:river shot:river)
+  restore:0 at:560,2136,40,0 wait:12 stats:restored shot:restored
+  at:880,1900,0,0 cam:860,9,1900,-90,2,60 wait:4 stats:river shot:river)
 if [[ ${1:-} == route ]]; then steps=(ultra1080 wait:2 "route:${2:-}"); fi
 if [[ -x "$here/clean-the-world.x86_64" ]]; then
   out="${XDG_STATE_HOME:-$HOME/.local/state}/clean-the-world/benchmark"
@@ -27,7 +27,7 @@ fi
 grep -q '^BENCHMARK size=1920x1080 scale=1.00 preset=3 taa=true renderer=forward_plus' "$out/results.log"
 if grep -Eq 'SCRIPT ERROR|SHADER ERROR' "$out/results.log"; then exit 1; fi
 if [[ ${1:-} == route ]]; then test -s "$out/route.json"; echo "Results saved to $out"; exit; fi
-for scene in opening salvage collapse cherries river; do
+for scene in opening salvage collapse restored river; do
   grep -q "^MEMORY $scene " "$out/results.log"
   grep -q "^PACING $scene " "$out/results.log"
 done

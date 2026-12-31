@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Makes game/city, the streamed Portland, from the map data. It takes a minute, and does nothing while the city still fits the files that it is made from.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+sum=$(cat tools/map/*.py map/portland/* game/data/portland_districts.json game/data/trash_*.json | sha256sum | cut -c1-32)
+[ "$(cat game/city/made_from 2>/dev/null)" != "$sum" ] || exit 0
+rm -rf game/city; mkdir -p game/city
+"${RUN[@]}" python3 tools/map/bake.py game/city all
+echo "$sum" > game/city/made_from

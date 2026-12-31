@@ -77,6 +77,7 @@ const SKILL_ICON := {
 	"c_batt2": "battery", "c_solar": "solar", "c_black": "box",
 	"l_mag": "magnet", "l_val": "bale", "l_press": "press", "l_scan": "scan", "l_hand": "rate", "l_grab": "grab", "l_tip": "tip", "l_metal": "metal", "l_poly": "plastic", "l_org": "leaf", "l_glass": "glass", "l_circ": "chip",
 	"l_pull": "magnet", "l_pullr": "reach", "l_lucky": "luck", "l_relay": "pad",
+	"f_bed": "truck", "f_motor": "rate", "f_scoop": "hopper", "f_plow": "wreck",
 	"s_pick": "bot", "s_bin": "hopper", "s_speed": "rate", "s_break": "drill", "s_power": "drill", "s_haul": "drone", "s_sow": "sprout", "s_brain": "brain", "s_away": "moon",
 	"b_soil": "sprout", "b_photo": "solar", "b_root": "root", "b_rain": "rain", "b_pollen": "bee", "b_canopy": "tree", "b_species": "bird", "b_mem": "heart"}
 

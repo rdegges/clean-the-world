@@ -2,9 +2,9 @@
 
 Why the project is built the way it is. The [decision log](#decision-log) lists every decision with its date. The sections before it explain the larger ones, newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
-## One continuous Portland (planned)
+## One continuous Portland
 
-The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portland.md). None of it is built yet.
+The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portland.md). The city, its trash, the truck and the new saves are in the game. Robot crews, cranes, more trucks and the landmarks of each district come next.
 
 **Saves from before the large map reset.** They come from test versions only. A conversion would need code and tests for a format that nobody else uses, and the five old districts do not fit into a city of true scale. The save gets a new schema number, and an older file starts a new game.
 
@@ -151,7 +151,7 @@ One entry for each decision, oldest first. Dates are in UTC, as in the [changelo
 - **December 30, 2026 -- Let Cores open tiers of an OS instead of selling strength.** Watts pay for ranks, and Chips for things that work on their own. Cores were in the game already, so there is no fourth currency.
 - **December 30, 2026 -- Lay the base out as a line, with a Drop-off machine at one end and the Reclaimer at the other.** The Reclaimer was both the first and the last stop. Now each part has one job, and a new machine needs only a free bay in `data/yard.json`.
 - **December 30, 2026 -- Set the version in a pull request of its own when a release holds several changes.** Until v0.38, the pull request of a feature set it. The five changes of v0.39 were made side by side, so the version and the changelog came after them.
-- **December 30, 2026 -- Build one continuous Portland at true scale.** Randall chose the full city now, with Mount Tabor and St. Johns from the start, and not a smaller map that grows later. It streams in chunks with levels of detail, so a frame costs what is near the player and not what is in the city. [#92](https://github.com/rdegges/clean-the-world/pull/92) has the plan. None of it is built yet.
+- **December 30, 2026 -- Build one continuous Portland at true scale.** Randall chose the full city now, with Mount Tabor and St. Johns from the start, and not a smaller map that grows later. It streams in chunks with levels of detail, so a frame costs what is near the player and not what is in the city. [#92](https://github.com/rdegges/clean-the-world/pull/92) has the plan. The city, its trash, the truck and the new saves are in the game. Robot crews, cranes, more trucks and the landmarks of each district come next.
 - **December 30, 2026 -- Make trash dense nearly everywhere, but not uniform.** It varies by neighborhood, and each area keeps its own look under it, so the map stays unique while there is work to do. This replaces the first idea of cleanup sites with light litter between them.
 - **December 30, 2026 -- Keep one base in the middle of the city, and bring scrap to it with trucks.** All big machines and all processing are there, and districts get no depots. Today, Relay Pads in restored districts still take scrap. You unlock garbage and salvage trucks, drive them by hand first, and automate them later through skills.
 - **December 30, 2026 -- Name cleared trash by its place in the world, and let old saves reset.** An ID is stable and anchored to the world, for example a chunk ID with a deterministic seed, or an OpenStreetMap feature or street. The plan in [#92](https://github.com/rdegges/clean-the-world/pull/92) sets the exact form. Then a larger map, other streaming or new districts never break a save again. Saves from before come only from tests, so there is no backward compatibility and no migration. A new version of the save schema marks the reset.
@@ -161,3 +161,5 @@ One entry for each decision, oldest first. Dates are in UTC, as in the [changelo
 - **December 31, 2026 -- Restore a district when its hearts are 90 % clean.** Hearts are its four to six main places. The plan expects about 50 million pieces of trash, so "clear 90 % of everything" could never be done. The healing takes the rest along.
 - **December 31, 2026 -- Scale progression up with the map.** Deeper upgrade trees, wider tools, robot crews, cranes, and more tiers of trucks and automation. The work for one district grows about four times from the base to the edge, and the time for it stays about one hour.
 - **December 31, 2026 -- Make the base larger, and turn the line around a court.** The base should feel like a place, not a row of machines. A straight line had no room to grow, and the trash must not move because old saves name it by number.
+- **December 31, 2026 -- Give everybody the large Portland before its landmarks are built.** Randall asked for the map as a release as soon as it can be played. The plan had it behind a switch until seven districts had their landmarks. Those now come in later releases. The first Fleet upgrades come with the city, because the truck needs a reason to grow.
+- **December 31, 2026 -- Put the baked city into every package.** It is 1 GB, so a download grows from 160 MB to about 1.1 GB. The bake takes a minute and needs Python, so the game cannot make it at its first start.

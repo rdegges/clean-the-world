@@ -13,7 +13,7 @@ Use `tools/benchmark` for the same scene sequence in the local Docker editor bui
 
 ## Benchmark route
 
-`./benchmark route` replays the same way through the city in every build, about nine minutes long. `game/scripts/dev/route.gd` holds its parts: a walk, a collapsing heap, drives at 25 m/s, a push through trash, jumps, a look from above, and five minutes of driving in a circle to find memory that grows. The robot follows the physics clock along fixed points and not an autopilot, so two builds draw the same views. `tools/benchmark route` does the same in Docker, and `route:walk,heap` as a step of `tools/direct` plays only some parts.
+`./benchmark route` replays the same way through the city in every build, about 25 minutes long. The way is in the baked city and follows its streets: a walk, a collapsing heap, drives at 25 m/s, a push through trash, a wide tool that breaks 600 pieces each second, a long way through many districts, jumps, a look from above, and ten minutes of driving in a circle to find memory that grows. The robot follows the physics clock along fixed points and not an autopilot, so two builds draw the same views. `./benchmark route walk,heap` plays only some parts. `tools/benchmark route` does the same in Docker.
 
 For each part, `route.json` and the `ROUTE` lines in the log have:
 
@@ -29,7 +29,7 @@ On the device, run it from the extracted package as in the steps above. Results 
 
 - The machine must be awake and in Game Mode. `tools/steam-machine-idle` looks for a running game or a waiting deploy first. If somebody starts a game during the run, the benchmark stops at once.
 - It does not touch the installed game, its saves or its settings. It deletes its folder at the end.
-- `RUNS="cold"` makes one run. `CITY=1` measures the streamed Portland below, without the game on top. That city stays in `~/ctw-bench` for the next run, so delete this folder when you are done.
+- `RUNS="cold"` makes one run. `CITY=1` measures the streamed Portland alone, without the game on top.
 - `tools/bench_table.py <folder> <result> <older result>` shows an older result beside the new one.
 
 Results of December 31, 2026, SteamOS 3.9.10, 1080p Ultra, worst of three warm runs in milliseconds. The long drive ran once, with cold caches:
@@ -39,14 +39,15 @@ Results of December 31, 2026, SteamOS 3.9.10, 1080p Ultra, worst of three warm r
 | The streamed test city, eight parts | 14.4 | 15.7 | 13.8 | 4.2 | 0 | all met |
 | The streamed test city, long drive | 13.6 | 20.3 | 13.3 | 3.6 | 3 of 101,455 | all met |
 | The game, version 0.45.0 | 19.1 | 32.3 | 13.9 | 16.9 | 1 to 42 in each part | missed in the jumps and the push. One long frame in each part |
+| The game in the streamed Portland, one warm run | 15.7 | 31.6 | 12.5 | 14.0 | 0 to 10 in each part | missed by one long frame in the jumps (31.6) and the heap (25.1), and by the main thread in the resonator part (14.0) |
 
-So streaming a city of this size is fast enough. The GPU is close to its limit of 14 ms, so new art must replace something and not only add to it. The game needs most of its time on the main thread when much trash moves.
+So the whole game in the streamed city is faster than version 0.45.0 in the small one. The main thread needs the most time when much trash breaks at once: the resonator part breaks 4,600 items in half a minute.
 
 ## The streamed Portland
 
-[One continuous Portland](design/continuous-portland.md) of 190 km² is in progress. It has the real streets, ground, rivers, bridges and houses from [the map data](../map/portland/README.md). Players cannot reach it yet. `tools/direct build/shots portland ...` with `METRO=1` plays it, or the game with `-- --metro`.
+Portland is [one continuous city](design/continuous-portland.md) of 190 km², with the real streets, ground, rivers, bridges and houses from [the map data](../map/portland/README.md). `tools/bake-city` makes it in `game/city` (about 1 GB, one minute), and each package has it. `tools/import` runs that when the map data or the bake scripts change.
 
-`tools/stream-city` bakes it into `build/city` (about 940 MB, one minute) and drives through it without the game on top. `tools/stream-city drive,push shot:8` runs only two parts and saves a picture of the first after 8 seconds.
+`tools/stream-city` drives through it without the game on top. `tools/stream-city drive,push shot:8` runs only two parts and saves a picture of the first after 8 seconds.
 
 - `tools/map/bake.py` and `tools/map/blocks.py` make the chunks, the trash, the districts, the roads for trucks and the far city from the map data. The bake fails if one chunk has more than 14,000 items, 120,000 triangles, or too many bytes.
 - `game/scripts/world/metro/city_stream.gd` streams it. One thread reads and prepares. The main thread adds and removes in small jobs until 1 ms of the frame is used.
@@ -72,7 +73,7 @@ CI runs `tools/stream-city --check`. It has no GPU, so it checks the size of the
 
 ## Memory and collapse profiling
 
-The benchmark samples opening, normal salvage, a forced collapse, the restored cherry walk and the river. The collapse uses four waves of up to twelve nearby targets, spaced 350 ms apart, followed by three seconds of settling. It exercises the real damage, rigid body, collection and rendering paths. Secondary impacts can break additional items. Compare runs with similar activity counts because the autopilot and falling debris vary with timing.
+The benchmark samples opening, normal salvage, a forced collapse, the restored park and the river. The collapse uses four waves of up to twelve nearby targets, spaced 350 ms apart, followed by three seconds of settling. It exercises the real damage, rigid body, collection and rendering paths. Secondary impacts can break additional items. Compare runs with similar activity counts because the autopilot and falling debris vary with timing.
 
 - `frames.csv` records each interval in milliseconds, Godot static memory in bytes, Linux resident memory in KiB, engine object count and cumulative bundle models created. Each scene starts at frame zero. A value of −1 marks an unavailable memory counter. Release builds typically lack the static memory counter. Use the Docker editor run to inspect it.
 - `MEMORY` in the log reports peaks, largest positive changes between samples, the worst frame index and maximum simultaneous awake bodies and shard effects. Match that index to the CSV before attributing a slow frame to memory pressure. Heap and resident memory are net observations. Short-lived allocations can be freed between samples. GPU memory and individual allocator calls are outside these counters.

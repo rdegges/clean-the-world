@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
 from robots import YELLOW, AMBER, DARK, GUN, OCHRE, bolts, hazard, piston
 from trash_large import cab, lerp
+from fits import fit
 
 W = 2.3                          # m wide, without the wheels
 WHEELS = {"FL": (-.98, 2.05), "FR": (.98, 2.05), "BL": (-.98, -1.55), "BR": (.98, -1.55)}
@@ -142,6 +143,42 @@ def truck():
     return m
 
 
+def fit_truck():
+    """One new part for each rank of a Fleet upgrade, see fits.py."""
+    m = Model("fit_truck")
+    m.part("Bed", HINGE)
+    woods = [rgb("#8a6a44"), rgb("#4f88a5"), rgb("#c3b795"), rgb("#8c3b2c")]
+    for i in range(8):           # boards that make the bed wider at its top, one pair after the other
+        y = .60 - i * .45
+        fit(m, "f_bed", i + 1, "Bed")
+        for s in (-1, 1):
+            m.box((.05, .41, .34), (s * 1.32, y, 2.10), (0, s * 14, 0), "wood" if i % 4 == 0 else "paint", woods[i % 4], bevel=.012, cuts=1, dent=.012)
+            m.beam((s * 1.20, y, 1.62), (s * 1.31, y, 2.06), .06, .05, "steel", GUN)
+            bolts(m, [(s * 1.36, y + d, 2.18) for d in (-.13, .13)], .022, "x")
+    for i in range(6):           # polished pipes along the nose
+        fit(m, "f_motor", i + 1, "Body")
+        for s in (-1, 1):
+            y = 2.86 + i * .13
+            m.tube([(s * .84, y, 1.56), (s * 1.02, y - .02, 1.50), (s * 1.06, y - .12, 1.24), (s * 1.06, 2.70 - i * .02, 1.16 - i * .012)], .042, "steel", (.95, .82, .60), 8, True)
+            m.cyl(.055, .04, (s * .87, y, 1.56), axis="x", color=(.93, .93, .95), seg=10, gloss=.4)
+    for i in range(5):           # shovels between the wheels
+        fit(m, "f_scoop", i + 1, "Body")
+        for s in (-1, 1):
+            y = .74 - i * .34
+            m.box((.05, .30, .42), (s * 1.30, y, .44), (0, -s * 32, s * 14), "paint", YELLOW if i % 2 == 0 else DARK, bevel=.01, cuts=1, dent=.01)
+            m.beam((s * .70, y, .82), (s * 1.24, y, .52), .05, .05, "steel", GUN)
+            m.box((.06, .30, .04), (s * 1.42, y, .24), (0, -s * 32, s * 14), color=(.8, .8, .82))
+    fit(m, "f_plow", 1, "Body")
+    for s in (-1, 1):
+        piston(m, (s * .62, 3.45, 1.02), (s * .66, 4.02, .66), .055)
+    fit(m, "f_plow", 2, "Body")
+    for s in (-1, 1):
+        m.cyl(.09, .05, (s * .82, 2.30, 2.80), color=DARK, seg=12)
+        m.lathe([(.075, 0), (.07, .11), (.03, .15)], (s * .82, 2.30, 2.82), mat="plastic", color=AMBER, seg=12, emit=.8)
+    m.export_opts = dict(ground=False, ao_dist=.12, rays=12, ao_floor=.45)
+    return m
+
+
 def truck_bay():
     """A slab with stripes, low enough to walk over, and a sign at its front end."""
     m = Model("truck_bay")
@@ -162,4 +199,4 @@ def truck_bay():
 
 
 if __name__ == "__main__":
-    main({"truck": truck, "truck_bay": truck_bay}, "game/assets/models/robots")
+    main({"truck": truck, "truck_bay": truck_bay, "fit_truck": fit_truck}, "game/assets/models/robots")

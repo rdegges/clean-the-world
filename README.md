@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.45).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.46).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -84,17 +84,21 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 To call your bots, aim at a piece of trash and hold the survey button. Breaker and Picker Bots run there and work on it, and on what lies around it, for 20 seconds. A marker shows the place.
 
-The map shows the city you are in: its districts, how much trash is left and where, and the scrap you left behind. The other cities are on the world map, one button further.
+Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
+
+**The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
+
+The map shows the city you are in: its districts, how much trash is left and where, the truck, and the scrap you left behind. The other cities are on the world map, one button further.
 
 The compass at the top of the view shows the districts too. Each is a ring that fills as you clear it, and becomes a leaf when it is restored. The one you look at has its name and distance.
 
-When all five districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores, Chips and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
+When all districts of Portland are restored, the world map offers a second shift: the city buried again in new piles, tougher and worth more. You keep your upgrades, Cores, Chips and journal. The restored city stays as it is, and you can go back to it at any time. More shifts follow, each one tougher. Each replaces the finished shift before it, but never the city you restored first.
 
 The journal in the pause menu keeps what you found: memories, time capsules, animals that returned and every kind of trash broken so far.
 
 Animals run from a moving robot. Stand still in a healed place, and one may come to you. Press Interact to greet it. The journal notes where you first met each kind. Stay a little longer, and a songbird may land on your hopper.
 
-![The map of Portland: rust-coloured trash with contour lines, one green restored district, and the progress of the others](docs/img/map.jpg)
+![The map of Portland: its streets and river, the districts, and the places to clear in orange](docs/img/map.jpg)
 
 With a controller, *Aim help* slows the right stick over small things, and a punch steps up to a piece just out of reach. You can switch it off in Settings.
 
@@ -150,6 +154,7 @@ Two people can clean one city together on the same screen. Select **Split screen
 - Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
 - If a controller disconnects, the game pauses. Reconnect it, or press A on another one to take over.
 - In co-op, controllers aim with the right stick. The game cannot tell whose trackpad moved the mouse, so trackpad motion turns the keyboard player's camera, or nothing if both players use controllers.
+- Stay within 300 m of each other. Fast travel takes both of you along, and the truck has a second seat.
 - The game draws the city twice. If it is slow, set Graphics lower.
 
 ## Develop
@@ -157,7 +162,7 @@ Two people can clean one city together on the same screen. Select **Split screen
 Everything runs in a container, so you need only Docker or Podman and Python 3. The first command builds the image.
 
 ```sh
-tools/import                       # import assets, show script errors
+tools/import                       # bake Portland from its map data, import assets, show script errors
 tools/smoke                        # end-to-end check, no display needed
 tools/export "Linux x86_64"        # package into build/dist (no argument: every platform)
 tools/direct build/shots portland wait:2 shot:start   # scripted run with screenshots

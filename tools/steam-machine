@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+tools/bake-city
 "${RUN[@]}" bash -ec '
   mkdir -p build/dist
   stage=$(mktemp -d "$PWD"/build/steam.XXXXXX)

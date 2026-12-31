@@ -30,12 +30,13 @@ add new robots.
 
 ## The streamed Portland
 
-`game/scripts/world/metro/` holds one Portland of 14.8 by 12.8 km. It is still in progress, and only `-- --metro` loads it. `MetroWorld`, `MetroTrash` and
-the others extend the classes of the small cities and replace what cannot hold a whole city in memory.
+`game/scripts/world/metro/` holds Portland, 14.8 by 12.8 km. `MetroWorld`, `MetroTrash` and the others extend the classes of a small city and replace what
+cannot hold a whole city in memory. The first, small Portland is still there for tests: `tools/smoke` plays in it, and `-- --classic` starts it.
 
-* `CityStream` loads chunks of 128 m from `build/city`. Trash comes in patches of 32 m. Only the patches near a player have items in `MetroTrash`.
+* `CityStream` loads chunks of 128 m from `game/city`. Trash comes in patches of 32 m. Only the patches near a player have items in `MetroTrash`.
 * What the player changed is in `CityStream.states`: for each chunk the fields that are clean, the pieces that are gone and the pieces that moved.
   `MetroSave` writes them to a file beside the save. A piece has the same number in every run, so a new bake must not renumber the pieces.
+  `Game.SAVE_VERSION` 2 began with this city. From now on, each change of the format has to read what is on the disk.
 * Healing is kept in squares of 16 m for the whole city. A district is restored when 90 % of the trash in its heart is gone.
 * `Truck` is a depot on wheels: it takes scrap from robots and bots beside it, charges them, and tips at its bay. `TruckPilot` drives it along the baked roads.
 * A bridge has ground below it. Ask `TrashField.floor_below(x, z, y)` when the height of the asker matters. `height_at()` uses the nearest player.

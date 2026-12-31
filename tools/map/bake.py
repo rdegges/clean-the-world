@@ -244,6 +244,21 @@ def drawn_map():
     return np.where(deck, 3, out).astype("u1")
 
 
+def dashes():
+    """The yellow line in the middle of the main streets, as corners of its pieces, for each chunk."""
+    out = {}
+    for _, t, r in pdx.load("streets"):
+        if t["highway"] in MAIN and not t["highway"].startswith("motorway") and not t.get("bridge") and t.get("oneway") != "yes":
+            p = r[0][1]
+            at = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+            for s in np.arange(4., at[-1] - 5, 7.):
+                a, b = (np.array([np.interp(v, at, p[:, k]) for k in (0, 1)]) for v in (s, s + 2.6))
+                d = (b - a) / max(np.hypot(*(b - a)), .1) * .085
+                o = np.array((-d[1], d[0]))
+                out.setdefault((int(a[0] // CHUNK), int(a[1] // CHUNK)), []).append(np.array([a - o, b - o, b + o, a + o]))
+    return out
+
+
 def fine_height(x0, z0, w, h, step=1.):
     """Smooth heights from the values each 8 m."""
     gx, gz = np.meshgrid(x0 + np.arange(w) * step, z0 + np.arange(h) * step)
@@ -485,12 +500,14 @@ def building(i, t, ring):
     h = min(h, 170.)
     wall = WOOD if kind in HOME | SMALL else CONCRETE if kind in WORK or h > 45 else [BRICK, BRICK, PLASTER, CONCRETE][r.integers(4)]
     color = np.array(PAINT[r.integers(len(PAINT))]) if wall in (WOOD, PLASTER) else np.array([190, 178, 168]) * r.uniform(.75, 1.1)
-    return p, max(1, round((h - .4) / 3.2)) if kind not in SMALL | {"storage_tank"} else 0, h, wall, color.clip(0, 255), gable and len(p) == 4
+    # What the front looks like: a home, a shop below and flats or offices above, a tower with bands of glass, a hall with gates, or nothing.
+    look = "bare" if kind in SMALL | {"storage_tank"} or area < 30 else "home" if kind in HOME else "tower" if h > 45 else "hall" if kind in WORK else "shop"
+    return p, max(1, round((h - .4) / 3.2)) if look != "bare" else 0, h, wall, color.clip(0, 255), gable and len(p) == 4, look, int(i[1:]) % 1_000_000_007
 
 
 def add_house(s, b, x0, z0, mark):
     """mark is None for the near ring, or the alpha of the quarter for the merged forms."""
-    p, floors, h, wall, color, gable = b
+    p, floors, h, wall, color, gable, look, name = b
     g = pdx.height(p[:, 0], p[:, 1])
     low, base = float(g.min()) - 1.5, float(g.max())
     top = base + h
@@ -538,22 +555,134 @@ def add_house(s, b, x0, z0, mark):
             s.quads([f], (0, 1, 0), roof, skin)
     if not near or not floors:
         return
-    step = 3.0
+    front(s, q, e, long, n, n3, base, top, h, floors, wall, color, gable, look, seed(8, name))
+
+
+GLASS, DARK, TRIM = (70, 80, 90, 180), (52, 50, 48, 235), (225, 220, 210, 255)
+SIGNS = [(196, 70, 52), (52, 108, 122), (212, 158, 62), (70, 104, 70), (150, 74, 96), (74, 84, 130)]
+METAL, CLOTH = 2, 10
+
+
+def front(s, q, e, long, n, n3, base, top, h, floors, wall, color, gable, look, r):
+    """The windows, doors, shops and edges of the walls, and what stands on the roof."""
+    lit = [code(3)[0], .75 + .24 * .29]          # lights up when the place is healed, see kit.py
+    trim = (*(color * .55 + 100).clip(0, 255), 250) if look == "shop" else TRIM
+    first = 4.3 if look == "shop" and h > 6.5 and floors > 1 else 0.       # height of the shops
+    street = int(np.argmax(long))
     for k in np.flatnonzero(long > 2.4):
-        count = int(long[k] / step)
-        if not count:
-            continue
-        shown = min(floors, max(1, int((h - .3) / 3.2)))
-        a, f = (v.ravel().astype(float) for v in np.meshgrid((np.arange(count) + .5) * long[k] / count, np.arange(shown)))
-        y = base + f * 3.2 + .9
         d, o = e[k] / long[k], n[k]
-        pt = lambda a, y, out: np.stack([q[k][0] + d[0] * a + o[0] * out, y, q[k][1] + d[1] * a + o[1] * out], -1)
-        rect = lambda a0, a1, y0, y1, out: np.stack([pt(a1, y0, out), pt(a1, y1, out), pt(a0, y1, out), pt(a0, y0, out)], 1)
-        s.quads(rect(a - .55, a + .55, y, y + 1.45, .02), n3[k], (70, 80, 90, 180), code(2, .9))
-        low4 = f < 5
-        a, y = a[low4], y[low4]
-        for a0, a1, y0, y1 in ((-.7, -.55, -.1, 1.55), (.55, .7, -.1, 1.55), (-.55, .55, 1.45, 1.6), (-.65, .65, -.2, 0)):
-            s.quads(rect(a + a0, a + a1, y + y0, y + y1, .08), n3[k], (225, 220, 210, 255), code(0))
+        pt = lambda a, y, out: np.stack(np.broadcast_arrays(q[k][0] + d[0] * a + o[0] * out, y, q[k][1] + d[1] * a + o[1] * out), -1)
+        rect = lambda a0, a1, y0, y1, out: np.stack([pt(a1, y0, out), pt(a1, y1, out), pt(a0, y1, out), pt(a0, y0, out)], -2)
+
+        def box(a0, a1, y0, y1, out, tint, skin, under=False):
+            """Something that sticks out of the wall: its front, its top, its ends, and what one sees from below."""
+            a0, a1, y0, y1 = (np.asarray(v, float) for v in (a0, a1, y0, y1))
+            s.quads(rect(a0, a1, y0, y1, out), n3[k], tint, skin)
+            s.quads(np.stack([pt(a1, y1, out), pt(a1, y1, 0.), pt(a0, y1, 0.), pt(a0, y1, out)], -2), (0, 1, 0), tint, skin)
+            if under:
+                s.quads(np.stack([pt(a0, y0, out), pt(a0, y0, 0.), pt(a1, y0, 0.), pt(a1, y0, out)], -2), (0, -1, 0), tint, skin)
+            side = np.array([d[0], 0, d[1]])
+            s.quads(np.stack([pt(a1, y0, 0.), pt(a1, y1, 0.), pt(a1, y1, out), pt(a1, y0, out)], -2), side, tint, skin)
+            s.quads(np.stack([pt(a0, y0, out), pt(a0, y1, out), pt(a0, y1, 0.), pt(a0, y0, 0.)], -2), -side, tint, skin)
+
+        def panes(a, y, w, t, frame=True):
+            some = r.random(len(a)) < .3
+            for on, tint, skin in ((~some, GLASS, code(2, .9)), (some, (255, 214, 150, 200), lit)):
+                if on.any():
+                    s.quads(rect(a[on] - w / 2, a[on] + w / 2, y[on], y[on] + t, .02), n3[k], tint, skin)
+            if frame and len(a):
+                w /= 2
+                for a0, a1, y0, y1 in ((-w - .15, -w, -.1, t + .1), (w, w + .15, -.1, t + .1), (-w, w, t, t + .15), (-w - .1, w + .1, -.2, 0)):
+                    s.quads(rect(a + a0, a + a1, y + y0, y + y1, .08), n3[k], trim, code(0))
+
+        wide = long[k]
+        if look == "tower":
+            y = base + 5 + np.arange(int((h - 6) / 3.6)) * 3.6
+            s.quads(rect(0 * y + .8, 0 * y + wide - .8, y, y + 2.1, .03), n3[k], (62, 84, 96, 200), code(2, .95))
+            box(0 * y[::4] + .4, 0 * y[::4] + wide - .4, y[::4] - .5, y[::4] - .1, .25, trim, code(5), True)
+            posts = np.arange(.8, wide, max(3.2, wide / 12))
+            s.quads(rect(posts, posts + .3, 0 * posts + base + 4.4, 0 * posts + top - .6, .12), n3[k], (*(color * .8), 240), code(5))
+        elif look == "hall":
+            high = np.arange(3., wide - 2, 5.)
+            if h > 4:
+                panes(high, 0 * high + top - 1.9, 2.6, 1.1, False)
+            gates = np.arange(5., wide - 4, 11.) if wide > 12 else np.zeros(0)
+            if len(gates):
+                y = 0 * gates + base
+                s.quads(rect(gates - 1.8, gates + 1.8, y - .4, y + min(3.4, h - .5), .03), n3[k], (150, 152, 150, 235), code(METAL, .3))
+                box(gates - 2, gates + 2, y + min(3.4, h - .5), y + min(3.4, h - .5) + .25, .5, DARK, code(METAL), True)
+        else:
+            count = int(wide / 3.)
+            shown = min(floors, max(1, int((h - .3 - max(0, first - 3.2)) / 3.2)))
+            low = 1 if first else 0
+            if count and shown > low:
+                a, f = (v.ravel().astype(float) for v in np.meshgrid((np.arange(count) + .5) * wide / count, np.arange(low, shown)))
+                door = (look == "home") & (k == street) & (f == 0) & (np.abs(a - (count // 2 + .5) * wide / count) < .1)
+                y = base + f * 3.2 + .9 + max(0, first - 3.2)
+                keep = ~door & (y + 1.7 < top)
+                panes(a[keep & (f < 6)], y[keep & (f < 6)], 1.1, 1.5)
+                panes(a[keep & (f >= 6)], y[keep & (f >= 6)], 1.1, 1.5, False)
+                for x in a[door]:
+                    s.quads(rect(x - .5, x + .5, base - .2, base + 2.1, .04), n3[k], (*SIGNS[r.integers(6)], 235), code(0, .3))
+                    box(x - 1.3, x + 1.3, base + 2.4, base + 2.6, 1.3, DARK, code(6), True)
+                    box(x - 1.2, x + 1.2, base - 1.2, base + .05, 1.4, (150, 146, 140, 235), code(5))
+                    for post in (-1.2, 1.1):
+                        s.quads(rect(x + post, x + post + .12, base, base + 2.4, 1.25), n3[k], TRIM, code(0))
+            if first and wide > 5:
+                bays = max(1, int(wide / 4.6))
+                a = (np.arange(bays) + .5) * wide / bays
+                w = wide / bays * .8
+                y = 0 * a + base
+                panes(a, y + .55, w, 2.5)
+                s.quads(rect(a - w / 2, a + w / 2, y - .5, y + .5, .05), n3[k], (*(color * .45), 235), code(8))
+                gate = r.random(bays) < .4
+                s.quads(rect(a[gate] - .55, a[gate] + .55, y[gate] - .2, y[gate] + 2.4, .1), n3[k], DARK, code(8, .3))
+                for x in a[r.random(bays) < .5]:              # an awning
+                    tint = (*SIGNS[r.integers(6)], 240)
+                    f = np.array([pt(x + w / 2, base + 2.7, 1.3), pt(x + w / 2, base + 3.35, .02), pt(x - w / 2, base + 3.35, .02), pt(x - w / 2, base + 2.7, 1.3)])
+                    up = np.array([o[0] * .45, .89, o[1] * .45])
+                    s.quads([f], up, tint, code(CLOTH))
+                    s.quads([f[::-1] - (0, .03, 0)], -up, tint, code(CLOTH))
+                box(0., wide, base + 3.5, base + 3.95, .22, trim, code(5), True)
+        if not gable and h > 4 and look != "hall":
+            box(-.2, wide + .2, top - .45, top + .1, .3, trim, code(5), True)
+        if not gable and h > 4:                                  # the edge of the roof stands up
+            s.quads(rect(0., wide, top, top + .7, 0.), n3[k], (*color, 235), code(wall))
+            s.quads(rect(0., wide, top, top + .7, -.3)[..., ::-1, :], -n3[k], (*(color * .7), 220), code(wall))
+            s.quads([[pt(wide, top + .7, 0.), pt(wide, top + .7, -.3), pt(0., top + .7, -.3), pt(0., top + .7, 0.)]], (0, 1, 0), trim, code(5))
+        elif gable and look == "home" and k == street:         # a chimney
+            c = q.mean(0) + d * long[k] * .28
+            stand(s, c, base + h - .5, (.5, 3.6, .5), d, (150, 92, 76, 235), code(7))
+    if gable or h < 4 or np.prod(np.ptp(q, axis=0)) < 150:
+        return
+    d = e[street] / long[street]
+    for _ in range(min(9, int(1 + np.prod(np.ptp(q, axis=0)) / 260))):          # what a flat roof carries: fans, hatches, a tank
+        c = q.min(0) + np.ptp(q, axis=0) * r.uniform(.12, .88, 2)
+        if inside(c, q, 2.2):
+            size = [(1.6, 1.3, 1.2), (1.1, .8, 1.1), (2.4, 2.3, 2.2), (.35, 1.8, .35)][r.integers(4)]
+            stand(s, c, top, size, d, (*(np.array((168, 168, 164)) * r.uniform(.7, 1.05)), 225), code(0))
+
+
+def stand(s, c, y, size, d, tint, skin):
+    """A box on a roof: half its width, its height and half its depth."""
+    a, b = np.array(d) * size[0], np.array((-d[1], d[0])) * size[2]
+    foot = [c - a - b, c + a - b, c + a + b, c - a + b]
+    for m in range(4):
+        u, v = foot[m], foot[(m + 1) % 4]
+        out = (u + v) / 2 - c
+        s.quads([[(v[0], y, v[1]), (v[0], y + size[1], v[1]), (u[0], y + size[1], u[1]), (u[0], y, u[1])]], np.array((out[0], 0, out[1])) / np.hypot(*out), tint, skin)
+    s.quads([[(p[0], y + size[1], p[1]) for p in foot]], (0, 1, 0), tint, skin)
+
+
+def inside(c, q, room):
+    """Is this place on the roof, and this far from its edge?"""
+    b = np.roll(q, -1, 0)
+    side = (q[:, 1] > c[1]) != (b[:, 1] > c[1])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        hits = side & (c[0] < (b[:, 0] - q[:, 0]) * (c[1] - q[:, 1]) / (b[:, 1] - q[:, 1]) + q[:, 0])
+    d = b - q
+    t = (((c - q) * d).sum(1) / (d * d).sum(1).clip(1e-6)).clip(0, 1)
+    return hits.sum() % 2 == 1 and np.hypot(*(q + d * t[:, None] - c).T).min() > room
 
 
 # ---- blocks ------------------------------------------------------------------------------------------------------------------
@@ -627,6 +756,14 @@ def chunk(i, j):
         shape.add(deck_shape(*n, x0, z0, False), (0, 0, 0))
         walls.add(deck_shape(*n, x0, z0, True), (0, 0, 0))
     plants = trees(i, j, off)
+    for p in DASHES.get((i, j), []):
+        p = p - (x0, z0)
+        u, v = p.astype(int).clip(0, 127).T
+        if (kind[v, u] == ASPHALT).all():
+            a, b = p.clip(0, 127.99).astype(int).T
+            fx, fz = (p.clip(0, 127.99) - np.stack([a, b], 1)).T
+            y = (ground[b, a] * (1 - fx) + ground[b, a + 1] * fx) * (1 - fz) + (ground[b + 1, a] * (1 - fx) + ground[b + 1, a + 1] * fx) * fz
+            shape.quads([np.stack([p[:, 0], y + .035, p[:, 1]], 1)], (0, 1, 0), (198, 160, 64, 235), code(0))
     hy = lambda x, z: float(ground[min(128, int(z + .5)), min(128, int(x + .5))])
     names, gone, wrecks, items = [], [], {}, 0
     left, zones, hearts, tiers = [], [], [], []
@@ -813,7 +950,7 @@ def work(job):
 
 
 def main():
-    global SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
+    global DASHES, SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
     from multiprocessing import get_context
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -829,6 +966,7 @@ def main():
                 m = b[0].mean(0)
                 HOUSES.setdefault((int(m[0] // CHUNK), int(m[1] // CHUNK)), []).append(b)
     shade = Image.new("L", (W // 2, H // 2), 0)      # below a deck, where no tree fits
+    DASHES = dashes()
     decks = bridges()
     SPANS = [np.concatenate(v) for v in zip(*[(p[:-1], p[1:], np.stack([y[:-1], y[1:]], 1), np.full(len(p) - 1, w / 2)) for p, y, w in decks])]
     lanes = Image.fromarray(LANES)
