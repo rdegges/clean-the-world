@@ -20,6 +20,6 @@ void vertex() {
 void fragment() {
 	vec4 a = texture(surf_albedo, vec3(v_p.xz * .55, v_layer));
 	float n = vnoise(v_p.xz * 3.1) * .7 + vnoise(v_p.xz * 9.7) * .6;
-	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (.35 + n) * (.5 + a.g);
+	ALBEDO = pow(COLOR.rgb * (.75 + .4 * vnoise(v_p.xz * .7)), vec3(2.2)) * (.35 + n) * (.5 + a.g);
 	ROUGHNESS = .9;
 }
