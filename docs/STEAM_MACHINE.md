@@ -23,6 +23,25 @@ For each part, `route.json` and the `ROUTE` lines in the log have:
 
 On the device, run it from the extracted package as in the steps above. Results from another computer do not count towards the target.
 
+## Measure a commit on a Steam Machine
+
+`tools/bench-steam-machine [ssh host] [parts]` does the whole run over SSH. It builds the package and copies it to its own folder on the machine. It replays the route once with cold caches and three times with warm caches. Then it writes one file to `bench/results/`, prints a table with the worst warm runs, and lists each limit that a part missed.
+
+- The machine must be awake and in Game Mode. `tools/steam-machine-idle` looks for a running game or a waiting deploy first. If somebody starts a game during the run, the benchmark stops at once.
+- It does not touch the installed game, its saves or its settings. It deletes its folder at the end.
+- `RUNS="cold"` makes one run. `GRAY=1` measures the gray city below. That city stays in `~/ctw-bench` for the next run, so delete this folder when you are done.
+- `tools/bench_table.py <folder> <result> <older result>` shows an older result beside the new one.
+
+Results of December 31, 2026, SteamOS 3.9.10, 1080p Ultra, worst of three warm runs in milliseconds. The long drive ran once, with cold caches:
+
+| City | 99 % of frames | Longest frame | GPU 99 % | Main thread 99 % | Frames above 16.67 | Limits |
+|---|---|---|---|---|---|---|
+| The gray city, eight parts | 14.4 | 15.7 | 13.8 | 4.2 | 0 | all met |
+| The gray city, long drive | 13.6 | 20.3 | 13.3 | 3.6 | 3 of 101,455 | all met |
+| The game, version 0.45.0 | 19.1 | 32.3 | 13.9 | 16.9 | 1 to 42 in each part | missed in the jumps and the push. One long frame in each part |
+
+So streaming a city of this size is fast enough. The GPU is close to its limit of 14 ms, so new art must replace something and not only add to it. The game needs most of its time on the main thread when much trash moves.
+
 ## The gray city
 
 The [plan for one continuous Portland](design/continuous-portland.md) needs a streamed city of 190 km². The gray city tests that before anybody builds art for it. It has the real streets, ground, rivers, bridges and houses of Portland from [the map data](../map/portland/README.md), as plain shapes without art. The game's own trash models lie on it in the planned counts. Players cannot reach it.

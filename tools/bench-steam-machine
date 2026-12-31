@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Measure this commit on a Steam Machine: tools/bench-steam-machine [ssh host] [route part,part]
+# RUNS="cold warm1" makes fewer runs. With GRAY=1 it measures the gray city of tools/gray-city instead of the game.
+# Builds the package, copies it to a folder of its own there, replays the benchmark route once with cold and three times with warm caches,
+# brings the results to build/bench/, and deletes the folder. It touches no installed game, save or setting. The machine must be awake and in Game Mode.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+host=${1:-steammachine}; parts=${2:-}
+sha=$(git rev-parse --short=10 HEAD); [ -z "$(git status --porcelain -- game tools)" ] || sha=$sha-changed
+S=(ssh -o ConnectTimeout=10 "$host")
+tools/steam-machine-idle "$host" || { echo "$host is in use, or asleep. Nothing was done." >&2; exit 3; }
+[ -n "${CTW_KEEP_BUILD:-}" ] && [ -s build/dist/steam-machine.tar.gz ] || tools/steam-machine
+name=$sha; [ -z "${GRAY:-}" ] || name=$sha-gray
+[ -z "${GRAY:-}" ] || [ -s build/gray/city.json ] || tools/run python3 tools/map/bake.py build/gray
+out=build/bench/$name; rm -rf "$out"; mkdir -p "$out"
+dir="ctw-bench/$sha"
+tools/steam-machine-idle "$host" || { echo "Somebody uses $host now. Nothing was copied." >&2; exit 3; }
+trap '"${S[@]}" "rm -rf ~/$dir; rmdir ~/ctw-bench 2>/dev/null" || true' EXIT
+"${S[@]}" "rm -rf ~/$dir; mkdir -p ~/$dir"
+"${S[@]}" "tar -xzf - -C ~/$dir" < build/dist/steam-machine.tar.gz
+# The gray city is large, so it stays there between runs until it changes. Remove ~/ctw-bench at the end.
+if [ -n "${GRAY:-}" ]; then
+  sum=$(sha256sum build/gray/city.json | cut -c1-16)
+  "${S[@]}" "test -e ~/ctw-bench/gray/$sum" || { tar -cf - -C build gray | "${S[@]}" "rm -rf ~/ctw-bench/gray; tar -xf - -C ~/ctw-bench && touch ~/ctw-bench/gray/$sum"; }
+  "${S[@]}" "ln -s ../gray ~/$dir/gray"
+fi
+"${S[@]}" bash -s -- "$dir" "'$parts'" "'${RUNS:-cold warm1 warm2 warm3}'" <<'REMOTE' | tee "$out/log.txt"
+set -eu
+cd ~/"$1"
+# The session of Game Mode has the display. Steam runs in it, so take the variables from there.
+pid=$(pgrep -o -x steam) || { echo "Steam does not run" >&2; exit 1; }
+while IFS= read -r -d '' v; do
+  case $v in DISPLAY=*|XAUTHORITY=*|XDG_RUNTIME_DIR=*|DBUS_SESSION_BUS_ADDRESS=*|GAMESCOPE*|WAYLAND_DISPLAY=*) export "${v?}";; esac
+done < "/proc/$pid/environ"
+# Steam itself is on :0 with the size of the television. Games are on :1, which has the size of a game: 1080p.
+export DISPLAY=:1
+. /etc/os-release
+card=$(dirname "$(ls /sys/class/drm/card*/device/mem_info_vram_used | xargs ls -S | head -1)")
+{ echo "os=$PRETTY_NAME $VERSION_ID ${BUILD_ID:-}"; echo "kernel=$(uname -r)"; echo "governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+  echo "gpu_power=$(cat "$card/power_dpm_force_performance_level")"; echo "vram_total=$(cat "$card/mem_info_vram_total")"; } | tee machine.txt
+export XDG_STATE_HOME=$PWD/state
+result=state/clean-the-world/benchmark/route.json
+measure() {
+  if [ -d gray ]; then
+    mkdir -p "$(dirname $result)"
+    XDG_DATA_HOME=$PWD/state/data XDG_CONFIG_HOME=$PWD/state/config XDG_CACHE_HOME=$PWD/state/cache ./clean-the-world/clean-the-world.x86_64 \
+      --resolution 1920x1080 --rendering-driver vulkan --disable-vsync -- --gray "$PWD/$(dirname $result)" "$PWD/gray" "$1"
+  else
+    ./clean-the-world/benchmark route "$1"
+  fi
+}
+# Somebody who starts a game or another build has priority: this run then stops at once and leaves the machine to them.
+games() { for p in $(pgrep -f 'clean-the-world'); do e=$(readlink "/proc/$p/exe") || continue; case $e in */clean-the-world.bin|*/clean-the-world.x86_64) echo "$p $e";; esac; done; }
+ours() { games | grep -F " $PWD/" | cut -d' ' -f1; }
+taken() { pgrep -f 'reaper SteamLaunch' >/dev/null || games | grep -qvF " $PWD/"; }
+trap 'ours | xargs -r kill 2>/dev/null' EXIT
+for run in $3; do
+  echo "RUN $run"
+  most=0; rm -f $result; measure "$2" > "$run.log" 2>&1 & job=$!
+  while kill -0 $job 2>/dev/null; do v=$(cat "$card/mem_info_vram_used"); [ "$v" -gt $most ] && most=$v
+    if taken; then echo "Somebody uses the machine. The benchmark stops." >&2; exit 3; fi; sleep .5; done
+  wait $job || { tail -20 "$run.log"; exit 1; }
+  grep -E "^(BENCHMARK|ROUTE|GRAY)" "$run.log"
+  echo "$most" > "$run.vram"
+  cp $result "$run.json"
+done
+REMOTE
+"${S[@]}" "cd ~/$dir && tar -cf - machine.txt \$(ls | grep -E '^(cold|warm)')" | tar -xf - -C "$out"
+python3 tools/bench_table.py "$out" "bench/results/$name.json"

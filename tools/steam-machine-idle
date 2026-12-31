@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Succeeds only if nobody uses the Steam Machine: tools/steam-machine-idle [ssh host]
+# A running game, a focused app that is not the Steam menu, or a waiting deploy counts as use. It changes nothing there.
+ssh -o ConnectTimeout=10 "${1:-steammachine}" bash -s <<'REMOTE'
+if pgrep -f 'reaper SteamLaunch' >/dev/null; then echo "a game runs"; exit 3; fi
+if pgrep -f '[c]lean-the-world\.(bin|x86_64)' >/dev/null; then echo "a test of the game runs"; exit 3; fi
+if pgrep -f '[p]idwait .*clean-the-world' >/dev/null; then echo "a deploy waits"; exit 3; fi
+app=$(DISPLAY=:0 xprop -root GAMESCOPE_FOCUSED_APP 2>/dev/null | sed -n 's/.*= //p')
+case ${app:-769} in 0|769) echo idle;; *) echo "app $app has the focus"; exit 3;; esac
+REMOTE
