@@ -9,6 +9,8 @@ signal travel(city: String, shift: int)
 signal resume
 signal to_title
 
+const MAP_CREDIT := "Map data © OpenStreetMap contributors, Open Database License"
+
 var stack: Array[String] = []
 var world: CityWorld          ## the city that is loaded, for its map
 var _root: Control
@@ -133,6 +135,7 @@ func _show() -> void:
 		"confirm_new": _confirm_new()
 		"confirm_shift": _confirm_shift()
 		"controls": _controls()
+		"credits": _credits()
 		"coop": _coop()
 		"photo": _root.add_child(PhotoMode.new(world))
 	_foot = UiKit.label("", {"compound": CompoundScreen.SMALL, "settings": SettingsTabs.SMALL}.get(stack[-1], 22), UiKit.DIM, "Medium")
@@ -219,8 +222,10 @@ func _title() -> void:
 		open("coop"))
 	_btn(v, "Settings", func(): open("settings"))
 	_btn(v, "Controls", func(): open("controls"))
+	_btn(v, "Credits", func(): open("credits"))
 	_btn(v, "Quit", func(): get_tree().quit())
-	var ver := UiKit.label("v%s   Open source, MIT licence" % ProjectSettings.get_setting("application/config/version"), 20, UiKit.DIM, "Medium")
+	var ver := UiKit.label("v%s   Open source, MIT licence\n%s" % [ProjectSettings.get_setting("application/config/version"), MAP_CREDIT], 20, UiKit.DIM, "Medium")
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
 	_root.add_child(ver)
 
@@ -240,6 +245,21 @@ func _panel(title: String, w := 760.0) -> VBoxContainer:
 	l.add_theme_font_override("font", UiKit.spaced("SemiBold", 6))
 	v.add_child(l)
 	return v
+
+
+## The licence of the map data asks for its name on the title screen, and for the link.
+func _credits() -> void:
+	var v := _panel("CREDITS", 980)
+	for c in [["Clean the World", "Open source under the MIT licence."],
+			["Map", MAP_CREDIT + ".\nHeights of the ground: U.S. Geological Survey, 3D Elevation Program."],
+			["Engine", "Godot Engine, MIT licence."],
+			["Font", "Barlow Condensed, by The Barlow Project Authors, SIL Open Font License 1.1."]]:
+		v.add_child(UiKit.label(c[0], 26))
+		var l := UiKit.label(c[1], 24, UiKit.DIM, "Medium")
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	_btn(v, "Open openstreetmap.org/copyright", func(): OS.shell_open("https://www.openstreetmap.org/copyright"))
+	_btn(v, "Back", back)
 
 
 func _confirm_new() -> void:

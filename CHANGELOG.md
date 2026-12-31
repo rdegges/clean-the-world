@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The title screen has a Credits page. It names the map data of OpenStreetMap that a later, larger Portland will use.
 - `./benchmark route` in the Steam Machine package replays the same way through the city in every build and measures each frame. Play is not affected.
 - A court inside the bend of the conveyor, with a lit cabin, floodlights, strings of lamps, bales and a fence.
 
