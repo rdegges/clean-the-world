@@ -72,12 +72,14 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--repair-test"):
 		await _solar()
 		await _garden()
+		await _neighborhoods()
 		main.store()
 		MetroSave.finish()
 		_check("reload", Game.load_game())
 		await main._load_city("portland")
 		_check("solar survives a reload", main.world.school.job.on and main.world.school.lamps.visible)
 		_check("garden survives a reload", main.world.garden.job.on and main.world.garden.plants != null)
+		_neighborhood_reload(main.world)
 		main._drop_world()
 		await get_tree().process_frame
 		MetroSave.finish()
@@ -160,6 +162,7 @@ func _run() -> void:
 	await _cranes()
 	await _solar()
 	await _garden()
+	await _neighborhoods()
 
 	# Restore a district.
 	var z := _zone_of(spot)
@@ -200,6 +203,7 @@ func _run() -> void:
 	_check("the restored fountain survives reload", w.fountain.cleared == YardFountain.GOAL and w.fountain.visible)
 	_check("the solar array survives reload", w.school.job.on and w.school.lamps.visible and w.school.rows[0].visible)
 	_check("the planted garden survives reload", w.garden.job.on and w.garden.plants != null)
+	_neighborhood_reload(w)
 	_check("the truck still unlocks Fleet after loading", not Game.needs_truck("f_bed") and Game.rank("f_bed") == 1)
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	crane = w.cranes.all[0]
@@ -634,3 +638,56 @@ func _garden() -> void:
 	_check("planted beds", g.job.on and g.plants != null and g.plants.get_child_count() == 3)
 	_check("growth doubles only within 80 m", g.speed(centre + Vector2(80, 0)) == 2.0 and g.speed(centre + Vector2(81, 0)) == 1.0)
 	_check("solar stays on", w.school.job.on)
+
+
+func _neighborhoods() -> void:
+	var w: MetroWorld = main.world
+	var p: Player = main.player
+	for site: NeighborhoodJob in [w.pipe, w.bell, w.siding]:
+		var at := site.position
+		await _go(at.x, at.z)
+		_check(site.title + " stands on dry land", absf(w.stream.ground(at.x, at.z) - at.y) < .4 and not w.is_water(at.x, at.z))
+		for i in w.metro.near(at, 12):
+			w.metro.damage(i, 1e9, at, p)
+		await _until(_quiet)
+		p.position = at
+		if site == w.pipe:
+			site.work(p)
+			_check("follow the pipe in order", not site.job.has("opened"))
+			for offset in RiverPipe.POINTS:
+				p.position = at + offset
+				site.work(p)
+			_check("river water charges nearby robots", site.job.on and w.pipe.charges(at) and w.pipe.charges(p.position + Vector3.UP) and not w.pipe.charges(at + Vector3.RIGHT * 8))
+			var low: float = Game.stat.battery * .1
+			p.battery = low
+			p._power(.1, 0.0)
+			_check("the last valve charges and clears the partner warning below 30%", p.near_pad and p.battery > low and p.battery < Game.stat.battery * Player.LOW and not p.needs_charge())
+			p.battery = Game.stat.battery
+		elif site == w.bell:
+			w.bell.phase = PI / 2
+			site.work(p)
+			_check("catch misses away from center", not site.job.on)
+			site.work(p)
+			_check("the bell steadies after two misses", w.bell.aligned())
+			site.work(p)
+			_check("bell surveys once per ring", site.job.on and p.scan_left > 0 and site.offer(p).is_empty())
+		else:
+			p.hopper = PackedFloat32Array([0, 0, 2, 0, 0])
+			p.carried = 2
+			site.work(p)
+			_check("glass bay refuses metal", p.carried == 2 and site.job.delivered.is_empty())
+			p.position = at + PearlSiding.BAYS[0]
+			site.work(p)
+			site.work(p)
+			_check("metal bay takes one unit once", p.carried == 1 and p.hopper[2] == 1)
+			p.position = at + PearlSiding.BAYS[1]
+			p.hopper[3] = 1
+			p.carried += 1
+			site.work(p)
+			_check("both materials open the siding", site.job.on and w.siding.car.visible)
+			site.work(p)
+			_check("siding ships the remaining load", p.carried == 0 and p.hopper[2] == 0)
+
+
+func _neighborhood_reload(w: MetroWorld) -> void:
+	_check("pipe, bell and siding survive reload", w.pipe.charges(w.pipe.position) and w.pipe.water.visible and w.bell.job.on and w.siding.car.visible)

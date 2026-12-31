@@ -172,9 +172,17 @@ func _draw() -> void:
 		mark(self, "truck", at(world.truck.position.x, world.truck.position.z), 14)
 	for site in world.repairs:
 		var q := at(site.position.x, site.position.z)
+		if not Rect2(Vector2.ZERO, size).has_point(q):
+			continue
 		mark(self, site.icon if site.job.on else site.icon + "_off", q, 14)
 		if m > .15:
-			_text(q + Vector2(0, 38), site.status(), 20, UiKit.AMBER)
+			var label := q + Vector2(0, 42)
+			for zone in world.def.zones:
+				var offset := label - at(zone.pos.x, zone.pos.y)
+				if absf(offset.x) < 260 and absf(offset.y - 12) < 62:
+					label.y = q.y - 28 if q.y > 62 else q.y + 110
+					break
+			_text(label, site.status(), 20, UiKit.LIFE if site.job.on else UiKit.AMBER)
 	for c: Crane in world.cranes.known() if world.cranes else []:
 		var q := at(c.position.x, c.position.z)
 		mark(self, "crane" if c.own else "crane_off", q, 14)
@@ -313,11 +321,15 @@ static func legend(w: CityWorld) -> Control:
 	if Game.zones_restored(w.key) < w.def.zones.size():
 		rows.append(["trash", "Clear these places to restore a district" if w is MetroWorld else "Trash: brighter is deeper", 0])
 		rows.append(["goal", "Restored at %d%%" % int(Data.ZONE_RESTORE * 100), 0])
+	# Make room for co-op and late-game markers above the navigation buttons.
+	var compact := rows.size() > 10
+	if compact:
+		v.add_theme_constant_override("separation", 1)
 	for r in rows:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		var icon := Control.new()
-		icon.custom_minimum_size = Vector2(56, 38)
+		icon.custom_minimum_size = Vector2(56, 32 if compact else 38)
 		if r[0] == "trash":
 			icon.draw.connect(func():
 				for k in RUST.size():
@@ -327,7 +339,7 @@ static func legend(w: CityWorld) -> Control:
 		else:
 			icon.draw.connect(func(): mark(icon, r[0], Vector2(28, 19), r[2]))
 		row.add_child(icon)
-		row.add_child(UiKit.label(r[1], 24, UiKit.TEXT, "Medium"))
+		row.add_child(UiKit.label(r[1], 22 if compact else 24, UiKit.TEXT, "Medium"))
 		v.add_child(row)
 	return v
 
@@ -343,8 +355,8 @@ static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0)
 		"bundle":
 			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
-		"home", "pad", "truck", "crane", "crane_off", "solar", "solar_off", "sprout", "sprout_off":
-			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind in ["crane", "solar", "sprout"] else UiKit.AMBER
+		"home", "pad", "truck", "crane", "crane_off", "solar", "solar_off", "sprout", "sprout_off", "valve", "valve_off", "bell", "bell_off", "rail", "rail_off":
+			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind in ["crane", "solar", "sprout", "valve", "bell", "rail"] else UiKit.AMBER
 			on.draw_circle(c, r + 3, ink)
 			on.draw_arc(c, r + 3, 0, TAU, 40, col, 2, true)
 			on.draw_texture_rect(UiKit.icon(kind.trim_suffix("_off"), col), Rect2(c - Vector2.ONE * r * .8, Vector2.ONE * r * 1.6), false)

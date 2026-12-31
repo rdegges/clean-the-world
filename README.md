@@ -90,6 +90,14 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
 
+**Neighborhood jobs.** Follow the amber symbols on the Portland map. Clear scrap at each marker and use Interact on foot with your hands free. If a piece is hard to see, Interact marks it. The jobs are optional, and both players share progress. The journal keeps a story from each place.
+
+- **River pipe.** Follow the sign from valve to valve. Open all three to bring back the water and poppies. Stop anywhere along the pipe to charge.
+- **Old Town bell.** Catch the counterweight over the blue stripe. It steadies after two misses. Ring the repaired bell to survey at least 48 m around it. It takes six seconds to settle.
+- **Pearl siding.** Bring one unit each of metal and glass in your hopper. Sort them at the matching bays in either order. When the painted car rolls in, you can ship future loads straight to the compound.
+
+![River pipe, bell and siding before and after repairs](docs/img/neighborhood-jobs.jpg)
+
 **Community garden.** Look for a sprout east of the river. Clear the path between the four raised beds. Use Interact to send 4 compost bricks and 2 polymer bales from the compound, then plant the beds. Cleared ground within 80 m grows back twice as fast.
 
 | Empty beds | Planted garden |

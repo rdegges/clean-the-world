@@ -411,6 +411,8 @@ func _power(dt: float, moving: float) -> void:
 		for p in world.pads:
 			if position.distance_to(p) < PAD_R:
 				near_pad = true
+	if world.pipe and world.pipe.charges(position):
+		near_pad = true
 	if world.truck and world.truck.charges(position):
 		near_pad = true
 	if near_base or near_pad:
