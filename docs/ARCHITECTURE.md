@@ -353,13 +353,18 @@ Six steps. `CityWorld` and `Player` keep the real amounts; the pictures of steps
    the whole hopper after the Tipping Frame upgrade. An armful counts when it lands. Each landing is a beat
    (`player/press_rhythm.gd`): a press of punch on it makes the next armful faster and adds up to 15 % more scrap. While
    `Unloader.owns_punch()` is true, the punch button belongs to the beat; on a Relay Pad with trash in reach it stays a punch.
-   `Unloader.heat()` turns the chain of such presses into 0..1. The Reclaimer follows it with its fire, sparks and speed, and the light in the
+   `Unloader.heat()` turns the chain of such presses into 0..1. The Reclaimer follows it with its fire, coil and speed, and the light in the
    throat of the Drop-off machine too, because that machine hides the furnace from the plate. It never changes what a load pays.
 5. **Ride:** the Drop-off machine feeds the conveyor (`world/sort_belt.gd`). The machines beside it take their share, and the rest reaches the Reclaimer
    after `SortBelt.RIDE` seconds. `Compound.queued` counts all that is bound for the Reclaimer, `Compound.waiting()` only what has arrived.
 6. **Process:** `world/reclaimer.gd` runs the drums and the ram, and sends one bale per payout into the furnace.
    The watts count at once; the number appears when the bale burns. `Reclaimer.burned` then also sends sparks to the counter of each
    player within 30 m, from where the fire is in their own view, and they add up to a "+N W" beside it (`ui/watts_flow.gd`). Blocks do the same.
+
+   The Tesla coil lights from bottom to top as the bale travels down the chute. The same `burned` signal fires both arcs for bales
+   and blocks. Each payment extends the discharge up to 0.95 seconds. A perfect load also fires the coil at the last beat.
+
+![The Reclaimer before and during a six-watt payout](img/reclaimer.jpg)
 
 ### Recycling Compound
 
