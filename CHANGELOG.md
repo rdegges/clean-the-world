@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On Steam Machine, a second wireless Steam Controller can join split screen when Steam Input only supplies one virtual gamepad.
 - A gentle push on the stick now switches the prompts to controller buttons as soon as it moves the robot. If Steam supplies no gamepad in Game Mode, the first lesson explains how to reconnect the controller.
 
 ## [0.44.0] - 2026-12-31
