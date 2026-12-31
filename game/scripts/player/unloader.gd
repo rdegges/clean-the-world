@@ -75,11 +75,20 @@ func spot() -> Vector3:
 	var w := player.world
 	if on_plate():
 		return w.dropoff.to_global(Dropoff.MOUTH)
-	if player.near_pad:
+	var into := truck()
+	if into:
+		return into.mouth(player.position)
+	if player.near_pad and w.pads_unload:
 		for p in w.pads:
 			if player.position.distance_to(p) < 3.0:
 				return p + Vector3(0, .25, 0)
 	return Vector3.INF
+
+
+## The truck that this robot can load from where it stands.
+func truck() -> Truck:
+	var t := player.world.truck
+	return t if t and t.takes(player.position) and not on_plate() else null
 
 
 ## Seconds one armful takes now.
@@ -102,13 +111,13 @@ func owns_punch() -> bool:
 
 ## Relay Pads can have trash right beside them. There, punch hits what the player aims at, and there is no beat.
 func fights() -> bool:
-	return not player.near_base and player.aim_item >= 0
+	return not player.near_base and (player.aim_item >= 0 or truck() != null)
 
 
 func _process(dt: float) -> void:
 	var at := spot()
 	_guide_plate(dt, at)
-	var calm: bool = player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
+	var calm: bool = player.truck == null and player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	_listen(dt, at)
 	match mode:
@@ -145,7 +154,10 @@ func _listen(dt: float, at: Vector3) -> void:
 
 
 ## Only scrap delivered by a player counts, not the bots or the beat bonus.
-func _deliver(units: PackedFloat32Array) -> void:
+func _deliver(units: PackedFloat32Array, into: Truck = null) -> void:
+	if into:      # it is worth something once the truck has tipped it
+		into.add(units)
+		return
 	player.world.press_add_all(units)
 	Game.reward_first_haul(units)
 	_pay(units, rhythm.bonus())
@@ -235,12 +247,13 @@ func _armful(dt: float, at: Vector3) -> void:
 func _let_go(at: Vector3) -> void:
 	var w := player.world
 	var units := _units.duplicate()
-	var home: bool = player.near_base
+	var into := truck()
+	var home: bool = player.near_base and into == null
 	armful.units = units
 	flying.append(armful)
 	armful.fly(at, func(a: Armful):
 		flying.erase(a)
-		_deliver(units)
+		_deliver(units, into)
 		if fights():      # no beat, so nothing to keep the bonus going
 			rhythm.chain = 0
 		var near := player.position.distance_to(at) < 12
@@ -279,7 +292,7 @@ func _tip(dt: float, at: Vector3) -> void:
 		var part := _full * (want - _poured)
 		_poured = want
 		var units := player.take_from_hopper(part if want < .999 else player.carried)
-		_deliver(units)
+		_deliver(units, truck())
 		for m in 5:
 			_tipped[m] += units[m]
 		_due += dt * 70.0
@@ -289,7 +302,7 @@ func _tip(dt: float, at: Vector3) -> void:
 		while _due >= 1.0:
 			_due -= 1.0
 			var from := player.rig.hopper_mouth() + Vector3(randf_range(-.3, .3), 0, randf_range(-.2, .2)) * player.rig.size
-			player.world.toss(from, at + Vector3(randf_range(-.6, .6), 0, randf_range(-.2, .2)), _roll(), player.near_base, 25.0)
+			player.world.toss(from, at + Vector3(randf_range(-.6, .6), 0, randf_range(-.2, .2)), _roll(), player.near_base and truck() == null, 25.0)
 	if u >= 1.0:
 		mode = IDLE
 		Sfx.play("land", -12, 1.2)

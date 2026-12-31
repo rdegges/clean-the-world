@@ -416,6 +416,47 @@ def _(r, i):
     return circ_eq(y, [("lp", 1800, 1)])
 
 
+def diesel(n, f, r):
+    """An old six-cylinder: uneven strokes, a rattling case and air through the intake."""
+    p = loop_tone(n, f, r, .006)
+    y = sum(g * np.sin(k * p + a) for k, g, a in ((1, .5, 0), (1.5, .3, 1), (2, .8, .4), (3, 1.0, 2), (4, .35, 1.2), (6, .4, .3), (9, .2, 2)))
+    beat = .5 + .5 * np.sin(3 * p)
+    y = np.tanh(1.6 * y) + .20 * circ_noise(n, [("hp", 900, 1), ("lp", 3800, 1)], r) * beat ** 3 + .14 * circ_noise(n, [("hp", 150, 1), ("lp", 600, 1)], r)
+    return circ_eq(y, [("hp", 45, 1), ("lp", 2400, 1)])
+
+
+@sfx("truck_engine", 1, True, False, -6.0)
+def _(r, i):
+    return diesel(3 * SR, 34, r)
+
+
+@sfx("truck_start", 1, False, False)
+def _(r, i):
+    d = 2.2
+    t = tt(d)
+    crank = bp(r.standard_normal(len(t)), 300, 2400) * (.5 + .5 * np.sin(2 * np.pi * 9 * t)) ** 4 * (t < .75)
+    run = diesel(len(t), 34, r) * np.clip((t - .65) / .25, 0, 1) * np.clip((d - t) / .8, 0, 1)
+    return mix(d, (0, .5, norm(crank)), (0, .9, norm(run)), (.68, .8, thump(120, 45, .16)))
+
+
+@sfx("truck_horn", 1, False, False)
+def _(r, i):
+    d = .9
+    t = tt(d)
+    y = sum(np.tanh(2.5 * np.sin(2 * np.pi * f * t + a)) for f, a in ((233, 0), (294, 1), (349, 2)))
+    return lp(y, 2600) * np.minimum(1, t / .03) * np.clip((d - t) / .15, 0, 1)
+
+
+@sfx("truck_tip", 1, False, False)
+def _(r, i):
+    d = 1.9
+    t = tt(d)
+    f = 150 + 70 * np.clip(t / 1.4, 0, 1)
+    pump = np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f) / SR)) * .5 + .4 * bp(r.standard_normal(len(t)), 700, 3000)
+    pump *= np.minimum(1, t / .1) * np.clip((1.5 - t) / .15, 0, 1)
+    return mix(d, (0, .55, norm(pump)), (0, .8, plate(r, 140, 2600, 16, .3, .8)), (1.45, .9, plate(r, 110, 2200, 18, .35, .45)))
+
+
 @sfx("deposit", 2)
 def _(r, i):
     d = 1.7

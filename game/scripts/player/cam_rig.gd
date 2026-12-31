@@ -20,6 +20,7 @@ var _shown := 4.6
 var _aside := 1.0         ## share of the extra shoulder offset that has room, eased
 var _kick := 0.0
 var _fov_kick := 0.0
+var _yaw_was := 0.0
 var _wide := 0.0          ## of the lens now, because of a dash
 var _t := 0.0
 var _look := Vector2.ZERO
@@ -29,6 +30,7 @@ var third := true:        ## the first player's choice is saved
 		if player.seat.index < 1:
 			Game.third_person = v
 		third = v
+var _calm := 0.0          ## s since the player turned the lens in a truck
 var override := false     ## the title screen drives the camera itself. A CamFlight does not need this: it keeps the rig running
 
 
@@ -162,6 +164,42 @@ func _room_aside(from: Vector3, piv: Vector3, out: Vector3, back: Vector3, boom:
 	return minf(1.0, free / extra)
 
 
+## In a truck: behind it, or out of its cab. The lens turns along with it until the player looks around.
+func _ride(dt: float) -> void:
+	var t := player.truck
+	_calm += dt
+	if _look.length() > .02 or absf(angle_difference(yaw, _yaw_was)) > .0005 and _calm > .05:
+		_calm = 0.0
+	pitch = clampf(pitch, -1.0, .5)
+	if _calm > 1.1 and absf(t.speed) > 1:
+		var k := 1.0 - exp(-2.2 * dt)
+		yaw = lerp_angle(yaw, t.yaw + (PI if t.speed < -2 else 0.0), k)
+		pitch = lerpf(pitch, -.16, k * .6)
+	yaw = wrapf(yaw, -PI, PI)
+	_yaw_was = yaw
+	blend = move_toward(blend, 1.0 if third else 0.0, dt * 3.0)
+	var b := smoothstep(0, 1, blend)
+	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	var body := t._shown.global_transform
+	var eye := body * Vector3(-.45 if player == t.riders[0] else .45, 2.32, -2.45)
+	var from := body.origin + Vector3(0, 3.0, 0)
+	var back := rot * Vector3.BACK
+	var goal := 6.5 + dist * .75
+	_boom_ray.exclude = [t.get_rid()]
+	goal = minf(goal, _wall(from, from + back * goal) - .3)
+	_boom_ray.exclude = []
+	goal = maxf(1.5, minf(_clear_of_rim(from, back, goal), maxf(4.6, _clear_of_wrecks(from, back, goal))))
+	_shown = goal if goal < _shown else lerpf(_shown, goal, 1.0 - exp(-3.0 * dt))
+	var tp := from + back * _shown
+	tp.y = maxf(tp.y, maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .4)
+	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
+	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
+	cam.global_basis = rot * Basis.from_euler(j * Vector3(.10, .07, .09))
+	cam.global_position = eye.lerp(tp, b) + rot * (j * .16)
+	cam.fov = lerpf(cam.fov, Game.settings.fov + 9.0 * clampf(absf(t.speed) / Truck.TOP, 0, 1), 1.0 - exp(-4.0 * dt))
+	_wide = 0
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	if override:
@@ -175,6 +213,9 @@ func _process(dt: float) -> void:
 		var turn: float = Game.settings.pad_sens * player.aim_help.slow(mag) * real
 		yaw -= _look.x * 3.6 * turn
 		pitch -= _look.y * 2.4 * turn * (-1.0 if Game.settings.invert_y else 1.0)
+	if player.truck:
+		_ride(dt)
+		return
 	pitch = clampf(pitch, -1.35, 1.2)
 	yaw = wrapf(yaw, -PI, PI)
 	blend = move_toward(blend, 1.0 if third and not tight else 0.0, dt * 4.5)

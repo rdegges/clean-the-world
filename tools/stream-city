@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Streams the streamed city and measures it: Portland from its map data, without the game on top. See docs/design/continuous-portland.md.
+#   stream-city [part,part] [shot:seconds]                bakes the city if it is not there
+#   stream-city --check                                   without a GPU: a drive and four jumps with no late chunk, then the game in this city
+# MOVIE=out.mp4 records a video. RES=1280x720 changes the size.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
+out=build/stream-run
+city=build/city; bake=tools/map/bake.py
+mkdir -p "$out"
+if [[ ${1:-} == --check ]]; then
+  [ -s $city/city.json ] || "${RUN[@]}" python3 $bake $city
+  "${RUN[@]}" godot --headless --path game -- --stream "../$out" ../$city drive,jumps 2>&1 | tee "$out/check.log"
+  [ "$(grep -Ec '^STREAM (drive|jumps) .* late=0 ' "$out/check.log")" == 2 ]
+  # The game in this city: breaking, healing, ways, the truck, saving.
+  export CTW_TIMEOUT=1200
+  "${RUN[@]}" godot --headless --path game -- --metro --metro-test 2>&1 | tee "$out/test.log" | grep -E "^(ok|FAIL|METRO)|SCRIPT ERROR|^   at:" || true
+  grep -q '^METRO PASSED' "$out/test.log"
+  if grep -q 'SCRIPT ERROR' "$out/check.log" "$out/test.log"; then exit 1; fi
+  exit
+fi
+[ -s $city/city.json ] || "${RUN[@]}" python3 $bake $city
+MV=(); [ -n "${MOVIE:-}" ] && MV=(--write-movie /work/build/_movie.avi --fixed-fps 30)
+export CTW_TIMEOUT=2400
+"${RUN[@]}" bash -c '
+  xvfb-run -a -s "-screen 0 ${0}x24" tools/godot-lighting --gpu-index 0 --disable-vsync --path game --resolution "$0" "${@:2}" 2>&1 | grep --line-buffered -E "^STREAM|SCRIPT ERROR|SHADER ERROR|GDScript" | head -60
+  if [ -n "$1" ]; then ffmpeg -y -loglevel error -i build/_movie.avi -c:v libopenh264 -b:v ${CTW_BR:-7M} -pix_fmt yuv420p -an "$1"; rm -f build/_movie.avi; fi' \
+  "${RES:-1920x1080}" "${MOVIE:-}" "${MV[@]}" -- --stream "../$out" "../$city" "$@"

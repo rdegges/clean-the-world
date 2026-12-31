@@ -641,6 +641,11 @@ func floor_height(x: float, z: float) -> float:
 	return world.height_at(x, z) + heap_height(x, z)
 
 
+## The same for something at this height. Only a city with roads above others needs it.
+func floor_below(x: float, z: float, _y: float) -> float:
+	return floor_height(x, z)
+
+
 func _add_item(t: int, p: Vector3, rng: RandomNumberGenerator, zi: int, on_heap: bool) -> void:
 	var d: Dictionary = Data.trash[t]
 	var s := rng.randf_range(.9, 1.15) if d.tier < 5 else 1.0
@@ -851,7 +856,7 @@ func _build_multimeshes() -> void:
 			var x := _xform(i)
 			x.origin -= c
 			mm.set_instance_transform(n, x)
-			mm.set_instance_custom_data(n, Color(tint[i], 0, fmod(i * .618, 1.0) * 3, 0))
+			mm.set_instance_custom_data(n, Color(tint[i], 0, phase(i), 0))
 			n += 1
 		mm.visible_instance_count = n
 		mi.visible = n > 0
@@ -988,6 +993,11 @@ func _set_cell_hidden(j: int, outside: bool) -> void:
 			_push(i)
 
 
+## A number from 0 to 3 that lets two pieces of one kind look worn in different ways.
+func phase(i: int) -> float:
+	return fmod(i * .618, 1.0) * 3
+
+
 func _scan_flash(i: int) -> float:
 	return _survey.shine(type[i], _marked[i])
 
@@ -1037,7 +1047,7 @@ func _push(i: int, shake := Vector3.ZERO) -> void:
 			if not bounds.encloses(moved):
 				batch.custom_aabb = bounds.merge(moved.grow(.5))
 	slot_mm[i].set_instance_transform(slot_i[i], x)
-	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], _spots.code(i, glow), fmod(i * .618, 1.0) * 3, _survey.kind[type[i]]))
+	slot_mm[i].set_instance_custom_data(slot_i[i], Color(tint[i], _spots.code(i, glow), phase(i), _survey.kind[type[i]]))
 
 
 ## Pieces that lie right on the lens are not drawn. Everything else about them stays the same.
@@ -1292,7 +1302,7 @@ func _shed(i: int, from: Vector3, part: float, credit: bool, at: Vector3) -> voi
 	var away := c - from
 	away.y = 0
 	var near := credit and p.carried < p.capacity() and p.position.distance_to(c) < maxf(Game.stat.magnet, p.reach()) + rad[i] + .6
-	world.shards.burst(type[i], pose(i), away.limit_length(1.0) * 2.4, Vector2(tint[i], fmod(i * .618, 1.0) * 3), p if near else null, part, at)
+	world.shards.burst(type[i], pose(i), away.limit_length(1.0) * 2.4, Vector2(tint[i], phase(i)), p if near else null, part, at)
 
 
 func _break(i: int, from: Vector3, by: Player = null, silent := false, at := Vector3.ZERO) -> void:

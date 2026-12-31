@@ -45,7 +45,7 @@ func _exit_tree() -> void:
 func _process(dt: float) -> void:
 	var p := player
 	_wait -= dt
-	var noise := p.greeting.noisy() or p._dash_t > 0
+	var noise := p.truck != null or p.greeting.noisy() or p._dash_t > 0
 	_still = _still + dt if not noise and p.speed_now < .3 else 0.0
 	if bird == null:
 		if _still >= STILL and _wait <= 0 and p.greeting.at < 0 and not p.rig.fp:

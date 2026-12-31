@@ -139,7 +139,7 @@ func pose(stand: Transform3D) -> Transform3D:
 
 # ---- the plan -------------------------------------------------------------------------
 func _plan() -> void:
-	var home := player.world.dropoff.position - _from
+	var home := player.rescue_spot() - _from
 	home.y = 0
 	var far := home.length()
 	home = home.normalized() if far > .1 else Vector3.FORWARD

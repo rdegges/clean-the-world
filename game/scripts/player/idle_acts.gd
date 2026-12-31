@@ -74,7 +74,7 @@ func _stop() -> void:
 ## Is HOD-7 doing anything else, or out of its owner's sight?
 func _busy() -> bool:
 	var p := player
-	return p.locked() or p.rig.fp or p._air or p.speed_now > .3 or p.carry.holding() \
+	return p.locked() or p.truck != null or p.rig.fp or p._air or p.speed_now > .3 or p.carry.holding() \
 		or p.unloader.busy() or p.greeting.at >= 0 or p.dive.state != Dive.NONE or p.pulling or p.slam_charge >= 0
 
 

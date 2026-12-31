@@ -45,6 +45,11 @@ func light(i: int, from: Vector3, by: Player = null, fuse := FUSE) -> void:
 		Sfx.play_at("fuse", tf.center(i), 0)
 
 
+## Does a fuse burn in this block of items? See MetroTrash.
+func busy(block: int) -> bool:
+	return burning.keys().any(func(i): return i >> 10 == block)
+
+
 func _process(dt: float) -> void:
 	for l in _lights:
 		if l.visible:

@@ -4,6 +4,7 @@ extends Node
 
 const PRIORITY := 20                 ## above throwing and animals: you stand on a pad on purpose
 const ROW := 50.0
+const MOST := 9                      ## rows on the screen at a time
 
 var player: Player
 var open := false
@@ -91,11 +92,15 @@ func draw(h: Hud) -> void:
 	var k: float = Game.settings.text_scale
 	var row := ROW * k
 	var w := minf(h.area.x - 64, 560 * k)
-	var box := Rect2((h.area.x - w) * .5, h.area.y * .5 - (rows.size() * row + 130 * k) * .5, w, rows.size() * row + 130 * k)
+	var shown := mini(rows.size(), MOST)
+	var first := clampi(cur - MOST / 2, 0, rows.size() - shown)
+	var box := Rect2((h.area.x - w) * .5, h.area.y * .5 - (shown * row + 130 * k) * .5, w, shown * row + 130 * k)
 	h.draw_style_box(UiKit.box(UiKit.PANEL, Color(.24, .225, .20), 1, 0), box)
 	h._text(box.position + Vector2(28, 44 * k), "TRAVEL TO", 26, UiKit.TEXT, 0, h._fs)
-	for i in rows.size():
-		var r := Rect2(box.position + Vector2(16, 66 * k + i * row), Vector2(w - 32, row - 6))
+	if rows.size() > shown:
+		h._text(Vector2(box.end.x - 28, box.position.y + 44 * k), "%d / %d" % [cur + 1, rows.size()], 22, UiKit.DIM, 2, h._fm)
+	for i in range(first, first + shown):
+		var r := Rect2(box.position + Vector2(16, 66 * k + (i - first) * row), Vector2(w - 32, row - 6))
 		var on := i == cur
 		if on:
 			h.draw_style_box(UiKit.box(Color(.20, .15, .08, .95), UiKit.AMBER, 2, 0), r)
