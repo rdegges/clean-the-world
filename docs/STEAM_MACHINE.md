@@ -23,6 +23,20 @@ For each part, `route.json` and the `ROUTE` lines in the log have:
 
 On the device, run it from the extracted package as in the steps above. Results from another computer do not count towards the target.
 
+## The gray city
+
+The [plan for one continuous Portland](design/continuous-portland.md) needs a streamed city of 190 km². The gray city tests that before anybody builds art for it. It has no real geography. It has plain houses, a coarse ground and the game's own trash models, at the planned size and the planned counts. Players cannot reach it.
+
+`tools/gray-city` bakes it into `build/gray` (about 400 MB, 10 seconds) and drives through it. `tools/gray-city drive,push shot:8` runs only two parts and saves a picture of the first after 8 seconds.
+
+- `tools/bake_gray.py` makes the chunks, the trash patches, the far city and the route. It fails if one chunk has more than 14,000 items, 90,000 triangles, or too many bytes.
+- `game/scripts/dev/gray_city.gd` streams it. One thread reads and prepares. The main thread adds small jobs until 1 ms of the frame is used. The scene's origin moves when the player is more than 2,048 m away from it.
+- `game/scripts/dev/gray_run.gd` follows the route and prints a `GRAY` line for each part, with the numbers of the benchmark route, the streaming time, late chunks, the items and the moves of the origin. `over_limit` names each limit of the plan that the part missed.
+
+CI runs `tools/gray-city --check`. It has no GPU, so it checks only the size of the chunks, and that no chunk within 64 m of the player is late on a drive at 25 m/s and after four long jumps.
+
+The test does not have robots, tools, pickup of scrap or real physics for each piece. Their time comes on top.
+
 ## Render paths
 
 - Before drawing, the camera tests groups of stationary, non-shadow-casting debris against its four side planes. Each 3.5 m cell uses the combined mesh bounds of its members, including damage poses and a margin for jitter. Both the depth and opaque passes draw the same compacted instance list. The original batch bounds keep detail selection stable across camera turns. Moving and newly uncovered items leave the static groups and can extend the batch bounds. Gameplay still sees offscreen items.
