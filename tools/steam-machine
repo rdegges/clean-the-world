@@ -13,7 +13,8 @@ RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
   test -s "$dst/clean-the-world.pck"
   test -x "$dst/clean-the-world.x86_64"
   python3 tools/lighting.py "$dst/clean-the-world.x86_64" "$stage/runtime"
-  mv "$stage/runtime" "$dst/clean-the-world.x86_64"
+  mv "$stage/runtime" "$dst/clean-the-world.bin"
+  cp tools/steam-launch "$dst/clean-the-world.x86_64"
   cp LICENSE THIRD_PARTY.md tools/benchmark "$dst/"
   tar -C "$stage" -czf "$stage/release.tar.gz" clean-the-world
   mv "$stage/release.tar.gz" build/dist/steam-machine.tar.gz'

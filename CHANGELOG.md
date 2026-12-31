@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A Tesla coil replaces the Reclaimer’s chimney. Blue light climbs the copper winding as a bale slides into the furnace. Lightning jumps to both arms when a bale or block pays out Watts. Burn several in quick succession to keep the arcs going.
 
+## [0.44.1] - 2026-12-31
+
+### Fixed
+
+- In split screen, each player joins with A or Enter (Shift + Enter in Steam Game Mode so a controller emulating Enter cannot take a keyboard seat). A player can leave or change devices without moving the other player to a different seat.
+- On Steam Machine, a second wireless Steam Controller can join split screen when Steam Input only supplies one virtual gamepad.
+- A gentle push on the stick now switches the prompts to controller buttons as soon as it moves the robot. If Steam supplies no gamepad in Game Mode, the first lesson explains how to reconnect the controller.
+
 ## [0.44.0] - 2026-12-31
 
 The base is larger and feels like a place: bigger machines, a wider charging ring, and a conveyor twice as long that turns around a lit court.
@@ -553,7 +561,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.0...v0.45.0
+[0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.45.0
+[0.44.1]: https://github.com/rdegges/clean-the-world/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/rdegges/clean-the-world/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/rdegges/clean-the-world/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/rdegges/clean-the-world/compare/v0.41.0...v0.42.0
