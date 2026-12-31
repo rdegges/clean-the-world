@@ -1,6 +1,8 @@
 extends Node
 ## End-to-end check of the real game flow, without a display. Run with tools/smoke. Exits 1 on failure.
 
+const POWER_TEST_SPOT := Vector3(40, 0, 17)      ## open river walk, outside the pad so charging cannot mask battery costs
+
 var main: Node
 var _failed := 0
 var _landed := 0     ## armfuls of the last _unload() that landed with a beat
@@ -625,7 +627,7 @@ func _throwing(p: Player) -> void:
 			p.cam.yaw = atan2(-d.x, -d.z)
 			p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
 			await _frames(2)
-	p.spawn_at(Vector3(18, 0, 12), 0)      # open ground
+	p.spawn_at(POWER_TEST_SPOT, 0)      # open ground
 	p.battery = Game.stat.battery
 	await _frames(10)
 	var slab := t.slab.find(1)
@@ -660,7 +662,7 @@ func _throwing(p: Player) -> void:
 	_check("throw: no slam and no unloading with full hands", p.slam_charge < 0 and not p.unloader.busy() and c.holding())
 	p.hopper.fill(0)
 	p.carried = 0
-	p.spawn_at(Vector3(18, 0, 12), 0)
+	p.spawn_at(POWER_TEST_SPOT, 0)
 	await face.call(t.center(target))
 	var end := c._preview()
 	_check("throw: the guide stops at the obstacle", c._trail.visible and c._trail.layers == p.cam.hands.layer
@@ -719,7 +721,7 @@ func _throwing(p: Player) -> void:
 	_check("throw: nothing gets through the edge of the city", main.world.def.bounds.has_point(Vector2(t.pos[edge].x, t.pos[edge].z)))
 	Game.third_person = true
 	p.cam.third = true
-	p.spawn_at(Vector3(18, 0, 12), 0)
+	p.spawn_at(POWER_TEST_SPOT, 0)
 	await _until(func(): return not p.rig.fp, 3)
 	var drum: int = free.call(3, true)
 	put.call(drum, p.position + Vector3(0, 0, -1.4))
@@ -3333,11 +3335,11 @@ func _dash() -> void:
 	var th := p.thrusters
 	var dash: float = Game.stat.dash
 	var magnet: float = Game.stat.magnet
-	var stand: Vector3 = main.world.def.spawn
+	var stand := POWER_TEST_SPOT
 	Game.stat.dash = 1
 	Game.stat.magnet = 0
 	for i in t.count:
-		if t.alive[i] and t.pos[i].distance_to(stand) < 6:      # what _dive() cleared, no more: piles that come down leave scrap for later checks
+		if t.alive[i] and t.pos[i].distance_to(stand) < 6:
 			t._remove(i)
 	p.spawn_at(stand, 0)
 	p.battery = Game.stat.battery
@@ -5206,8 +5208,6 @@ func _yard() -> void:
 		return b.machine == "" or line.plants[b.machine].position.is_equal_approx(Vector3(b.side * Yard.BAY_X, 0, b.z)) and is_equal_approx(line.plants[b.machine].scale.x, Yard.SIZE)))
 	_charging_ring()
 	_bays_are_open(line)
-	var mid := Vector2(w.charge.middle.x, w.charge.middle.z)
-	_check("yard: no trash starts on the pad", range(w.trash.count).all(func(i): return w.trash.home[i].distance_to(mid) >= w.charge.radius + w.trash.rad[i]))
 	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
 	# The helper robots of earlier checks stand still, or one could deliver before HOD-7 does.
 	main.bots.process_mode = PROCESS_MODE_DISABLED
@@ -5721,6 +5721,11 @@ func _run() -> void:
 		await _until(func(): return main.state == "play" and not main._busy)
 	_check("new game starts", main.player != null and main.world.trash.ready_)
 	var full: int = main.world.trash.alive_total
+	# Check before physics can turn an item and change its horizontal radius.
+	var initial: TrashField = main.world.trash
+	var pad: ChargeZone = main.world.charge
+	var pad_center := Vector2(pad.middle.x, pad.middle.z)
+	_check("yard: no trash starts on the pad", range(initial.count).all(func(i): return initial.home[i].distance_to(pad_center) >= pad.radius + initial.rad[i]))
 	await _opening()
 
 	# Time capsules: hidden well, and dug free one at a time.
