@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Exercise the environment SDL sees before the engine starts.
+set -euo pipefail
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp "$(dirname "$0")/steam-launch" "$stage/clean-the-world.x86_64"
+cat > "$stage/clean-the-world.bin" <<'RUNTIME'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == 'two players' ]]
+[[ $SDL_GAMECONTROLLER_IGNORE_DEVICES == 0x28de/0x1305,0x045e/0x028e ]]
+[[ $SDL_JOYSTICK_HIDAPI_STEAM == "$2" ]]
+RUNTIME
+chmod +x "$stage/clean-the-world.bin"
+export SDL_JOYSTICK_HIDAPI_STEAM=1
+export SDL_GAMECONTROLLER_IGNORE_DEVICES=0x28de/0x1305,0x28DE/0x1304,0x045e/0x028e
+"$stage/clean-the-world.x86_64" 'two players' 0
+export SDL_GAMECONTROLLER_IGNORE_DEVICES=0x28de/0x1305,0x045e/0x028e
+"$stage/clean-the-world.x86_64" 'two players' 1

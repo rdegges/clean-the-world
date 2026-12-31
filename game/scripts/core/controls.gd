@@ -50,9 +50,13 @@ const PAD_NAMES := {
 const AXES := {"LX": JOY_AXIS_LEFT_X, "LY": JOY_AXIS_LEFT_Y, "RX": JOY_AXIS_RIGHT_X, "RY": JOY_AXIS_RIGHT_Y, "LT": JOY_AXIS_TRIGGER_LEFT, "RT": JOY_AXIS_TRIGGER_RIGHT}
 
 const KEYBOARD := -1
+const STICK_DEADZONE := .25
+
+var game_mode := OS.get_environment("SteamGamepadUI") == "1" or "gamescope" in OS.get_environment("XDG_CURRENT_DESKTOP")
 
 var pad := false
 var pad_id := 0
+var _sticks := {}                # device -> left and right stick positions
 var seats: Array[int] = []           ## split screen: the device of each player, a pad number or KEYBOARD. Empty when alone.
 var _lost: Array[int] = []           ## seats whose pad went away
 
@@ -61,7 +65,7 @@ func _enter_tree() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	for a in MAP:
 		if not InputMap.has_action(a):
-			InputMap.add_action(a, .25 if a.begins_with("look") or a.begins_with("move") else .4)
+			InputMap.add_action(a, STICK_DEADZONE if a.begins_with("look") or a.begins_with("move") else .4)
 		for k in MAP[a][0]:
 			InputMap.action_add_event(a, _kb(k))
 		for b in MAP[a][1]:
@@ -85,8 +89,13 @@ func _ready() -> void:
 		if on:
 			_use(true, id)
 			_reseat(id)
-		elif seats.is_empty():
+			return
+		_sticks.erase(id)
+		if seats.is_empty():
 			if pad and id == pad_id:
+				var others := Input.get_connected_joypads()
+				others.erase(id)
+				_use(not others.is_empty(), id if others.is_empty() else others[0])
 				pad_lost.emit(id)
 		elif id in seats:
 			_lost.append(seats.find(id))
@@ -180,11 +189,23 @@ func _joy(b: Variant) -> InputEvent:
 func _input(e: InputEvent) -> void:
 	if seat_lost() and e.is_action_pressed("ui_accept"):      # a device that nobody uses takes the free seat
 		var id: int = e.device if e is InputEventJoypadButton else KEYBOARD
-		if not id in seats and (e is InputEventJoypadButton or e is InputEventKey):
+		if not id in seats and (e is InputEventJoypadButton or (e is InputEventKey and (not game_mode or e.shift_pressed))):
 			_reseat(id)
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .5):
+	if e is InputEventJoypadMotion:
+		# Seat.move and Seat.look use a circular dead zone. Two small axis values can move diagonally.
+		if e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+			if not _sticks.has(e.device):
+				_sticks[e.device] = [Vector2.ZERO, Vector2.ZERO]
+			var side := 0 if e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] else 1
+			var component := 0 if e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_X] else 1
+			_sticks[e.device][side][component] = e.axis_value
+			if _sticks[e.device][side].length() > STICK_DEADZONE:
+				_use(true, e.device)
+		elif absf(e.axis_value) > .5:
+			_use(true, e.device)
+	elif e is InputEventJoypadButton and e.pressed:
 		_use(true, e.device)
-	elif e is InputEventKey or e is InputEventMouseButton:
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.is_pressed() and not e.is_echo():
 		_use(false)
 	elif e is InputEventMouseMotion and e.relative.length() > 6 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_use(false)   # not in play: Steam Input sends trackpad and gyro aim as mouse motion

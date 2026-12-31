@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Steam Input hides every Steam Controller Puck from SDL, even when only
+# one gets a virtual pad. The Linux steam driver exposes the unclaimed
+# controller as a gamepad and removes it when Steam takes ownership.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+if [[ -n ${SDL_GAMECONTROLLER_IGNORE_DEVICES:-} ]]; then
+  IFS=, read -ra devices <<< "$SDL_GAMECONTROLLER_IGNORE_DEVICES"
+  keep=()
+  for device in "${devices[@]}"; do
+    if [[ ${device,,} == 0x28de/0x1304 ]]; then
+      # Use the kernel gamepad, without opening Steam's HID interfaces.
+      export SDL_JOYSTICK_HIDAPI_STEAM=0
+    else
+      keep+=("$device")
+    fi
+  done
+  export SDL_GAMECONTROLLER_IGNORE_DEVICES=$(IFS=,; echo "${keep[*]}")
+fi
+exec "$here/clean-the-world.bin" "$@"

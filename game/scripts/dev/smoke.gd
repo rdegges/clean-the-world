@@ -1590,10 +1590,11 @@ func _stick(axis: JoyAxis, value: float, device: int) -> void:
 	Input.parse_input_event(m)
 
 
-func _key(code: Key) -> void:
+func _key(code: Key, shift := false) -> void:
 	for on in [true, false]:
 		var e := InputEventKey.new()
 		e.keycode = code
+		e.shift_pressed = shift
 		e.physical_keycode = code
 		e.pressed = on
 		Input.parse_input_event(e)
@@ -1607,13 +1608,28 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
-	_check("co-op: the title opens the join screen for player 1", menus.stack == ["title", "coop"] and menus._joined == [1])
-	await _press(JOY_BUTTON_A)
-	_check("co-op: one player cannot start", menus._joined == [1] and main.state == "title")
+	_check("co-op: opening the lobby assigns neither seat", menus.stack == ["title", "coop"] and menus._joined == [Menus.VACANT, Menus.VACANT])
+	var mode := Controls.game_mode
+	Controls.game_mode = true
 	await _key(KEY_ENTER)
+	_check("co-op: an emulated Enter in Game Mode claims no seat", menus._joined == [Menus.VACANT, Menus.VACANT])
+	await _key(KEY_ENTER, true)
+	Controls.game_mode = false
+	await _press(JOY_BUTTON_A, 2)
+	_check("co-op: keyboard first and controller second", menus._joined == [Controls.KEYBOARD, 2])
+	await _key(KEY_ESCAPE)
+	_check("co-op: leaving keeps player 2 in place", menus._joined == [Menus.VACANT, 2])
+	await _press(JOY_BUTTON_A, 1)
+	_check("co-op: a pad replaces the keyboard in seat one", menus._joined == [1, 2])
+	Input.joy_connection_changed.emit(2, false)
+	await _frames(2)
+	await _press(JOY_BUTTON_A)
+	_check("co-op: one player cannot start", menus._joined == [1, Menus.VACANT] and main.state == "title")
+	await _key(KEY_ENTER)
+	Controls.game_mode = mode
 	_check("co-op: the keyboard can join", menus._joined == [1, Controls.KEYBOARD])
 	await _key(KEY_ESCAPE)
-	_check("co-op: player 2 can step out", menus._joined == [1] and menus.stack == ["title", "coop"])
+	_check("co-op: player 2 can step out", menus._joined == [1, Menus.VACANT] and menus.stack == ["title", "coop"])
 	await _press(JOY_BUTTON_A, 2)
 	await _press(JOY_BUTTON_A, 3)
 	# Where bundles lie differs from run to run. Player 1 would pick up one at their feet, and the checks below need an empty hopper.
@@ -6033,6 +6049,7 @@ func _run() -> void:
 	Input.joy_connection_changed.emit(Controls.pad_id, false)
 	await _frames(3)
 	_check("controller: losing the pad pauses the game", main.menus.stack == ["pause"] and get_tree().paused)
+	_check("controller: after a disconnect prompts follow the remaining devices", Controls.pad == (not Input.get_connected_joypads().is_empty()))
 	await _press(JOY_BUTTON_START)
 	await _city_map()
 	p.spawn_at(w.yard * Vector3(8, 0, -3), 0)      # in the court, where Interact finds nothing to pick up
@@ -6546,6 +6563,38 @@ func _check_lessons(p: Player) -> void:
 	p.dive.state = Dive.NONE
 	var l: Lessons = open.call({})
 	_check("lessons: a new game starts with moving", "Move with" in l.text)
+	var was_pad := Controls.pad
+	var old_id := Controls.pad_id
+	Controls._use(false)
+	var mode := Controls.game_mode
+	if Input.get_connected_joypads().is_empty():
+		Controls.game_mode = true
+		l.tick(p, .1, true)
+		_check("controller: Game Mode explains how to reconnect a missing pad", "No gamepad" in l.text)
+		Controls.game_mode = false
+		l.tick(p, .1, true)
+		_check("controller: desktop still teaches the movement keys", "W A S D" in l.text)
+		Controls.game_mode = mode
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 2
+	stick.axis = JOY_AXIS_LEFT_Y
+	stick.axis_value = -.21
+	Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	_check("controller: drift leaves the keyboard prompt alone", not Controls.pad)
+	stick = stick.duplicate()
+	stick.axis = JOY_AXIS_LEFT_X
+	Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	l.tick(p, .1, true)
+	_check("controller: a gentle diagonal moves and teaches the left stick", p.seat.move().y < 0 and "left stick" in l.text and Controls.pad_id == 2)
+	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		stick = stick.duplicate()
+		stick.axis = axis
+		stick.axis_value = 0
+		Input.parse_input_event(stick)
+	Input.flush_buffered_events()
+	Controls._use(was_pad, old_id)
 	p.speed_now = 3
 	l.tick(p, .1, true)
 	_check("lessons: a finished one gets a tick", l.ticked and "Move with" in l.text and Game.tutorial == Lessons.BREAK)

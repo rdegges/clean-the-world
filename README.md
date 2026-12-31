@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.44).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.44.1).** One of six cities is playable: Portland, at Tom McCall Waterfront Park. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -26,7 +26,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 2. Extract it.
 3. Start the program:
    - **Linux:** run `clean-the-world.x86_64` or `clean-the-world.arm64`.
-   - **Steam Machine:** extract `steam-machine.tar.gz` and add `clean-the-world.x86_64` to Steam. Keep the adjacent PCK file in place. Run `./benchmark` from the extracted directory for the [native 1080p Ultra test](docs/STEAM_MACHINE.md).
+   - **Steam Machine:** extract `steam-machine.tar.gz` and add `clean-the-world.x86_64` to Steam. Keep the adjacent BIN and PCK files in place. Run `./benchmark` from the extracted directory for the [native 1080p Ultra test](docs/STEAM_MACHINE.md).
    - **Windows:** run `clean-the-world.exe`. The file is not signed, so SmartScreen shows a warning.
    - **macOS:** open `Clean the World.app`. The app is not notarized. If macOS blocks it, go to System Settings, Privacy & Security, and select Open Anyway.
 
@@ -100,6 +100,8 @@ With a controller, *Aim help* slows the right stick over small things, and a pun
 
 **Steam Controller, Steam Machine and Steam Deck:** add the game to Steam as a non-Steam game and start it from there. In Game Mode it always runs full screen. Steam Input then presents the controller as a standard gamepad. The *Gamepad with Camera Controls* template suits the right trackpad.
 
+If the game says **No gamepad detected**, turn the controller off and back on while the game is open. If the sticks still do nothing, open the game's controller settings in Steam and select a Gamepad layout.
+
 ### The Compound
 
 ![The Compound screen: a row for each machine with its input, batch, rack and lane settings, or its price](docs/img/compound.jpg)
@@ -140,8 +142,9 @@ Pause and select **Photo mode**. The city stands still, and you fly a camera aro
 
 ![Two robots side by side, each with half of the screen](docs/img/coop.jpg)
 
-Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. The device that opens it belongs to player 1. Player 2 presses A on another controller, or Enter on the keyboard. Press A or Enter again to start.
+Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. Each player presses A on their own controller or Enter on the keyboard to join, starting with player 1. In Steam Game Mode, use Shift + Enter to join with the keyboard. Press B or Esc to leave your seat. Press A or Enter again to start.
 
+- If A acts like Enter on a wireless Steam Controller, hold Menu for one second to switch to gamepad mode, then press A. Do this only on the affected controller.
 - Co-op continues your saved city, or starts a new one if there is no save. You can go on alone later.
 - Watts, Cores, Chips and upgrades are shared. Each robot has its own battery, hopper and camera.
 - Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
