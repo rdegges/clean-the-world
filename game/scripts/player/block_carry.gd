@@ -8,7 +8,7 @@ const PRIORITY := 25            ## above travel, as some racks are inside the ch
 const REACH := 1.9              ## from the robot to the middle of a rack, m
 const LIFT := .3                ## seconds from the rack to overhead
 const FLIGHT := .38             ## seconds from the hands to the drums
-const BIG := 1.8               ## a block grows this much in the hands, so that it can be seen from the sofa
+const BIG := 1.8               ## a block is this much larger in the hands than it is modelled, so that it can be seen from the sofa
 const FAR := 14.0               ## a block that goes back flies no further than this, m
 
 var player: Player
@@ -150,7 +150,7 @@ func _process(dt: float) -> void:
 		f.n.global_position = f.from.lerp(f.to, k) + Vector3(0, sin(k * PI) * .5, 0)
 		f.n.rotate_x(-dt * 5.0)
 		if not f.burns:
-			f.n.scale = Vector3.ONE * lerpf(BIG, 1.0, k)
+			f.n.scale = Vector3.ONE * lerpf(BIG, Yard.SIZE, k)
 		if k >= 1.0:
 			_flights.remove_at(i)
 			_land(f)
@@ -169,7 +169,7 @@ func _process(dt: float) -> void:
 	var goal := player.carry.overhead(_half)
 	var k := lifted()
 	var turn := Basis(_from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
-	_n.global_transform = Transform3D(turn.scaled(Vector3.ONE * lerpf(1.0, BIG, k)), _from.origin.lerp(goal.origin, k))
+	_n.global_transform = Transform3D(turn.scaled(Vector3.ONE * lerpf(Yard.SIZE, BIG, k)), _from.origin.lerp(goal.origin, k))
 	if _now and _t >= LIFT:
 		_drop(at_fire())
 

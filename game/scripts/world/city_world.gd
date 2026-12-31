@@ -24,7 +24,7 @@ var flora: Node3D
 var fauna: Node3D
 var player: Node3D
 var players: Array[Player] = []       ## more than one in split screen
-var yard := Transform3D()             ## the space of the base: x = 0 is the belt, and it runs towards +z
+var yard := Transform3D()             ## the space of the base, see Yard: the belt starts at x = 0 and runs towards +z
 var dropoff: Dropoff                  ## where all scrap comes in
 var reclaimer: Reclaimer              ## at the other end of the belt
 var charge: ChargeZone                ## in front of the Drop-off machine
@@ -253,51 +253,54 @@ func toss(a: Vector3, b: Vector3, m := -1, chew := false, big := 1.0) -> void:
 	scrap.toss(a, b, m if m >= 0 else randi() % 5, chew, big)
 
 
-## The base: the Drop-off machine, the belt with the bays, and the Reclaimer at its end. It is built after the trash, which is placed
-## around what stands there already: anything built earlier would move it, and old saves would clear the wrong items.
+## The base: the Drop-off machine, the belt with the bays, the Reclaimer at its end, and the court between them. It is
+## built after the trash, which is placed around what stands there already: anything built earlier would move it, and old saves would
+## clear the wrong items.
 func _build_yard() -> void:
 	dropoff = Dropoff.new()
 	dropoff.world = self
 	reclaimer = Reclaimer.new()
 	reclaimer.world = self
-	for part in [[dropoff, Dropoff.AT], [reclaimer, Reclaimer.AT]]:
+	for part in [[dropoff, Dropoff.AT, 0.0], [reclaimer, Reclaimer.AT, Reclaimer.YAW]]:
 		var at: Vector3 = yard * part[1]
 		part[0].position = Vector3(at.x, height_at(at.x, at.z), at.z)
-		part[0].rotation_degrees.y = def.base_yaw
+		part[0].rotation_degrees.y = def.base_yaw + part[2]
+		part[0].scale = Vector3.ONE * Yard.SIZE
 		add_child(part[0])
 	reclaimer.burned.connect(func(watts: float, at: Vector3):
 		if player and nearest(reclaimer.position).position.distance_to(reclaimer.position) < 30:
-			fx.number(Vector3(at.x, reclaimer.position.y + 2.3, at.z), "+%s W" % Game.fmt(watts), Color(1, .78, .35), true))
-	block(dropoff.to_global(Vector3(0, 1.1, -.05)), Vector3(2.7, 2.2, 1.6), def.base_yaw)
+			fx.number(Vector3(at.x, reclaimer.position.y + 2.3 * Yard.SIZE, at.z), "+%s W" % Game.fmt(watts), Color(1, .78, .35), true))
+	block(dropoff.to_global(Vector3(0, 1.1, -.05)), Vector3(2.7, 2.2, 1.6) * Yard.SIZE, def.base_yaw)
 	for b in [[Vector3(-.6, 2.1, .35), Vector3(3.4, 4.2, 3.3)], [Vector3(2.42, 1.4, -.9), Vector3(.9, 2.8, 1.5)], [Vector3(1.45, .4, -.9), Vector3(1.1, .8, 1.1)]]:
-		block(reclaimer.to_global(b[0]), b[1], def.base_yaw)      # body, furnace, chute
+		block(reclaimer.to_global(b[0]), b[1] * Yard.SIZE, def.base_yaw + Reclaimer.YAW)      # body, furnace, chute
 	charge = ChargeZone.make(self, dropoff.to_global(Dropoff.RING), Data.CHARGE_R, true)
 	var plate := Mats.model("res://assets/models/robots/unload_plate.glb")
 	plate.position = dropoff.to_global(Dropoff.PLATE + Vector3(0, .05, 0))
 	plate.rotation.y = dropoff.rotation.y
+	plate.scale = dropoff.scale
 	add_child(plate)
 	# Two lamps at the Drop-off machine, and one at the Reclaimer that shines along the belt.
 	for lamp in [[dropoff, Vector3(-1.0, 3.4, -.1), -14.0], [dropoff, Vector3(1.0, 3.4, -.1), 14.0], [reclaimer, Vector3(-.6, 3.6, -1.6), 0.0]]:
 		var spot := SpotLight3D.new()
 		spot.position = lamp[0].to_global(lamp[1])
-		spot.rotation_degrees = Vector3(-35, def.base_yaw - lamp[2], 0)
+		spot.rotation_degrees = Vector3(-40, lamp[0].rotation_degrees.y - lamp[2], 0)
 		spot.light_color = Color(1, .72, .42)
-		spot.light_energy = 9
-		spot.spot_range = 17
+		spot.light_energy = 16
+		spot.spot_range = 22
 		spot.spot_angle = 46
 		spot.light_volumetric_fog_energy = 1.5
 		add_child(spot)
 	sort_belt = SortBelt.new()
 	sort_belt.world = self
 	add_child(sort_belt)
+	var court := Court.new()
+	court.world = self
+	add_child(court)
 
 
-## The nearest place where nothing of the base stands. Saves from before the Drop-off machine can hold scrap where something stands now.
+## The nearest place where nothing of the base stands. Older saves can hold scrap where something stands now.
 func beside_yard(at: Vector3) -> Vector3:
-	var p := yard.affine_inverse() * at
-	if absf(p.x) > 3.6 or p.z < Dropoff.AT.z - 1.0 or p.z > Reclaimer.AT.z + 2.4:
-		return at
-	return yard * Vector3(3.8 if p.x > 0 else -3.8, p.y, p.z)
+	return yard * Yard.beside(yard.affine_inverse() * at)
 
 
 func add_pad(zi: int) -> void:

@@ -64,3 +64,16 @@ static func _find(n: Node) -> Mesh:
 		if m:
 			return m
 	return null
+
+
+## Adds a box in the look of the other models: layer as in tools/blender/kit.py, 0 paint, 2 steel, 4 rubber, 5 concrete. A code from .5
+## to .74 glows.
+static func box(st: SurfaceTool, center: Vector3, size: Vector3, color: Color, layer := 0, code := .15, at := Transform3D()) -> void:
+	var shape := BoxMesh.new()
+	shape.size = size
+	var arr := shape.get_mesh_arrays()
+	for i in arr[Mesh.ARRAY_INDEX]:
+		st.set_normal((at.basis * arr[Mesh.ARRAY_NORMAL][i]).normalized())
+		st.set_uv(Vector2((layer + .5) / 16.0, code))
+		st.set_color(color)
+		st.add_vertex(at * (center + arr[Mesh.ARRAY_VERTEX][i]))

@@ -135,7 +135,7 @@ func _add(kind: String, n: int) -> void:
 	b.world = world
 	b.index = n
 	var a := n * 1.3 + kind.length()
-	var o := world.dropoff.to_global(Vector3(-4.2, 0, -1.5))
+	var o := world.dropoff.to_global(Vector3(-3.6, 0, -1.5))
 	b.position = o + Vector3(cos(a), 0, sin(a)) * 1.6
 	add_child(b)
 	bots.append(b)

@@ -31,7 +31,7 @@ func _init(of: Plant, wait := 0.0) -> void:
 
 func _ready() -> void:
 	_arc.light_color = ARC
-	_arc.omni_range = 3.5
+	_arc.omni_range = 5.0
 	_arc.light_energy = 0.0
 	add_child(_arc)
 	var ground := plant.ground()
@@ -111,5 +111,5 @@ func finish() -> void:
 	for x in [-.8, .8]:
 		for z in [-.8, .8]:
 			fx._fire("grit", to_global(foot + Vector3(x, .2, z)), 1.0)
-	fx.ring(to_global(foot), 2.0, .7, Color(.37, .88, .54, .8))
+	fx.ring(to_global(foot), 2.0 * Yard.SIZE, .7, Color(.37, .88, .54, .8))
 	Sfx.play_at("upgrade_major", to_global(Vector3.UP), -8)

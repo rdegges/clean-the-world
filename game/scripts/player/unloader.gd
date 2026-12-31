@@ -11,7 +11,7 @@ const TIP_TIME := 3.4                ## seconds to lift the whole hopper overhea
 const TIP_POUR := .40                ## the moment in it when the first scrap falls
 const GRIP := .38                    ## moments in the cycle, 0..1
 const LET_GO := .76
-const PLATE_R := 1.9                 ## around the middle of the steel plate, Dropoff.PLATE
+const PLATE_R := 1.9                 ## around the middle of the steel plate, in the space of the Drop-off machine
 
 var player: Player
 var mode := IDLE

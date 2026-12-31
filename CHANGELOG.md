@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `./benchmark route` in the Steam Machine package replays the same way through the city in every build and measures each frame. Play is not affected.
+- A court inside the bend of the conveyor, with a lit cabin, floodlights, strings of lamps, bales and a fence.
+
+### Changed
+
+- The base is larger, and reads as a place. The Drop-off machine, the Reclaimer and the five machines are 1.4 times as large, with their racks and blocks. The conveyor is twice as long and 1.4 times as wide. It turns a corner after the last bay and climbs to the Reclaimer, with arrows on the belt and lights that run along its sides. Three bays are still free.
+- The charging ring has a radius of 7 m instead of 5 m, so it covers about twice the ground. The steel plate is larger too.
+- Scrap rides about 7 seconds to the Reclaimer instead of 5, so the first payout of a delivery comes 2 seconds later. Prices are the same as before.
+- The label of a nearly full rack shows from about 17 m instead of 12 m.
 
 ## [0.43.0] - 2026-12-30
 

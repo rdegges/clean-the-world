@@ -2,6 +2,7 @@ class_name Plant
 extends Node3D
 ## What the machines of the compound share: a status light, a rack with a pool of blocks, and tools to build their models.
 ## Only for show and without bodies: Compound keeps the books. A machine stands still when the line does, and is hidden until it is built.
+## It stands Yard.SIZE times as large as it is built here: all lengths are in its own space.
 ## Its origin is the middle of its bay (Data.yard), and +x leads away from the belt, to where the robots walk: there it has its rack.
 ## Each machine extends this with _build() and _work(), and its script has the name of its id.
 
@@ -12,7 +13,7 @@ const SLIDE := .9                          ## seconds from the machine to the ra
 const FRAME := Color("6a6f70")
 const DARK := Color("33383a")
 const CALLS := 9                           ## from this many blocks on, the rack glows and has a label
-const NEAR := 12.0                         ## the label shows to players this close to the rack, m
+const NEAR := 12.0                         ## the label shows to players this close to the rack
 const ACROSS := 1.9                        ## and up to here on the other side of the belt. Beyond, it would hang over the racks there
 const LABEL_Y := .55                       ## the label hangs this far above the rack ...
 const LABEL_STEP := .65                    ## ... and higher for each bay down the line, so that neighbours do not cover each other
@@ -148,7 +149,7 @@ func _show_label() -> void:
 
 func _is_for(p: Player) -> bool:
 	var at := to_local(p.position)
-	return not p.dead and not p.blocks.holding() and at.x > -Yard.BAY_X - ACROSS and Vector2(at.x - rack.x, at.z - rack.z).length() < NEAR
+	return not p.dead and not p.blocks.holding() and at.x > -Yard.BAY_X / Yard.SIZE - ACROSS and Vector2(at.x - rack.x, at.z - rack.z).length() < NEAR
 
 
 func _process(dt: float) -> void:
@@ -265,7 +266,7 @@ func _start() -> void:
 ## Height of the ground at a place, a little below it.
 func _foot(at: Vector3) -> float:
 	var spot := to_global(at)
-	return line.world.height_at(spot.x, spot.z) - to_global(Vector3.ZERO).y - .3
+	return (line.world.height_at(spot.x, spot.z) - to_global(Vector3.ZERO).y) / Yard.SIZE - .3
 
 
 ## Height of the slab of its bay.
@@ -342,6 +343,7 @@ func _add_beacon() -> void:
 	_label.modulate = color.lightened(.45)
 	var row: Array = Data.yard.bays.filter(func(b): return b.side == Data.bay_of(id).side).map(func(b): return b.z)
 	_label.position = Vector3(rack.x, low + high + LABEL_Y + LABEL_STEP * row.find(Data.bay_of(id).z), 0)
+	_label.scale = Vector3.ONE / Yard.SIZE      # the text is as large as ever
 	add_child(_label)
 
 
