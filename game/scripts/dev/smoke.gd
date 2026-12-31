@@ -5467,13 +5467,18 @@ func _compound_screen() -> void:
 	_check("compound screen: a Core takes the Disassembler first", tags.call(screen.core) == ["Disassembler", "12 Chips"] and short.call(screen.core) == [true, true])
 	Game.compound.machines.erase("foundry")
 	# Building the Composter.
+	# The city resumes during _press(). Passive income can land before the button is released.
+	var balances := {}
+	var record_purchase := func(id: String): balances[id] = Game.watts
+	w.machine_bought.connect(record_purchase)
 	Game.watts = 450
 	screen.refresh()
 	_check("compound screen: without a machine its lanes are gone again", screen.lanes.is_empty() and short.call(screen.rows.composter) == [false])
 	screen.rows.composter.button.grab_focus()
 	await _press(JOY_BUTTON_A)
 	var stands: Plant = w.sort_belt.plants.composter
-	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.watts == 50 and Game.compound.machines.has("composter") and not menus.is_open()
+	_check("compound screen: the Composter costs exactly 400 W", balances.get("composter") == 50)
+	_check("compound screen: A builds it and closes the screen, and the camera goes to watch it arrive", Game.compound.machines.has("composter") and not menus.is_open()
 		and not get_tree().paused and p.flight != null and stands.arrival != null and not stands.visible)
 	await _until(func(): return p.flight == null or p.flight.can_skip(), 3)
 	await _press(JOY_BUTTON_A)
@@ -5492,6 +5497,7 @@ func _compound_screen() -> void:
 	screen.install.button.grab_focus()
 	Game.compound.machines.erase("composter")
 	# The other machines, in the order of their price.
+	balances.clear()
 	Game.watts = 1e4
 	Game.chips = 2
 	screen.refresh()
@@ -5510,7 +5516,8 @@ func _compound_screen() -> void:
 		main._open_screen("compound")
 		await _frames(3)
 		screen = find.call()
-		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and absf(Game.watts - due) < 1 and screen.rows[id].built)
+		_check("compound screen: builds the %s, and shows it when it opens again" % id, closed and Game.compound.machines.has(id) and balances.get(id) == due and screen.rows[id].built)
+	w.machine_bought.disconnect(record_purchase)
 	_check("compound screen: all five take %d Chips" % (21 - Game.chips), Game.chips == 0 and screen._chips.text == "0 Chips")
 	var seen := []
 	screen.lanes.organics.button.grab_focus()
