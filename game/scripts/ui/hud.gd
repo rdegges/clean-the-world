@@ -335,7 +335,7 @@ func _draw() -> void:
 	var bc := UiKit.WARN.lerp(Color(1, .7, .4), .5 + .5 * sin(now * 8)) if _batt < .2 else Color(.80, .77, .70)
 	draw_texture_rect(UiKit.icon("battery", bc), Rect2(M, by - 86, 42, 42), false)
 	_bar(Rect2(M + 48, by - 74, 270, 18), _batt, bc, int(clampf(Game.stat.battery / 25.0, 4, 16)))
-	if _batt < .2 and not player.near_base and not player.near_pad:
+	if player.battery < Game.stat.battery * .2 and player.needs_charge():
 		_text(Vector2(M, by - (146 if world.truck and world.truck.gap(player.position) < 14 else 104)), "LOW BATTERY", 26, bc, 0, _fb)
 	var full := player.carried >= player.capacity()
 	var lc := UiKit.AMBER if full else Color(.80, .77, .70)
@@ -584,9 +584,8 @@ func _richest(i: int) -> void:
 	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18 + side * 12, tip - dir * 18 - side * 12]), col)
 
 
-# Match the partner's trail home, including its recovery threshold.
 func _partner_warning() -> String:
-	if not partner or not partner.way_home.on:
+	if not partner or not partner.needs_charge():
 		return ""
 	return "P%d LOW BATTERY" % (partner.seat.index + 1)
 

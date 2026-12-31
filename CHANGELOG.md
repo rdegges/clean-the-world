@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The truck has 40 new Fleet upgrades. Fit magnets, six robot docks, demolition tools, cargo equipment and route controls. Combine branches to unlock six more ways to clean, including an implosion bomb and a convoy with its own pickers.
 - Send an empty cab home with a full load, call it back to a nearby road, and put up to two extra haulers on crane runs. Cargo in transit survives saving and loading.
 
+## [0.50.3] - 2026-12-31
+
+### Fixed
+
+- In split screen, the partner warning clears as soon as the other robot starts charging or reaches 30% battery. A full hopper still lights the way to unload without setting off a battery warning.
+
 ## [0.50.2] - 2026-12-31
 
 ### Fixed
@@ -632,7 +638,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.51.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.51.0
+[0.51.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.51.0
+[0.50.3]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.50.3
 [0.50.2]: https://github.com/rdegges/clean-the-world/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/rdegges/clean-the-world/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/rdegges/clean-the-world/compare/v0.49.0...v0.50.0

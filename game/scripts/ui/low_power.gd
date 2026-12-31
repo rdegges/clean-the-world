@@ -24,7 +24,7 @@ func _process(dt: float) -> void:
 	var share := p.battery / maxf(1, Game.stat.battery)
 	var ring := p.near_base or p.near_pad
 	var was := on
-	on = share < Player.LOW and not (ring or p.dead or p.flight or Game.settings.assist_battery)
+	on = p.needs_charge()
 	if on:
 		sweep = 1
 		danger = 1.0 - clampf(share / Player.LOW, 0, 1)

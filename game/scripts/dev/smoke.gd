@@ -1750,10 +1750,23 @@ func _coop() -> void:
 		if main.world.dropoff.position.distance_to(Vector3(z.pos.x, 0, z.pos.y)) > main.world.dropoff.position.distance_to(Vector3(far.pos.x, 0, far.pos.y)):
 			far = z
 	b.spawn_at(Vector3(far.pos.x, 0, far.pos.y), 0)
+	b.battery = Game.stat.battery
+	b.carried = b.capacity()
+	b.hopper[2] = b.carried
+	await _until(func(): return b.way_home.on and b.way_home._unloading, 3)
+	_check("co-op: a full hopper gives directions without a battery warning", b.way_home.on and main.hud._partner_warning().is_empty())
+	b.hopper.fill(0)
+	b.carried = 0
 	b.battery = Game.stat.battery * .29
-	await _until(func(): return not b.way_home.way.is_empty(), 5)
+	await _until(func(): return not b.way_home._unloading and not b.way_home.way.is_empty(), 5)
 	_check("co-op: player 2 gets their own trail", b.way_home.on and not b.way_home.way.is_empty() and not a.way_home.on)
 	_check("co-op: only player 1 sees the partner warning", main.hud._partner_warning() == "P2 LOW BATTERY" and main.hud_2._partner_warning().is_empty())
+	b.battery = Game.stat.battery * Player.LOW
+	_check("co-op: the warning clears at 30% even with the trail still on", b.way_home.on and main.hud._partner_warning().is_empty())
+	b.battery = Game.stat.battery * .29
+	b.near_pad = true
+	_check("co-op: no partner warning while charging", main.hud._partner_warning().is_empty())
+	b.near_pad = false
 	b.hopper.fill(0)
 	b.hopper[2] = 6
 	b.carried = 6
