@@ -27,7 +27,51 @@ const BLOCKS := {
 ## Chips, the rare salvage that robots and machines are built from. The Disassembler makes more of them, see machines.json.
 const CHIP_SALVAGE := 60.0      ## circuits that must be broken in the city for each Chip
 const CHIP_FIRST := 20.0        ## the same for the first one of a new game
-const CHIP_COST := {"s_pick": 1, "s_break": 2, "s_haul": 4, "s_sow": 2, "s_hive": 10}      ## upgrades that build robots: Chips, times the rank
+const FLEET_OS := {
+	"f_coil": 2,
+	"f_crusher": 2,
+	"f_pulse": 3,
+	"f_vortex": 3,
+	"f_deploy": 2,
+	"f_scavenge": 2,
+	"f_break": 3,
+	"f_fly": 3,
+	"f_hive": 4,
+	"f_gun": 2,
+	"f_bomb": 2,
+	"f_cluster": 3,
+	"f_sonic": 3,
+	"f_siege": 4,
+	"f_trailer": 2,
+	"f_sort": 2,
+	"f_press": 3,
+	"f_factory": 3,
+	"f_auto": 2,
+	"f_second": 2,
+	"f_loader": 3,
+	"f_route": 3,
+	"f_fleet": 4,
+	"f_implosion": 4,
+	"f_mdrone": 4,
+	"f_botbomb": 4,
+	"f_vacuum": 4,
+	"f_convoy": 4,
+	"f_artillery": 4,
+}
+const CHIP_COST := {
+	"f_dock": 1,
+	"f_docks": 1,
+	"f_deploy": 3,
+	"f_scavenge": 3,
+	"f_break": 3,
+	"f_fly": 3,
+	"f_hive": 3,
+	"f_second": 3,
+	"f_fleet": 3,
+	"f_mdrone": 1,
+	"f_botbomb": 3,
+	"f_convoy": 3,
+	"s_pick": 1, "s_break": 2, "s_haul": 4, "s_sow": 2, "s_hive": 10}      ## upgrades that build robots: Chips, times the rank
 
 ## Index 0 = tier 1.
 const TIER_HP := [2.0, 6.0, 20.0, 70.0, 260.0, 900.0]
@@ -176,6 +220,46 @@ const SKILLS := {
 	"l_over": ["logistics", "Doctrine: Overdrive", "The press runs x3 faster and every unit pressed recharges you.", 1, 1000, 1, 1, [["l_circ", 1]], {"press": ["x", 2.0], "charge_on_deposit": ["+", .5]}, [5, 0]],
 	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
 	# --- FLEET
+	"f_chassis": ["fleet", "Reinforced Chassis", "Mount specialized equipment and carry 10% more.", 1, 100, 1.7, 0, [["f_bed", 1]], {"truck_bed": ["x", .10]}, [3, -1.45]],
+	"f_mag": ["fleet", "Magnetic Bumper", "Pull loose scrap from 6 m away.", 1, 180.0, 1.7, 0, [["f_scoop", 1], ["f_chassis", 1]], {}, [4, -2.90]],
+	"f_side": ["fleet", "Side Magnets", "Sweep both curbs, up to 9 m away.", 1, 330.0, 1.7, 0, [["f_mag", 1]], {}, [5, -2.90]],
+	"f_coil": ["fleet", "Electromagnetic Coils", "Reach 13 m and pull twice as often.", 1, 620.0, 1.7, 0, [["f_side", 1]], {}, [6, -2.90]],
+	"f_crusher": ["fleet", "Magnetic Crusher", "Draw small trash out of piles as scrap.", 1, 1140.0, 1.7, 0, [["f_coil", 1]], {}, [7, -2.90]],
+	"f_pulse": ["fleet", "Magnetic Pulse", "Pull scrap from 22 m and shatter small trash.", 1, 2110.0, 1.7, 0, [["f_crusher", 1]], {}, [8, -2.90]],
+	"f_vortex": ["fleet", "Industrial Vortex", "Spin a 26 m field for six seconds.", 1, 3900.0, 1.7, 1, [["f_pulse", 1]], {}, [9, -2.90]],
+	"f_dock": ["fleet", "Robot Dock", "Park and honk to send out a picker.", 1, 180.0, 1.7, 0, [["f_chassis", 1]], {}, [4, -1.45]],
+	"f_docks": ["fleet", "Additional Docks", "Add a picker per rank, up to six in all.", 5, 330.0, 1.7, 0, [["f_dock", 1]], {}, [5, -1.45]],
+	"f_deploy": ["fleet", "Rapid Deployment", "Send the crew out whenever you park.", 1, 620.0, 1.7, 0, [["f_docks", 1]], {}, [6, -1.45]],
+	"f_scavenge": ["fleet", "Scavenger Bots", "Gather scrap twice as far from the truck.", 1, 1140.0, 1.7, 0, [["f_deploy", 1]], {}, [7, -1.45]],
+	"f_break": ["fleet", "Demolition Bots", "Break small objects near each picker.", 1, 2110.0, 1.7, 0, [["f_scavenge", 1]], {}, [8, -1.45]],
+	"f_fly": ["fleet", "Flying Drones", "Fly above piles to reach elevated trash.", 1, 3900.0, 1.7, 0, [["f_break", 1]], {}, [9, -1.45]],
+	"f_hive": ["fleet", "Walking Hive", "Spread across a wider area and break wrecks.", 1, 7220.0, 1.7, 1, [["f_fly", 1]], {}, [10, -1.45]],
+	"f_ram": ["fleet", "Reinforced Ram", "Smash larger objects at speed.", 1, 180.0, 1.7, 0, [["f_plow", 1], ["f_chassis", 1]], {}, [4, 0.00]],
+	"f_jaw": ["fleet", "Hydraulic Crusher", "Crush obstacles at walking speed.", 1, 330.0, 1.7, 0, [["f_ram", 1]], {}, [5, 0.00]],
+	"f_gun": ["fleet", "Scrap Cannon", "Fire a compressed slug 15 m ahead.", 1, 620.0, 1.7, 0, [["f_jaw", 1]], {}, [6, 0.00]],
+	"f_bomb": ["fleet", "Explosive Launcher", "Blast a 7 m circle ahead of the truck.", 1, 1140.0, 1.7, 0, [["f_gun", 1]], {}, [7, 0.00]],
+	"f_cluster": ["fleet", "Cluster Charges", "Scatter four delayed blasts around the impact.", 1, 2110.0, 1.7, 0, [["f_bomb", 1]], {}, [8, 0.00]],
+	"f_sonic": ["fleet", "Sonic Blaster", "Send a wave 32 m down the street.", 1, 3900.0, 1.7, 0, [["f_cluster", 1]], {}, [9, 0.00]],
+	"f_siege": ["fleet", "Siege Truck", "Spend a full charge to clear an intersection.", 1, 7220.0, 1.7, 1, [["f_sonic", 1]], {}, [10, 0.00]],
+	"f_spring": ["fleet", "Heavy Suspension", "Maintain more speed on deep piles.", 1, 180.0, 1.7, 0, [["f_chassis", 1]], {}, [4, 1.45]],
+	"f_compact": ["fleet", "Trash Compactor", "Pack 50% more material into the bed.", 1, 330.0, 1.7, 0, [["f_spring", 1]], {}, [5, 1.45]],
+	"f_trailer": ["fleet", "Hydraulic Trailer", "Double the space for cargo.", 1, 620.0, 1.7, 0, [["f_compact", 1]], {}, [6, 1.45]],
+	"f_sort": ["fleet", "Onboard Sorter", "Sort cargo by material. Skip sorting losses at the bay.", 1, 1140.0, 1.7, 0, [["f_trailer", 1]], {}, [7, 1.45]],
+	"f_press": ["fleet", "Mobile Press", "Pack sorted scrap into 20-unit blocks.", 1, 2110.0, 1.7, 0, [["f_sort", 1]], {}, [8, 1.45]],
+	"f_factory": ["fleet", "Mobile Factory", "Press five times faster, even on the road.", 1, 3900.0, 1.7, 1, [["f_press", 1]], {}, [9, 1.45]],
+	"f_gps": ["fleet", "Navigation", "Follow the road to the nearest work site.", 1, 180.0, 1.7, 0, [["f_motor", 1], ["f_chassis", 1]], {}, [4, 2.90]],
+	"f_summon": ["fleet", "Remote Summon", "Hold Scan on foot to call the truck.", 1, 330.0, 1.7, 0, [["f_gps", 1]], {}, [5, 2.90]],
+	"f_auto": ["fleet", "Autopilot", "Send a full truck back to unload.", 1, 620.0, 1.7, 0, [["f_summon", 1]], {}, [6, 2.90]],
+	"f_second": ["fleet", "Second Truck", "Dispatch a second hauler to a powered crane.", 1, 1140.0, 1.7, 0, [["f_auto", 1]], {}, [7, 2.90]],
+	"f_loader": ["fleet", "Crane Integration", "Load nearby crane piles automatically.", 1, 2110.0, 1.7, 0, [["f_second", 1]], {}, [8, 2.90]],
+	"f_route": ["fleet", "Route Planner", "Choose a crane for repeated collection trips.", 1, 3900.0, 1.7, 0, [["f_loader", 1]], {}, [9, 2.90]],
+	"f_fleet": ["fleet", "Autonomous Fleet", "Assign haulers to different powered cranes.", 1, 7220.0, 1.7, 1, [["f_route", 1]], {}, [10, 2.90]],
+	"f_implosion": ["fleet", "Implosion Bomb", "Pull scrap inward before a heavy blast.", 1, 6200, 1.7, 1, [["f_pulse", 1], ["f_bomb", 1]], {}, [11, -1.45]],
+	"f_mdrone": ["fleet", "Magnetic Drones", "Drones sweep a wider circle.", 1, 6200, 1.7, 1, [["f_coil", 1], ["f_fly", 1]], {}, [11, 0.00]],
+	"f_botbomb": ["fleet", "Bombardier Bots", "Pickers launch small demolition charges.", 1, 6200, 1.7, 1, [["f_break", 1], ["f_bomb", 1]], {}, [11, 1.45]],
+	"f_vacuum": ["fleet", "Vacuum Compactor", "Keep all magnetized scrap.", 1, 6200, 1.7, 1, [["f_compact", 1], ["f_crusher", 1]], {}, [12, -1.45]],
+	"f_convoy": ["fleet", "Cleanup Convoy", "Deploy pickers on automated stops.", 1, 6200, 1.7, 1, [["f_deploy", 1], ["f_route", 1]], {}, [12, 0.00]],
+	"f_artillery": ["fleet", "Scrap Artillery", "Spend 10 cargo for a massive long shot.", 1, 6200, 1.7, 1, [["f_gun", 1], ["f_press", 1]], {}, [12, 1.45]],
 	"f_bed": ["fleet", "Longer Bed", "The truck holds 25% more per rank.", 8, 60, 1.6, 0, [], {"truck_bed": ["+", .25]}, [1, 0]],
 	"f_motor": ["fleet", "Rebuilt Motor", "The truck drives 7% faster per rank.", 6, 90, 1.7, 0, [["f_bed", 1]], {"truck_speed": ["+", .07]}, [2, -1]],
 	"f_scoop": ["fleet", "Side Scoops", "The truck keeps 10% more of what it breaks on its way per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
@@ -329,6 +413,8 @@ func fork_partner(id: String) -> String:
 
 ## How many ranks of an upgrade this tier of the OS allows. At least one, so that no upgrade hides behind it.
 static func max_rank(id: String, os: int) -> int:
+	if os < FLEET_OS.get(id, 1):
+		return 0
 	var ranks: int = SKILLS[id][3]
 	return maxi(1, roundi(ranks * OS_TIERS[os - 1].ranks)) if SKILLS[id][0] == "swarm" else ranks
 

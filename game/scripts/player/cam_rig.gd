@@ -184,7 +184,7 @@ func _ride(dt: float) -> void:
 	var eye := body * Vector3(-.45 if player == t.riders[0] else .45, 2.32, -2.45)
 	var from := body.origin + Vector3(0, 3.0, 0)
 	var back := rot * Vector3.BACK
-	var goal := 6.5 + dist * .75
+	var goal := (10.5 if Game.rank("f_trailer") else 6.5) + dist * .75
 	_boom_ray.exclude = [t.get_rid()]
 	goal = minf(goal, _wall(from, from + back * goal) - .3)
 	_boom_ray.exclude = []

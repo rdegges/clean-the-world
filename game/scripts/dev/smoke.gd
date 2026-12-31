@@ -4632,7 +4632,7 @@ func _chips() -> void:
 	Game.chips = 5
 	var pay := Game.cost("s_pick")
 	_check("chips: with both, a robot is bought for both", Game.buy("s_pick") and Game.chips == 3 and Game.watts == 1e6 - pay and Game.stat.pickers == 2 and Game.chip_cost("s_pick") == 3)
-	_check("chips: every upgrade that adds a robot needs them", Data.SKILLS.keys().all(func(id): return (Game.chip_cost(id, 0) > 0) == ["pickers", "breakers", "haulers", "sowers"].any(func(b): return Data.SKILLS[id][8].has(b))))
+	_check("chips: every upgrade that adds a robot needs them", Data.SKILLS.keys().all(func(id): return (Game.chip_cost(id, 0) > 0) == (id in ["f_dock","f_docks","f_deploy","f_scavenge","f_break","f_fly","f_hive","f_second","f_fleet","f_convoy","f_botbomb","f_mdrone"] or ["pickers", "breakers", "haulers", "sowers"].any(func(b): return Data.SKILLS[id][8].has(b)))))
 	Game.respec()
 	_check("chips: Rewire gives them back", Game.chips == 6 and Game.skills.is_empty())      # 1 + 2 for the pickers, and 3 were left
 
@@ -4712,8 +4712,8 @@ func _cores() -> void:
 	# The tiers.
 	_check("os: each tier costs more, catches more and opens more ranks than the one before", last == 4 and Data.OS_TIERS[0].cores == 0
 		and ["cores", "capture", "ranks"].all(func(k): return range(1, last).all(func(i): return Data.OS_TIERS[i][k] > Data.OS_TIERS[i - 1][k])))
-	_check("os: the newest opens every rank, and only the robots wait for it", Data.SKILLS.keys().all(func(id): return Data.max_rank(id, last) == Data.SKILLS[id][3] and (id in swarm or Data.max_rank(id, 1) == Data.SKILLS[id][3])))
-	_check("os: every upgrade can be reached with the first", Data.SKILLS.values().all(func(s): return s[7].all(func(q): return q[1] <= Data.max_rank(q[0], 1))))
+	_check("os: the newest opens every rank, and robots and advanced Fleet tools wait for it", Data.SKILLS.keys().all(func(id): return Data.max_rank(id, last) == Data.SKILLS[id][3] and (id in swarm or id in Data.FLEET_OS or Data.max_rank(id, 1) == Data.SKILLS[id][3])))
+	_check("os: every prerequisite is reachable by its upgrade tier", Data.SKILLS.keys().all(func(id): return Data.SKILLS[id][7].all(func(q): return q[1] <= Data.max_rank(q[0], Data.os_for(id, 1)))))
 	_check("os: one clean city pays for the second and the third", Data.OS_TIERS[1].cores + Data.OS_TIERS[2].cores <= 7)
 
 	# A Core out of Chips.

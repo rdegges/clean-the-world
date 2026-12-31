@@ -27,6 +27,8 @@ const TIP_TIME := 3.6
 const WHEELS := {"WheelFL": Vector3(-.98, 0, -2.05), "WheelFR": Vector3(.98, 0, -2.05), "WheelBL": Vector3(-.98, 0, 1.55), "WheelBR": Vector3(.98, 0, 1.55)}
 const WHEEL_R := .505
 
+var tools := TruckTools.new()
+var routes := TruckRoutes.new()
 var world: CityWorld
 var own := false                             ## repaired
 var riders: Array[Player] = []               ## the first one drives
@@ -59,7 +61,7 @@ var _query := PhysicsShapeQueryParameters3D.new()
 
 
 static func capacity() -> float:
-	return Game.stat.carry * HOPPERS * Game.stat.truck_bed
+	return Game.stat.carry * HOPPERS * Game.stat.truck_bed * (1.5 if Game.rank("f_compact") else 1.0) * (2 if Game.rank("f_trailer") else 1)
 
 
 func _ready() -> void:
@@ -93,7 +95,11 @@ func _ready() -> void:
 	s.height = 1.9
 	_query.shape = s
 	_query.collision_mask = 1
+	add_child(tools)
+	add_child(routes)
 	_restore()
+	tools.setup(self)
+	routes.setup(self)
 	_fit()
 	Game.stats_changed.connect(_fit)
 
@@ -109,6 +115,9 @@ func _restore() -> void:
 	var st: Dictionary = Game.city_state(world.key).get("truck", {})
 	if st.get("own", false):
 		own = true
+		tools.power = clampf(st.get("power",100),0,100)
+		if st.get("blocks",[]).size() == 5:
+			tools.blocks = PackedInt32Array(st.blocks)
 		at = Vector3(st.x, st.y, st.z)
 		yaw = st.yaw
 		for m in 5:
@@ -118,7 +127,7 @@ func _restore() -> void:
 
 
 func store() -> void:
-	Game.city_state(world.key)["truck"] = {"own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)}
+	Game.city_state(world.key)["truck"] = {"power":tools.power, "blocks":Array(tools.blocks), "route":routes.selected, "own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)}
 
 
 func put(at: Vector3, turn: float) -> void:
@@ -154,14 +163,22 @@ func _fit() -> void:
 
 
 func _show_load() -> void:
-	var f := clampf(amount / capacity(), 0, 1)
+	var f := clampf(volume() / capacity(), 0, 1)
 	_p.Load.visible = f > .004
 	_p.Load.scale = Vector3(1, lerpf(.18, 1.75 if _p.Sides.visible else 1.15, f), 1)
 
 
 # ---- load ---------------------------------------------------------------------------------
+func volume() -> float:
+	var used := amount
+	if Game.rank("f_press"):
+		for m in 5:
+			used -= minf(load_[m], tools.blocks[m]*20.0)*.5
+	return used
+
+
 func room() -> float:
-	return maxf(0, capacity() - amount)
+	return maxf(0, capacity() - volume())
 
 
 func add(units: PackedFloat32Array) -> void:
@@ -176,7 +193,9 @@ func add(units: PackedFloat32Array) -> void:
 func collect(m: int, u: float) -> bool:
 	if room() <= 0:
 		return false
-	u *= Game.stat.truck_scoop
+	u *= 1.0 if Game.rank("f_vacuum") else Game.stat.truck_scoop
+	if u > room():
+		return false
 	load_[m] += u
 	amount += u
 	_show_load()
@@ -184,6 +203,8 @@ func collect(m: int, u: float) -> bool:
 
 
 func collect_point() -> Vector3:
+	if tools.vortex > 0:
+		return _shown.to_global(Vector3(sin(tools.vortex*6),2.5,cos(tools.vortex*6)+.9))
 	return _shown.to_global(Vector3(0, 2.0, .9))
 
 
@@ -200,7 +221,7 @@ func gap(at: Vector3) -> float:
 
 
 func takes(at: Vector3) -> bool:
-	return own and riders.is_empty() and _tip < 0 and room() > 0 and gap(at) < REACH
+	return own and riders.is_empty() and not routes.travelling() and _tip < 0 and room() > 0 and gap(at) < REACH
 
 
 func charges(at: Vector3) -> bool:
@@ -230,6 +251,7 @@ func _repair(p: Player) -> void:
 		p.denied.emit("The repair costs %d W. Sell more scrap first" % PRICE)
 		return
 	own = true
+	tools.refit()
 	store()
 	Game.add_watts(-PRICE)
 	_fit()
@@ -288,6 +310,8 @@ func beside(p: Player) -> Vector3:
 
 
 func _tow() -> void:
+	routes._nav = null
+	tools.blocks.fill(0)
 	for m in 5:
 		if load_[m] > .01:
 			world.bundles.add(position, m, load_[m])
@@ -315,6 +339,9 @@ func _physics_process(dt: float) -> void:
 	if not world.trash.ready_ or world.player == null:
 		return
 	var driver: Player = null if riders.is_empty() else riders[0]
+	if own:
+		tools.tick(dt,driver)
+		routes.tick(dt,driver)
 	if driver == null and pilot == null and _tip < 0:
 		if own:
 			_wait_to_tip(dt)
@@ -345,7 +372,7 @@ func _physics_process(dt: float) -> void:
 func _top() -> float:
 	var most := minf(TOP, 17.0 * Game.stat.truck_speed)
 	var k := world.natural_at(position.x, position.z)
-	return lerpf(most * (1.0 - .35 * k), IN_TRASH + 1.5 * Game.stat.truck_plow, smoothstep(.10, .40, _pile))
+	return lerpf(most * (1.0 - .35 * k), IN_TRASH + 1.5 * Game.stat.truck_plow + 4 * Game.rank("f_spring"), smoothstep(.10, .40, _pile))
 
 
 func _roll(gas: float, turn: float, dt: float) -> void:
@@ -431,7 +458,7 @@ func _push(way: Vector3, dt: float) -> void:
 		if absf(q.x) > wide + tf.rad[i] * .6 or -q.z * ahead < end - 2.2 or -q.z * ahead > end + tf.rad[i] * .7 + pace * dt:
 			continue
 		var tier: int = Data.trash[tf.type[i]].tier
-		if tier <= 2 + plow and pace > (tier - 1) * 1.8:
+		if tier <= 2 + plow + (Game.rank("f_ram") if ahead > 0 else 0) and pace > (.4 if Game.rank("f_jaw") and ahead > 0 else (tier - 1) * 1.8):
 			if broke < 5:
 				broke += 1
 				speed *= [1.0, .996, .96, .82, .72, .6][mini(tier, 5)]
@@ -505,7 +532,8 @@ func _pour(part: float, dt: float) -> void:
 		out[m] = load_[m] * share
 		load_[m] -= out[m]
 	amount = maxf(0, amount - part)
-	world.press_add_all(out)
+	for m in 5:
+		world.compound.route(m, out[m], world.heal, Game.rank("f_sort") > 0)
 	Game.reward_first_haul(out)
 	_show_load()
 	world.dropoff._due = maxf(world.dropoff._due, .9)

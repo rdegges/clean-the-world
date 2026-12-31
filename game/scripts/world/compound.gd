@@ -42,14 +42,15 @@ static func sort(m: int, u: float) -> Dictionary:
 
 ## Each lane takes its share, as far as its machine has room. All the rest rides on to the Reclaimer, which can press
 ## it once it has arrived.
-func route(m: int, u: float, heal: float) -> void:
+func route(m: int, u: float, heal: float, sorted_load := false) -> void:
 	if u <= 0:
 		return
 	var burns := u
 	var parts := sort(m, u)
 	for s in parts:
 		var id: String = Data.lanes[s].machine
-		var n := minf(parts[s] * share(s), room(id))
+		var fraction: float = Data.LANE_SHARE[Game.compound.lanes[s]] if sorted_load else share(s)
+		var n := minf(parts[s] * fraction, room(id))
 		if n > 0:
 			var buffer: Dictionary = Game.compound.machines[id].buffer
 			buffer[s] = buffer.get(s, 0.0) + n

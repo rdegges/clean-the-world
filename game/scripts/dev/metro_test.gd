@@ -69,6 +69,24 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--fleet-test"):
+		_fleet(w)
+		main.store()
+		MetroSave.finish()
+		main._drop_world()
+		await get_tree().process_frame
+		_check("Fleet save loads", Game.load_game())
+		await main._load_city("portland")
+		var restored: Truck = main.world.truck
+		_check("cargo, compressed volume and capacitor survive (%f, %f, %f)" % [restored.amount,restored.volume(),restored.tools.power], is_equal_approx(restored.amount, 30.0) and is_equal_approx(restored.volume(), 20.0) and is_equal_approx(restored.tools.power, 60.0))
+		restored.routes.dispatch(null)
+		_check("laden hauler resumes its trip", restored.routes._jobs[0].back)
+		restored.routes.drive(restored.routes._jobs[0], 2000)
+		_check("unloads once at the compound", not Game.city_state().has("hauler0") and main.world.compound.queued >= 11.9)
+		await _finish_short_test()
+		print("FLEET PASSED" if not _failed else "FLEET FAILED")
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--repair-test"):
 		await _solar()
 		await _garden()
@@ -78,17 +96,7 @@ func _run() -> void:
 		await main._load_city("portland")
 		_check("solar survives a reload", main.world.school.job.on and main.world.school.lamps.visible)
 		_check("garden survives a reload", main.world.garden.job.on and main.world.garden.plants != null)
-		main._drop_world()
-		await get_tree().process_frame
-		MetroSave.finish()
-		for file in [Game.save_path, MetroSave.path("portland")]:
-			DirAccess.remove_absolute(file)
-		# Let the audio mixer release active streams before the headless test exits.
-		Sfx.set_process(false)
-		for source in Sfx.get_children():
-			if source is AudioStreamPlayer or source is AudioStreamPlayer3D:
-				source.stop()
-		await get_tree().create_timer(.25).timeout
+		await _finish_short_test()
 		get_tree().quit(_failed)
 		return
 	# The street cleanup belongs to both players and leaves district mass alone.
@@ -607,3 +615,51 @@ func _garden() -> void:
 	_check("planted beds", g.job.on and g.plants != null and g.plants.get_child_count() == 3)
 	_check("growth doubles only within 80 m", g.speed(centre + Vector2(80, 0)) == 2.0 and g.speed(centre + Vector2(81, 0)) == 1.0)
 	_check("solar stays on", w.school.job.on)
+
+
+func _fleet(w: MetroWorld) -> void:
+	var t := w.truck
+	t.own = true
+	t.store()
+	Game.watts = 1e8
+	Game.cores = 100
+	Game.chips = 100
+	Game.os = 4
+	for id in ["f_bed","f_motor","f_bed","f_scoop","f_motor","f_plow"]:
+		_check("buy "+id, Game.buy(id))
+	for id in Data.SKILLS:
+		if Data.SKILLS[id][0] == "fleet" and Game.rank(id) == 0:
+			for i in Data.SKILLS[id][3]:
+				_check("buy "+id, Game.buy(id))
+	var kit := t.tools
+	_check("six pickers and a trailer", kit.bots.size() == 6 and kit._trailer.visible)
+	t.put(t.bay()+Vector3(25,0,0),0)
+	t.add(PackedFloat32Array([40,0,0,0,0]))
+	kit.tick(.1,null)
+	_check("the mobile press keeps the material", t.volume() == 30 and t.amount == 40)
+	kit.active = "f_artillery"
+	kit.fire(main.player)
+	kit.fire(main.player)
+	_check("a shot spends power and cargo just once", kit.power == 60 and t.amount == 30 and kit._shots.size() == 1)
+	var c := w.cranes.all[0]
+	c.own = true
+	w.bundles.pile_at(c.drop).collect(2,12)
+	t.routes.dispatch(null)
+	var job: Dictionary = t.routes._jobs[0]
+	_check("a powered crane has a road route", job.path != null)
+	t.routes.drive(job,2000)
+	_check("the crane load is in transit", c.pile() < .01 and Game.city_state().get("hauler0",{}).get("cargo",[]).has(12.0))
+
+
+func _finish_short_test() -> void:
+	main._drop_world()
+	await get_tree().process_frame
+	MetroSave.finish()
+	for file in [Game.save_path, MetroSave.path("portland")]:
+		DirAccess.remove_absolute(file)
+	# Let the audio mixer release active streams before the headless test exits.
+	Sfx.set_process(false)
+	for source in Sfx.get_children():
+		if source is AudioStreamPlayer or source is AudioStreamPlayer3D:
+			source.stop()
+	await get_tree().create_timer(.25).timeout
