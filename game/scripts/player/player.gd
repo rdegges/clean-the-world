@@ -125,7 +125,8 @@ func _ready() -> void:
 	interact.add(travel.offer)
 	interact.add(func(): return world.truck.offer(self) if world.truck else {})
 	interact.add(func(): return world.cranes.offer(self) if world.cranes else {})
-	interact.add(func(): return world.school.offer(self) if world.school else {})
+	for site in world.repairs:
+		interact.add(site.offer.bind(self))
 	interact.add(func(): return world.sort_belt.offer(self))
 	streak = BreakStreak.new()
 	streak.player = self

@@ -644,6 +644,9 @@ func _step(k: String, v: String) -> void:
 					k2 += 1
 		"stat":   # name,value: until the next purchase
 			Game.stat[v.get_slice(",", 0)] = float(v.get_slice(",", 1))
+		"garden_clear":
+			for i in w.trash.near(w.garden.position, 7):
+				w.trash.damage(i, 1e9, w.garden.position, p)
 		"school_clear":
 			for i in w.trash.near(w.school.position, 7):
 				w.trash.damage(i, 1e9, w.school.position, p)

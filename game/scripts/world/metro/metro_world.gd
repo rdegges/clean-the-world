@@ -107,8 +107,11 @@ func setup(city: String) -> void:
 	add_child(cranes)
 	cranes.setup()
 	school = SchoolSolar.new()
-	school.world = self
-	add_child(school)
+	garden = CommunityGarden.new()
+	repairs.assign([school, garden])
+	for site in repairs:
+		site.world = self
+		add_child(site)
 	capsules = MetroCapsules.new()
 	capsules.world = self
 	add_child(capsules)
@@ -396,7 +399,8 @@ func _heal_step(dt: float) -> void:
 	for q in n:
 		var i := _busy[q]
 		var t := _target_heal(i)
-		var h := move_toward(_heal[i], t, k * (.35 + absf(t - _heal[i])))
+		var growth := garden.speed(_centre_of(i)) if garden and t > _heal[i] else 1.0
+		var h := move_toward(_heal[i], t, k * growth * (.35 + absf(t - _heal[i])))
 		_set_heal(i, h)
 		if absf(t - h) > .002:
 			keep.append(i)

@@ -87,8 +87,9 @@ func draw(h: Hud, top: float) -> void:
 			marks.append([pad, "pad", UiKit.CORE])
 	if w.truck and w.truck.own and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
-	if w.school and _flat(w.school.position - p.position) < FAR:
-		marks.append([w.school.position, "solar", UiKit.LIFE if w.school.job.on else UiKit.AMBER])
+	for site in w.repairs:
+		if _flat(site.position - p.position) < FAR:
+			marks.append([site.position, site.icon, UiKit.LIFE if site.job.on else UiKit.AMBER])
 	for c: Crane in w.cranes.known() if w.cranes else []:
 		if _flat(c.position - p.position) < FAR:
 			marks.append([c.position, "crane", UiKit.LIFE if c.own else UiKit.AMBER])
