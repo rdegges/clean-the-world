@@ -3186,7 +3186,14 @@ func _way_home() -> void:
 	var trail := p.way_home
 	var relay: float = Game.stat.relay
 	Game.stat.relay = 0
-	p.spawn_at(Vector3(-13.6, 0, -12.9), 0)      # the parkway, behind a pile
+	var start := Vector3(-13.6, 0, -12.9)      # the parkway, behind a pile
+	# Earlier checks shove heavy pieces about, differently in each run. A car can then close the only gap, so that no way is clear.
+	var tf := w.trash
+	for i in tf.count:
+		var at := Vector2(tf.pos[i].x, tf.pos[i].z)
+		if tf.alive[i] and Data.trash[tf.type[i]].tier >= 3 and not tf.slab[i] and not tf.wreck.has(i) and at.distance_to(tf.home[i]) > .1 and at.distance_to(Vector2(start.x, start.z)) < 16:
+			tf._remove(i)
+	p.spawn_at(start, 0)
 	p.battery = Game.stat.battery * .5
 	await _frames(10)
 	_check("no trail while the battery is fine, but all is ready for it", not trail.on and trail.way.is_empty() and trail._finder != null)
