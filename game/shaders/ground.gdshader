@@ -6,6 +6,7 @@ uniform sampler2D control : filter_linear, repeat_disable;
 uniform bool cherry_walk = false;
 uniform float rainfall = 0.;
 uniform float shore = -100.;
+uniform vec3 pad = vec3(0.); // centre in XZ and radius
 varying vec3 v_wp;
 varying vec3 v_n;
 
@@ -61,6 +62,8 @@ void fragment() {
 	float nz = fbm(p * .55), nb = fbm(p * .07 + 5.), nf = fbm(p * 2.7);
 	vec2 cuv = (p + (vec2(nf, fbm(p * 2.9 + 31.)) - .5) * .7 + 128.) / 256.;
 	vec3 c = texture(control, cuv).rgb;
+	float apron = 1. - smoothstep(pad.z - .08, pad.z, distance(p, pad.xy));
+	c = mix(c, vec3(0., 1., 0.), apron);
 	float heal = heal_at(p);
 	float soil = clamp(1. - c.r - c.g - c.b, 0., 1.);
 	vec4 a = vec4(0.), d = vec4(0.), t, u;
@@ -112,7 +115,7 @@ void fragment() {
 	}
 
 	// Broken pavement. Damage comes in fields; repair closes the cracks as the place heals.
-	float ruin = 1. - smoothstep(.15, .75, heal);
+	float ruin = (1. - smoothstep(.15, .75, heal)) * (1. - apron);
 	float drop = 0.;
 	if (ruin > .01) {
 		float field = smoothstep(.30, .52, nb * .6 + nz * .45);

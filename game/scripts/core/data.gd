@@ -64,7 +64,7 @@ const SLAB_THICK := .95
 
 const ZONE_RESTORE := 0.90      ## share of a district's trash mass that must go before it is restored
 const ZONES_TO_UNLOCK := 3      ## restored districts needed before the next city opens
-const CHARGE_R := 7.0           ## of the charging ring at the Drop-off machine
+const CHARGE_R := 17.0          ## radius of the circular pad around the whole yard
 const DRAIN_IDLE := .45         ## battery per second. The first cell lasts about half a minute outside the ring.
 const DRAIN_WALK := .40
 const DRAIN_SPRINT := 1.30

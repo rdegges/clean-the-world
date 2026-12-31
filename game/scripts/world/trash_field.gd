@@ -214,6 +214,8 @@ func generate() -> void:
 					_add_item(t, Vector3(x, _support(-1, x, z, _radius(t), INF), z), rng, zi, false)
 					break
 	_add_wreckage(rng)
+	_shown.clear()      # sample the updated slab heights as items move
+	_clear_pad()
 	await world.pace(.42)
 	_load_dead()
 	await world.pace(.45)
@@ -247,6 +249,38 @@ func generate() -> void:
 	weak = WeakSpots.new()
 	add_child(weak)
 	weak.setup(self)
+
+
+## Keep the order of generated items (and therefore the bits in existing saves). Move the fringe of each pile
+## outside the pad only once all placement queries are finished, before rebuilding the pile heights.
+func _clear_pad() -> void:
+	var center := world.yard * Yard.PAD
+	var mid := Vector2(center.x, center.z)
+	for i in count:
+		var delta := home[i] - mid
+		var edge := Data.CHARGE_R + rad[i] + .4
+		if delta.length_squared() >= edge * edge:
+			continue
+		var to := mid + delta.normalized() * (edge + (edge - delta.length()) * .5)
+		var m := 0.0 if wreck.has(i) else sqrt(Data.TIER_UNITS[Data.trash[type[i]].tier - 1])
+		world.add_mass(home[i].x, home[i].y, -m, true)
+		world.add_mass(to.x, to.y, m, true)
+		_grid[_key(pos[i].x, pos[i].z)].erase(i)
+		# Slabs come first in generation order. Let loose items rest on the moved pile.
+		var height := pos[i].y - world.height_at(home[i].x, home[i].y)
+		pos[i] = Vector3(to.x, world.height_at(to.x, to.y) + height, to.y)
+		home[i] = to
+		if slab[i]:
+			_lay(i)
+		elif not wreck.has(i):
+			pos[i].y = _support(i, to.x, to.y, rad[i], pos[i].y + .1)
+		_grid_add(i)
+		if wreck.has(i):
+			var w: Dictionary = wreck[i]
+			w.x.origin = pos[i]
+			w.batch.set_instance_transform(w.slot, w.x)
+			if w.body:
+				w.body.position = pos[i]
 
 
 ## Street wreckage can be broken too. It stays where it stands, and CityWorld draws it.

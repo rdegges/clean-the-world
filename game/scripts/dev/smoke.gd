@@ -345,6 +345,9 @@ func _wrecks_burst(p: Player) -> void:
 	var at_hand := func(tier: int) -> int:
 		var best := -1
 		for i in t.count:
+			# Use a ground-level wreck so the bounce test has a fixed fall distance, even as piles move.
+			if t.pos[i].y > w.height_at(t.pos[i].x, t.pos[i].z) + .5:
+				continue
 			if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and not Data.trash[t.type[i]].has("volatile") and Data.trash[t.type[i]].tier == tier and \
 					(best < 0 or t.pos[i].distance_to(p.position) < t.pos[best].distance_to(p.position)):
 				best = i
@@ -5203,7 +5206,8 @@ func _yard() -> void:
 		return b.machine == "" or line.plants[b.machine].position.is_equal_approx(Vector3(b.side * Yard.BAY_X, 0, b.z)) and is_equal_approx(line.plants[b.machine].scale.x, Yard.SIZE)))
 	_charging_ring()
 	_bays_are_open(line)
-	_check("yard: no trash lies in it", range(w.trash.count).all(func(i): return not w.def.in_yard(w.trash.home[i].x, w.trash.home[i].y)))
+	var mid := Vector2(w.charge.middle.x, w.charge.middle.z)
+	_check("yard: no trash starts on the pad", range(w.trash.count).all(func(i): return w.trash.home[i].distance_to(mid) >= w.charge.radius + w.trash.rad[i]))
 	_check("yard: signs on the bays without a machine", line.bays.size() == Data.yard.bays.size() and line.bays.values().all(func(n): return n.visible))
 	# The helper robots of earlier checks stand still, or one could deliver before HOD-7 does.
 	main.bots.process_mode = PROCESS_MODE_DISABLED
@@ -5214,8 +5218,9 @@ func _yard() -> void:
 	Game.stat.press = 1000.0
 	p.hopper.fill(0)
 	p.spawn_at(w.reclaimer.to_global(Reclaimer.HEARTHS[0]), 0)
+	p.battery = Game.stat.battery * .5
 	await _frames(5)
-	_check("yard: nobody unloads at the Reclaimer", p.unloader.spot() == Vector3.INF and not p.near_base)
+	_check("yard: the Reclaimer charges the robot without unloading", p.unloader.spot() == Vector3.INF and p.near_base and p.battery > Game.stat.battery * .5)
 	# Pieces of earlier deliveries would still fall into the Reclaimer.
 	await _until(func(): return line.running and _units(line._waiting.values()) <= .01 and not line.pieces.any(func(n): return n.visible), 30)
 	p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
@@ -5308,11 +5313,14 @@ func _spots_beside() -> Array:
 	return out
 
 
-## The ring is as large as it looks, and nothing but the machine and the line stands in it.
+## Charging covers the whole compound up to the lit edge.
 func _charging_ring() -> void:
 	var ring: ChargeZone = main.world.charge
-	var edge := func(far: float) -> bool: return range(8).any(func(k): return ring.holds(ring.middle + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * far))
-	_check("ring: 7 m around the middle, and it holds the plate", ring.radius == Data.CHARGE_R and Data.CHARGE_R >= 7.0 and edge.call(Data.CHARGE_R - .1) and not edge.call(Data.CHARGE_R + .1)
+	_check("ring: all four floodlight masts fit inside", Court.MASTS.all(func(at): return ring.holds(main.world.yard * at)))
+	var edge := func(k: int) -> bool:
+		var dir := Vector3(cos(k * PI / 4), 0, sin(k * PI / 4))
+		return ring.holds(ring.middle + dir * (ring.radius - .1)) and not ring.holds(ring.middle + dir * (ring.radius + .1))
+	_check("ring: the lit edge bounds the charge area and the plate fits inside", ring.radius == Data.CHARGE_R and range(8).all(edge)
 		and ring.holds(main.world.dropoff.to_global(Dropoff.PLATE + Vector3(Dropoff.PLATE_HALF.x, 0, -Dropoff.PLATE_HALF.y))))
 
 
@@ -6438,7 +6446,7 @@ func _check_goal(p: Player) -> void:
 	Game.chips = 0
 	Game.cores = 0
 	Game.os = 1
-	p.spawn_at(at + Vector3(0, 0, 14), 0)
+	p.spawn_at(p.world.charge.middle + Vector3.RIGHT * (Data.CHARGE_R + 3.0), 0)
 	await _until(func(): return line.alpha >= 1 and line.id == "c_carry" and not p.near_base, 3)
 	_check("goal line: without a pin it names the cheapest upgrade, away from the Drop-off machine too", line.alpha >= 1 and not p.near_base and
 		Game.pin == "" and line.id == "c_carry" and line.text(p.seat).ends_with(" / 10 W") and line._fill[0] < .1)      # healed land may pay a little
