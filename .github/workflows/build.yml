@@ -12,7 +12,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90      # a tag builds and uploads every platform too
     permissions:
       contents: write   # tags publish a release
     steps:
@@ -39,6 +39,10 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates
           ln -s ~/godot/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           echo ~/godot >> "$GITHUB_PATH"
+      - uses: actions/cache@v6
+        with:
+          path: game/city
+          key: city-${{ hashFiles('tools/map/*.py', 'map/portland/*', 'game/data/portland_districts.json', 'game/data/trash_*.json') }}
       - name: Bake Portland from the map data
         run: |
           sudo apt-get update -qq
