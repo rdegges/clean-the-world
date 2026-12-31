@@ -182,10 +182,24 @@ func _exit_tree() -> void:
 	_bell.post()
 	if _thread.is_started():
 		_thread.wait_to_finish()
+	# Leaving during a drive can strand deferred frees and finished worker jobs
+	# whose meshes have not yet been attached to a chunk.
+	while not _drop.is_empty():
+		_drop.pop_front().call()
+	for result in _done:
+		match result[0][0]:
+			"near":
+				_free_unmounted(result[1])
+			"patch":
+				for run in result[1][1]:
+					_free([run[2]])
+			"mid":
+				_free([result[1][0]])
 	for p: Patch in _singles.values():
 		for r in p.runs:
 			_free([r[3], r[2]].filter(func(x): return x.is_valid()))
 	for c: Chunk in _chunks.values():
+		_free_unmounted(c.data)
 		_free(c.parts + c.carpets + c.owned)
 		_free_bodies(c.bodies + c.shapes)
 	for ring in [_mid, _far]:
@@ -194,6 +208,13 @@ func _exit_tree() -> void:
 	for p in _patches:
 		_free([p.mesh])
 	_free([_heights, _kinds])
+
+
+static func _free_unmounted(data: Dictionary) -> void:
+	if data.has("house_mesh"):
+		_free([data.house_mesh])
+	for m in data.get("many", []):
+		_free([m[0]])
 
 
 func _materials() -> void:
@@ -926,6 +947,7 @@ func _add_ground(c: Chunk) -> void:
 		RenderingServer.instance_geometry_set_cast_shadows_setting(h, RenderingServer.SHADOW_CASTING_SETTING_ON)
 		c.parts.append(h)
 		c.owned.append(c.data.house_mesh)
+		c.data.erase("house_mesh")
 	if c.data.has("water"):
 		var all: PackedFloat32Array = c.data.water       # level, and the corners of the wet part
 		for k in range(0, all.size(), 5):
