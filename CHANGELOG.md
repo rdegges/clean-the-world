@@ -4,11 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [0.46.0] - 2026-12-31
+## [0.45.0] - 2026-12-31
 
 ### Changed
 
 - The charging pad now spans 34 metres across the whole compound. Your robot recharges beside any machine, along the conveyor and in the courtyard. Stand on the steel plate at the Drop-off to unload.
+- A Tesla coil replaces the Reclaimer’s chimney. Blue light climbs the copper winding as a bale slides into the furnace. Lightning jumps to both arms when a bale or block pays out Watts. Burn several in quick succession to keep the arcs going.
 
 ## [0.44.1] - 2026-12-31
 
@@ -561,7 +562,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.46.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.46.0
+[0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/rdegges/clean-the-world/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/rdegges/clean-the-world/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/rdegges/clean-the-world/compare/v0.42.0...v0.43.0

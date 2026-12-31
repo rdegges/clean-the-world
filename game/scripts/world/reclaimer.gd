@@ -15,7 +15,8 @@ const AT := Vector3(Yard.END + .65 * Yard.SIZE + 1.25 * Yard.SIZE, 0, Yard.AXIS 
 const YAW := 90.0                            ## degrees, in the yard
 const HEARTHS: Array[Vector3] = [Vector3(-2.7, 0, -2.5), Vector3(2.0, 0, -2.5)]      ## stand on one of these plates to burn a block, on either side of the belt
 const HEARTH_R := 1.25
-const STACK := Vector3(.3, 6.35, 1.3)        ## top of the chimney, which shows above the Drop-off machine
+const COIL := Vector3(-.6, 7.23, .55)
+const VENT := Vector3(2.5, 3.45, -.72)
 const HEATS := 4.0                           ## full heats per second on the way up
 const COOLS := .2                            ## after a load, which rides here for about as long
 const VENTS := 1.0                           ## after a missed beat
@@ -39,11 +40,13 @@ var _body: Node3D
 var _guides: Array[MeshInstance3D] = []      ## light up while somebody carries a block
 var _guide := 0.0
 var _vented := false                         ## a beat was missed, so it cools fast
-var _flare := 0.0                            ## of the flame from the chimney: 1 begins, 0 is over
-var _embers: GPUParticles3D
-var _flame: GPUParticles3D
+var _flare := 0.0                            ## full heat from a perfect load at the Drop-off
+var _pulse := 0.0                            ## seconds of discharge left from burning scrap or blocks
+var _idle := 0.0
+var _arcs: MeshInstance3D
+var _charge: MeshInstance3D
 var _steam: GPUParticles3D
-var _glow: OmniLight3D                       ## at the top of the chimney
+var _glow: OmniLight3D
 
 
 func _ready() -> void:
@@ -63,17 +66,24 @@ func _ready() -> void:
 	_feed_light.omni_range = 4.5
 	_feed_light.light_energy = 0
 	add_child(_feed_light)
+	_charge = _p.Charge
+	_arcs = _p.Arcs
+	var coil := ShaderMaterial.new()
+	coil.shader = preload("res://shaders/coil.gdshader")
+	Mats.apply(_charge, coil, false)
+	Mats.apply(_arcs, coil, false)
+	_arcs.set_instance_shader_parameter("arc", true)
+	_arcs.visible = false
+	burned.connect(_discharge)
 	_glow = OmniLight3D.new()
-	_glow.light_color = Color(1, .5, .16)
-	_glow.omni_range = 9.0
-	_glow.position = STACK + Vector3(0, .6, 0)
+	_glow.light_color = Color("56caff")
+	_glow.omni_range = 8.0
+	_glow.position = COIL + Vector3(0, -.65, -.85)
 	_glow.visible = false
 	add_child(_glow)
-	var smoke := Fx.smoke_texture()
-	_embers = _from_stack(Fx._particles(70, 1.5, Fx.dot_texture(), Color(1, .5, .14), .24, 7.0, Vector3(.5, -1.2, 0), .8, true, false), 24, 0)
-	_embers.one_shot = false
-	_flame = _from_stack(Fx._particles(44, .8, smoke, Color(1, .42, .1, .9), 1.8, 10.0, Vector3(0, 2.0, 0), 3.0, true, true), 9, .45)
-	_steam = _from_stack(Fx._particles(20, 1.6, smoke, Color(.82, .85, .88, .55), 1.3, 4.5, Vector3(.4, .8, 0), 2.0, false, true), 26, .5)
+	_steam = Fx._particles(44, 1.6, Fx.smoke_texture(), Color(.82, .85, .88, .55), 1.3, 4.5, Vector3(.4, 5, 0), .8, false, true)
+	_steam.position = VENT
+	add_child(_steam)
 	for at in HEARTHS:
 		var spot := to_global(at)
 		at.y = world.height_at(spot.x, spot.z) - position.y
@@ -95,13 +105,23 @@ func _ready() -> void:
 		_guides.append(guide)
 
 
-func _from_stack(g: GPUParticles3D, spread: float, burst: float) -> GPUParticles3D:
-	g.explosiveness = burst
-	g.process_material.spread = spread
-	g.process_material.emission_sphere_radius = .16
-	g.position = STACK
-	add_child(g)
-	return g
+func _discharge(_watts: float, _at: Vector3) -> void:
+	# Closely spaced payouts keep the arc alive.
+	_pulse = minf(.95, _pulse + .46)
+	_idle = 0.0
+
+
+func _coil(dt: float, fill: float) -> void:
+	_idle = 0.0 if fill > 0 or _pulse > 0 or heat > 0 else fmod(_idle + dt, 6.0)
+	var power := maxf(_flare, minf(1.0, _pulse / .46))
+	var charge := maxf(power, maxf(fill, heat))
+	_charge.set_instance_shader_parameter("charge", charge)
+	_arcs.visible = power > 0 or _idle > 5.92
+	if _arcs.visible:
+		_arcs.set_instance_shader_parameter("charge", power)
+	_glow.visible = charge > 0
+	_glow.light_energy = 2.0 * charge + 10.0 * power
+	_pulse = move_toward(_pulse, 0.0, dt)
 
 
 ## Does something of this size stand at a hearth?
@@ -145,14 +165,13 @@ func stamp() -> void:
 	_jolt = 1.0
 
 
-## A press on the beat at the Drop-off machine. to: the heat it leads to. At 1 a flame shoots out of the chimney.
+## A press on the beat at the Drop-off machine. to: the heat it leads to. At 1 the coil fires.
 func stoke(to: float) -> void:
 	stamp()
 	if to < 1.0:
 		return
 	_flare = 1.0
-	_flame.restart()
-	Sfx.play_at("slam", to_global(STACK), 2, .8)
+	Sfx.play_at("slam", to_global(COIL), 2, .8)
 	for p in world.players:
 		if p.near_base:
 			p.cam.kick(.10)
@@ -162,7 +181,7 @@ func stoke(to: float) -> void:
 func vent() -> void:
 	_vented = true
 	_steam.restart()
-	Sfx.play_at("fuse", to_global(STACK), -4, .7)
+	Sfx.play_at("fuse", to_global(VENT), -4, .7)
 
 
 ## Press a bale of material m, which pays `watts` when it burns. amount 0..1 is its size.
@@ -195,10 +214,6 @@ func _process(dt: float) -> void:
 	_vented = _vented and heat > goal
 	heat = move_toward(heat, goal, dt * (HEATS if goal > heat else VENTS if _vented else COOLS))
 	_flare = move_toward(_flare, 0.0, dt * 1.3)
-	_embers.emitting = heat > 0
-	_embers.amount_ratio = maxf(.05, heat)
-	_glow.visible = heat > 0 or _flare > 0
-	_glow.light_energy = 4.0 * heat + 16.0 * _flare
 	var drive := 1.0 if busy else heat
 	_run = move_toward(_run, drive, dt * (2.2 if drive > _run else .7))
 	_chew = move_toward(_chew, 0.0, dt * 1.6)
@@ -240,11 +255,14 @@ func _process(dt: float) -> void:
 	var k := _ram / .24 if _ram < .24 else 1.0 - smoothstep(.34, 1.0, _ram)
 	_p.Ram.position.y = _ram_y - .26 * k * k
 	var glow := .35 + _run * .5 + heat * 5.0 + sin(Time.get_ticks_msec() * .013) * .08 + sin(Time.get_ticks_msec() * .031) * .06
+	var fill := .3 * _chew
 	for i in range(_bales.size() - 1, -1, -1):
 		var b := _bales[i]
 		b.t += dt
 		var t: float = b.t
 		var n: MeshInstance3D = b.n
+		if t < 1.35:
+			fill = maxf(fill, (t + .30) / 1.65)
 		n.visible = t >= 0
 		if t < .45:                                   # out of the door
 			n.position = DOOR.lerp(CHUTE, smoothstep(0.0, .45, t))
@@ -267,3 +285,4 @@ func _process(dt: float) -> void:
 				n.queue_free()
 				_bales.remove_at(i)
 	_fire.light_energy = glow
+	_coil(dt, fill)

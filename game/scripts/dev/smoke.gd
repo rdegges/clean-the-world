@@ -8,7 +8,7 @@ var _failed := 0
 var _landed := 0     ## armfuls of the last _unload() that landed with a beat
 var _astray := 0.0   ## most seconds between such a landing and its beat
 var _hottest := 0.0  ## heat of the Reclaimer during the last _unload()
-var _flames := 0     ## and how often a flame shot out of its chimney
+var _surges := 0     ## and how often a perfect load fired the coil
 var _gaps := 0       ## frames of the last _unload() in which the hint went away too soon, -1 = it never showed
 
 
@@ -1232,7 +1232,7 @@ func _unload(how: String) -> Array:
 	_landed = 0
 	_astray = 0.0
 	_hottest = 0.0
-	_flames = 0
+	_surges = 0
 	w.reclaimer.heat = 0.0
 	w.reclaimer._flare = 0.0
 	var flare := 0.0
@@ -1244,7 +1244,7 @@ func _unload(how: String) -> Array:
 		await get_tree().process_frame
 		var beat := un.rhythm.beats
 		_hottest = maxf(_hottest, w.reclaimer.heat)
-		_flames += int(w.reclaimer._flare > flare)
+		_surges += int(w.reclaimer._flare > flare)
 		flare = w.reclaimer._flare
 		if w.compound.queued > got and beat.size():
 			_landed += 1
@@ -1326,12 +1326,12 @@ func _rhythm() -> void:
 	var unload: float = Game.stat.unload
 	var plain := await _unload("idle")
 	_check("unloading without a press pays exactly the load (%.3f)" % plain[0], absf(plain[0] - 1) < .001)
-	_check("furnace: stays cold without a press on the beat", _hottest == 0 and _flames == 0)
+	_check("furnace: stays cold without a press on the beat", _hottest == 0 and _surges == 0)
 	_check("each beat is the moment an armful lands (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
 	_check("the hint stays from the first armful to the last (%d frames without)" % _gaps, _gaps == 0 and main.player.unloader.rhythm._loads == 1)
 	var good := await _unload("beat")
 	_check("on the beat it pays more and goes faster (x%.3f, %.1f s instead of %.1f s)" % [good[0], good[1], plain[1]], good[0] > 1.06 and good[0] <= 1.15 and good[1] < plain[1] * .9)
-	_check("furnace: a whole load on the beat heats it up, to one flame (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
+	_check("furnace: a whole load on the beat heats it up, to one surge (%.2f, %d)" % [_hottest, _surges], _hottest >= 1 and _surges == 1)
 	_check("the press takes the punch button", not good[2])
 	await _furnace()
 	var mash := await _unload("mash")
@@ -1357,11 +1357,11 @@ func _rhythm() -> void:
 	for more in [.10, .25]:
 		Game.stat.grab = grab + more
 		good = await _unload("beat")
-		_check("furnace: so it does with Wide Claws, which leave fewer beats (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
+		_check("furnace: so it does with Wide Claws, which leave fewer beats (%.2f, %d)" % [_hottest, _surges], _hottest >= 1 and _surges == 1)
 	Game.stat.grab = grab
 	Game.stat.tip = 1.0
 	good = await _unload("beat")
-	_check("furnace: and with the one beat of the Tipping Frame (%.2f, %d)" % [_hottest, _flames], _hottest >= 1 and _flames == 1)
+	_check("furnace: and with the one beat of the Tipping Frame (%.2f, %d)" % [_hottest, _surges], _hottest >= 1 and _surges == 1)
 	_check("the Tipping Frame has one beat for the whole load (x%.3f)" % good[0], absf(good[0] - 1.1) < .001)
 	Game.stat.tip = 0.0
 	Game.stat.unload = unload
@@ -1388,14 +1388,17 @@ func _furnace() -> void:
 	var p: Player = main.player
 	var press: Reclaimer = main.world.reclaimer
 	var rhythm := p.unloader.rhythm
-	await _until(func(): return press.heat <= 0 and not p.unloader.owns_punch(), 10)
+	# _unload clears the accounts, but pieces still on the belt light the coil as the drums bite.
+	var line: SortBelt = main.world.sort_belt
+	await _until(func(): return _units(line._waiting.values()) <= .01 and not line.pieces.any(func(n): return n.visible), 30)
+	await _until(func(): return press.heat <= 0 and press._chew == 0 and not p.unloader.owns_punch(), 10)
 	p.unloader.set_process(false)      # so that nothing but this check moves the chain
 	var fire := []
 	for hits in [2, 4]:
 		rhythm.chain = hits
 		await _until(func(): return is_equal_approx(press.heat, p.unloader.heat()), 2)
 		fire.append(press._fire.light_energy)
-	_check("furnace: burns brighter with each step (%.1f, %.1f)" % fire, press.heat > .7 and fire[1] > fire[0] + 1.0 and press._embers.emitting and main.world.dropoff._light.visible)
+	_check("furnace: burns brighter with each step (%.1f, %.1f)" % fire, press.heat > .7 and fire[1] > fire[0] + 1.0 and press._glow.visible and main.world.dropoff._light.visible)
 	var cools := []
 	for miss in [false, true]:
 		rhythm.chain = 4
@@ -1408,7 +1411,7 @@ func _furnace() -> void:
 		var t := Time.get_ticks_msec()
 		await _until(func(): return press.heat <= 0, 8)
 		cools.append((Time.get_ticks_msec() - t) / 1000.0)
-	_check("furnace: cools slowly after a load (%.1f s), and within a second after a miss (%.1f s)" % cools, cools[0] > 3 and cools[1] < 1.2 and not press._embers.emitting)
+	_check("furnace: cools slowly after a load (%.1f s), and within a second after a miss (%.1f s)" % cools, cools[0] > 3 and cools[1] < 1.2 and not press._glow.visible)
 	rhythm.chain = 4
 	p.near_base = false
 	_check("furnace: a chain on a Relay Pad does not heat it", p.unloader.heat() == 0)
@@ -5155,9 +5158,11 @@ func _watts_flow() -> void:
 	w.reclaimer.bale(2, .5, 6.0)
 	await _until(func(): return not burned.is_empty(), 5)
 	_check("watts flow: a bale in the fire sends sparks from there", burned.size() == 1 and burned[0][0] == 6.0 and burned[0][1].is_equal_approx(fire) and burned[0][2] == 5)
+	_check("reclaimer: the coil fires when the bale pays out", w.reclaimer._arcs.visible and w.reclaimer._pulse > 0)
 	var from := WattsFlow.seen(p.cam.cam, fire)
 	_check("watts flow: which start where the player sees it %s" % from, from.x > .1 and from.x < .9 and from.y > .1 and from.y < .9 and hud._flow.sparks.all(func(s): return s.from.distance_to(from) < .05))
 	await _until(func(): return hud._flow.sparks.is_empty(), 3)
+	_check("reclaimer: the discharge ends", w.reclaimer._pulse == 0 and not w.reclaimer._arcs.visible)
 	_check("watts flow: and add up beside the total", absf(hud._flow.sum - 6) < .001)
 	var cam := p.cam.cam
 	var behind := cam.to_global(Vector3(-3, 0, 5))
