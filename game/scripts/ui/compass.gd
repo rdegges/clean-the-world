@@ -85,7 +85,7 @@ func draw(h: Hud, top: float) -> void:
 	for pad in w.pads:
 		if Game.stat.relay > 0:
 			marks.append([pad, "pad", UiKit.CORE])
-	if w.truck and w.truck.own and p.truck == null:
+	if w.truck and (w.truck.own or Game.needs_truck(Game.pin)) and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
 	for site in w.repairs:
 		if _flat(site.position - p.position) < FAR:

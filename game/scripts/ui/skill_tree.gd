@@ -27,6 +27,7 @@ var _under := "?"                ## node the pointer lay on when the web opened:
 var _drag := false
 var _moved := 0.0
 var _confirm := 0.0
+var _spend_on := ""      ## second deliberate press to use money set aside for repair
 var _pin_t := -1.0               ## seconds since the pin button went down in here, -1 when it is up
 var show_: UpgradeShow
 var _halo := GradientTexture2D.new()      ## light behind an upgrade that can be bought
@@ -78,7 +79,10 @@ func open(who := Seat.new()) -> void:
 	visible = true
 	_t = 0
 	var can := ready_nodes()
-	if can.size():
+	_spend_on = ""
+	if Game.needs_truck(Game.pin):
+		cur = Game.pin
+	elif can.size():
 		cur = Game.pin if Game.pin in can else can[0]
 	_goal = pos[cur]
 	view = _goal
@@ -166,8 +170,17 @@ func buy() -> void:
 	if cur == HUB:
 		_install()
 		return
+	if Game.needs_truck(cur) and Game.can_pin(cur):
+		pin()
+		return
+	var spend := Game.locked_reason(cur) == Game.RESERVED
+	if spend and _spend_on != cur:
+		_spend_on = cur
+		Sfx.play("denied", -10)
+		return
+	_spend_on = ""
 	var before := Game.skills.duplicate()
-	if Game.buy(cur):
+	if Game.buy(cur, spend):
 		show_.present(cur, before, Game.skills)
 		var major: bool = Data.SKILLS[cur][6] > 0
 		Sfx.play("upgrade_major" if major else "upgrade", -3)
@@ -179,6 +192,7 @@ func buy() -> void:
 
 ## Make this upgrade the goal on the overlay, or let it go again.
 func pin() -> void:
+	_spend_on = ""
 	if Game.toggle_pin(cur):
 		Sfx.play("ui_move", -8, 1.3 if Game.pin == cur else .8)
 	else:
@@ -205,6 +219,8 @@ func _opened(tier: int) -> Array:
 func _process(dt: float) -> void:
 	if not visible:
 		return
+	if _spend_on != cur:
+		_spend_on = ""
 	_t += dt
 	for k in _burst.keys():
 		_burst[k] -= dt * 1.8
@@ -358,6 +374,8 @@ func _draw() -> void:
 	var hint := "%s  Cycle ready upgrades (%d)" % [keys, ready.size()] if ready else "No upgrades ready"
 	_txt(Vector2(size.x - 568, 58), hint, 26, UiKit.AMBER if ready else UiKit.DIM, 2, _fm)
 	var foot := "[A] Buy   Hold to repeat%s      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy%s      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
+	if Game.needs_truck(cur) and Game.can_pin(cur):
+		foot = foot.replace("Buy   Hold to repeat", "Buy").replace("Buy", "Unpin repair" if Game.pin == cur else "Pin repair")
 	foot = foot % ("      [%s] %s" % [seat.glyph("pin"), "Unpin" if Game.pin == cur else "Pin as goal"] if Game.can_pin(cur) else "")
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if _confirm > TAP:
@@ -388,7 +406,7 @@ func _node(id: String) -> void:
 	var col: Color = Data.BRANCHES[s[0]].color
 	var r := Game.rank(id)
 	var why := Game.locked_reason(id)
-	var open_: bool = not why.begins_with("Needs ") or why.contains(" W") or why.contains("Core") or why.contains("Chip")
+	var open_ := Game.gate(id) == ""
 	var rr := R * zoom * (1.12 if s[6] > 0 else 1.0)
 	if id == cur:
 		rr *= 1.15
@@ -467,14 +485,25 @@ func _panel() -> void:
 	if cur == Game.pin:
 		_txt(Vector2(X + W, 74), "Your goal", 24, UiKit.AMBER, 2, _fb)
 	draw_texture_rect(UiKit.skill_icon(cur, Color.WHITE, 96), Rect2(X, 100, 76, 76), false, Color(1, .97, .9))
-	var name_: String = s[1]
+	var repair := Game.needs_truck(cur) and Game.can_pin(cur)
+	var name_: String = "Repair truck" if repair and cur == "f_bed" else s[1]
 	var y := 226.0 + _txt(Vector2(X, 226), name_, 40, UiKit.TEXT, 0, _fb, W) - 30
-	if s[3] > 1:   # rank pips
+	if s[3] > 1 and not repair:   # rank pips
 		for i in s[3]:
 			draw_rect(Rect2(X + i * (W / s[3]), y, W / s[3] - 4, 7), B.color if i < r else Color(.2, .195, .185) if i < cap else Color(UiKit.CORE, .28))
 		y += 18
 		_txt(Vector2(X, y + 20), "Rank %d of %d" % [r, s[3]] + ("      OS %d allows %d" % [Game.os, cap] if cap < s[3] else ""), 22, UiKit.DIM, 0, _fm)
 	y += 62
+	if repair:
+		y += _txt(Vector2(X, y), "First, repair the wreck beside the Drop-off. Pin this goal to save %d W for it." % Truck.PRICE, 26, UiKit.TEXT, 0, _fm, W) + 26
+		var price := Game.fmt(Game.cost(cur)) + " W"
+		if Game.core_cost(cur):
+			price += " + " + Game.cores_text(Game.core_cost(cur))
+		var next := "%s   ·   %s" % [s[1], price if r < s[3] else "Installed"]
+		y += _txt(Vector2(X, y), next, 26, B.color.lightened(.4), 0, _fb, W) + 12
+		for need in s[7]:
+			if Game.rank(need[0]) < need[1]:
+				y += _txt(Vector2(X, y), "Requires %s rank %d" % [Data.SKILLS[need[0]][1], need[1]], 23, UiKit.DIM, 0, _fm, W) + 10
 	y += _txt(Vector2(X, y), s[2], 27, UiKit.TEXT, 0, _fm, W) + 18
 	# before -> after
 	var after := Game.skills.duplicate()
@@ -498,6 +527,14 @@ func _panel() -> void:
 	var by := size.y - 190
 	draw_line(Vector2(X, by - 26), Vector2(X + W, by - 26), Color(1, 1, 1, .1), 1)
 	var why := Game.locked_reason(cur)
+	if repair:
+		_txt(Vector2(X, by + 20), "Truck repair   %d W" % Truck.PRICE, 34, UiKit.AMBER, 0, _fb)
+		if Game.can_pin(cur):
+			var b := Rect2(X, by + 48, W, 62)
+			draw_rect(b, B.color.darkened(.25))
+			var action := "Unpin repair" if Game.pin == cur else "Pin repair"
+			_txt(b.get_center() + Vector2(0, 11), "[%s]  %s" % ["A" if seat.pad() else "Click", action], 30, Color.WHITE, 1, _fb)
+		return
 	if r >= s[3]:
 		_txt(Vector2(X, by + 20), "Fully upgraded", 32, B.color, 0, _fb)
 		return
@@ -512,7 +549,10 @@ func _panel() -> void:
 		var ink := UiKit.CHIP if Game.chips >= Game.chip_cost(cur) else UiKit.WARN
 		draw_texture_rect(UiKit.icon("chip", ink), Rect2(X + 76 + cw, by - 8, 34, 34), false)
 		_txt(Vector2(X + 118 + cw, by + 22), Game.chips_text(Game.chip_cost(cur)), 36, ink, 0, _fb)
-	if why == "":
+	if why == Game.RESERVED:
+		var action := "Spend anyway?" if _spend_on == cur else "Use repair money?"
+		_txt(Vector2(X, by + 76), "%s   [%s] %s" % [why, "A" if seat.pad() else "Click", action], 24, UiKit.AMBER, 0, _fm, W)
+	elif why == "":
 		var b := Rect2(X, by + 48, W, 62)
 		draw_rect(b, B.color.darkened(.25))
 		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install" % ("A" if seat.pad() else "Click"), 30, Color.WHITE, 1, _fb)

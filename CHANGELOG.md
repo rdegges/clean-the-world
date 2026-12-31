@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.50.1] - 2026-12-31
+
+### Fixed
+
+- Fleet upgrades wait until you repair the truck. Preview and pin one to set aside 40 W for repairs. A second player acting on an old repair prompt cannot pay twice. Previously purchased fittings stay installed.
+
 ## [0.50.0] - 2026-12-31
 
 ### Added
@@ -613,6 +619,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.50.1]: https://github.com/rdegges/clean-the-world/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/rdegges/clean-the-world/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/rdegges/clean-the-world/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/rdegges/clean-the-world/compare/v0.47.0...v0.48.0

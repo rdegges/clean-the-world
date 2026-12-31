@@ -663,6 +663,7 @@ func _step(k: String, v: String) -> void:
 			match how[0]:
 				"own":
 					tr.own = true
+					tr.store()
 					tr._fit()
 				"in": tr.enter(p)
 				"out": tr.leave(p)

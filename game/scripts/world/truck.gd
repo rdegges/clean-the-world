@@ -224,11 +224,14 @@ func offer(p: Player) -> Dictionary:
 
 
 func _repair(p: Player) -> void:
+	if own:  # both players can have the repair prompt on the same frame
+		return
 	if Game.watts < PRICE:
 		p.denied.emit("The repair costs %d W. Sell more scrap first" % PRICE)
 		return
-	Game.add_watts(-PRICE)
 	own = true
+	store()
+	Game.add_watts(-PRICE)
 	_fit()
 	for n in ["WheelFL", "WheelFR", "WheelBL", "WheelBR"]:
 		world.fx._fire("spark", _p[n].global_position, 1.5)
@@ -236,8 +239,7 @@ func _repair(p: Player) -> void:
 	Sfx.play("truck_start", -2)
 	_shake = 1
 	p.cam.kick(.08)
-	p.told.emit("The truck runs again. Stand beside it to fill it, then drive it to its bay", "watts")
-	store()
+	p.told.emit("Stand beside the truck to charge and unload. Drive back to the bay to sell.", "watts")
 
 
 func enter(p: Player) -> void:
