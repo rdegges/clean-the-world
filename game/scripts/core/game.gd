@@ -162,11 +162,31 @@ func _short(price: float, chip_price: int, core_price := 0) -> String:
 	return "Needs " + " and ".join(out) if out else ""
 
 
+func has_truck_bay() -> bool:
+	return city == "portland" and not classic
+
+
+## The truck is local to the current shift. Its fittings stay in the upgrade web.
+func needs_truck(id: String) -> bool:
+	if not has_truck_bay() or not Data.SKILLS.has(id) or Data.SKILLS[id][0] != "fleet":
+		return false
+	var state: Dictionary = shifts.get(city, {}) if shift > 1 else cities.get(city, {})
+	return not state.get("truck", {}).get("own", false)
+
+
+func uses_repair_money(price: float) -> bool:
+	return watts >= price and watts - price < Truck.PRICE and needs_truck(pin)
+
+
 ## What stands in the way of the next rank, whatever you can pay, or "".
 func gate(id: String) -> String:
 	var s: Array = Data.SKILLS[id]
 	if rank(id) >= s[3]:
 		return "MAXED"
+	if s[0] == "fleet" and not has_truck_bay():
+		return "Needs a truck bay in Portland"
+	if needs_truck(id):
+		return "Needs truck repair at the Drop-off (%d W)" % Truck.PRICE
 	for q in s[7]:
 		if rank(q[0]) < q[1]:
 			return "Needs %s rank %d" % [Data.SKILLS[q[0]][1], q[1]]
@@ -178,10 +198,19 @@ func gate(id: String) -> String:
 	return ""
 
 
-## "" when it can be bought, else the reason.
-func locked_reason(id: String) -> String:
+const RESERVED := "Saving for truck repair"
+
+
+## The first unmet requirement, including a voluntary truck repair reserve.
+func locked_reason(id: String, spend_reserve := false) -> String:
 	var why := gate(id)
-	return why if why != "" else _short(cost(id), chip_cost(id), core_cost(id))
+	if why != "":
+		return why
+	var price := cost(id)
+	why = _short(price, chip_cost(id), core_cost(id))
+	if why == "" and not spend_reserve and uses_repair_money(price):
+		return RESERVED
+	return why
 
 
 ## Every upgrade that can be bought right now, the cheapest first.
@@ -210,7 +239,7 @@ func toggle_pin(id: String) -> bool:
 ## The upgrade to work toward: the pinned one, else the cheapest that can be bought, else the cheapest that lacks only its price.
 ## "" when there is none.
 func goal() -> String:
-	if can_pin(pin):
+	if can_pin(pin) and (has_truck_bay() or Data.SKILLS[pin][0] != "fleet"):
 		return pin
 	var can := ready_upgrades()
 	if can.size():
@@ -222,8 +251,8 @@ func goal() -> String:
 	return best
 
 
-func buy(id: String) -> bool:
-	if locked_reason(id) != "":
+func buy(id: String, spend_reserve := false) -> bool:
+	if locked_reason(id, spend_reserve) != "":
 		return false
 	var cc := core_cost(id)
 	var chip_price := chip_cost(id)
@@ -249,6 +278,8 @@ func build_reason(id: String) -> String:
 		return "BUILT"
 	if not Data.machines[id].has("cost"):
 		return "Always there"
+	if uses_repair_money(Data.machines[id].cost):
+		return RESERVED + ". Unpin Fleet first."
 	return _short(Data.machines[id].cost, int(Data.machines[id].get("chip_cost", 0)))
 
 

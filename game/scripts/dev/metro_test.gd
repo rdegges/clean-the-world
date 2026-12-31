@@ -200,6 +200,7 @@ func _run() -> void:
 	_check("the restored fountain survives reload", w.fountain.cleared == YardFountain.GOAL and w.fountain.visible)
 	_check("the solar array survives reload", w.school.job.on and w.school.lamps.visible and w.school.rows[0].visible)
 	_check("the planted garden survives reload", w.garden.job.on and w.garden.plants != null)
+	_check("the truck still unlocks Fleet after loading", not Game.needs_truck("f_bed") and Game.rank("f_bed") == 1)
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	crane = w.cranes.all[0]
 	var crane_is := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]
@@ -263,6 +264,18 @@ func _truck() -> void:
 	Controls.pad = false
 	var bay := t.bay()
 	await _go(bay.x + 1, bay.z + 2.8)
+	for amount in [39, 40, 59, 60, 100]:
+		Game.add_watts(amount - Game.watts)
+		_check("Fleet waits for a working truck at %d W" % amount, not Game.buy("f_bed") and Game.watts == amount and not "f_bed" in Game.ready_upgrades())
+	Game.toggle_pin("f_bed")
+	Game.classic = true
+	_check("Fleet pins sleep where there is no truck bay", Game.goal() != "f_bed" and not Game.uses_repair_money(Game.watts) and not Game.buy("f_bed"))
+	Game.classic = false
+	Game.add_watts(40 - Game.watts)
+	_check("a Fleet pin protects the repair from automatic purchases", Game.goal() == "f_bed" and not Game.buy("d_pow") and Game.watts == 40)
+	_check("the player can spend anyway", Game.buy("d_pow", true) and Game.watts == 32)
+	Game.skills.erase("d_pow")
+	Game.recompute()
 	Game.add_watts(Truck.PRICE - Game.watts - 1)
 	p.interact.poll()
 	_check("a robot can repair the truck (%s)" % p.interact.best.get("text", ""), "Repair" in p.interact.best.get("text", ""))
@@ -271,6 +284,10 @@ func _truck() -> void:
 	Game.add_watts(1)
 	p.interact.use()
 	_check("the repair costs its price", t.own and Game.watts < 1)
+	Game.add_watts(60)
+	t._repair(p)
+	_check("a second repair prompt cannot charge again", is_equal_approx(Game.watts, 60.0))
+	_check("repair unlocks the pinned bed", "f_bed" in Game.ready_upgrades() and Game.buy("f_bed") and Game.pin == "")
 	t.put(Vector3(759.5, w.stream.ground(759.5, 1600), 1600), 0)
 	await _go(759.5 + Truck.HALF.x + 1.2, 1600)
 	p.hopper = PackedFloat32Array([2, 2, 6, 2, 1])

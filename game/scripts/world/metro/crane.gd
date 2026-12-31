@@ -304,6 +304,9 @@ func price() -> float:
 func power(p: Player) -> void:
 	if own:
 		return
+	if Game.uses_repair_money(price()):
+		p.denied.emit(Game.RESERVED + ". Unpin Fleet first.")
+		return
 	if Game.watts < price():
 		p.denied.emit("The crane needs %s W" % Game.fmt(price()))
 		return

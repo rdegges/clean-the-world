@@ -38,7 +38,7 @@ func tick(player: Player, dt: float) -> void:
 
 ## Has this line a place on the overlay? The first purchase has a hint of its own.
 func wanted() -> bool:
-	return id != "" and (Game.tutorial >= Lessons.VIEW or not Game.skills.is_empty())
+	return id != "" and (Game.needs_truck(id) or Game.tutorial >= Lessons.VIEW or not Game.skills.is_empty())
 
 
 ## The player just looked at the upgrades, so nothing here is news.
@@ -59,6 +59,8 @@ func _pick() -> void:
 func parts() -> Array:
 	if id == "":
 		return []
+	if Game.needs_truck(id):
+		return [[Game.watts, Truck.PRICE, UiKit.AMBER, "W"]]
 	var out := [[Game.watts, Game.cost(id), UiKit.AMBER, "W"]]
 	if Game.core_cost(id) > 0:
 		out.append([Game.cores, Game.core_cost(id), UiKit.CORE, "Core" if Game.core_cost(id) == 1 else "Cores"])
@@ -73,6 +75,8 @@ static func share(part: Array) -> float:
 
 ## "Ready", or what is still missing.
 func text(seat: Seat) -> String:
+	if Game.needs_truck(id):
+		return "At Drop-off" if Game.watts >= Truck.PRICE else "%d / %d W" % [Game.watts, Truck.PRICE]
 	if ready:
 		return "[%s]  Ready" % seat.glyph("upgrades")
 	var gate := Game.gate(id)
@@ -90,7 +94,7 @@ func draw(h: Hud, x: float, y: float) -> void:
 	var ink := (UiKit.AMBER if ready else UiKit.TEXT).lerp(Color.WHITE, beat)
 	var side := 30 * big
 	h.draw_texture_rect(UiKit.skill_icon(id), Rect2(x, y - 9 * big - side * .5, side, side).grow(5 * beat), false, Color(ink, alpha))
-	var name_: String = Data.SKILLS[id][1]
+	var name_: String = "Repair truck" if Game.needs_truck(id) else Data.SKILLS[id][1]
 	var at := x + side + 10
 	h._text(Vector2(at, y), name_, 26, Color(ink, alpha))
 	at += h._f.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * big)).x + 16
