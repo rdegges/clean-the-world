@@ -69,6 +69,20 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	# The street cleanup belongs to both players and leaves district mass alone.
+	var job := w.fountain
+	var original := t.zone_mass[0]
+	_check("the fountain starts dry", job.cleared == 0 and not job.visible)
+	for i in t.near(main.player.position, 36):
+		if job.counts(i):
+			t.damage(i, 1e9, main.player.position, main.player)
+			if job.cleared == YardFountain.GOAL - 1:
+				_check("one piece left keeps the fountain dry", job.garden == null)
+			if job.cleared == YardFountain.GOAL:
+				break
+	_check("the fountain flows after sixteen breaks", await _until(func(): return job.visible and job.garden != null, 4))
+	_check("street scrap preserves district mass", t.zone_mass[0] == original)
+
 	# Break the pieces of one place.
 	var spot := _heap()
 	await _go(spot.x, spot.z)
@@ -159,6 +173,7 @@ func _run() -> void:
 	var after := _facts()
 	for k in 5:
 		_check("the loaded city has the same %s" % ["pieces", "mass", "count", "total", "open ground"][k], before[k] == after[k])
+	_check("the restored fountain survives reload", w.fountain.cleared == YardFountain.GOAL and w.fountain.visible)
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	crane = w.cranes.all[0]
 	var crane_is := [crane.own, crane.picks, snappedf(crane.lifted, .1), snappedf(crane.pile(), .1)]

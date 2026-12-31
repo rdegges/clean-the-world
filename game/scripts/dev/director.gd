@@ -200,6 +200,14 @@ func _step(k: String, v: String) -> void:
 	var w: CityWorld = main.world
 	var p: Player = main.player
 	match k:
+		"yard":   # break this many pieces of street trash on the edge of the compound
+			var left := int(v)
+			for i in w.trash.near(p.position, 36):
+				if left <= 0:
+					break
+				if (w as MetroWorld).fountain.counts(i):
+					w.trash.damage(i, 1e9, p.position, p)
+					left -= 1
 		"clear":
 			var goal := float(v)
 			for z in w.def.zones.size():

@@ -7,6 +7,7 @@ global uniform vec3 player_pos_2;   // split screen, else far away
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D atlas_data : filter_linear_mipmap, repeat_disable;
+uniform float min_heal = 0.0;   // irrigated plants beside a running fountain
 uniform float grow = 1.0;       // the thinned-out far LOD uses bigger cards
 uniform float sway = 1.0;
 uniform bool detail = true;      // leaf relief; off for the far LOD
@@ -23,7 +24,7 @@ void vertex() {
 	float start = CUSTOM0.y;
 	float rnd = CUSTOM0.w;
 	float seed = INSTANCE_CUSTOM.z;
-	v_heal = heal_at(org.xz);
+	v_heal = max(min_heal, heal_at(org.xz));
 	float g = 1.;
 	if (start > -.5) {
 		float s0 = start * 1.15 - .10 + (seed - .5) * .06;

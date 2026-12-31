@@ -112,6 +112,35 @@ func draw(h: Hud, right: float, top: float) -> void:
 		var lw := h._fm.get_string_size(line, 0, -1, int(23 * scale)).x
 		h._text(Vector2(right - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, h._fm)
 
+	if world is MetroWorld and not all and news.is_empty():
+		_yard_hint(h, (world as MetroWorld).fountain, right, top + tall, row_h)
+
+
+func _yard_hint(h: Hud, job: YardFountain, right: float, top: float, row_h: float) -> void:
+	var p := h.player
+	var line := ""
+	if job.cleared < YardFountain.GOAL:
+		if not job.nearby(p.position):
+			return
+		line = "Fountain   %d / %d nearby pieces" % [job.cleared, YardFountain.GOAL]
+	else:
+		if h.world.trash.zone_progress(0) > 0:
+			return
+		var first: Vector2 = h.world.def.zones[0].hearts[0].pos
+		var distance := first.distance_to(Vector2(p.position.x, p.position.z))
+		if distance > 125:
+			return
+		var angle := Compass.bearing(p, Vector3(first.x, 0, first.y)) * Compass.RANGE
+		var turn := "Left" if angle < 0 else "Right"
+		if absf(angle) < .2:
+			turn = "Ahead"
+		line = "Restore the park   %s  %d m" % [turn, roundi(distance)] if distance > 10 else "Clear here to restore the park"
+	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
+	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
+	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)
+	if job.cleared < YardFountain.GOAL:
+		h._bar(Rect2(right - 386, top + row_h, 386, 4), float(job.cleared) / YardFountain.GOAL, UiKit.LIFE)
+
 
 func _draw_bar(h: Hud, r: Rect2) -> void:
 	if near > 0:

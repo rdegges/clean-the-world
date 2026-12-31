@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.47).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.48).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -31,6 +31,8 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
    - **macOS:** open `Clean the World.app`. The app is not notarized. If macOS blocks it, go to System Settings, Privacy & Security, and select Open Anyway.
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
+
+Break 16 pieces of street trash within 48 m of the charging pad center to bring the fountain back to life. Both players help. Follow the directions under the district bar to start restoring Waterfront Park. The label above your target tells you which pieces restore a district and which earn scrap alone.
 
 Your first battery lasts about 30 seconds. It charges anywhere on the circular pad around the whole compound. To unload, stand still on the steel plate in front of the Drop-off machine. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring. The edge of the view pulses amber, faster as the power runs out, and the headlamp flickers. Camera shake at 0 keeps the headlamp steady.
 
