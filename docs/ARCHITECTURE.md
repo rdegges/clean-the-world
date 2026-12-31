@@ -39,6 +39,10 @@ cannot hold a whole city in memory. The first, small Portland is still there for
   `Game.SAVE_VERSION` 2 began with this city. From now on, each change of the format has to read what is on the disk.
 * Healing is kept in squares of 16 m for the whole city. A district is restored when 90 % of the trash in its heart is gone.
 * `Truck` is a depot on wheels: it takes scrap from robots and bots beside it, charges them, and tips at its bay. `TruckPilot` drives it along the baked roads.
+* `Cranes` holds the scrap cranes of `data/cranes.json`, and `Crane` is one of them. A crane works on the pieces in `CityStream`, not on the items in
+  `MetroTrash`, because those exist only near a player. So it works in all chunks that are loaded. Further away it only counts the time, and catches up
+  with one grab for each frame when its chunks come back. `MetroTrash.lift()` is the one place where it takes a piece out of the city.
+  `CraneRig` is the model, `CraneTag` the text beside it.
 * A bridge has ground below it. Ask `TrashField.floor_below(x, z, y)` when the height of the asker matters. `height_at()` uses the nearest player.
 * Two players stay within 300 m of each other (`MetroWorld.too_far()`), and who travels far takes the other one along.
 

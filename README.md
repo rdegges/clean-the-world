@@ -88,7 +88,9 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
 
-The map shows the city you are in: its districts, how much trash is left and where, the truck, and the scrap you left behind. The other cities are on the world map, one button further.
+**Scrap cranes** stand under the trash in eight places, all far from the base. Go near one to find it. Dig out its foot, then power it: 1,500 W for the first, more for each further one. From then on it lifts trash out of the circle around it, one claw every 36 seconds, and piles the scrap up beside it. It works on while you are elsewhere in the city, but not while the game is closed. When the pile has 240 scrap, it waits until you take some away. Your hopper fills beside the pile, and a truck parked there takes many loads at once. A crane never finishes a district: that part is yours.
+
+The map shows the city you are in: its districts, how much trash is left and where, the truck, the cranes you found, and the scrap you left behind. The other cities are on the world map, one button further.
 
 The compass at the top of the view shows the districts too. Each is a ring that fills as you clear it, and becomes a leaf when it is restored. The one you look at has its name and distance.
 

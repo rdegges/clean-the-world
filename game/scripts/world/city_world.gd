@@ -41,6 +41,7 @@ var sowers: Array[Vector3] = []
 var pads: Array[Vector3] = []
 var pads_unload := true                ## robots can empty their hoppers at the pads
 var truck: Truck                      ## only where the city is too large to walk
+var cranes: Cranes                    ## the same
 var pad_of: Array[int] = []            ## the district of each pad
 
 var _noise := FastNoiseLite.new()
@@ -238,6 +239,8 @@ func pack_up() -> void:
 func store_scrap() -> void:
 	if truck:
 		truck.store()
+	if cranes:
+		cranes.store()
 	var landing := PackedFloat32Array([0, 0, 0, 0, 0])
 	var carried := []      # [where, units]
 	for p in players:
@@ -248,6 +251,8 @@ func store_scrap() -> void:
 				landing[m] += a.units[m]
 	for b in bots.bots if bots else []:
 		carried.append([b.position, b.load_])
+	if cranes:
+		carried.append_array(cranes.in_claws())
 	bundles.store(carried)
 	compound.store(landing)
 

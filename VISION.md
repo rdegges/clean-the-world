@@ -27,8 +27,7 @@ The places are real. The goal is a city on the scale of a GTA map that streams i
 around you with no loading screen, where a local finds the river, the bridges and the
 streets where they expect them. Portland comes first, at true scale, with trash nearly
 everywhere and a look of its own in each neighborhood. Los Angeles, San Francisco,
-Miami, Washington D.C. and Hong Kong follow. Today's Portland is still a small strip
-of the waterfront, and the cranes, the trucks and the streamed city are not built yet.
+Miami, Washington D.C. and Hong Kong follow.
 
 The Steam Machine sets the performance bar: native 1080p at a steady 60 frames per
 second on Ultra, on a sofa, with a controller, alone or with a second player in split

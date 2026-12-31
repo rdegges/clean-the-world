@@ -667,6 +667,20 @@ func _step(k: String, v: String) -> void:
 						await get_tree().create_timer(.1, false).timeout
 				"stop": tr.pilot = null
 				"where": print("WHERE truck %s yaw %.0f speed %.1f pile %.2f load %.0f/%.0f" % [tr.position, rad_to_deg(tr.yaw), tr.speed, tr._pile, tr.amount, Truck.capacity()])
+		"crane":   # id,see | dig | own | pile,units | where: a scrap crane, as if a player did it
+			var n := v.split(",")
+			var c: Crane = (w as MetroWorld).cranes.all.filter(func(q): return q.id == n[0])[0]
+			match n[1]:
+				"see": c.seen = true
+				"dig":
+					for i in w.trash.near(c.position, Crane.FOOT + 1.0):
+						w.trash._remove(i)
+				"own":
+					Game.add_watts(c.price())
+					c.free = true
+					c.power(p)
+				"pile": w.bundles.pile_at(c.drop).collect(2, float(n[2]))
+				"where": print("WHERE crane %s at %s state %d dug %.2f of %.0f, pile %.1f, picks %d, lifted %.0f, cycle %.1f" % [c.id, c.position, c.state(), c.dug, c.had, c.pile(), c.picks, c.lifted, c.t])
 		"battery": p.battery = Game.stat.battery * float(v)      # share that is left
 		"watts": Game.add_watts(float(v))
 		"cores": Game.add_cores(int(v))
