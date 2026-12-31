@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Moving quickly between districts no longer sends wreck animation updates to unloaded scenery.
 
+## [0.50.3] - 2026-12-31
+
+### Fixed
+
+- In split screen, the partner warning clears as soon as the other robot starts charging or reaches 30% battery. A full hopper still lights the way to unload without setting off a battery warning.
+
 ## [0.50.2] - 2026-12-31
 
 ### Fixed
@@ -635,7 +641,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.52.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.52.0
+[0.52.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.52.0
+[0.50.3]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.50.3
 [0.50.2]: https://github.com/rdegges/clean-the-world/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/rdegges/clean-the-world/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/rdegges/clean-the-world/compare/v0.49.0...v0.50.0

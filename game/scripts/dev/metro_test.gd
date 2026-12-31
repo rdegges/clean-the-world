@@ -658,6 +658,11 @@ func _neighborhoods() -> void:
 				p.position = at + offset
 				site.work(p)
 			_check("river water charges nearby robots", site.job.on and w.pipe.charges(at) and w.pipe.charges(p.position + Vector3.UP) and not w.pipe.charges(at + Vector3.RIGHT * 8))
+			var low: float = Game.stat.battery * .1
+			p.battery = low
+			p._power(.1, 0.0)
+			_check("the last valve charges and clears the partner warning below 30%", p.near_pad and p.battery > low and p.battery < Game.stat.battery * Player.LOW and not p.needs_charge())
+			p.battery = Game.stat.battery
 		elif site == w.bell:
 			w.bell.phase = PI / 2
 			site.work(p)
