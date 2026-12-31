@@ -1,8 +1,19 @@
 # Vision
 
 You are HOD-7, one small robot in a city buried under garbage. You break it, haul
-it, press it into power, and build a better robot. As the trash goes, the city
-comes back: grass, blossom, blue water, animals.
+it home, and use it to build a better robot and rebuild the city. As the trash
+goes, grass grows through cracks in the pavement and the animals come back.
+
+Everything you need to rebuild the world is buried in the trash. You dig out a
+school and find the empty brackets on its roof. Now a pile of broken windows
+is a lucky find. You save the glass for solar panels, fit them to the roof and
+watch the lights come on in the classrooms. Hours later, driving home in the
+dark, you can pick out that school from across the river.
+
+You can spend the whole afternoon knocking down piles. When you feel like
+building, start with any site you've uncovered. What you fix stays fixed, and
+one repair can lead to another. Power the pumps, watch the water clear, and
+one day you'll find a heron fishing there.
 
 That loop is the game, and cleaning has to feel good. Every punch has weight, every
 pile really comes down, and every load ends as something you can watch. The world
@@ -13,10 +24,9 @@ lecture.
 
 There is one base, in the middle of the city, and it grows with you. Scrap comes in
 at one end, a line sorts it, and each material gets its own machine that presses it
-into blocks. The rest burns for Watts. The machines serve the cleaning, and the robot
-stays at the centre, so this is not a factory simulator. It is not a game of chores
-either: helper robots take over the dull parts, and so will trucks, which you first
-drive by hand and later automate.
+into blocks. Burn them for Watts now or save them for a repair.
+You drive the first loads yourself. Later, helper robots and trucks handle the
+regular deliveries. You still get to throw the switch.
 
 The city has to be worth exploring. Far from the base, you will now and then find a
 big crane under the trash. Clear it, power it, and it collects scrap around it by
