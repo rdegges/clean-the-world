@@ -2,6 +2,22 @@
 
 Why the project is built the way it is. The [decision log](#decision-log) lists every decision with its date. The sections before it explain the larger ones, newest first. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work.
 
+## One continuous Portland (planned)
+
+The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portland.md). None of it is built yet.
+
+**Saves from before the large map reset.** They come from test versions only. A conversion would need code and tests for a format that nobody else uses, and the five old districts do not fit into a city of true scale. The save gets a new schema number, and an older file starts a new game.
+
+**A save names trash by its place in the world, not by its number in a list.** Today, one more item anywhere moves all numbers after it, so each change to the city risks every save. The new name is a cell of 32 m counted from a fixed point on Earth, a patch of trash, and a slot in that patch. A touched cell remembers its patch, and slots are never used again. So the map can grow, chunks can change their size, and districts can be added, while saves stay valid.
+
+**OpenStreetMap numbers are not used as names.** They change when somebody edits the map there.
+
+**A district is restored when its hearts are 90 % clean.** Hearts are its four to six main places, such as a square or a large crossing. Trash is dense almost everywhere, about 50 million items by estimate, so "clear 90 % of everything" can never be done. The rest of the trash goes with the healing, and until then it still pays and blocks streets.
+
+**Progression grows with the map.** The work for one district grows about four times from the base to the edge, and the time for it stays about one hour. This comes from wider tools, crews, cranes and trucks, and not from harder punches: the damage of today's full tree is already enough for most of the city. The upgrade web gets two outer rings and a sixth branch, Fleet. The toughness of a thing is the same in the whole city, so that a stronger robot also feels stronger. Far districts have larger things instead.
+
+**All processing happens at one base.** Trucks bring the scrap, first by hand and later by themselves. A place to unload in each district would make the base and the way there unimportant. That is why Relay Pads will no longer unload.
+
 ## Drop-off machine and yard
 
 **The base is a line: Drop-off, Conveyor, Sorter and machines, Reclaimer.** Until v0.38 you unloaded into the Reclaimer, and the sorting line stood beside it. The machine that burns scrap was therefore both the first and the last stop. Now each part has one job, and scrap passes them in this order:
@@ -130,3 +146,5 @@ One entry for each decision, oldest first. Dates are in UTC, as in the [changelo
 - **December 30, 2026 -- Take the geography from OpenStreetMap.** At true scale, the real street plan is the level, and drawing it by hand is not practical. The data is under the ODbL, so the title screen, the README and `THIRD_PARTY.md` credit it once it is in the game.
 - **December 30, 2026 -- Let the benchmark tool copy test builds to the Steam Machine.** Only results from the device count. The builds go into a folder of their own, away from the installed game.
 - **December 30, 2026 -- Keep split-screen players within 300 m of each other.** Two players far apart could double what the game has to stream.
+- **December 31, 2026 -- Restore a district when its hearts are 90 % clean.** Hearts are its four to six main places. The plan expects about 50 million pieces of trash, so "clear 90 % of everything" could never be done. The healing takes the rest along.
+- **December 31, 2026 -- Scale progression up with the map.** Deeper upgrade trees, wider tools, robot crews, cranes, and more tiers of trucks and automation. The work for one district grows about four times from the base to the edge, and the time for it stays about one hour.
