@@ -91,7 +91,7 @@ static func _aim(d: Vector3, up: Vector3) -> Basis:
 func _process(dt: float) -> void:
 	var p := player
 	var rig := p.rig
-	visible = rig.fp and not p.cam.override
+	visible = rig.fp and not p.cam.override and p.truck == null
 	_t += dt
 	_punch = minf(1, _punch + dt / _punch_len)
 	_slam = minf(1, _slam + dt / .55)

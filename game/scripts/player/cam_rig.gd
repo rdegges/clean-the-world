@@ -31,6 +31,9 @@ var third := true:        ## the first player's choice is saved
 			Game.third_person = v
 		third = v
 var _calm := 0.0          ## s since the player turned the lens in a truck
+var _in_cab := false
+var _cab_turn := 0.0
+var _rear_view := false
 var override := false     ## the title screen drives the camera itself. A CamFlight does not need this: it keeps the rig running
 
 
@@ -170,18 +173,54 @@ func _ride(dt: float) -> void:
 	_calm += dt
 	if _look.length() > .02 or absf(angle_difference(yaw, _yaw_was)) > .0005 and _calm > .05:
 		_calm = 0.0
+	# Cut between mounts so the camera never travels through the solid cab or load.
+	var view := _chase_view(t, dt) if third else _cab_view(t, dt)
+	blend = 1.0 if third else 0.0
+	_yaw_was = yaw
+	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
+	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
+	cam.global_basis = view.basis * Basis.from_euler(j * Vector3(.10, .07, .09))
+	cam.global_position = view.origin + view.basis * (j * .16)
+	player.world.trash.veil(cam.global_position, cam.global_position, .05, player.seat.index)
+	cam.fov = lerpf(cam.fov, Game.settings.fov + 9.0 * clampf(absf(t.speed) / Truck.TOP, 0, 1), 1.0 - exp(-4.0 * dt))
+	_wide = 0
+
+
+func _cab_view(t: Truck, dt: float) -> Transform3D:
+	var reverse := t.speed < (-.5 if _rear_view else -2.0)
+	if not _in_cab or reverse != _rear_view:
+		_cab_turn = 0.0
+		pitch = -.16
+	else:
+		_cab_turn = clampf(_cab_turn + angle_difference(_yaw_was, yaw), -1.25, 1.25)
+		pitch = clampf(pitch, -.8, .5)
+		if _calm > 1.1 and absf(t.speed) > 1:
+			var k := 1.0 - exp(-3.0 * dt)
+			_cab_turn = lerpf(_cab_turn, 0, k)
+			pitch = lerpf(pitch, -.16, k)
+	_in_cab = true
+	_rear_view = reverse
+	# The glass is opaque. Look over the hood from outside it, or past the tailgate in reverse.
+	var eye := Vector3(-.45 if player == t.riders[0] else .45, 2.32, -2.92)
+	if reverse:
+		eye = Vector3(0, 2.32, 3.15)
+		if Game.rank("f_trailer"):
+			eye.z += TruckTools.TRAILER_OFFSET
+	var turn := _cab_turn + (PI if reverse else 0.0)
+	var view := t._shown.global_transform * Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, pitch), eye)
+	yaw = view.basis.get_euler().y
+	return view
+
+
+func _chase_view(t: Truck, dt: float) -> Transform3D:
 	pitch = clampf(pitch, -1.0, .5)
 	if _calm > 1.1 and absf(t.speed) > 1:
 		var k := 1.0 - exp(-2.2 * dt)
 		yaw = lerp_angle(yaw, t.yaw + (PI if t.speed < -2 else 0.0), k)
 		pitch = lerpf(pitch, -.16, k * .6)
 	yaw = wrapf(yaw, -PI, PI)
-	_yaw_was = yaw
-	blend = move_toward(blend, 1.0 if third else 0.0, dt * 3.0)
-	var b := smoothstep(0, 1, blend)
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var body := t._shown.global_transform
-	var eye := body * Vector3(-.45 if player == t.riders[0] else .45, 2.32, -2.45)
 	var from := body.origin + Vector3(0, 3.0, 0)
 	var back := rot * Vector3.BACK
 	var goal := (10.5 if Game.rank("f_trailer") else 6.5) + dist * .75
@@ -189,15 +228,11 @@ func _ride(dt: float) -> void:
 	goal = minf(goal, _wall(from, from + back * goal) - .3)
 	_boom_ray.exclude = []
 	goal = maxf(1.5, minf(_clear_of_rim(from, back, goal), maxf(4.6, _clear_of_wrecks(from, back, goal))))
-	_shown = goal if goal < _shown else lerpf(_shown, goal, 1.0 - exp(-3.0 * dt))
+	_shown = goal if _in_cab or goal < _shown else lerpf(_shown, goal, 1.0 - exp(-3.0 * dt))
+	_in_cab = false
 	var tp := from + back * _shown
 	tp.y = maxf(tp.y, maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .4)
-	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))
-	var j := Vector3(sin(_t * 71) + sin(_t * 113), sin(_t * 83) + sin(_t * 97), sin(_t * 61)) * _kick * .5
-	cam.global_basis = rot * Basis.from_euler(j * Vector3(.10, .07, .09))
-	cam.global_position = eye.lerp(tp, b) + rot * (j * .16)
-	cam.fov = lerpf(cam.fov, Game.settings.fov + 9.0 * clampf(absf(t.speed) / Truck.TOP, 0, 1), 1.0 - exp(-4.0 * dt))
-	_wide = 0
+	return Transform3D(rot, tp)
 
 
 func _process(dt: float) -> void:
@@ -216,6 +251,7 @@ func _process(dt: float) -> void:
 	if player.truck:
 		_ride(dt)
 		return
+	_in_cab = false
 	pitch = clampf(pitch, -1.35, 1.2)
 	yaw = wrapf(yaw, -PI, PI)
 	blend = move_toward(blend, 1.0 if third and not tight else 0.0, dt * 4.5)

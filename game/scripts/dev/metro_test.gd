@@ -317,6 +317,40 @@ func _truck() -> void:
 	_check("a robot can drive it (%s)" % p.interact.best.get("text", ""), "Drive" in p.interact.best.get("text", ""))
 	p.interact.use()
 	_check("and sits in it", p.truck == t and not p.rig.visible)
+	var was_third := p.cam.third
+	p.cam.third = false
+	t.leave(p)
+	_check("getting out in first person restores the robot hands", await _until(func(): return p.cam.blend == 0 and p.cam.hands.visible, 2))
+	t.enter(p)
+	await get_tree().process_frame
+	_check("boarding in first person hides the robot hands", not p.cam.hands.visible)
+	p.cam.third = true
+	await get_tree().process_frame
+	p.cam.toggle()
+	await get_tree().process_frame
+	var eye := t._shown.to_local(p.cam.cam.global_position)
+	_check("the driver looks over the hood, clear of the windshield", eye.z < -2.85 and eye.z > -3.6 and eye.y > 1.8 and eye.x < 0)
+	t.put(t.position, PI / 2)
+	await get_tree().process_frame
+	_check("first person follows a turn immediately", p.cam.aim_dir().dot(-t._shown.global_basis.z) > .95)
+	t.put(t.position, 0)
+	t.speed = -4
+	await get_tree().process_frame
+	_check("reverse looks past the tailgate", t._shown.to_local(p.cam.cam.global_position).z > 3 and p.cam.aim_dir().dot(t._shown.global_basis.z) > .95)
+	Game.skills["f_trailer"] = 1
+	Game.recompute()
+	t.speed = -4
+	await get_tree().process_frame
+	_check("reverse looks past the trailer", t._shown.to_local(p.cam.cam.global_position).z > TruckTools.TRAILER_OFFSET + 3 and p.cam.aim_dir().dot(t._shown.global_basis.z) > .95)
+	Game.skills.erase("f_trailer")
+	Game.recompute()
+	t.speed = 0
+	await get_tree().process_frame
+	_check("the driver faces forward again", p.cam.aim_dir().dot(-t._shown.global_basis.z) > .95)
+	p.cam.toggle()
+	await get_tree().process_frame
+	_check("third person returns behind the bed", t._shown.to_local(p.cam.cam.global_position).z > 3 and p.cam.aim_dir().dot(-t._shown.global_basis.z) > .95)
+	p.cam.third = was_third
 	Input.action_press("move_forward")
 	var start := t.position
 	var top := 0.0

@@ -1,6 +1,7 @@
 class_name TruckTools
 extends Node
 ## One shared capacitor. Only the driver can select or fire a tool.
+const TRAILER_OFFSET := 4.2
 const COST := {"f_pulse": 30, "f_vortex": 85, "f_gun": 12, "f_bomb": 35, "f_cluster": 55, "f_sonic": 65, "f_siege": 100, "f_implosion": 75, "f_artillery": 40}
 var truck: Truck
 var active := ""
@@ -49,7 +50,7 @@ func refit() -> void:
 		add_child(_trailer)
 		for part in _trailer.find_children("*", "MeshInstance3D", true, false):
 			part.visible = part.name in ["Bed", "Gate", "WheelBL", "WheelBR", "Sides"]
-		_trailer.position = truck.to_global(Vector3(0, 0, 4.2))
+		_trailer.position = truck.to_global(Vector3(0, 0, TRAILER_OFFSET))
 		_trailer.rotation.y = truck.yaw
 
 
@@ -69,7 +70,7 @@ func tick(dt: float, driver: Player) -> void:
 	power = minf(100, power + dt * 6)
 	vortex = maxf(0, vortex - dt)
 	if _trailer and _trailer.visible:
-		_trailer.position = truck.to_global(Vector3(0, 0, 4.2))
+		_trailer.position = truck.to_global(Vector3(0, 0, TRAILER_OFFSET))
 		_trailer.rotation.y = lerp_angle(_trailer.rotation.y, truck.yaw, 1 - exp(-6 * dt))
 	if driver and not driver.locked() and truck._tip < 0:
 		if driver.seat.just("scan"):
