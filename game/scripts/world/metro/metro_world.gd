@@ -106,6 +106,9 @@ func setup(city: String) -> void:
 	cranes.world = self
 	add_child(cranes)
 	cranes.setup()
+	school = SchoolSolar.new()
+	school.world = self
+	add_child(school)
 	capsules = MetroCapsules.new()
 	capsules.world = self
 	add_child(capsules)

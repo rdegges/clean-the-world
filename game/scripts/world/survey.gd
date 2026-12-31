@@ -85,6 +85,14 @@ func appraise() -> void:
 ## Mark everything around p. Return the richest item, its main material and the line to show.
 func pulse(world: CityWorld, p: Vector3, r: float) -> Dictionary:
 	appraise()
+	if world.school and world.school.job.get("tracking", false) and not world.school.job.on:
+		var needed := {}
+		for id in SchoolSolar.NEED:
+			if world.school.remaining(id) > 0:
+				needed[{"foundry": "metals", "glass_furnace": "glass", "disassembler": "circuits"}[id]] = true
+		for t in kind.size():
+			if kind[t] != VOLATILE and Data.MATERIALS[kind[t] - 1] in needed and not Data.trash[t].has("slab"):
+				glow[t] = maxf(glow[t], .65)
 	var tf := world.trash
 	var items := 0
 	var fuses := 0

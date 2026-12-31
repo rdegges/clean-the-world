@@ -435,14 +435,17 @@ func power_cell(tier: int) -> float:
 
 ## Watts per second from living land in every city, plus bots left behind. During a later shift the restored city goes on earning.
 func passive_income() -> float:
+	var solar := 0.0
 	var w := 0.0
 	for k in cities:
 		var c: Dictionary = cities[k]
+		if c.get("school_solar", {}).get("on", false):
+			solar += SchoolSolar.RATE
 		var v: float = Data.CITIES[k].value
 		w += c.heal * v * (.4 + stat.photo * 1.2) * stat.life_income
 		if k != city or shift > 1:
 			w += c.restored.count(true) * v * stat.bot_away * (stat.pickers + stat.breakers) * .8
-	return w * (1.0 + stat.species * total_species())
+	return solar + w * (1.0 + stat.species * total_species())
 
 
 func restore_zone(key: String, zone: int) -> void:

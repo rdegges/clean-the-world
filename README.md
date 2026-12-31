@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.48).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview (v0.49).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -89,6 +89,12 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
+
+**School solar array.** Follow the sun on the Portland map southwest of the base. Clear the switch box outside the school. Use Interact there to send up to 10 glass blocks, 5 metal ingots and 3 crates of parts from the compound racks. You can send a few at a time. Anything in a player’s hands stays there. After the first request, the survey pulse highlights materials you still need. Interact again when the order is full to unfold the panels and light the classrooms. The school earns 2 W per second and stays lit on later shifts. If all 36 districts are clean, an empty delivery recovers missing supplies from swept scrap.
+
+| Empty brackets | Solar panels and lit classrooms |
+|---|---|
+| ![School roof before repairs](docs/img/solar-before.jpg) | ![School roof after repairs](docs/img/solar-after.jpg) |
 
 **Scrap cranes** stand under the trash in eight places, all far from the base. Go near one to find it. Dig out its foot, then power it: 1,500 W for the first, more for each further one. From then on it lifts trash out of the circle around it, one claw every 36 seconds, and piles the scrap up beside it. It works on while you are elsewhere in the city, but not while the game is closed. When the pile has 240 scrap, it waits until you take some away. Your hopper fills beside the pile, and a truck parked there takes many loads at once. A crane never finishes a district: that part is yours.
 
