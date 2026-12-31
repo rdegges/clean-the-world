@@ -293,9 +293,11 @@ func _coop() -> void:
 		else:
 			var join := "Press [A] on a controller"
 			if not Controls.KEYBOARD in _joined:
-				join += "\nor [Enter] on the keyboard"
+				join += "\nor [%s] on the keyboard" % ("Shift + Enter" if Controls.game_mode else "Enter")
 			c.add_child(UiKit.label(join, 24, UiKit.DIM, "Medium"))
 	v.add_child(UiKit.label("%s Watts and upgrades are shared." % ("You continue your saved city together." if Game.has_save else "You start a new city together."), 24, UiKit.DIM, "Medium"))
+	if Controls.game_mode and VACANT in _joined:
+		v.add_child(UiKit.label("Steam Controller not joining? Hold Menu for one second, then press [A].", 22, UiKit.AMBER))
 	var start := "Press [A] or [Enter] to start" if Controls.KEYBOARD in _joined else "Press [A] to start"
 	var free := _joined.find(VACANT)
 	v.add_child(UiKit.label(start if free < 0 else "Waiting for player %d" % (free + 1), 28, UiKit.TEXT if free < 0 else UiKit.DIM))
@@ -307,6 +309,9 @@ func _join(e: InputEvent) -> bool:
 	var who: int = e.device if e is InputEventJoypadButton else Controls.KEYBOARD
 	var seat := _joined.find(who)
 	if (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A) or (e is InputEventKey and e.keycode in [KEY_ENTER, KEY_KP_ENTER]):
+		# A Steam Controller in desktop mode sends Enter without a controller ID.
+		if who == Controls.KEYBOARD and seat < 0 and Controls.game_mode and not e.shift_pressed:
+			return true
 		if who == Controls.KEYBOARD:
 			Controls._use(false)
 		else:

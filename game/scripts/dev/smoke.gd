@@ -1590,10 +1590,11 @@ func _stick(axis: JoyAxis, value: float, device: int) -> void:
 	Input.parse_input_event(m)
 
 
-func _key(code: Key) -> void:
+func _key(code: Key, shift := false) -> void:
 	for on in [true, false]:
 		var e := InputEventKey.new()
 		e.keycode = code
+		e.shift_pressed = shift
 		e.physical_keycode = code
 		e.pressed = on
 		Input.parse_input_event(e)
@@ -1608,7 +1609,12 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
 	_check("co-op: opening the lobby assigns neither seat", menus.stack == ["title", "coop"] and menus._joined == [Menus.VACANT, Menus.VACANT])
+	var mode := Controls.game_mode
+	Controls.game_mode = true
 	await _key(KEY_ENTER)
+	_check("co-op: an emulated Enter in Game Mode claims no seat", menus._joined == [Menus.VACANT, Menus.VACANT])
+	await _key(KEY_ENTER, true)
+	Controls.game_mode = false
 	await _press(JOY_BUTTON_A, 2)
 	_check("co-op: keyboard first and controller second", menus._joined == [Controls.KEYBOARD, 2])
 	await _key(KEY_ESCAPE)
@@ -1620,6 +1626,7 @@ func _coop() -> void:
 	await _press(JOY_BUTTON_A)
 	_check("co-op: one player cannot start", menus._joined == [1, Menus.VACANT] and main.state == "title")
 	await _key(KEY_ENTER)
+	Controls.game_mode = mode
 	_check("co-op: the keyboard can join", menus._joined == [1, Controls.KEYBOARD])
 	await _key(KEY_ESCAPE)
 	_check("co-op: player 2 can step out", menus._joined == [1, Menus.VACANT] and menus.stack == ["title", "coop"])

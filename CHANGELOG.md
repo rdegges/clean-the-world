@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- In split screen, each player joins with A or Enter. A player can leave or change devices without moving the other player to a different seat.
+- In split screen, each player joins with A or Enter (Shift + Enter in Steam Game Mode so a controller emulating Enter cannot take a keyboard seat). A player can leave or change devices without moving the other player to a different seat.
 - On Steam Machine, a second wireless Steam Controller can join split screen when Steam Input only supplies one virtual gamepad.
 - A gentle push on the stick now switches the prompts to controller buttons as soon as it moves the robot. If Steam supplies no gamepad in Game Mode, the first lesson explains how to reconnect the controller.
 

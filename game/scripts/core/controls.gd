@@ -189,7 +189,7 @@ func _joy(b: Variant) -> InputEvent:
 func _input(e: InputEvent) -> void:
 	if seat_lost() and e.is_action_pressed("ui_accept"):      # a device that nobody uses takes the free seat
 		var id: int = e.device if e is InputEventJoypadButton else KEYBOARD
-		if not id in seats and (e is InputEventJoypadButton or e is InputEventKey):
+		if not id in seats and (e is InputEventJoypadButton or (e is InputEventKey and (not game_mode or e.shift_pressed))):
 			_reseat(id)
 	if e is InputEventJoypadMotion:
 		# Seat.move and Seat.look use a circular dead zone. Two small axis values can move diagonally.

@@ -142,8 +142,9 @@ Pause and select **Photo mode**. The city stands still, and you fly a camera aro
 
 ![Two robots side by side, each with half of the screen](docs/img/coop.jpg)
 
-Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. Each player presses A on their own controller or Enter on the keyboard to join, starting with player 1. Press B or Esc to leave your seat. Press A or Enter again to start.
+Two people can clean one city together on the same screen. Select **Split screen co-op** on the title screen. Each player presses A on their own controller or Enter on the keyboard to join, starting with player 1. In Steam Game Mode, use Shift + Enter to join with the keyboard. Press B or Esc to leave your seat. Press A or Enter again to start.
 
+- If A acts like Enter on a wireless Steam Controller, hold Menu for one second to switch to gamepad mode, then press A. Do this only on the affected controller.
 - Co-op continues your saved city, or starts a new one if there is no save. You can go on alone later.
 - Watts, Cores, Chips and upgrades are shared. Each robot has its own battery, hopper and camera.
 - Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
