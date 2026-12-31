@@ -284,8 +284,8 @@ def patch(look, k, types):
     n = np.cross(q[:, 2] - q[:, 0], q[:, 1] - q[:, 0])
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     field = (gz // (PATCH / FIELDS)) * FIELDS + gx // (PATCH / FIELDS)
-    warm = np.array([[150, 120, 95], [120, 125, 135], [135, 130, 100], [110, 105, 110]][look]) * r.uniform(.7, 1.15, (len(q), 1))
-    s.quads(q, n, np.concatenate([warm, np.full((len(q), 1), 255)], 1).clip(0, 255), np.stack([field, r.integers(0, 4, len(q))], 1)[:, None].repeat(4, 1))
+    warm = np.array([[150, 120, 95], [120, 125, 135], [135, 130, 100], [110, 105, 110]][look])
+    s.quads(q, n, (*warm, 255), np.stack([field, 0 * field + look], 1)[:, None].repeat(4, 1))
     return {"class": kind, "n": total, "small": small, "types": t.astype("<i4"), "buffer": buffer.ravel(), "runs": np.array(runs, "<i4"),
         "order": by_bin.astype("<i4"), "starts": np.searchsorted(bins[by_bin], np.arange(65)).astype("<i4"), "carpet": s.surface(), "_xz": np.stack([x - 16, z - 16], 1)}
 
@@ -420,22 +420,9 @@ def work(job):
     return job, [(kind, zlib.compress(a, 6), len(a))], 0, s["indices"] // 3
 
 
-def main():
-    global PATCHES, TYPES
+def write(out, jobs, work, limit):
+    """Runs the jobs, writes their blocks and the index, and stops if a chunk is too heavy."""
     from multiprocessing import get_context
-    out = sys.argv[1]
-    parts = [p for p in (sys.argv[2] if len(sys.argv) > 2 else "").split(",") if p]
-    os.makedirs(out, exist_ok=True)
-    TYPES = trash_types()
-    PATCHES = [patch(look, k, TYPES) for look in range(LOOKS) for k in range(PER_LOOK)]
-    chunks = wanted(parts)
-    jobs = [("chunk", i, j) for i, j in chunks]
-    if parts:
-        jobs += sorted({("mid", (i + a) // 2, (j + b) // 2) for i, j in chunks for a in range(-10, 11, 2) for b in range(-10, 11, 2)
-            if X0 <= i + a < X0 + NX and Z0 <= j + b < Z0 + NZ})
-    else:
-        jobs += [("mid", i, j) for i in range(X0 // 2, (X0 + NX) // 2) for j in range(Z0 // 2, (Z0 + NZ) // 2)]
-    jobs += [("far", i, j) for i in range(X0 // 4, (X0 + NX + 3) // 4) for j in range(Z0 // 4, (Z0 + NZ + 3) // 4)]
     index = {"near": {}, "live": {}, "mid": {}, "far": {}, "patches": []}
     most = {"items": 0, "triangles": 0, "near_bytes": 0, "live_bytes": 0}
     counts = []
@@ -456,12 +443,30 @@ def main():
                 most["items"], most["triangles"] = max(most["items"], items), max(most["triangles"], tris)
         size = f.tell()
     json.dump({"types": TYPES, "route": ROUTE, "index": index}, open(f"{out}/city.json", "w"))
-    print(f"GRAY chunks={len(chunks)} mid={len(index['mid'])} far={len(index['far'])} patches={len(PATCHES)} items_mean={np.mean(counts):.0f} "
+    print(f"GRAY chunks={len(counts)} mid={len(index['mid'])} far={len(index['far'])} patches={len(PATCHES)} items_mean={np.mean(counts):.0f} "
         + " ".join(f"{k}_max={v}" for k, v in most.items()) + f" size={size / 1e6:.0f}MB")
-    over = [k for k in LIMIT if most[k] > LIMIT[k]]
+    over = [k for k in limit if most[k] > limit[k]]
     if over:
-        sys.exit("One chunk is over the limit: " + ", ".join(f"{k} {most[k]} > {LIMIT[k]}" for k in over))
+        sys.exit("One chunk is over the limit: " + ", ".join(f"{k} {most[k]} > {limit[k]}" for k in over))
 
+
+
+def main():
+    global PATCHES, TYPES
+    out = sys.argv[1]
+    parts = [p for p in (sys.argv[2] if len(sys.argv) > 2 else "").split(",") if p]
+    os.makedirs(out, exist_ok=True)
+    TYPES = trash_types()
+    PATCHES = [patch(look, k, TYPES) for look in range(LOOKS) for k in range(PER_LOOK)]
+    chunks = wanted(parts)
+    jobs = [("chunk", i, j) for i, j in chunks]
+    if parts:
+        jobs += sorted({("mid", (i + a) // 2, (j + b) // 2) for i, j in chunks for a in range(-10, 11, 2) for b in range(-10, 11, 2)
+            if X0 <= i + a < X0 + NX and Z0 <= j + b < Z0 + NZ})
+    else:
+        jobs += [("mid", i, j) for i in range(X0 // 2, (X0 + NX) // 2) for j in range(Z0 // 2, (Z0 + NZ) // 2)]
+    jobs += [("far", i, j) for i in range(X0 // 4, (X0 + NX + 3) // 4) for j in range(Z0 // 4, (Z0 + NZ + 3) // 4)]
+    write(out, jobs, work, LIMIT)
 
 if __name__ == "__main__":
     main()

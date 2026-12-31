@@ -20,8 +20,28 @@ void vertex() {
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 }
 
+// The kind of ground with the most weight among the four nearest squares of 1 m. That rounds the steps of slanted edges.
+float kind_at(vec2 p) {
+	vec2 f = fract(p - .5);
+	ivec2 i = ivec2(floor(p - .5));
+	vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);
+	vec4 k;
+	for (int c = 0; c < 4; c++) {
+		k[c] = texelFetch(kinds, ivec3(clamp(i + ivec2(c & 1, c >> 1), ivec2(0), ivec2(127)), slot), 0).r;
+	}
+	float best = k.x, most = 0.;
+	for (int c = 0; c < 4; c++) {
+		float sum = dot(w, vec4(lessThan(abs(k - k[c]), vec4(.001))));
+		if (sum > most) {
+			most = sum;
+			best = k[c];
+		}
+	}
+	return round(best * 255.);
+}
+
 void fragment() {
-	float layer = round(texture(kinds, vec3(UV / 128., float(slot))).r * 255.);
+	float layer = kind_at(UV + (vec2(vnoise(v_wp.xz * 2.3), vnoise(v_wp.zx * 2.3 + 9.)) - .5) * .5);
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
 	float t = TILE[int(layer)];
 	vec4 a = textureGrad(surf_albedo, vec3(UV / t, layer), dx / t, dy / t);

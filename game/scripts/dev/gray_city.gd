@@ -29,6 +29,7 @@ class Chunk:
 	var data := {}
 	var gone := []                  ## for each patch, one bit for each slot
 	var parts: Array[RID] = []      ## instances whose place is the corner of the chunk
+	var places := {}                ## instance -> its place, if it is not the corner
 	var owned: Array[RID] = []      ## meshes and multimeshes
 	var ground: RID
 	var carpets: Array[RID] = []
@@ -82,12 +83,14 @@ var _stop := false
 var _wish := []                     ## [urgency, kind, key]
 var _todo: Array[Callable] = []
 var _drop: Array[Callable] = []
+var _dropped := false              ## the last job removed something
 var _out := 0
 var _scan := 0
 var _slots := range(SLOTS)
 var _heights: RID
 var _kinds: RID
 var _grid: Array[ArrayMesh] = []
+var _plane := PlaneMesh.new()
 var _mats := {}
 var _trees := []
 var _space: RID
@@ -178,7 +181,7 @@ func _exit_tree() -> void:
 func _materials() -> void:
 	_mats.trash = Mats.surf("trash", {"tex_scale": 1.7, "grime": .85, "mark_color": PackedColorArray(Survey.COLORS)})
 	_mats.house = Mats.surf("gray_house", {})
-	for k in ["ground", "far", "carpet"]:
+	for k in ["ground", "far", "carpet", "water"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/gray_%s.gdshader" % k)
 		m.set_shader_parameter("surf_albedo", load("res://assets/textures/surf_albedo.png"))
@@ -193,6 +196,7 @@ func _materials() -> void:
 	_kinds = RenderingServer.texture_2d_layered_create(plain, RenderingServer.TEXTURE_LAYERED_2D_ARRAY)
 	RenderingServer.material_set_param(_mats.ground.get_rid(), "heights", _heights)
 	RenderingServer.material_set_param(_mats.ground.get_rid(), "kinds", _kinds)
+	_plane.size = Vector2.ONE
 	for step in [2, 1]:
 		var n: int = 128 / step
 		var v := PackedVector3Array()
@@ -318,6 +322,8 @@ func _make_live(at: Vector2i) -> Dictionary:
 			var from: int = (z + q / 2 * 64) * 129 + q % 2 * 64
 			h.append_array(d.ground.slice(from, from + 65))
 		d.quarters.append(h)
+	if d.has("faces") and not d.faces.is_empty():
+		d.walls = d.faces.to_byte_array().to_vector3_array()
 	return d
 
 
@@ -364,9 +370,10 @@ static func _blank(b: PackedFloat32Array, i: int) -> void:
 
 
 # ---- each frame ----------------------------------------------------------------------------------------
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	var from := Time.get_ticks_usec()
-	var end := from + (12000 if hurry else BUDGET)
+	# A slow computer draws fewer frames for the same drive, so each of them has to do more.
+	var end := from + (12000 if hurry else int(BUDGET * clampf(dt * 60, 1, 4)))
 	if maxf(absf(px - origin.x * CHUNK), absf(pz - origin.y * CHUNK)) > SHIFT:
 		_move_origin()
 	_scan = (_scan + 1) % 6
@@ -377,14 +384,17 @@ func _process(_dt: float) -> void:
 	_send()
 	while Time.get_ticks_usec() < end:
 		_run(_flush_server)
-		if _todo.is_empty():
+		# Removals take turns with new blocks. Behind them they would wait for as long as the player drives, and use up the places.
+		_dropped = not _dropped and not _drop.is_empty()
+		if _dropped:
+			_run(_drop.pop_front())
+		elif _todo.is_empty():
 			_lock.lock()
 			var r: Array = _done.pop_front() if not _done.is_empty() else []
 			_lock.unlock()
 			if r.is_empty():
 				if _drop.is_empty():
 					break
-				_run(_drop.pop_front())
 				continue
 			_out -= 1
 			_run(_take.bind(r[0], r[1]))
@@ -415,7 +425,7 @@ func _send() -> void:
 		var job := [w[1], w[2]]
 		match w[1]:
 			"near":
-				if _chunks.has(w[2]):
+				if _chunks.has(w[2]) or _chunks.size() >= SLOTS:
 					continue
 				var c := Chunk.new()
 				c.at = w[2]
@@ -587,6 +597,12 @@ func _add_ground(c: Chunk) -> void:
 		RenderingServer.instance_geometry_set_cast_shadows_setting(h, RenderingServer.SHADOW_CASTING_SETTING_ON)
 		c.parts.append(h)
 		c.owned.append(c.data.house_mesh)
+	if c.data.has("water"):
+		var w: PackedFloat32Array = c.data.water       # level, and the corners of the wet part
+		var i := _instance(_plane.get_rid(), _mats.water, AABB(Vector3(-.6, -.1, -.6), Vector3(1.2, .2, 1.2)), Vector3.ZERO)
+		c.parts.append(i)
+		c.places[i] = Transform3D(Basis.from_scale(Vector3(w[3] - w[1], 1, w[4] - w[2])), Vector3((w[1] + w[3]) * .5, w[0], (w[2] + w[4]) * .5))
+		RenderingServer.instance_set_transform(i, Transform3D(Basis.IDENTITY, _corner(c.at)) * c.places[i])
 	c.data.erase("height_image")
 	c.data.erase("kind_image")
 
@@ -656,9 +672,14 @@ func _solid_body(c: Chunk) -> RID:
 
 func _add_solids(c: Chunk, r: Dictionary) -> void:
 	var a: PackedFloat32Array = r.solids
-	if a.is_empty():
+	if a.is_empty() and not r.has("walls"):
 		return
 	var body := _solid_body(c)
+	if r.has("walls"):
+		var s := PhysicsServer3D.concave_polygon_shape_create()
+		PhysicsServer3D.shape_set_data(s, {"faces": r.walls, "backface_collision": true})
+		c.shapes.append(s)
+		PhysicsServer3D.body_add_shape(body, s)
 	for k in range(0, a.size(), 6):
 		var s := PhysicsServer3D.box_shape_create()
 		PhysicsServer3D.shape_set_data(s, Vector3(a[k + 3], a[k + 4], a[k + 5]) * .5)
@@ -751,11 +772,12 @@ func _free_later(list: Array) -> void:
 
 
 func _end_near(c: Chunk) -> void:
+	_free([c.ground])
+	c.parts.erase(c.ground)
+	_slots.append(c.slot)
+	_chunks.erase(c.at)
 	_free_later(c.parts + c.carpets)
 	_free_later(c.owned)
-	_drop.append(func():
-		_slots.append(c.slot)
-		_chunks.erase(c.at))
 
 
 func _end_patch(key: Vector3i, p: Patch) -> void:
@@ -796,7 +818,7 @@ func _move_origin() -> void:
 	for c: Chunk in _chunks.values():
 		var t := Transform3D(Basis.IDENTITY, _corner(c.at))
 		for r in c.parts:
-			RenderingServer.instance_set_transform(r, t)
+			RenderingServer.instance_set_transform(r, t * c.places[r] if c.places.has(r) else t)
 		for q in c.carpets.size():
 			RenderingServer.instance_set_transform(c.carpets[q], t * _place(c, q))
 		for b in c.bodies:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Streams the gray city and measures it. See docs/design/continuous-portland.md.
+# Streams the gray city and measures it: Portland from its map data, or with PLAIN=1 a city without real geography. See docs/design/continuous-portland.md.
 #   gray-city [part,part] [shot:seconds] [quarters]     bakes the city if it is not there
 #   gray-city --check                                   without a GPU: a drive and four jumps, and no chunk may be late
 # MOVIE=out.mp4 records a video. RES=1280x720 changes the size.
@@ -7,18 +7,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
 out=build/gray-run
+city=build/gray; bake=tools/map/bake.py
+[ -z "${PLAIN:-}" ] || { city=build/gray-plain; bake=tools/bake_gray.py; }
 mkdir -p "$out"
 if [[ ${1:-} == --check ]]; then
-  "${RUN[@]}" python3 tools/bake_gray.py build/gray-check drive,jumps
+  "${RUN[@]}" python3 $bake build/gray-check drive,jumps
   "${RUN[@]}" godot --headless --path game -- --gray "../$out" ../build/gray-check drive,jumps 2>&1 | tee "$out/check.log"
   [ "$(grep -Ec '^GRAY (drive|jumps) .* late=0 ' "$out/check.log")" == 2 ]
   if grep -q 'SCRIPT ERROR' "$out/check.log"; then exit 1; fi
   exit
 fi
-[ -s build/gray/city.json ] || "${RUN[@]}" python3 tools/bake_gray.py build/gray
+[ -s $city/city.json ] || "${RUN[@]}" python3 $bake $city
 MV=(); [ -n "${MOVIE:-}" ] && MV=(--write-movie /work/build/_movie.avi --fixed-fps 30)
 export CTW_TIMEOUT=2400
 "${RUN[@]}" bash -c '
   xvfb-run -a -s "-screen 0 ${0}x24" tools/godot-lighting --gpu-index 0 --disable-vsync --path game --resolution "$0" "${@:2}" 2>&1 | grep --line-buffered -E "^GRAY|SCRIPT ERROR|SHADER ERROR|GDScript" | head -60
   if [ -n "$1" ]; then ffmpeg -y -loglevel error -i build/_movie.avi -c:v libopenh264 -b:v ${CTW_BR:-7M} -pix_fmt yuv420p -an "$1"; rm -f build/_movie.avi; fi' \
-  "${RES:-1920x1080}" "${MOVIE:-}" "${MV[@]}" -- --gray "../$out" ../build/gray "$@"
+  "${RES:-1920x1080}" "${MOVIE:-}" "${MV[@]}" -- --gray "../$out" "../$city" "$@"
