@@ -6401,7 +6401,7 @@ func _second_shift(full: int) -> void:
 	_check("shift: then comes the third", Game.shift_open("portland") == 3 and not Game.shift_begun("portland") and Game.total_restored() == 10)
 	main._open_screen("map")
 	menus.open("world", true)
-	_check("shift: the finished one stays on the map until then", rows.call().size() == 3 and rows.call()[0].begins_with("PORTLAND, SHIFT 2") and rows.call()[0].ends_with("5 / 5 districts") and rows.call()[1].begins_with("PORTLAND, SHIFT 3     Buried"))
+	_check("shift: the finished one stays on the map until then", rows.call().size() == 3 and rows.call()[0].begins_with("PORTLAND, SHIFT 2") and rows.call()[0].ends_with("5 districts restored") and rows.call()[1].begins_with("PORTLAND, SHIFT 3     Buried"))
 	click.call("PORTLAND, SHIFT 3")
 	_check("shift: says that the finished one goes", menus._root.find_children("*", "Label", true, false).any(func(l): return "Shift 2 is cleared away" in l.text))
 	menus.back()
@@ -6734,6 +6734,10 @@ func _check_looks(show: UpgradeShow) -> void:
 			continue
 		var files: Array = ["body", "arms", "hopper"] if Data.SKILLS[id][0] != "swarm" else UpgradeShow.SHOWN_ON.get(id, UpgradeShow.BOTS.keys())
 		var tiers := 5 if Data.SKILLS[id][0] != "swarm" else 4
+		if Data.SKILLS[id][0] == "fleet":
+			if Fittings.ranks_shown("fit_truck", id) != ranks:
+				missing.append(id)
+			continue
 		for t in tiers:
 			var on: Array = files.filter(func(f): return Fittings.ranks_shown("fit_%s_%d" % [f, t], id) == ranks)
 			if on.is_empty() or (tiers == 4 and on.size() < files.size()):

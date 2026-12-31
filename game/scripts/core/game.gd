@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS := {
 
 const FIRST_HAUL := 4
 
+const SAVE_VERSION := 2      ## 2: the whole of Portland. A later change of the format has to read version 2
+
 var watts := 0.0
 var first_haul_paid := false
 var total_watts := 0.0
@@ -50,6 +52,8 @@ var cam_dist := 4.6
 var save_path := "user://save.json"
 var save_enabled := true
 var has_save := false
+var outdated := false      ## the save was from before SAVE_VERSION, so a new game began. The title screen says so
+var classic: bool = OS.get_cmdline_user_args().has("--classic") or OS.get_cmdline_user_args().has("--smoke")      ## tests: the first, small Portland
 var away_gain := 0.0      ## Watts the living cities gathered while the game was closed, until play begins and the player is told
 
 
@@ -465,7 +469,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": 1, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "pin": pin, "city": city, "unlocked": unlocked,
+	var d := {"v": SAVE_VERSION, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "pin": pin, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "hinted": hinted, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -534,6 +538,11 @@ func load_game() -> bool:
 		return false
 	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if not d is Dictionary or not d.has("skills"):
+		return false
+	if int(d.get("v", 1)) < SAVE_VERSION:      # Portland was another map. The old file stays beside the new one
+		DirAccess.rename_absolute(save_path, save_path.get_basename() + "-v%d.json" % int(d.get("v", 1)))
+		has_save = false
+		outdated = true
 		return false
 	new_game()
 	watts = d.watts; total_watts = d.total; cores = int(_amount(d.get("cores"))); city = d.city

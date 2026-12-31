@@ -102,17 +102,18 @@ const BASE := {
 	"v_organics": 1.0, "v_polymers": 1.0, "v_metals": 1.0, "v_glass": 1.0, "v_circuits": 1.0, "charge_on_deposit": 0.0,
 	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 4.0,
 	"bot_eff": 1.0, "bot_near": 1.0, "bot_away": 0.0,
-	"truck_bed": 1.0, "truck_speed": 1.0, "truck_plow": 0.0,
+	"truck_bed": 1.0, "truck_speed": 1.0, "truck_plow": 0.0, "truck_scoop": .3,
 	"heal_speed": 1.0, "heal_spread": 1.0, "photo": 0.0, "species": 0.0, "heal_drain": 0.0, "pollen": 0.0, "canopy": 0.0,
 	"zone_power": 0.0, "memory": 0.0, "life_income": 1.0,
 }
 
 const BRANCHES := {
 	"demolition": {"name": "DEMOLITION", "color": Color("d1553a"), "angle": -90.0, "blurb": "Break bigger things, faster."},
-	"chassis": {"name": "CHASSIS", "color": Color("5f93c4"), "angle": -18.0, "blurb": "Go further, carry more, stay powered."},
-	"logistics": {"name": "LOGISTICS", "color": Color("d9a13b"), "angle": 54.0, "blurb": "Pull scrap in and sell it for more."},
-	"swarm": {"name": "SWARM", "color": Color("48b3a5"), "angle": 126.0, "blurb": "Build helpers that never stop."},
-	"biosphere": {"name": "BIOSPHERE", "color": Color("7fae4b"), "angle": 198.0, "blurb": "Let the healed city pay you back."},
+	"chassis": {"name": "CHASSIS", "color": Color("5f93c4"), "angle": -30.0, "blurb": "Go further, carry more, stay powered."},
+	"logistics": {"name": "LOGISTICS", "color": Color("d9a13b"), "angle": 30.0, "blurb": "Pull scrap in and sell it for more."},
+	"fleet": {"name": "FLEET", "color": Color("b9774a"), "angle": 90.0, "blurb": "Haul more, from further away."},
+	"swarm": {"name": "SWARM", "color": Color("48b3a5"), "angle": 150.0, "blurb": "Build helpers that never stop."},
+	"biosphere": {"name": "BIOSPHERE", "color": Color("7fae4b"), "angle": 210.0, "blurb": "Let the healed city pay you back."},
 }
 
 ## id: [branch, name, description ({v} = effect at the current rank), max rank, cost, cost growth, cores,
@@ -173,7 +174,12 @@ const SKILLS := {
 	"l_lucky": ["logistics", "Prospector", "+1.5% chance per rank that trash hides a power cell.", 5, 900, 1.9, 0, [["l_scan", 2]], {"lucky": ["+", .015]}, [4, 3]],
 	"l_smelt": ["logistics", "Doctrine: Smelter", "All scrap is worth x1.6, but the press runs 40% slower.", 1, 1000, 1, 1, [["l_circ", 1]], {"value": ["x", .6], "press": ["x", -.4]}, [5, -1]],
 	"l_over": ["logistics", "Doctrine: Overdrive", "The press runs x3 faster and every unit pressed recharges you.", 1, 1000, 1, 1, [["l_circ", 1]], {"press": ["x", 2.0], "charge_on_deposit": ["+", .5]}, [5, 0]],
-	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can drop off scrap, recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
+	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
+	# --- FLEET
+	"f_bed": ["fleet", "Longer Bed", "The truck holds 25% more per rank.", 8, 60, 1.6, 0, [], {"truck_bed": ["+", .25]}, [1, 0]],
+	"f_motor": ["fleet", "Rebuilt Motor", "The truck drives 7% faster per rank.", 6, 90, 1.7, 0, [["f_bed", 1]], {"truck_speed": ["+", .07]}, [2, -1]],
+	"f_scoop": ["fleet", "Side Scoops", "The truck keeps 10% more of what it breaks on its way per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
+	"f_plow": ["fleet", "Plow", "Breaks larger trash in the way of the truck, and wrecks at rank 2.", 2, 700, 5.0, 1, [["f_motor", 2]], {"truck_plow": ["+", 1]}, [3, 0]],
 	# --- SWARM
 	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
 	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],

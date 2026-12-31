@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.46.0] - 2026-12-31
+
+Portland is now one continuous city of 190 km², made from its real streets, hills, river and bridges. Saves from earlier versions do not carry over.
+
+### Added
+
+- The whole of Portland, from the waterfront to Mount Tabor and St. Johns, with 36 districts. You can walk or drive from one end to the other without a loading screen.
+- A truck. It stands as a wreck beside the Drop-off machine. Repair it for 40 W, drive it on the large streets, and it picks up small trash on the way. It holds far more than your hopper and charges you when you stand beside it.
+- Fleet, a sixth branch of the upgrade screen: Longer Bed, Rebuilt Motor, Side Scoops and Plow. Each one shows on the truck.
+- Houses with shopfronts, awnings, doors and roof units. Their windows light up when the district is restored.
+
+### Changed
+
+- Each district has a few main places, orange on the map. Clear 90% of the trash there and the whole district comes back to life.
+- There is one base for the whole city, on the waterfront. Everything you collect goes there.
+- In split screen, both players stay within 300 m of each other.
+- On a Steam Machine at 1080p Ultra, 99% of frames now take 15.7 ms or less in the slowest part of the benchmark. Version 0.45.0 needed 19.1 ms.
+
+### Removed
+
+- **Saves of version 0.45.0 and older do not load in the new city.** The game keeps the old file beside the new one, with `-v1` in its name, and the title screen tells you. Settings stay as they are.
+
+![A restored street in Portland, with shops, lit windows and ivy](docs/img/portland.jpg)
+
 ## [0.45.0] - 2026-12-31
 
 ### Changed
@@ -562,6 +586,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.46.0]: https://github.com/rdegges/clean-the-world/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/rdegges/clean-the-world/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/rdegges/clean-the-world/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/rdegges/clean-the-world/compare/v0.43.0...v0.44.0

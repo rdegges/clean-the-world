@@ -20,7 +20,6 @@ const TOP := 25.0                            ## the city cannot load faster than
 const BACK := 6.0
 const IN_TRASH := 8.0                        ## m/s through a pile that it can climb
 const STEP := .95                            ## a higher edge stops it, m
-const KEEPS := .3
 const GRIP := 7.5                            ## m/s2 sideways: how tight it turns at speed
 const REACH := 1.9                           ## from its sides to a robot that uses it
 const CHARGE := 3.2                          ## the same to a robot that it charges
@@ -130,11 +129,27 @@ func put(at: Vector3, turn: float) -> void:
 	_was = _now
 
 
+## Shows the parts that these ranks bring, on the model with these pieces. Returns what is above
+## the ranks in `fresh`, which the popup of the upgrade web lights up. See Fittings.
+static func dress(parts: Dictionary, ranks: Dictionary, mat: Material, fresh := {}, fresh_mat: Material = null) -> Array[MeshInstance3D]:
+	var bed: int = ranks.get("f_bed", 0)
+	var plow: int = ranks.get("f_plow", 0)
+	parts.Sides.visible = bed > 0
+	parts.Plow1.visible = plow == 1
+	parts.Plow2.visible = plow >= 2
+	var out := Fittings.mount("fit_truck", parts, ranks, mat, fresh, fresh_mat)
+	for n in [["Sides", "f_bed", 1], ["Plow1", "f_plow", 1], ["Plow2", "f_plow", 2]]:
+		if parts[n[0]].visible and fresh.get(n[1], 99) < n[2]:
+			parts[n[0]].material_override = fresh_mat
+			out.append(parts[n[0]])
+	return out
+
+
 ## The parts of its upgrades.
 func _fit() -> void:
-	_p.Sides.visible = own and Game.stat.truck_bed > 1.3
-	_p.Plow1.visible = own and Game.stat.truck_plow == 1
-	_p.Plow2.visible = own and Game.stat.truck_plow >= 2
+	for f in _shown.find_children("Fit*", "MeshInstance3D", true, false):
+		f.free()
+	dress(_p, Game.skills if own else {}, Mats.surf())
 	_show_load()
 
 
@@ -161,7 +176,7 @@ func add(units: PackedFloat32Array) -> void:
 func collect(m: int, u: float) -> bool:
 	if room() <= 0:
 		return false
-	u *= KEEPS
+	u *= Game.stat.truck_scoop
 	load_[m] += u
 	amount += u
 	_show_load()

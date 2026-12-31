@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 RUN=(tools/run); [ -n "${CTW_NATIVE:-}" ] && RUN=()
 [ $# -gt 0 ] || set -- "Linux x86_64" "Linux arm64" "Windows" "macOS"
 rm -rf build/export; mkdir -p build/dist
+tools/bake-city
 for P in "$@"; do
   D=$(awk -v p="name=\"$P\"" '$0==p{f=1} f&&/^export_path/{gsub(/export_path="\.\.\/|"/,"");print;exit}' game/export_presets.cfg)
   mkdir -p "$(dirname "$D")"
@@ -21,5 +22,6 @@ for P in "$@"; do
       python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"a"); [z.write(f) for f in sys.argv[2:]]' "build/dist/$N.zip" LICENSE THIRD_PARTY.md;;
     *) (cd "$(dirname "$D")" && python3 -m zipfile -c "$OLDPWD/build/dist/$N.zip" *);;
   esac
+  rm -rf "$(dirname "$D")"      # each one has all of Portland, 1 GB
   echo "built $N"
 done

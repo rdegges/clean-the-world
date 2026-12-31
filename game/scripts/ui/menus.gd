@@ -211,6 +211,8 @@ func _title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 50
 	v.add_child(gap)
+	if Game.outdated:
+		v.add_child(UiKit.label("Portland is now a whole city, so your old game cannot go on.\nIt is still on your disk, but a new one begins here.", 26, UiKit.AMBER, "Medium"))
 	if Game.has_save:
 		_btn(v, "Continue", func(): play_continue.emit())
 	_btn(v, "New game", func():
@@ -477,7 +479,7 @@ func _world() -> void:
 		elif not open_:
 			t += "     Restore %d districts in %s first" % [Data.ZONES_TO_UNLOCK, Data.CITIES[Data.CITY_ORDER[Data.CITY_ORDER.find(c) - 1]].title.capitalize()]
 		else:
-			t += "     %d%% alive     %d / 5 districts" % [int(heal * 100), Game.zones_restored(c)]
+			t += "     %d%% alive     %d districts restored" % [int(heal * 100), Game.zones_restored(c)]
 		var here: bool = c == Game.city and Game.shift == 1
 		if here:
 			t += "     You are here"
@@ -492,7 +494,7 @@ func _later_shift(v: Control, c: String, n: int) -> void:
 	if Game.shifts.has(c):      # under way, or finished and not yet replaced
 		var st: Dictionary = Game.shifts[c]
 		var here: bool = c == Game.city and Game.shift == st.shift
-		var t := "%s     %d%% alive     %d / 5 districts" % [Game.city_title(c, st.shift), int(st.heal * 100), st.restored.count(true)]
+		var t := "%s     %d%% alive     %d districts restored" % [Game.city_title(c, st.shift), int(st.heal * 100), st.restored.count(true)]
 		_btn(v, t + ("     You are here" if here else ""), func(): travel.emit(c, st.shift), here)
 	if not Game.shift_begun(c):
 		_btn(v, Game.city_title(c, n) + "     Buried again, tougher and richer", func():

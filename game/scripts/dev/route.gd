@@ -8,6 +8,7 @@ const TICK := 1.0 / 60
 
 ## What one part does: "path" as [x, z] points, walked at "speed" m/s, there and back until "seconds" are over. "round" starts again at the
 ## first point instead. "do": push = break all in the way, heap = break what is near in waves, jump = one point after the other, view = "cam" turns slowly.
+## The streamed Portland has its own parts, along its streets: CityStream.route. There "do" can also be burst = break "rate" pieces each second within "reach".
 const PARTS := {
 	"portland": [
 		{"name": "walk", "seconds": 60.0, "speed": 4.3, "path": [[39, -70], [39, 88], [-3, 88], [-3, -90]]},
@@ -50,9 +51,12 @@ func run(only := []) -> void:
 	seed(1)
 	var results := {"city": w.key, "version": ProjectSettings.get_setting("application/config/version"), "gpu": RenderingServer.get_video_adapter_name(),
 		"driver": RenderingServer.get_video_adapter_api_version(), "size": [get_viewport().size.x, get_viewport().size.y], "items": w.trash.count, "parts": {}}
-	for part in PARTS[w.key]:
+	for part in (w as MetroWorld).stream.route if w is MetroWorld else PARTS[w.key]:
 		if not only.is_empty() and not part.name in only:
 			continue
+		if w is MetroWorld:      # the ground where a part begins is there before the clock starts
+			p.spawn_at(Vector3(part.path[0][0], 0, part.path[0][1]), 0)
+			await w.arrive(p, p.position)
 		_start(part)
 		while _t < part.seconds:
 			await get_tree().physics_frame
@@ -136,8 +140,15 @@ func _physics_process(dt: float) -> void:
 			_hits.remove_at(_hits.size() - 1)
 			if w.trash.alive[i] and w.trash.damage(i, 1e6, p.position, p):
 				n += 1
+	elif what == "burst" and _t < _part.seconds - 5:
+		var most := int(_t * _part.rate) - int((_t - dt) * _part.rate)
+		for i in w.trash.near(p.position, _part.reach):
+			if most <= 0:
+				break
+			if w.trash.alive[i] and w.trash.damage(i, 1e6, p.position, p):
+				most -= 1
 	elif what == "view":
-		var c: Array = _part.cam
+		var c: Array = _part.get("cam", [here.x, floor_y + 40.0, here.y, -12.0])
 		p.cam.override = true
 		p.rig.set_first_person(false)
 		p.cam.cam.global_position = Vector3(c[0], c[1], c[2])

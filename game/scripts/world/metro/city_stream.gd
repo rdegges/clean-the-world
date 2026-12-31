@@ -198,7 +198,7 @@ func _exit_tree() -> void:
 
 func _materials() -> void:
 	_mats.trash = Mats.surf("trash", {"tex_scale": 1.7, "grime": .85, "mark_color": PackedColorArray(Survey.COLORS)})
-	_mats.house = Mats.surf("city_house", {})
+	_mats.house = Mats.surf("city_house", {"ivy": .84})
 	for k in ["ground", "far", "carpet", "water"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/city_%s.gdshader" % k)

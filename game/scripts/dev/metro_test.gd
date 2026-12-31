@@ -1,6 +1,6 @@
 extends Node
 ## Plays in the streamed Portland without a display: breaking, sinking piles, travel, saving, and a restored district.
-## Started by tools/stream-city --check with --metro-test. Exits 1 on failure.
+## Started by tools/stream-city --check with --city-test. Exits 1 on failure.
 
 var main: Node
 var _failed := 0
@@ -157,6 +157,16 @@ func _run() -> void:
 		_check("the loaded city has the same %s" % ["pieces", "mass", "count", "total", "open ground"][k], before[k] == after[k])
 	_check("and the truck with its load (%.1f)" % cargo, w.truck.own and absf(cargo - load_) < .1 and load_ > 6.9)
 	_check("a restored district is green at once", w.heal_at(spot.x, spot.z) > .95)
+
+	# A save of the small Portland stays on the disk, and a new game begins.
+	var own := Game.save_path
+	Game.save_path = "user://metro_old.json"
+	var f_ := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	f_.store_string(JSON.stringify({"v": 1, "skills": {}, "watts": 5}))
+	f_.close()
+	_check("a save from before this city does not load", not Game.load_game() and Game.outdated and not FileAccess.file_exists(Game.save_path) and FileAccess.file_exists("user://metro_old-v1.json"))
+	DirAccess.remove_absolute("user://metro_old-v1.json")
+	Game.save_path = own
 
 	# A file of another game counts for nothing.
 	main._drop_world()

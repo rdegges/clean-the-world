@@ -3,9 +3,9 @@ class_name Lessons
 ## left out when that has already happened. Game.tutorial holds the lesson that is due, and split screen shares it.
 ## After them come hints that show once: Game.hinted holds those.
 
-enum {MOVE, BREAK, COLLECT, CARRY, SPEND, VIEW, RESTORE, DONE, SURVEY, DIVE}      ## up to DONE these are values in the save
+enum {MOVE, BREAK, COLLECT, CARRY, SPEND, VIEW, RESTORE, DONE, SURVEY, DIVE, TRUCK}      ## up to DONE these are values in the save
 
-const HINTS := {SURVEY: "survey", DIVE: "dive"}      ## names in the save
+const HINTS := {SURVEY: "survey", DIVE: "dive", TRUCK: "truck"}      ## names in the save
 const TICK := 1.4                ## seconds a finished lesson stays, ticked
 const HINT := 9.0                ## seconds a hint shows
 const FIRST_PRICE := 8.0         ## Watts of the cheapest upgrade
@@ -39,7 +39,7 @@ func tick(player: Player, dt: float, shown: bool) -> void:
 		_now = DONE
 	elif _now != DONE and _over(_now):
 		# VIEW and the hints can also end by themselves, or through the other player. That earns no tick.
-		if _seen and text != "" and (_did.has(_now) or not _now in [VIEW, SURVEY, DIVE]):
+		if _seen and text != "" and (_did.has(_now) or not _now in [VIEW, SURVEY, DIVE, TRUCK]):
 			ticked = true
 			_left = TICK
 			return
@@ -63,6 +63,9 @@ static func can_spend() -> bool:
 
 
 func _watch(p: Player) -> void:
+	if p.world.truck and p.world.truck.own:
+		_did[TRUCK] = true
+		_tell(TRUCK)
 	if p.cam.third != _third:
 		_third = p.cam.third
 		_did[VIEW] = true
@@ -108,6 +111,8 @@ func _next(p: Player) -> int:
 	if Game.tutorial >= COLLECT and Game.tutorial <= DONE:      # above: a save from before the lessons
 		if Game.broken_total >= SURVEY_AFTER and not _over(SURVEY):
 			return SURVEY
+		if p.world.truck and Game.skills.size() > 0 and Game.watts >= Truck.PRICE and not _over(TRUCK):
+			return TRUCK
 		if not _over(DIVE) and not p._air and p.world.trash.heap_height(p.position.x, p.position.z) > PILE:
 			return DIVE
 	return mini(Game.tutorial, DONE)
@@ -116,6 +121,8 @@ func _next(p: Player) -> int:
 func _line(seat: Seat) -> String:
 	var g := seat.glyph
 	match _now:
+		TRUCK:
+			return "The wreck of a truck beside the Drop-off machine still runs. Repair it for %d W" % Truck.PRICE
 		MOVE:
 			if seat.pad():
 				return "Move with the left stick"
@@ -127,7 +134,7 @@ func _line(seat: Seat) -> String:
 		CARRY: return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
 		SPEND: return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if can_spend() else "The belt takes scrap to the Reclaimer, which turns it into Watts."
 		VIEW: return "[%s]  Switch between first and third person" % g.call("view")
-		RESTORE: return "Clear 90% of a district and life will do the rest." if Game.broken_total < 110 else ""
+		RESTORE: return ("Clear 90% of a district" if Game.classic else "Clear 90% of the orange places on the map of a district,") + " and life will do the rest." if Game.broken_total < 110 else ""
 		SURVEY: return "[%s]  Survey the trash around you.  The brightest is worth the most." % g.call("scan")
 		DIVE: return "[%s], then [%s] in the air:  dive fist first" % [g.call("jump"), g.call("punch")]
 	return ""

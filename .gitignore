@@ -1,4 +1,5 @@
 build/
 game/.godot/
+game/city/
 __pycache__/
 *.blend1

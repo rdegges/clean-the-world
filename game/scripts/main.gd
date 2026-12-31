@@ -66,7 +66,7 @@ func _ready() -> void:
 		t.main = self
 		add_child(t)
 		return
-	if OS.get_cmdline_user_args().has("--metro-test"):
+	if OS.get_cmdline_user_args().has("--city-test"):
 		var m: Node = load("res://scripts/dev/metro_test.gd").new()
 		m.main = self
 		add_child(m)
@@ -92,7 +92,7 @@ func _load_city(city: String, shift := 1) -> void:
 	_drop_world()
 	await get_tree().process_frame
 	Game.enter(city, shift)
-	world = MetroWorld.new() if OS.get_cmdline_user_args().has("--metro") else CityWorld.new()
+	world = MetroWorld.new() if city == "portland" and not Game.classic else CityWorld.new()
 	world.name = "City"
 	world.process_mode = PROCESS_MODE_PAUSABLE
 	world.add_to_group("city")

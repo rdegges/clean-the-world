@@ -297,7 +297,7 @@ static func legend(w: CityWorld) -> Control:
 	if not _uncovered(w).is_empty():
 		rows.append(["capsule", "Time capsule", 12])
 	if Game.zones_restored(w.key) < w.def.zones.size():
-		rows.append(["trash", "Trash: brighter is deeper", 0])
+		rows.append(["trash", "Clear these places to restore a district" if w is MetroWorld else "Trash: brighter is deeper", 0])
 		rows.append(["goal", "Restored at %d%%" % int(Data.ZONE_RESTORE * 100), 0])
 	for r in rows:
 		var row := HBoxContainer.new()

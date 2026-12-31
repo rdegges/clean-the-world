@@ -11,22 +11,15 @@ S=(ssh -o ConnectTimeout=10 "$host")
 tools/steam-machine-idle "$host" || { echo "$host is in use, or asleep. Nothing was done." >&2; exit 3; }
 [ -n "${CTW_KEEP_BUILD:-}" ] && [ -s build/dist/steam-machine.tar.gz ] || tools/steam-machine
 name=$sha; [ -z "${CITY:-}" ] || name=$sha-city
-[ -z "${CITY:-}" ] || [ -s build/city/city.json ] || tools/run python3 tools/map/bake.py build/city
 out=build/bench/$name; rm -rf "$out"; mkdir -p "$out"
 dir="ctw-bench/$sha"
 tools/steam-machine-idle "$host" || { echo "Somebody uses $host now. Nothing was copied." >&2; exit 3; }
 trap '"${S[@]}" "rm -rf ~/$dir; rmdir ~/ctw-bench 2>/dev/null" || true' EXIT
 "${S[@]}" "rm -rf ~/$dir; mkdir -p ~/$dir"
 "${S[@]}" "tar -xzf - -C ~/$dir" < build/dist/steam-machine.tar.gz
-# The streamed city is large, so it stays there between runs until it changes. Remove ~/ctw-bench at the end.
-if [ -n "${CITY:-}" ]; then
-  sum=$(sha256sum build/city/city.json | cut -c1-16)
-  "${S[@]}" "test -e ~/ctw-bench/city/$sum" || { tar -cf - -C build city | "${S[@]}" "rm -rf ~/ctw-bench/city; tar -xf - -C ~/ctw-bench && touch ~/ctw-bench/city/$sum"; }
-  "${S[@]}" "ln -s ../city ~/$dir/city"
-fi
-"${S[@]}" bash -s -- "$dir" "'$parts'" "'${RUNS:-cold warm1 warm2 warm3}'" <<'REMOTE' | tee "$out/log.txt"
+"${S[@]}" bash -s -- "$dir" "'$parts'" "'${RUNS:-cold warm1 warm2 warm3}'" "'${CITY:-}'" <<'REMOTE' | tee "$out/log.txt"
 set -eu
-cd ~/"$1"
+cd ~/"$1"; bare=$4
 # The session of Game Mode has the display. Steam runs in it, so take the variables from there.
 pid=$(pgrep -o -x steam) || { echo "Steam does not run" >&2; exit 1; }
 while IFS= read -r -d '' v; do
@@ -41,10 +34,10 @@ card=$(dirname "$(ls /sys/class/drm/card*/device/mem_info_vram_used | xargs ls -
 export XDG_STATE_HOME=$PWD/state
 result=state/clean-the-world/benchmark/route.json
 measure() {
-  if [ -d city ]; then
+  if [ -n "$bare" ]; then
     mkdir -p "$(dirname $result)"
     XDG_DATA_HOME=$PWD/state/data XDG_CONFIG_HOME=$PWD/state/config XDG_CACHE_HOME=$PWD/state/cache ./clean-the-world/clean-the-world.x86_64 \
-      --resolution 1920x1080 --rendering-driver vulkan --disable-vsync -- --stream "$PWD/$(dirname $result)" "$PWD/city" "$1"
+      --resolution 1920x1080 --rendering-driver vulkan --disable-vsync -- --stream "$PWD/$(dirname $result)" res://city "$1"
   else
     ./clean-the-world/benchmark route "$1"
   fi

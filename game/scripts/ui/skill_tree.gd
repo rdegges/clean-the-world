@@ -434,6 +434,7 @@ const STAT_TXT := {
 	"magnet": ["Pickup range", " m"], "value": ["Scrap value", "x"], "press": ["Press speed", " units/s"], "unload": ["Unloading speed", "x"], "grab": ["Hopper per armful", "%"], "tip": ["Tipping Frame", "!"], "pull": ["Magnet Cannon", "!"], "pull_range": ["Cannon range", " m"], "scan": ["Scan range", " m"], "lucky": ["Power cell chance", "%"],
 	"relay": ["Relay pads", "!"], "v_organics": ["Organics value", "x"], "v_polymers": ["Polymers value", "x"], "v_metals": ["Metals value", "x"], "v_glass": ["Glass value", "x"], "v_circuits": ["Circuits value", "x"],
 	"charge_on_deposit": ["Charge per unit pressed", ""], "pickers": ["Pickers", ""], "breakers": ["Breakers", ""], "haulers": ["Haulers", ""], "sowers": ["Sowers", ""], "bot_power": ["Breaker damage", ""], "bot_speed": ["Bot speed", "x"],
+	"truck_bed": ["Truck load", "x"], "truck_speed": ["Truck speed", "x"], "truck_scoop": ["Kept while driving", "%"], "truck_plow": ["Plow", ""],
 	"bot_bin": ["Bot bin", " units"], "bot_eff": ["Bot output", "x"], "bot_near": ["Output near you", "x"], "bot_away": ["Away earnings", "%"], "heal_speed": ["Healing speed", "x"], "heal_spread": ["Healing spread", "x"],
 	"photo": ["Photosynthesis", ""], "species": ["Bonus per species", "%"], "heal_drain": ["Saved on healed ground", "%"], "pollen": ["Value when healed", "%"], "canopy": ["Damage when healed", "%"], "zone_power": ["Damage per district", "%"],
 	"memory": ["Value per memory", "%"], "life_income": ["Living power", "x"]}

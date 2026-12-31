@@ -140,7 +140,7 @@ func present(up: String, from: Dictionary, to: Dictionary) -> void:
 	_leaving = false
 	visible = true
 	_place()
-	_paint(get_parent().seat.index == 1 and Data.SKILLS[id][0] != "swarm")
+	_paint(get_parent().seat.index == 1 and not Data.SKILLS[id][0] in ["swarm", "fleet"])
 	var col: Color = Data.BRANCHES[Data.SKILLS[id][0]].color
 	_rim.mesh.material.albedo_color = col
 	_rim.mesh.material.emission = col
@@ -191,6 +191,8 @@ func _place() -> void:
 
 ## HOD-7 is []. Bot upgrades show the kind that changes tier, else each kind that is affected in turn.
 func _kinds(to: Dictionary) -> Array:
+	if Data.SKILLS[id][0] == "fleet":
+		return ["truck"]
 	if Data.SKILLS[id][0] != "swarm":
 		return []
 	if id in SQUADS:
@@ -212,7 +214,7 @@ func _headline(kinds: Array, to: Dictionary) -> String:
 		for k in b:
 			if b[k] > a[k]:
 				return "%s rebuilt: %s" % [Data.EVOLVE[k].title, Evolution.mark(b[k])]
-	elif not id in SQUADS:
+	elif kinds[0] != "truck" and not id in SQUADS:
 		var b := Evolution.bot_tier(kinds[0], to)
 		if b > Evolution.bot_tier(kinds[0], _from):
 			return "%s rebuilt: %s" % [Data.BOT_EVOLVE[kinds[0]].title, Evolution.mark(b)]
@@ -236,6 +238,14 @@ func _model(kinds: Array, ranks: Dictionary, full: Dictionary, fresh: Dictionary
 			parts["Forearm" + S[0]].rotation.x = .34
 			RobotParts.pose_ram(parts["Barrel" + S[0]], parts["Rod" + S[0]], -parts["Hand" + S[0]].position.y)
 		return [root, new_]
+	if kinds[0] == "truck":
+		var m := Mats.model("res://assets/models/robots/truck.glb", _mat)
+		root.add_child(m)
+		var parts := {}
+		for n in m.find_children("*", "Node3D", true, false):
+			parts[String(n.name)] = n
+		parts.Load.hide()
+		return [root, Truck.dress(parts, ranks, _mat, fresh, _mat_new)]
 	if not id in SQUADS:
 		_bot(root, kinds[0], ranks, Vector3.ZERO, fresh, new_)
 		return [root, new_]

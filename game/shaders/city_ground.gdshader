@@ -7,6 +7,7 @@ uniform sampler2DArray heights : filter_nearest, repeat_disable;
 uniform sampler2DArray kinds : filter_nearest, repeat_disable;
 instance uniform int slot = 0;
 varying vec3 v_wp;
+varying vec3 v_up;
 
 float at(vec2 p) {
 	return texelFetch(heights, ivec3(clamp(ivec2(p + .5), ivec2(0), ivec2(128)), slot), 0).r;
@@ -17,6 +18,7 @@ void vertex() {
 	VERTEX.y = at(p);
 	NORMAL = normalize(vec3(at(p - vec2(1., 0.)) - at(p + vec2(1., 0.)), 2., at(p - vec2(0., 1.)) - at(p + vec2(0., 1.))));
 	UV = p;
+	v_up = NORMAL;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 }
 
@@ -42,12 +44,16 @@ float kind_at(vec2 p) {
 
 void fragment() {
 	float layer = kind_at(UV + (vec2(vnoise(v_wp.xz * 2.3), vnoise(v_wp.zx * 2.3 + 9.)) - .5) * .5);
-	vec2 dx = dFdx(UV), dy = dFdy(UV);
+	// A steep bank has its texture on its side. The grid is flat, so there it would only be stripes.
+	vec3 slope = abs(v_up);
+	vec2 at_ = slope.y > .72 ? UV : slope.x > slope.z ? v_wp.zy : v_wp.xy;
+	vec2 dx = slope.y > .72 ? dFdx(UV) : slope.x > slope.z ? dFdx(v_wp.zy) : dFdx(v_wp.xy), dy = slope.y > .72 ? dFdy(UV) : slope.x > slope.z ? dFdy(v_wp.zy) : dFdy(v_wp.xy);
+	if (slope.y <= .72 && layer != 6.) layer = 5.;
 	float t = TILE[int(layer)];
-	vec4 a = textureGrad(surf_albedo, vec3(UV / t, layer), dx / t, dy / t);
-	vec4 d = textureGrad(surf_detail, vec3(UV / t, layer), dx / t, dy / t);
+	vec4 a = textureGrad(surf_albedo, vec3(at_ / t, layer), dx / t, dy / t);
+	vec4 d = textureGrad(surf_detail, vec3(at_ / t, layer), dx / t, dy / t);
 	mat2 rot = mat2(vec2(.8, .6), vec2(-.6, .8));
-	vec2 u = rot * UV / t * .27 + 3.7;
+	vec2 u = rot * at_ / t * .27 + 3.7;
 	a.rgb = mix(a.rgb, textureGrad(surf_albedo, vec3(u, layer), rot * dx / t * .27, rot * dy / t * .27).rgb, .42);
 	float nz = fbm(v_wp.xz * .35);
 	float dirt = 1. - heal_at(v_wp.xz);

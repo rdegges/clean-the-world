@@ -26,13 +26,12 @@ var _told := PackedFloat32Array()     ## progress of each district when its squa
 var _squares := {}                    ## district -> all its squares, made when it is first needed
 
 
-## The folder of the bake: beside the game, or in build/ of the repository.
+## The folder of the bake. tools/bake-city makes it.
 static func folder() -> String:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--city="):
 			return a.trim_prefix("--city=")
-	var beside := OS.get_executable_path().get_base_dir().path_join("portland")
-	return beside if FileAccess.file_exists(beside.path_join("city.json")) else ProjectSettings.globalize_path("res://").path_join("../build/city")
+	return "res://city"
 
 
 func setup(city: String) -> void:
