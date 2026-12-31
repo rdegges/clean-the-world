@@ -12,6 +12,10 @@ The plan is in [docs/design/continuous-portland.md](docs/design/continuous-portl
 
 **OpenStreetMap numbers are not used as names.** They change when somebody edits the map there.
 
+**A district is restored when its hearts are 90 % clean.** Hearts are its four to six main places, such as a square or a large crossing. Trash is dense almost everywhere, about 50 million items by estimate, so "clear 90 % of everything" can never be done. The rest of the trash goes with the healing, and until then it still pays and blocks streets.
+
+**Progression grows with the map.** The work for one district grows about four times from the base to the edge, and the time for it stays about one hour. This comes from wider tools, crews, cranes and trucks, and not from harder punches: the damage of today's full tree is already enough for most of the city. The upgrade web gets two outer rings and a sixth branch, Fleet. The toughness of a thing is the same in the whole city, so that a stronger robot also feels stronger. Far districts have larger things instead.
+
 **All processing happens at one base.** Trucks bring the scrap, first by hand and later by themselves. A place to unload in each district would make the base and the way there unimportant. That is why Relay Pads will no longer unload.
 
 ## Drop-off machine and yard

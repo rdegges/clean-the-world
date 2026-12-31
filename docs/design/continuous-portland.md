@@ -1,6 +1,6 @@
 # One continuous Portland
 
-**Status:** proposed, third version. This page is the plan. No code for it exists yet.
+**Status:** proposed, fourth version. This page is the plan. No code for it exists yet.
 
 Portland becomes one large map that you cross without a loading screen, like the city of an open-world game. The river, the bridges, the street grid, the hills and the landmarks are where a local expects them. Trash lies almost everywhere, and every neighborhood still looks like itself.
 
@@ -126,7 +126,7 @@ A typical chunk has about 5,000 items, and none has more than 14,000. The whole 
 - Up to 96 m, each piece is drawn and can be hit. Beyond that, the patch is one simple mesh, the carpet. All copies of a patch share it.
 - A carpet has 16 fields of 8 m. A field sinks away when its trash is gone, so the street that you cleared is also clear from far away.
 
-**What finishes a district.** With 50 million items, "clear 90 % of everything" can never be done. Each of about 36 districts has four to six **hearts**: a square, a main crossing, a park, the foot of a landmark. Together they hold about 8,000 items. Clear 90 % of them and the district is restored: the healing runs through all of its streets and takes the rest of its trash along. All other trash still pays, and it opens streets for trucks. The next city and later shifts need the same five districts as today.
+**What finishes a district.** With 50 million items, "clear 90 % of everything" can never be done. Each of about 36 districts has four to six **hearts**: a square, a main crossing, a park, the foot of a landmark. Together they hold 3,000 items near the base and up to 12,000 far away. When the hearts are 90 % clean, the district is restored: the healing runs through all of its streets and takes the rest of its trash along. All other trash still pays, and it opens streets for trucks. What opens the next city is an [open question](#decisions).
 
 ### Every neighborhood keeps its look
 
@@ -239,6 +239,108 @@ Light rail, the aerial tram and a boat come later as rides with a view. The city
 
 Two players stay within 300 m of each other, so their rings overlap. At 250 m, both see a warning, and at 300 m, neither can go farther out. A second seat in the truck and fast travel take both along.
 
+## Progression
+
+A bigger map needs a stronger player, or it is only more of the same work. **The rule: every few hours, you clean in a new way. What was hard before is then easy.** All numbers in this part are a first guess, for play tests to change.
+
+### What is missing today
+
+Today's upgrades are 72, with 399 ranks and a total price of 5.3 million Watts. They raise the damage of plain punches from 1.7 to about 165 for each second, which is about 100 times. By our estimate, that is enough damage for most of the city.
+
+So the city does not need much harder punches. It needs **reach**: more ground at once, more hands, and more scrap on the road. Most new upgrades go there.
+
+### Five stages
+
+A stage is not a menu. It is the time in which one new way of cleaning takes over.
+
+| Stage | HOD-7 | Robots | Trucks | Base |
+|---|---|---|---|---|
+| **1. Hands** | Fists, Ground Slam, dash | Single helpers | Your first truck, by hand | OS 1 and 2, first machines |
+| **2. Truck** | Kinetic Wave, Magnet Cannon, **Sweeper** | A full team around you, up to 24 | Larger bed, motor, plow | OS 3 and 4, all machines of today |
+| **3. Crew** | **Breaching Charge** | **Crews** that work at a place without you, and **cranes** | **Autopilot** on one route | OS 5, faster machines |
+| **4. Fleet** | **Resonator** | **Heavy robots** for large wrecks | **Dispatcher:** up to 4 trucks, and garbage trucks that collect along cleared streets | OS 6 and 7, a second truck bay |
+| **5. City works** | Every tool with a second form | Up to 12 crews, sent from the city map | **Convoys** of up to 12 trucks, and a barge on the river | OS 8, the base runs by itself |
+
+The new tools:
+
+- **Sweeper:** hold a button and walk. It takes all small trash in an arc of 5 m, without single punches.
+- **Breaching Charge:** you place it on something huge, step back and set it off. The right place matters, as with weak points.
+- **Resonator:** a slow, heavy pulse that breaks everything up to a car within 25 m. It needs 90 s to charge again.
+
+### Larger things to break
+
+The toughness of a thing is the same in the whole city. A trash can in St. Johns breaks like one at the base. Far districts are harder because they have **larger things**, and fewer small ones. Three new tiers come after the six of today:
+
+| Tier | Toughness | Example | Broken by |
+|---|---|---|---|
+| 6, today's largest | 900 | Bus, fallen viaduct | Fists |
+| 7 | 3,200 | Rail car, silo | Late fists, Breaching Charge |
+| 8 | 11,000 | Barge, piece of a tower | Breaching Charge, or a crane that you steer |
+| 9 | 40,000 | Ship cradle, collapsed bridge ramp | Several of them together |
+
+They are placed by hand, one to five in a district, at its hearts. You see them early and can come back later. That gives you a goal on the horizon.
+
+You can go anywhere from the start. No district is locked. Only its largest things wait for the right tool.
+
+### Deeper upgrade trees
+
+The web grows from 72 to about 170 upgrades, and from 399 to about 800 ranks. The five branches of today stay, and what players know about them stays true.
+
+- **Fleet** is the new, sixth branch: trucks, routes and cranes.
+- **Each branch gets two outer rings.** Ring 1 is the branch of today. Ring 2 opens with OS 5, and ring 3 with OS 7. The game shows only the open rings and the outline of the next, so the web stays easy to read with a controller.
+- **At least one third of the new upgrades add an ability or change how something works.** Today, 18 of 72 are single steps like that. More percent alone is not progress that you feel.
+- **A second fork in each branch.** Today you choose once, for example Sledge or Flurry. In ring 3, you choose again.
+- **District gifts.** Each restored district gives one small bonus that fits the place. St. Johns makes trucks faster on bridges. Mount Tabor makes solar cells stronger. The gifts make the order of districts your own choice.
+- **OS 5 to 8** cost 8, 10, 12 and 14 Cores. A district pays 1 Core in stages 1 and 2, 2 in stages 3 and 4, and 3 in stage 5. The Disassembler makes the rest from Chips, as today.
+
+HOD-7 and the robots change their looks with each stage, as they do now with upgrades.
+
+### Robots, crews and cranes
+
+- **Crews:** you send a group of five robots to a place on the city map. It clears trash there while you are elsewhere, at a rate for the unloaded place.
+- **Robots prepare, you finish.** Crews break trash up to tier 5. In a heart, crews and cranes stop when it is 85 % clean. The last part is yours, so a district is never restored without you.
+- **At most 24 robots walk near a player.** All others are only numbers until you come close.
+
+**Cranes are the step from stage 2 to stage 3.** You do not buy the first one. You find it.
+
+1. **Discover.** About eight cranes stand in the city, all away from the base: at docks, rail yards and building sites. You see the arm above the roofs.
+2. **Clear.** The crane is buried. You dig out its foot and its cab.
+3. **Power.** You pay Watts to start it. The price rises with each crane.
+4. **Let it work.** By itself, it breaks what is in reach up to tier 6 and puts the scrap down as bundles. It works on while you are away. You can also climb into the cab and steer it, and then it breaks up to tier 8.
+5. **Upgrade in Fleet.** Longer arm, stronger claw, and at last the Loader: the crane fills waiting trucks by itself.
+
+A crane with a truck on Autopilot is the first complete chain that needs no hands. This is the moment at which the game changes from work to management. Cranes stay where they are, so routes and districts around them become more valuable.
+
+### Pace
+
+| Stage | Districts | Items in the hearts of one | Hours for one | Items for each minute | Done by robots and cranes | Watts earned in the stage |
+|---|---|---|---|---|---|---|
+| 1. Hands | 3 | 3,000 | 1.0 | 45 | 5 % | 0.1 million |
+| 2. Truck | 6 | 5,000 | 1.1 | 70 | 15 % | 1 million |
+| 3. Crew | 9 | 8,000 | 1.2 | 100 | 30 % | 10 million |
+| 4. Fleet | 10 | 10,000 | 1.2 | 125 | 45 % | 50 million |
+| 5. City works | 8 | 12,000 | 1.0 | 180 | 55 % | 150 million |
+| **All** | **36** | | **about 40 hours** | | | **about 210 million** |
+
+- **The work for one district grows four times, and the time stays about one hour.** That is the whole idea of the curve.
+- "Items for each minute" is an average over all time, with walking, driving and menus. In a heap, it is much faster.
+- The hours count only the hearts. Streets, capsules, species and wrecks in between are extra.
+- 800 ranks in 40 hours is one upgrade every three minutes. A new tool, robot, machine, truck or crane comes about every 30 minutes.
+- Prices follow the Watts that a stage earns. The tree of today is paid off during stage 3.
+
+**Rules that protect the fun:**
+
+- At any time, something that you want costs at most ten minutes of play.
+- Hauling is at most a quarter of the time. If play tests show more, trucks come earlier or carry more.
+- Your own hands always matter: near you, one player is worth more than one crew.
+- Crews and trucks earn while the game is closed, as robots do now, with the same limits. They never restore a district then.
+
+**How we check it:** a script plays the economy without graphics and prints the hours for each stage. CI fails if a stage takes 25 % more or less than planned, or if the next upgrade is out of reach for too long. The game writes the time for each district into a local file for play tests. It sends nothing.
+
+### What it costs in frame time
+
+A wide tool can break 1,700 items at once. So wide effects run as a wave of at most 600 items each second. The nearest 60 pieces for each second fall with physics, and the others turn to dust and bundles and are counted together. This work belongs to the 5 ms for trash. The benchmark route uses the Resonator in heavy trash.
+
 ## Saves
 
 **Saves from before this map do not carry over.** They come from test versions only. There is no conversion and no code for the old format. The save file gets a new schema number. If the game finds a file with an older number, it starts a new game and says so once. Settings are in their own file and stay.
@@ -342,6 +444,7 @@ If a part is over its limit, these are the steps, in this order: draw single pie
 | Drive over the Burnside Bridge, through Downtown and back, at 25 m/s | 120 s | Streaming at full speed, densest chunks |
 | Turn around and drive back at once | 20 s | Loading in the wrong direction |
 | Push through a trashed street at 8 m/s | 30 s | Many breaks and streaming together |
+| Resonator in heavy trash, with 24 robots around | 30 s | The largest number of breaks at once |
 | Drive from Downtown to St. Johns | 8 min | Long way, change of neighborhoods, moves of the origin |
 | Four jumps by fast travel | 30 s | Loading from nothing |
 | Look over the city from Mount Tabor | 20 s | Far city |
@@ -389,18 +492,21 @@ It comes in this order, each as its own pull request:
 6. **Trash patches** and the looks of the first neighborhoods. The other neighborhoods get the closest set for now
 7. **Healing and the new save format** with permanent names. Older saves reset here
 8. **The truck,** the bay at the base, the first Fleet upgrades and the larger city map
-9. **Landmarks and districts** of the finished part
+9. **Stages 1 and 2:** Sweeper, tier 7, larger truck, district gifts, and the script that checks the pace
+10. **Landmarks and districts** of the finished part
 
-The game of today stays playable on `main` until step 9. The new city is behind a developer switch until then.
+The game of today stays playable on `main` until step 10. The new city is behind a developer switch until then.
+
+The seven finished districts are about 7 hours of play: all of stage 1 and most of stage 2. That is enough to test the pace before the rest is built. The upgrade web gets its rings only in phase 2, because ring 1 is enough for seven districts.
 
 ### After that
 
-| Phase | Content |
-|---|---|
-| **2. Center and fleet** | The Pearl, Rose Quarter, South Waterfront, Ladd's Addition. Autopilot, Dispatcher and Loader. Cranes |
-| **3. East and north** | Laurelhurst and Mount Tabor, Albina, Swan Island and St. Johns. Light rail and boat |
-| **4. West** | West Hills, Washington Park, Forest Park. Aerial tram |
-| **5. The next city** | The same tools with another extract |
+| Phase | Places | Progression |
+|---|---|---|
+| **2. Center** | The Pearl, Rose Quarter, South Waterfront, Ladd's Addition and their neighbors | Rest of stage 2, and stage 3: ring 2 of the web, Breaching Charge, crews, cranes, Autopilot, Loader |
+| **3. East and north** | Laurelhurst and Mount Tabor, Albina, Swan Island and St. Johns. Light rail and boat | Stage 4: Resonator, heavy robots, Dispatcher, garbage trucks |
+| **4. West** | West Hills, Washington Park, Forest Park. Aerial tram | Stage 5: ring 3, convoys, the barge |
+| **5. The next city** | The same tools with another extract | Prices and toughness of all later cities must be set again, because Portland is now much longer |
 
 ## What happens to #93
 
@@ -417,12 +523,14 @@ Some of its parts return, one chunk at a time: ground tiles, physics height maps
 - **The change from single pieces to carpet can be visible.** Dust, fog and large wrecks cover it, and pieces fade over 10 m.
 - **Patches can repeat.** 40 for each neighborhood, four rotations and the cuts around houses hide it. Heaps made by hand break it up.
 - **A map this large can feel empty of things to do.** Hearts, blocked routes and landmarks must give a reason to stop. The finished part is the test for this.
+- **Forty hours can become routine.** Each stage must feel different to play. If a play test of stage 1 and 2 is not fun, the later stages wait.
+- **Automation can take the fun away.** Robots leave the end of each heart to you, and trucks need streets that you opened.
 - **Real data has gaps.** Heights are missing and bridges overlap. A list of corrections in the repository repairs them, and the far city gets a look from above for each release.
 - **The bake can take too long for CI.** Pull requests bake only changed chunks. The whole city runs at night and for releases.
 
 ## Decisions
 
-Randall decided these on 30 December 2026:
+Randall decided these on 30 December 2026. The numbers in this plan are proposals.
 
 | Question | Answer |
 |---|---|
@@ -431,7 +539,15 @@ Randall decided these on 30 December 2026:
 | Hauling | One central base for all processing. Trucks that you unlock, drive, and later automate. No depots |
 | Test builds on the Steam Machine | Yes, in a folder of their own |
 | Split screen | The players stay within 300 m of each other |
+| What restores a district | Its hearts are 90 % clean |
+| Progression | Scaled up with the map: deeper trees, stronger tools and robots, more tiers of trucks and automation |
 | Old saves | They reset once. No conversion. New saves use permanent names, so the map can change later |
 | OpenStreetMap | Yes, with attribution on the title screen, in the README and in `THIRD_PARTY.md` |
 
-**Still open:** is a district restored when its hearts are 90 % clean? This question is new and follows from dense trash. With 50 million items, "everything" cannot be the rule. This plan assumes yes. The answer is needed before step 6 of phase 1.
+**Still open.** Phase 1 can start without these answers:
+
+| # | Question | Proposal | Needed before |
+|---|---|---|---|
+| 1 | Is about 40 hours for all districts the right length? | Yes, and the pace of stages 1 and 2 is tested first | Phase 2 |
+| 2 | Can robots and cranes restore a district alone? | No. They stop at 85 % of a heart, and the rest is yours | Phase 2 |
+| 3 | When does the next city open? Today, three restored districts are enough, which is now after 3 of 40 hours | Decide when the next city is built | Phase 5 |
