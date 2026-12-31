@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Same workload in the Steam Machine package and the Docker development build.
+#   benchmark                    five scenes, each measured for some seconds
+#   benchmark route [part,part]  the same way through the city in every build, see game/scripts/dev/route.gd
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 steps=(ultra1080 wait:2 stats:opening shot:opening wait:1 playstats:salvage shot:salvage wait:1 stressstats:collapse shot:collapse
   clear:1 cam:27,1.48,16,-51,5,62 wait:2 stats:cherries shot:cherries
   cam:42.5,2,2,-83,9,49 wait:1 stats:river shot:river)
+if [[ ${1:-} == route ]]; then steps=(ultra1080 wait:2 "route:${2:-}"); fi
 if [[ -x "$here/clean-the-world.x86_64" ]]; then
   out="${XDG_STATE_HOME:-$HOME/.local/state}/clean-the-world/benchmark"
   mkdir -p "$out"
@@ -23,6 +26,7 @@ fi
 "${run[@]}" "${steps[@]}" 2>&1 | tee "$out/results.log"
 grep -q '^BENCHMARK size=1920x1080 scale=1.00 preset=3 taa=true renderer=forward_plus' "$out/results.log"
 if grep -Eq 'SCRIPT ERROR|SHADER ERROR' "$out/results.log"; then exit 1; fi
+if [[ ${1:-} == route ]]; then test -s "$out/route.json"; echo "Results saved to $out"; exit; fi
 for scene in opening salvage collapse cherries river; do
   grep -q "^MEMORY $scene " "$out/results.log"
   grep -q "^PACING $scene " "$out/results.log"

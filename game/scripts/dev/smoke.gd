@@ -31,6 +31,28 @@ func _ready() -> void:
 	_run()
 
 
+## The way of tools/benchmark route stays inside the city, and its numbers are right.
+func _bench_route(w: CityWorld) -> void:
+	var astray := []
+	for part in BenchRoute.PARTS[w.key]:
+		for q in part.path:
+			if not w.def.bounds.has_point(Vector2(q[0], q[1])) or w.is_water(q[0], q[1]):
+				astray.append([part.name, q])
+	_check("benchmark: its way stays on dry land inside the city %s" % [astray], astray.is_empty())
+	var route := BenchRoute.new()
+	route._way = PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 10)])
+	_check("benchmark: goes there and back", route.place(15) == Vector2(10, 5) and route.place(25) == Vector2(10, 5) and route.place(40) == Vector2.ZERO)
+	route._part = {"round": true}
+	_check("benchmark: or round and round", route.place(25) == Vector2(5, 0))
+	route.free()
+	var d := {}
+	for k in BenchRoute.EVERY:
+		d[k] = PackedFloat32Array(range(1, 101))
+	var r := BenchRoute.summary(d)
+	_check("benchmark: finds the median, the slowest and those over the limit", r.frames == 100 and r.p50_ms == 50 and r.p99_ms == 99 and r.worst_ms == 100 and r.over_budget == 84
+		and r.draw_max == 100 and r.rss_growth_kib == 99)
+
+
 ## The pin is an optional key of the save.
 func _pin_saved() -> void:
 	Game.new_game()
@@ -5717,6 +5739,7 @@ func _run() -> void:
 	_check("camera round trip preserves draw membership", hidden == field._outside and _draw_slots_ok(field))
 	_check("a distant container corner clears the lens and returns", _wreck_view(field))
 	_check("indexed shards keep triangle ownership and bounds", _indexed_shards_ok(w.shards))
+	_bench_route(w)
 	# Removing a non-tail piece must preserve the transform of its replacement,
 	# including a resting piece that won't redraw on the next physics tick.
 	var scrap := w.scrap

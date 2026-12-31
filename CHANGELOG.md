@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [Unreleased]
+
+### Added
+
+- `./benchmark route` in the Steam Machine package replays the same way through the city in every build and measures each frame. Play is not affected.
+
 ## [0.43.0] - 2026-12-30
 
 HOD-7 shows more of itself: a winch drags it home when the battery dies, Ground Slam builds up power as you hold it, and it fidgets when you leave it alone. The compass names the districts, a nearly full rack glows, and the settings are on four tabs.
