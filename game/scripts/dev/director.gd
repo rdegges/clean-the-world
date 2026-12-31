@@ -201,6 +201,22 @@ func _step(k: String, v: String) -> void:
 	var w: CityWorld = main.world
 	var p: Player = main.player
 	match k:
+		"neighborhood":  # clear a local job and use it, for screenshots
+			var site: NeighborhoodJob = w.get(v)
+			for i in w.trash.near(site.position, 12):
+				w.trash.damage(i, 1e9, site.position, p)
+			await _wait(1.5)
+			if site == w.siding:
+				p.hopper[2] += 1
+				p.hopper[3] += 1
+				p.carried += 2
+			for delta in ([Vector3.ZERO] if site == w.bell else PearlSiding.BAYS if site == w.siding else RiverPipe.POINTS):
+				p.position = site.position + delta
+				if site == w.bell:
+					while not w.bell.aligned():
+						await get_tree().process_frame
+				site.work(p)
+			print("WHERE ", site.status())
 		"yard":   # break this many pieces of street trash on the edge of the compound
 			var left := int(v)
 			for i in w.trash.near(p.position, 36):

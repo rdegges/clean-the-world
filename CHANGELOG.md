@@ -4,12 +4,22 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [0.51.0] - 2026-12-31
+## [0.53.0] - 2026-12-31
 
 ### Added
 
 - The truck has 40 new Fleet upgrades. Fit magnets, six robot docks, demolition tools, cargo equipment and route controls. Combine branches to unlock six more ways to clean, including an implosion bomb and a convoy with its own pickers.
 - Send an empty cab home with a full load, call it back to a nearby road, and put up to two extra haulers on crane runs. Cargo in transit survives saving and loading.
+
+## [0.52.0] - 2026-12-31
+
+### Added
+
+- Follow the valves along the river, free the Old Town bell and sort freight in the Pearl. The three optional jobs add a charging stop, a survey bell and a place to ship scrap. Look for their stories in the journal.
+
+### Fixed
+
+- Moving quickly between districts no longer sends wreck animation updates to unloaded scenery.
 
 ## [0.50.3] - 2026-12-31
 
@@ -638,7 +648,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.51.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.51.0
+[0.53.0]: https://github.com/rdegges/clean-the-world/compare/v0.52.0...v0.53.0
+[0.52.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.52.0
 [0.50.3]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.50.3
 [0.50.2]: https://github.com/rdegges/clean-the-world/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/rdegges/clean-the-world/compare/v0.50.0...v0.50.1

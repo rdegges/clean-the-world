@@ -324,6 +324,16 @@ def _(r, i):
     return room(soft(mix(1.9, (0, 1, thump(105, 27, .5, 1.6, .12, 2.6)), (0, .7, y)), 1.6), .2, .9)
 
 
+@sfx("town_bell")
+def town_bell(rng, variant):
+    # A single iron clapper strike. The high partials fade before the shell.
+    t = tt(3.6)
+    modes = [(162, .44, 1.9), (327, .6, 2.1), (392, .31, 2.6),
+             (683, .26, 3.8), (941, .18, 5.2), (1519, .12, 7)]
+    shell = sum(g * np.sin(2 * np.pi * f * t) * np.exp(-k * t) for f, g, k in modes)
+    return shell * (1 - np.exp(-550 * t)) + .09 * rng.normal(size=len(t)) * np.exp(-130 * t)
+
+
 @sfx("pickup", 5)
 def _(r, i):
     # one scrap of tin per scale step: D major pentatonic

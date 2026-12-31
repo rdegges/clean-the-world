@@ -116,6 +116,14 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 The truck stores 100 power and recovers 6 per second. The numbers next to Fire show available power and shot cost. At OS 4, combine paths for the Implosion Bomb, Magnetic Drones, Bombardier Bots, Vacuum Compactor, Cleanup Convoy or Scrap Artillery. Artillery also spends 10 units of cargo per shot.
 
+**Neighborhood jobs.** Follow the amber symbols on the Portland map. Clear scrap at each marker and use Interact on foot with your hands free. If a piece is hard to see, Interact marks it. The jobs are optional, and both players share progress. The journal keeps a story from each place.
+
+- **River pipe.** Follow the sign from valve to valve. Open all three to bring back the water and poppies. Stop anywhere along the pipe to charge.
+- **Old Town bell.** Catch the counterweight over the blue stripe. It steadies after two misses. Ring the repaired bell to survey at least 48 m around it. It takes six seconds to settle.
+- **Pearl siding.** Bring one unit each of metal and glass in your hopper. Sort them at the matching bays in either order. When the painted car rolls in, you can ship future loads straight to the compound.
+
+![River pipe, bell and siding before and after repairs](docs/img/neighborhood-jobs.jpg)
+
 **Community garden.** Look for a sprout east of the river. Clear the path between the four raised beds. Use Interact to send 4 compost bricks and 2 polymer bales from the compound, then plant the beds. Cleared ground within 80 m grows back twice as fast.
 
 | Empty beds | Planted garden |

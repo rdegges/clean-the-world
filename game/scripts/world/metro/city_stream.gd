@@ -1067,6 +1067,11 @@ func _free_later(list: Array) -> void:
 
 
 func _end_near(c: Chunk) -> void:
+	# A job can leave moving wrecks behind when a player jumps to another site.
+	# Discard their pending uploads before the server releases these buffers.
+	for rid in c.owned:
+		_wrecks_changed.erase(rid)
+	c.wrecks.clear()
 	_free([c.ground])
 	c.parts.erase(c.ground)
 	_slots.append(c.slot)

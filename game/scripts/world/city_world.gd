@@ -44,6 +44,9 @@ var truck: Truck                      ## only where the city is too large to wal
 var cranes: Cranes                    ## the same
 var school: SchoolSolar
 var garden: CommunityGarden
+var pipe: RiverPipe
+var bell: OldTownBell
+var siding: PearlSiding
 var repairs: Array[RestorationSite] = []
 var pad_of: Array[int] = []            ## the district of each pad
 

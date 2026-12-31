@@ -17,6 +17,9 @@ static var _icons := {}
 
 ## 24 x 24 stroke icons.
 const ICONS := {
+	"valve": "M12 2v20M2 12h20M12 4a8 8 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0",
+	"bell": "M4 18h16l-2-4V9a6 6 0 0 0-12 0v5zM10 21h4",
+	"rail": "M8 3L4 21M16 3l4 18M7 6h10M6 11h12M4 17h16",
 	"fist": "M5 10V8a2 2 0 0 1 4 0V6a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v2a2 2 0 0 1 3 1v5a6 6 0 0 1-6 6h-3a6 6 0 0 1-6-6zM5 12h7a2 2 0 0 1 0 4h-2",
 	"rate": "M4 17l5-5-5-5M12 17l5-5-5-5",
 	"wide": "M12 5v14M5 12h14M8 8l-4 4 4 4M16 8l4 4-4 4",
