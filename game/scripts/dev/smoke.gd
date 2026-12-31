@@ -1383,7 +1383,10 @@ func _furnace() -> void:
 	var p: Player = main.player
 	var press: Reclaimer = main.world.reclaimer
 	var rhythm := p.unloader.rhythm
-	await _until(func(): return press.heat <= 0 and not p.unloader.owns_punch(), 10)
+	# _unload clears the accounts, but pieces still on the belt light the coil as the drums bite.
+	var line: SortBelt = main.world.sort_belt
+	await _until(func(): return _units(line._waiting.values()) <= .01 and not line.pieces.any(func(n): return n.visible), 30)
+	await _until(func(): return press.heat <= 0 and press._chew == 0 and not p.unloader.owns_punch(), 10)
 	p.unloader.set_process(false)      # so that nothing but this check moves the chain
 	var fire := []
 	for hits in [2, 4]:
