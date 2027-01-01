@@ -88,6 +88,8 @@ func draw(h: Hud, top: float) -> void:
 	if w.truck and (w.truck.own or Game.needs_truck(Game.pin)) and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
 	for site in w.repairs:
+		if site is RoadsideStop and not site.known():
+			continue
 		if _flat(site.position - p.position) < FAR:
 			marks.append([site.position, site.icon, UiKit.LIFE if site.job.on else UiKit.AMBER])
 	for c: Crane in w.cranes.known() if w.cranes else []:

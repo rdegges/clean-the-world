@@ -116,6 +116,14 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 The truck stores 100 power and recovers 6 per second. The numbers next to Fire show available power and shot cost. At OS 4, combine paths for the Implosion Bomb, Magnetic Drones, Bombardier Bots, Vacuum Compactor, Cleanup Convoy or Scrap Artillery. Artillery also spends 10 units of cargo per shot.
 
+**Night crew detours.** Look for a blinking light or listen for a signal on the way from the waterfront to Lloyd. Get within 14 m or use the survey pulse to mark a stop on the map. Use Interact on foot with empty hands. You can find these stops in any order, even if the street is still covered in scrap.
+
+- The outlet adds a charging stop to your low-battery trail.
+- Restore the camera under the Steel Bridge. In solo play, open Photo mode beside it for a view toward the river.
+- Raise the arrow in Lloyd to light up a 70 m service lane and trace it on the map. You can clear the lane as you go.
+
+![The three roadside lights before and after repairs](docs/img/waterfront-detours.jpg)
+
 **Neighborhood jobs.** Follow the amber symbols on the Portland map. Clear scrap at each marker and use Interact on foot with your hands free. If a piece is hard to see, Interact marks it. The jobs are optional, and both players share progress. The journal keeps a story from each place.
 
 - **River pipe.** Follow the sign from valve to valve. Open all three to bring back the water and poppies. Stop anywhere along the pipe to charge.

@@ -91,6 +91,7 @@ func _run() -> void:
 		await _solar()
 		await _garden()
 		await _neighborhoods()
+		await _detours()
 		main.store()
 		MetroSave.finish()
 		_check("reload", Game.load_game())
@@ -171,6 +172,7 @@ func _run() -> void:
 	await _solar()
 	await _garden()
 	await _neighborhoods()
+	await _detours()
 
 	# Restore a district.
 	var z := _zone_of(spot)
@@ -754,3 +756,32 @@ func _neighborhoods() -> void:
 
 func _neighborhood_reload(w: MetroWorld) -> void:
 	_check("pipe, bell and siding survive reload", w.pipe.charges(w.pipe.position) and w.pipe.water.visible and w.bell.job.on and w.siding.car.visible)
+	_check("all three detours stay on the map after reload", w.stops.size() == 3 and w.stops.all(func(stop): return stop.known() and stop.job.on and stop.signpost.visible))
+
+
+func _detours() -> void:
+	var w: MetroWorld = main.world
+	var p: Player = main.player
+	for stop in w.stops:
+		var at := stop.position
+		await _go(at.x, at.z)
+		_check(stop.title + " is on dry ground", absf(w.stream.ground(at.x, at.z) - at.y) < .35 and at.y > w.water_level)
+		p.position = at
+		stop._process(.1)
+		_check(stop.title + " appears on approach", stop.known() and stop.job.get("approached", false) and stop.signpost.visible)
+		p.interact.poll()
+		_check(stop.title + " can be used without clearing the street", p.interact.best.get("text") == stop.action)
+		p.interact.use()
+		stop.work(p)
+		_check(stop.title + " is permanent", stop.job.on and stop.offer(p).is_empty())
+		if stop.kind == RoadsideStop.Stop.POWER:
+			_check("the outlet charges locally", stop.charges(at) and not stop.charges(at + Vector3.RIGHT * 7))
+		elif stop.kind == RoadsideStop.Stop.CAMERA:
+			_check("the camera is on its tripod under the bridge", stop.fixture.position.y > 1.9 and w.stream.deck(at.x, at.z, 100) > at.y + 4)
+		else:
+			_check("lane has one pair of lights per marker", stop.get_child_count() >= 30 and w.stream.kind(RoadsideStop.EXIT.x, RoadsideStop.EXIT.z) == CityStream.ASPHALT)
+		p.position = at + Vector3.RIGHT * 80
+		stop._process(.1)
+		p.position = at
+		stop._process(.1)
+		_check("return to " + stop.title, stop.job.get("returned", false))

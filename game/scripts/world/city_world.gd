@@ -47,6 +47,7 @@ var garden: CommunityGarden
 var pipe: RiverPipe
 var bell: OldTownBell
 var siding: PearlSiding
+var stops: Array[RoadsideStop] = []
 var repairs: Array[RestorationSite] = []
 var pad_of: Array[int] = []            ## the district of each pad
 
