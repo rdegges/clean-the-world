@@ -9,7 +9,7 @@ const AFTER := 9.0            ## two more, then the popup leaves
 const CHAIN := 1.2            ## ranks bought this quickly one after the other count as one rebuild
 const BOTS := {"picker": "pickers", "breaker": "breakers", "hauler": "haulers", "sower": "sowers"}
 const SHOWN_ON := {"s_pick": ["picker"], "s_break": ["breaker"], "s_haul": ["hauler"], "s_sow": ["sower"], "s_hive": ["picker", "breaker"],
-	"s_bin": ["picker", "hauler"], "s_power": ["breaker"]}
+	"s_solar": ["picker"], "s_bin": ["picker", "hauler"], "s_power": ["breaker"]}
 const SQUADS := ["s_pick", "s_break", "s_haul", "s_sow", "s_hive"]   ## upgrades that add bots
 
 var id := ""

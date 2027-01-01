@@ -194,17 +194,17 @@ func crew(dt: float) -> void:
 			var a := _clock * .42 + TAU * i / bots.size()
 			var reach := 15 if Game.rank("f_hive") else (9 if Game.rank("f_scavenge") else 5)
 			goal = truck.position + Vector3(sin(a), 0, cos(a)) * reach
-			goal.y = truck.world.trash.support(goal, Truck.STEP) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .12)
+			goal.y = truck.world.trash.support(goal, Truck.STEP) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .0)
 		var delta := goal - bot.position
 		if delta.length() > .05:
-			bot.rotation.y = atan2(delta.x, delta.z)
+			bot.rotation.y = atan2(-delta.x, -delta.z)
 		var tf := truck.world.trash
 		var motion := delta.limit_length(10 * dt)
 		if fly or not working or bot.position.y > tf.support(bot.position) + .45:
 			bot.position = _travel.fly(tf, bot.position, motion, .24, .12 if not fly or not working else 2.4, 10, dt, truck.get_rid())
 		else:
 			bot.position = _travel.move(tf, bot.position, Vector3(motion.x, 0, motion.z), .25, Travel.STEP, .6, true, truck.get_rid())
-			bot.position.y = move_toward(bot.position.y, _travel.floor_y + .12, 4 * dt)
+			bot.position.y = move_toward(bot.position.y, _travel.floor_y, 4 * dt)
 		if working and _work <= 0:
 			var pile := truck.world.bundles.closest(bot.position, 6 if Game.rank("f_scavenge") else 3)
 			if pile:

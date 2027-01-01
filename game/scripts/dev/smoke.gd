@@ -6062,6 +6062,7 @@ func _run() -> void:
 	await _until(func(): return not show.visible, 3)
 	_check("cancel closes only the popup", not show.visible and main.tree.visible)
 	_check_looks(show)
+	_check_picker()
 	await _tap("ui_cancel")
 	await _frames(5)
 	_check("upgrade screen closes", not main.tree.visible and not get_tree().paused)
@@ -6771,6 +6772,47 @@ func _check_lessons(p: Player) -> void:
 	p._air = was[6]
 	p.dive.state = was[7]
 	Game.recompute()
+
+
+func _check_picker() -> void:
+	var rig := PickerRig.new()
+	for rank in range(5):
+		rig.solar = rank
+		rig.power(120, true, 1)
+		_check("picker solar rank %d: charge and boost" % rank, is_equal_approx(rig.charge, [0.,6.,6.,18.,30.][rank]) and is_equal_approx(rig.boost(), 1.0 + .05 * rank))
+		rig.power(31, false, 1)
+		_check("picker keeps working in shade", rig.charge == 0 and rig.boost() == 1)
+	for tier in 4:
+		var bot := BotManager.Bot.new()
+		bot.kind = "picker"
+		bot.tier = tier
+		bot.world = main.world
+		add_child(bot)
+		bot.set_process(false)
+		var arm: Node3D = bot._parts.LiftL
+		var ok := not bot.picker._pile.visible and bot.collect(1, 1)
+		bot.picker.tick(bot, .16 / Game.stat.bot_speed, .5)
+		ok = ok and bot.picker._piece.visible and not arm.basis.is_equal_approx(Basis.IDENTITY)
+		bot.waits = true
+		bot._process(1.0)
+		ok = ok and bot.picker._pile.visible and not bot.picker._piece.visible and arm.basis.is_equal_approx(Basis.IDENTITY)
+		bot.picker.tick(bot, .1, 0)
+		_check("picker tier %d: lift, load, reset without duplicating cargo" % tier, ok and not bot.picker._pile.visible and bot.amount == 1 and bot.load_[1] == 1)
+		if tier == 3:
+			bot.position = Vector3.UP * 500
+			bot.picker.solar = 4
+			bot.picker.tick(bot, 1.1, 0)
+			_check("picker charges under open sky", bot.picker.charge > 0 and bot.picker._gauge.visible)
+			var roof := StaticBody3D.new()
+			var box := CollisionShape3D.new()
+			box.shape = BoxShape3D.new()
+			roof.add_child(box)
+			roof.position = bot.position + Vector3.UP * 5
+			add_child(roof)
+			bot.picker.tick(bot, 31, 0)
+			_check("picker reserve runs down under a roof", bot.picker.boost() == 1 and not bot.picker._gauge.visible)
+			roof.free()
+		bot.free()
 
 
 ## Every rank of every upgrade must change a robot, at every tier that robot can have, and the popup must point it out.
