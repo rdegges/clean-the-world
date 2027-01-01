@@ -59,7 +59,7 @@ func tick(player: Player, dt: float, shown: bool) -> void:
 
 ## Is the first upgrade affordable and not bought yet?
 static func can_spend() -> bool:
-	return Game.tutorial < VIEW and Game.skills.is_empty() and Game.watts >= FIRST_PRICE
+	return Game.tutorial < VIEW and Game.skills.is_empty() and Game.watts >= FIRST_PRICE and not Game.uses_repair_money(FIRST_PRICE)
 
 
 func _watch(p: Player) -> void:
@@ -132,7 +132,12 @@ func _line(seat: Seat) -> String:
 		BREAK: return "[%s]  Break trash apart" % g.call("punch")
 		COLLECT: return "Walk over scrap to collect it.  Fill your hopper."
 		CARRY: return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
-		SPEND: return "[%s]  Spend Watts on upgrades" % g.call("upgrades") if can_spend() else "The belt takes scrap to the Reclaimer, which turns it into Watts."
+		SPEND:
+			if can_spend():
+				return "[%s]  Spend Watts on upgrades · %d W ready" % [g.call("upgrades"), FIRST_PRICE]
+			if Game.needs_truck(Game.pin):
+				return ""
+			return "The belt takes scrap to the Reclaimer, which turns it into Watts."
 		VIEW: return "[%s]  Switch between first and third person" % g.call("view")
 		RESTORE: return ("Clear 90% of a district" if Game.classic else "Clear 90% of the orange places on the map of a district,") + " and life will do the rest." if Game.broken_total < 110 else ""
 		SURVEY: return "[%s]  Survey the trash around you.  The brightest is worth the most." % g.call("scan")

@@ -115,6 +115,10 @@ func draw(h: Hud, right: float, top: float) -> void:
 		h._text(Vector2(right - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, h._fm)
 
 	if world is MetroWorld and not all and news.is_empty():
+		# Loose trash almost always offers Pick up on the way to a bench.
+		var offer := h.player.interact.best
+		if not h._card.is_empty() or h.player.travel.open or (offer.get("priority", 0) > Carry.PRIORITY and offer.get("text", "") != ""):
+			return
 		if not _site_hint(h, world as MetroWorld, right, top + tall, row_h):
 			_yard_hint(h, (world as MetroWorld).fountain, right, top + tall, row_h)
 
@@ -137,8 +141,15 @@ func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -
 	if site:
 		if w.fountain.cleared < YardFountain.GOAL and w.fountain.nearby(p.position) and site.share() == 0:
 			return false
+		var opening := site == w.opening_site()
+		if opening and not w.site_by_patch.has(CityStream.patch_key(p.position.x, p.position.z)):
+			return false
 		progress = site.share()
 		line = "%s  %d%% • %s" % [site.title, floori(progress * 100), site.goal()]
+		if opening:
+			line = "%s  %d%% • Bench at 25%% here" % [site.title, floori(progress * 100)]
+		elif progress >= .25 and progress < .5:
+			line = "%s %d%% • Habitat or salvage at 50%%" % [site.title, floori(progress * 100)]
 	if line == "":
 		return false
 	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
@@ -156,17 +167,15 @@ func _yard_hint(h: Hud, job: YardFountain, right: float, top: float, row_h: floa
 			return
 		line = "Fountain   %d / %d nearby pieces" % [job.cleared, YardFountain.GOAL]
 	else:
-		if h.world.trash.zone_progress(0) > 0:
+		var w := h.world as MetroWorld
+		var first := w.opening_site()
+		if not first or zone != first.zone or p.truck:
 			return
-		var first: Vector2 = h.world.def.zones[0].hearts[0].pos
-		var distance := first.distance_to(Vector2(p.position.x, p.position.z))
-		if distance > 125:
-			return
-		var angle := Compass.bearing(p, Vector3(first.x, 0, first.y)) * Compass.RANGE
-		var turn := "Left" if angle < 0 else "Right"
-		if absf(angle) < .2:
-			turn = "Ahead"
-		line = "Restore the park   %s  %d m" % [turn, roundi(distance)] if distance > 10 else "Clear here to restore the park"
+		var target: Vector2 = w.def.zones[first.zone].hearts[0].pos
+		var distance := target.distance_to(Vector2(p.position.x, p.position.z))
+		var angle := Compass.bearing(p, Vector3(target.x, 0, target.y)) * Compass.RANGE
+		var turn := "Ahead" if absf(angle) < .2 else "Left" if angle < 0 else "Right"
+		line = "Uncover %s bench • %s %d m" % [first.title, turn, roundi(distance)]
 	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
 	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
 	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)

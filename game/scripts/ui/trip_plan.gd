@@ -2,11 +2,31 @@ class_name TripPlan
 extends RefCounted
 ## A dry run of a purchase, including each missing prerequisite just once.
 
+## The planner groups repeated ranks for display. Navigation uses individual actions.
+class Action:
+	var id: String
+	var rank: int
+	var watts: float
+	var chips: int
+	var cores: int
+
+	func _init(key: String, level: int, w: float, c: int, k: int) -> void:
+		id = key
+		rank = level
+		watts = w
+		chips = c
+		cores = k
+
+const REPAIR := "repair"
+const OS_HUB := "os"
+
+var target: String
 var ranks: Dictionary
 var watts := 0.0
 var cores := 0
 var chips := 0
 var os := 1
+var actions: Array[Action] = []
 var steps: Array[String] = []
 var stats: Dictionary
 var repair := false
@@ -14,7 +34,8 @@ var alternate := false
 var partner := ""
 
 
-func _init(id: String) -> void:
+func _init(id: String, preview := true) -> void:
+	target = id
 	ranks = Game.skills.duplicate()
 	os = Game.os
 	var other := Data.fork_partner(id)
@@ -23,12 +44,15 @@ func _init(id: String) -> void:
 		alternate = true
 		partner = other
 	_include(id, mini(Game.rank(id) + 1, Data.SKILLS[id][3]))
-	for tier in range(Game.os, os):
-		cores += Data.OS_TIERS[tier].cores
 	if repair:
-		watts += Truck.PRICE
+		actions.push_front(Action.new(REPAIR, 1, Truck.PRICE, 0, 0))
 		steps.push_front("Repair truck at Drop-off")
-	stats = Game.derive(ranks)
+	for action in actions:
+		watts += action.watts
+		chips += action.chips
+		cores += action.cores
+	if preview:
+		stats = Game.derive(ranks)
 
 
 func _include(id: String, count: int) -> void:
@@ -39,14 +63,32 @@ func _include(id: String, count: int) -> void:
 	for need in node[7]:
 		_include(need[0], need[1])
 	for r in range(owned, count):
-		watts += Game.cost(id, r)
-		chips += Game.chip_cost(id, r)
-	if owned == 0:
-		cores += node[6]
-	os = maxi(os, Data.os_for(id, count))
+		while os < Data.os_for(id, r + 1):
+			actions.append(Action.new(OS_HUB, os + 1, 0, 0, Data.OS_TIERS[os].cores))
+			os += 1
+		actions.append(Action.new(id, r + 1, Game.cost(id, r), Game.chip_cost(id, r), node[6] if r == 0 else 0))
 	repair = repair or Game.needs_truck(id)
 	ranks[id] = count
 	steps.append(node[1] + (" ×%d" % (count - owned) if count - owned > 1 else ""))
+
+
+static func pinned() -> TripPlan:
+	return TripPlan.new(Game.pin, false) if Game.active_pin() else null
+
+
+func focus() -> String:
+	return target if repair or actions.is_empty() else actions[0].id
+
+
+func shortfall() -> String:
+	var missing := PackedStringArray()
+	if watts > Game.watts:
+		missing.append(Game.fmt(ceilf(watts - Game.watts)) + " W")
+	if cores > Game.cores:
+		missing.append(Game.cores_text(cores - Game.cores))
+	if chips > Game.chips:
+		missing.append(Game.chips_text(chips - Game.chips))
+	return "Short by " + " + ".join(missing) if missing else "Fully funded"
 
 
 func price() -> String:
@@ -67,10 +109,12 @@ func guidance() -> String:
 			lines.append("Preview only • Rewire resets other ranks too")
 	if not repair and Game.uses_repair_money(watts):
 		lines.append("Reserving 40 W for truck repair")
-	if os > Game.os:
-		lines.append("Install OS %d at the hub" % os)
-	if steps.size() > 1:
+	if actions and actions[0].id == OS_HUB:
+		lines.append("First • Install OS %d at the hub" % actions[0].rank)
+	elif steps.size() > 1:
 		lines.append("First • " + steps.front())
+	if os > Game.os and actions[0].id != OS_HUB:
+		lines.append("Includes OS %d" % os)
 	if watts > Game.watts:
 		lines.append("Unload scrap for %s W" % Game.fmt(watts - Game.watts))
 	if chips > Game.chips:
@@ -93,6 +137,55 @@ static func walking(s: Dictionary, heal: float, ground: float, charge := -1.0) -
 	var use: float = Player.drain_for(s, 1, false, ground) - s.solar * (.3 + .7 * heal)
 	var available: float = s.battery if charge < 0 else minf(charge, s.battery)
 	return "%d s" % floori(available / use) if use > 0 else "Sustained"
+
+
+## A single next-rank example in the web. The planner compares whole routes.
+static func outcome(id: String, after: Dictionary, p: Player) -> String:
+	var old := Game.stat
+	match id:
+		"d_pow":
+			var heal := p.world.heal if is_instance_valid(p) else 0.0
+			if is_instance_valid(p):
+				var i := p.aim_item
+				var field := p.world.trash
+				if i >= 0 and i < field.alive.size() and field.alive[i]:
+					var tier: int = Data.trash[field.type[i]].tier
+					return "Target · %d → %d normal hits" % [hits(old, field.hp[i], tier, heal), hits(after, field.hp[i], tier, heal)]
+			var lines := PackedStringArray()
+			for tier in [1, 2]:
+				var hp: float = Data.TIER_HP[tier - 1]
+				lines.append("%d HP · %d → %d hits" % [hp, hits(old, hp, tier, heal), hits(after, hp, tier, heal)])
+			var example := "Practice · normal punches\n" + "    ".join(lines)
+			if Game.rank(id) == 0 and hits(after, 2, 1, heal) > 1:
+				var both := Game.cost(id, 0) + Game.cost(id, 1)
+				example += "\nRank 2 breaks 2 HP in one hit · %d W total" % both
+			return example
+		"c_carry":
+			return "+%s units per full trip" % Game.fmt(after.carry - old.carry)
+		"l_mag":
+			return "Collect scrap %.1f m farther away" % (after.magnet - old.magnet)
+		"c_batt":
+			if Game.settings.assist_battery:
+				return "Battery assist is on"
+			var ground := p.world.heal_at(p.position.x, p.position.z) if is_instance_valid(p) else 0.0
+			var heal := p.world.heal if is_instance_valid(p) else 0.0
+			return "Walking after recharge · %s → %s" % [walking(old, heal, ground), walking(after, heal, ground)]
+	return ""
+
+
+## Gross scrap from breaking one intact object, before pickup or travel.
+func yield_hint(p: Player) -> String:
+	var i := p.aim_item
+	var field := p.world.trash
+	var aimed := i >= 0 and i < field.alive.size() and field.alive[i]
+	var tier: int = Data.trash[field.type[i]].tier if aimed else 4
+	var hp: float = field.hp0[i] if aimed else Data.TIER_HP[tier - 1]
+	var amount: float = Data.TIER_UNITS[tier - 1]
+	var a := hits(Game.stat, hp, tier, p.world.heal)
+	var b := hits(stats, hp, tier, p.world.heal)
+	if a <= 0 or b <= 0:
+		return ""
+	return "Intact %s HP · %.2f → %.2f scrap per punch before pickup" % [Game.fmt(hp), amount / a, amount / b]
 
 
 func result(row: int, p: Player) -> String:

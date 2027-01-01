@@ -7,7 +7,7 @@ signal closed
 const STEP := 132.0
 const R := 34.0
 const GLOW := Color(1, .74, .34)
-const HUB := "os"                ## the node in the middle: the OS, which is no upgrade of Data.SKILLS
+const HUB := TripPlan.OS_HUB                ## the node in the middle: the OS, which is no upgrade of Data.SKILLS
 const HUB_R := 46.0
 const TAP := .3                  ## on a controller, pin and Rewire share a button: shorter than this pins
 
@@ -80,18 +80,21 @@ func open(who := Seat.new(), shopper: Player = null) -> void:
 	seat = who
 	visible = true
 	_t = 0
-	var can := ready_nodes()
+	var route := TripPlan.pinned()
 	_spend_on = ""
-	if Game.needs_truck(Game.pin):
-		cur = Game.pin
-	elif can.size():
-		cur = Game.pin if Game.pin in can else can[0]
+	if route:
+		cur = route.focus()
+	else:
+		var can := ready_nodes()
+		if can:
+			cur = can[0]
 	_goal = pos[cur]
 	view = _goal
 	_hold = 0
 	_held = false
 	_pin_t = -1
 	_still = true
+	_drag = false
 	_under = "?"
 	grab_focus.call_deferred()
 	Sfx.play("ui_open", -8)
@@ -196,7 +199,13 @@ func buy() -> void:
 		return
 	_spend_on = ""
 	var before := Game.skills.duplicate()
+	var route := TripPlan.pinned()
 	if Game.buy(cur, spend):
+		# Stop a held button at the required rank. The next step needs its own press.
+		if route and route.focus() == cur:
+			var next := TripPlan.pinned()
+			if not next or next.focus() != cur:
+				_held = false
 		show_.present(cur, before, Game.skills)
 		var major: bool = Data.SKILLS[cur][6] > 0
 		Sfx.play("upgrade_major" if major else "upgrade", -3)
@@ -267,9 +276,9 @@ func _process(dt: float) -> void:
 	else:
 		_nav = 0
 	if seat.just("ui_accept"):
-		buy()
 		_hold = 0
 		_held = true
+		buy()
 	elif not seat.pressed("ui_accept"):
 		_held = false
 	elif _held:   # hold to keep buying
@@ -426,9 +435,30 @@ func _draw() -> void:
 		var b := _trip_button()
 		draw_rect(b, Color("16393b"))
 		_txt(b.position + Vector2(18, 34), "[%s] Plan this trip" % seat.glyph("view"), 25, UiKit.LIFE, 0, _fb)
+	if _confirm <= TAP:
+		_draw_route()
 	if _confirm > TAP:
 		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % (100 if Game.bed_rewire else int(Data.RESPEC_REFUND * 100)), 24, UiKit.WARN)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf((_confirm - TAP) / (1.2 - TAP), 0, 1), 5), UiKit.WARN)
+
+
+func _draw_route() -> void:
+	var route := TripPlan.pinned()
+	if not route:
+		return
+	var box := Rect2(380, size.y - 134, size.x - 940, 68)
+	draw_rect(box, Color("10232d"))
+	var title := "Goal · %s" % Data.SKILLS[route.target][1]
+	var action := route.actions[0]
+	if route.repair:
+		title += "    →    Repair truck at Drop-off"
+	elif action.id == HUB:
+		title += "    →    Install OS %d at the hub" % action.rank
+	elif action.id != route.target:
+		title += "    →    %s %d" % [Data.SKILLS[action.id][1], action.rank]
+	var cost := "%s left   •   %s" % [route.price(), route.shortfall()]
+	_txt(box.position + Vector2(16, 27), title, 23, UiKit.LIFE, 0, _fb)
+	_txt(box.position + Vector2(16, 55), cost, 22, UiKit.TEXT, 0, _fm)
 
 
 func _hub(c: Vector2) -> void:
@@ -563,6 +593,10 @@ func _panel() -> void:
 	var after := Game.skills.duplicate()
 	after[cur] = mini(r + 1, s[3])
 	var nxt := Game.derive(after)
+	if r < s[3]:
+		var outcome := TripPlan.outcome(cur, nxt, _shopper)
+		if outcome != "":
+			y += _txt(Vector2(X, y), outcome, 24, UiKit.LIFE, 0, _fb, W) + 18
 	if cur in ["f_bed", "f_chassis", "f_compact", "f_trailer"]:
 		var bed := Truck.capacity_for(nxt, after)
 		var label := "%.0f → %.0f units" % [Truck.capacity(), bed] if r < s[3] else "%.0f units" % bed
@@ -741,7 +775,12 @@ func _plan_move(vertical: int, horizontal: int) -> void:
 
 func _plan_focus() -> void:
 	_planning = false
-	_focus_node(_choice(_row))
+	_focus_plan(_choice(_row))
+
+
+func _focus_plan(selected: String) -> void:
+	var route := TripPlan.pinned()
+	_focus_node(route.focus() if route and route.target == selected else selected)
 	_under = "?"
 
 
@@ -861,7 +900,9 @@ func _plan_draw() -> void:
 	var selected := _choice(_row)
 	var route := _plans[_row]
 	var info: String = "  →  ".join(route.steps)
-	if _row == 3:
+	if _row == 0:
+		info += "    •    " + route.yield_hint(_shopper)
+	elif _row == 3:
 		info = Data.SKILLS[selected][2]
 		if route.steps.size() > 1:
 			info += "   /   " + " → ".join(route.steps.slice(0, -1))
@@ -931,8 +972,7 @@ func _yard_select(i: int) -> void:
 func _yard_focus() -> void:
 	_planning = false
 	_loan = false
-	_focus_node(LANES[_lane])
-	_under = "?"
+	_focus_plan(LANES[_lane])
 
 
 func _next_core() -> String:

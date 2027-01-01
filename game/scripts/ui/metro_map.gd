@@ -115,12 +115,15 @@ func _draw() -> void:
 	if step != 0:
 		return
 	var closest: LocalBloom
+	var opening := (world as MetroWorld).opening_site()
 	var distance := INF
 	for site in (world as MetroWorld).sites:
 		var pin := at(site.position.x, site.position.z)
 		if not Rect2(Vector2.ZERO, size).has_point(pin):
 			continue
 		draw_circle(pin, 5, UiKit.LIFE if site.share() >= .5 else UiKit.AMBER)
+		if site == opening:
+			draw_arc(pin, 9, 0, TAU, 24, UiKit.LIFE, 3, true)
 		var d := pin.distance_squared_to(size * .5)
 		if d < distance:
 			distance = d

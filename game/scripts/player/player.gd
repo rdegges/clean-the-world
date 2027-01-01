@@ -39,6 +39,7 @@ var sprinting := false
 var near_base := false
 var near_pad := false
 var combo := 0.0
+var _combo_grace := 0.0
 var slam_charge := -1.0
 var wave_cd := 0.0
 var dash_cd := 0.0
@@ -339,7 +340,7 @@ func _process(dt: float) -> void:
 		if scan_left <= 0 or not world.trash.alive[scan_item]:
 			scan_item = -1
 	_full_warn -= dt
-	combo = maxf(0, combo - dt * .35)
+	_decay_combo(dt)
 	interact.poll()
 	if _punch_hit >= 0:
 		_punch_hit -= dt
@@ -557,6 +558,19 @@ func _start_punch() -> void:
 	Sfx.play("swing", -8 if _haymaker else -12, randf_range(.92, 1.08) * (.68 if _haymaker else 1.0))
 
 
+## One increment per connected attack. Let a normal follow-up land before decay,
+## independently of the haymaker counter and of how many targets the hit touched.
+func build_combo() -> void:
+	combo = minf(1.0, combo + .09)
+	_combo_grace = minf(HAYMAKER_GAP, 1.0 / Game.stat.rate + .10)
+
+
+func _decay_combo(dt: float) -> void:
+	var held := minf(_combo_grace, dt)
+	_combo_grace -= held
+	combo = maxf(0, combo - (dt - held) * .35)
+
+
 func _damage_now() -> float:
 	return punch_for(Game.stat, world.heal, combo)
 
@@ -590,7 +604,6 @@ func _land_punch() -> void:
 		Sfx.play_at("break_glass", spot, -9, 1.35)
 	var crit: bool = weak or randf() < Game.stat.crit
 	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)
-	combo = minf(1.0, combo + .09)
 	var broke := false
 	var hits := 0
 	var top := 0      # the heaviest thing this blow broke
@@ -604,6 +617,7 @@ func _land_punch() -> void:
 			broke = true
 			top = maxi(top, Data.trash[tf.type[j]].tier)
 	if hits > 0:
+		build_combo()
 		punch_landed.emit(crit)
 		if not big:
 			_landed = _landed + 1 if _since_landed <= HAYMAKER_GAP else 1
@@ -802,6 +816,8 @@ func _shutdown() -> void:
 	if dead:
 		return
 	dead = true
+	combo = 0
+	_combo_grace = 0
 	battery = 0
 	velocity = Vector3.ZERO
 	dive.stop()

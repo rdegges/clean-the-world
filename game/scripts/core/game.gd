@@ -250,10 +250,15 @@ func toggle_pin(id: String) -> bool:
 	return true
 
 
+## A Fleet pin sleeps outside Portland without losing the player's choice.
+func active_pin() -> bool:
+	return can_pin(pin) and (has_truck_bay() or Data.SKILLS[pin][0] != "fleet")
+
+
 ## The upgrade to work toward: the pinned one, else the cheapest that can be bought, else the cheapest that lacks only its price.
 ## "" when there is none.
 func goal() -> String:
-	if can_pin(pin) and (has_truck_bay() or Data.SKILLS[pin][0] != "fleet"):
+	if active_pin():
 		return pin
 	var can := ready_upgrades()
 	if can.size():
