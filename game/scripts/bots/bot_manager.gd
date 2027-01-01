@@ -345,7 +345,7 @@ class Bot extends Node3D:
 
 	func truck() -> Truck:
 		var t := world.truck
-		return t if t and t.own and t.riders.is_empty() and t.room() > 0 and t._tip < 0 \
+		return t if t and t.own and t.riders.is_empty() and t.room() >= maxf(.001, amount) and t._tip < 0 \
 			and t.position.distance_to(position) < minf(FOLLOW * 1.5, world.dropoff.position.distance_to(position)) else null
 
 	## In the large city: no place to unload that a robot can walk to. It keeps its scrap until there is one.

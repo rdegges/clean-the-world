@@ -362,6 +362,12 @@ func _draw() -> void:
 		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.volume())), Game.fmt(Truck.capacity())], 24, tc)
 		if player.truck and truck.riders[0] == player:
 			var kit := truck.tools
+			var road := "[%s] Road pickup %s" % [player.seat.glyph("sprint"), "on" if truck.pickup else "off"]
+			if truck.bin.left > 0:
+				road += "     Bin  %d s" % ceili(truck.bin.left)
+			elif Game.rank("f_bed") >= Truck.BIN_RANK:
+				road += "     [%s] Drop bin when stopped" % player.seat.glyph("recall")
+			_text(Vector2(M, by - 272), road, 22, tc)
 			if kit.bots.size() and not Game.rank("f_deploy"):
 				_text(Vector2(M,by-242),"%s  Deploy or recall pickers" % Controls.glyph("wave",player.seat.pad()),21,tc)
 			if kit.active != "":

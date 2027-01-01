@@ -260,7 +260,7 @@ const SKILLS := {
 	"f_vacuum": ["fleet", "Vacuum Compactor", "Keep all magnetized scrap.", 1, 6200, 1.7, 1, [["f_compact", 1], ["f_crusher", 1]], {}, [12, -1.45]],
 	"f_convoy": ["fleet", "Cleanup Convoy", "Deploy pickers on automated stops.", 1, 6200, 1.7, 1, [["f_deploy", 1], ["f_route", 1]], {}, [12, 0.00]],
 	"f_artillery": ["fleet", "Scrap Artillery", "Spend 10 cargo for a massive long shot.", 1, 6200, 1.7, 1, [["f_gun", 1], ["f_press", 1]], {}, [12, 1.45]],
-	"f_bed": ["fleet", "Longer Bed", "The truck holds 25% more per rank.", 8, 60, 1.6, 0, [], {"truck_bed": ["+", .25]}, [1, 0]],
+	"f_bed": ["fleet", "Longer Bed", "Grow from 280 to 4,200 units. Rank 2 extends side loading. Rank 4 adds a detachable bin.", 8, 60, 1.6, 0, [], {}, [1, 0]],
 	"f_motor": ["fleet", "Rebuilt Motor", "The truck drives 7% faster per rank.", 6, 90, 1.7, 0, [["f_bed", 1]], {"truck_speed": ["+", .07]}, [2, -1]],
 	"f_scoop": ["fleet", "Side Scoops", "The truck keeps 10% more of what it breaks on its way per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
 	"f_plow": ["fleet", "Plow", "Breaks larger trash in the way of the truck, and wrecks at rank 2.", 2, 700, 5.0, 1, [["f_motor", 2]], {"truck_plow": ["+", 1]}, [3, 0]],

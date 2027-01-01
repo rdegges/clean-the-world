@@ -106,7 +106,7 @@ func tick(dt: float, driver: Player) -> void:
 					truck._show_load()
 					break
 	sweep -= dt
-	if sweep <= 0 and Game.rank("f_mag") and truck.room() > 0 and (driver or vortex > 0):
+	if sweep <= 0 and Game.rank("f_mag") and truck.room() > 0 and ((driver and truck.pickup) or vortex > 0):
 		sweep = .1 if Game.rank("f_coil") else .2
 		var radius := 26 if vortex > 0 else (13 if Game.rank("f_coil") else (9 if Game.rank("f_side") else 6))
 		pull(truck.position, radius)
