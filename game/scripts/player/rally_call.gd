@@ -26,7 +26,7 @@ func tick(dt: float, free: bool) -> void:
 		return
 	_held += dt
 	_look -= dt
-	if _held > QUIET and Rally.unlocked() and (_look <= 0 or _held >= HOLD):
+	if _held > QUIET and (Rally.unlocked() or (player.world.lessons and player.world.lessons.can_mark(player))) and (_look <= 0 or _held >= HOLD):
 		_look = .06      # often enough for the eye, and the search is not free
 		item = Rally.pick(player.world, player.cam.aim_from(), player.cam.aim_dir(), Game.stat.scan)
 	if _held >= HOLD:
@@ -36,6 +36,15 @@ func tick(dt: float, free: bool) -> void:
 
 
 func _call() -> void:
+	var w := player.world
+	if w.lessons:
+		for c in w.cranes.all:
+			if c.free and not c.own and c.picks == 0 and c.position.distance_to(player.position) < Crane.BESIDE:
+				c.trial(player)
+				return
+		if item >= 0 and w.lessons.can_mark(player):
+			w.lessons.mark(player, w.trash.center(item))
+			return
 	if item < 0 and Game.rank("f_summon") and player.world.truck:
 		player.world.truck.routes.summon(player)
 	elif not Rally.unlocked():
@@ -50,7 +59,7 @@ func _call() -> void:
 ## Called by the Hud from its _draw(). c = the reticle.
 func draw(h: Hud, c: Vector2) -> void:
 	var w := player.world
-	if _held > QUIET and Rally.unlocked():
+	if _held > QUIET and (Rally.unlocked() or (w.lessons and w.lessons.can_mark(player))):
 		h.draw_arc(c, 34, -PI / 2, -PI / 2 + TAU * (_held - QUIET) / (HOLD - QUIET), 48, COLOR, 4, true)
 		if item >= 0:
 			_mark(h, w.trash.center(item) + Vector3(0, w.trash.hgt[item] * .6 + .3, 0), 0.0, .75)

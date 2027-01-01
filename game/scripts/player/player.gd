@@ -561,6 +561,8 @@ func _land_punch() -> void:
 	if weak:
 		spot = tf.weak.point(i)
 		tf.weak.flare(i)
+		if world.lessons:
+			world.lessons.precision(self, spot)
 		Sfx.play_at("break_glass", spot, -9, 1.35)
 	var crit: bool = weak or randf() < Game.stat.crit
 	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)

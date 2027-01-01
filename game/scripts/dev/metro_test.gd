@@ -69,6 +69,12 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--lesson-test"):
+		await _lessons(w)
+		await _finish_short_test()
+		print("LESSONS FAILED" if _failed else "LESSONS PASSED")
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--post-test"):
 		await _post_checks(w)
 		await _finish_short_test()
@@ -1119,3 +1125,92 @@ func _post_checks(w: MetroWorld) -> void:
 	_check("tow waits for confirmation", t.amount == 10 and t.position.distance_to(t.bay()) > 60)
 	t.request_tow(main.player)
 	_check("confirmed tow drops cargo", t.amount == 0 and t.position.distance_to(t.bay()) < 5)
+
+
+func _lessons(w: MetroWorld) -> void:
+	var p: Player = main.player
+	var t := w.truck
+	var field := w.lessons
+	var tf := w.metro
+	t.own = true
+	t.put(Vector3(795, w.height_at(795, 1627), 1627), 0)
+	var at := t.position - t.basis.z * 2.5
+	var keep := []
+	for i in tf.near(at, 9):
+		if not CleanupShift.inside(tf.center(i) - at, -t.basis.z) or not CleanupShift.safe_piece(Data.trash[tf.type[i]]):
+			keep.append(i)
+	for i in 12:
+		field.sweep(t, .3)
+	_check("loaner stops after twelve light pieces", not field.available() and field.logbook.get("swept") == 12)
+	_check("fragile, dense and off-axis pieces stay intact", not keep.is_empty() and keep.all(func(i): return tf.alive[i] > 0))
+	_check("5 metre arc", CleanupShift.inside(Vector3.FORWARD * 5, Vector3.FORWARD) and not CleanupShift.inside(Vector3.FORWARD * 5.01, Vector3.FORWARD) and not CleanupShift.inside(Vector3.RIGHT, Vector3.FORWARD))
+	_check("glass and volatile material stay manual", not CleanupShift.safe_piece({"tier": 1, "mix": {"glass": .1}}) and not CleanupShift.safe_piece({"tier": 2, "mix": {}, "volatile": true}))
+	Game.skills.f_scoop = 1
+	_check("Side Scoops restores the arc", field.available())
+	Game.skills.clear()
+	p.position = t.beside(p)
+	field.mark(p, t.position + Vector3.RIGHT * 12)
+	var piece := w.scrap.spawn(t.position, Vector3.ZERO, 0, 1)
+	w.scrap.state[piece] = 2
+	field._process(.01)
+	_check("a marked lane collects toward the parked truck", w.scrap.target[piece] == t and field.logbook.get("lane", false))
+	field._process(21)
+	_check("loaner returns after 20 seconds", not field._drone.visible and not field.can_mark(p))
+	Game.stat.haulers = 1
+	_check("Hauler Drones allow repeat calls", field.can_mark(p))
+	var c := w.cranes.all[0]
+	await _go(c.position.x + 3, c.position.z)
+	await _until(func(): return c.here() and c._next == c._keys.size())
+	p.position = c.position + Vector3.RIGHT * 3
+	c.trial(p)
+	_check("a buried crane cannot loan its claw", c.picks == 0)
+	c.free = true
+	c.trial(p)
+	c.trial(p)
+	_check("one real grab before buying", c.picks == 1 and c.pile() > 0 and not c.own)
+	t.add(t.routes.take(c, t.room()))
+	Game.add_watts(c.price())
+	c.power(p)
+	t.put(c.position + Vector3.RIGHT * 17, 0)
+	c.link(p)
+	_check("a distant truck cannot earn a link", not c.linked)
+	t.put(c.position + Vector3.RIGHT * 8, 0)
+	c.link(p)
+	_check("the crane drops toward the truck", c.linked and c.drop.x > c.position.x + 7)
+	var before := t.amount
+	w.bundles.pile_at(c.drop).collect(2, 5)
+	c._process(.1)
+	_check("linked cargo reaches the bed once", is_equal_approx(t.amount - before, 5.0) and c.pile() < .01)
+	var z := w.zone_at(c.position.x, c.position.z)
+	field.toggle(z)
+	var protected := t.tools.break_near(c.position, 10, 6, 20, true)
+	_check("automatic tools respect protected targets", protected == 0)
+	var clock := c.t
+	c._process(2)
+	_check("manual district pauses the crane", field.manual(c.position) and c.t == clock)
+	var cores := Game.cores
+	field.linked(c)
+	field.landmark()
+	_check("one crane cannot count twice", Game.cores == cores)
+	var second := w.cranes.all[1]
+	await _go(second.position.x + 3, second.position.z)
+	await _until(func(): return second.here() and second._next == second._keys.size())
+	second.free = true
+	p.position = second.position + Vector3.RIGHT * 3
+	Game.add_watts(second.price())
+	second.power(p)
+	t.put(second.position + Vector3.RIGHT * 8, 0)
+	second.link(p)
+	_check("second site starts the search", second.linked and Game.cores == cores)
+	var count: int = Game.record().capsules.size()
+	w.capsules._make(0, p.position)
+	var capsule := w.capsules.all.back() as Capsules.TimeCapsule
+	w.capsules._free(capsule, true)
+	capsule.floor_y = p.position.y
+	await _until(func(): return Game.record().capsules.size() > count, 5)
+	_check("walk up and read the revealed capsule", Game.record().capsules.size() > count)
+	field.landmark()
+	_check("two sites and a find pay once", Game.cores == cores + 1)
+	await _reload_shift()
+	w = main.world
+	_check("district choice, links and loaners persist", w.lessons.manual(w.cranes.all[0].position) and w.cranes.all[0].linked and not w.lessons.available() and w.lessons.logbook.landmark)

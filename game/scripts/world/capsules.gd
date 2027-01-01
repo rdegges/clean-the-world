@@ -241,6 +241,8 @@ func _unlock(c: TimeCapsule) -> void:
 ## Counts as found only now, together with its line, so that leaving in between loses neither.
 func _read(c: TimeCapsule) -> void:
 	Game.record(world.key).capsules.append(c.id)
+	if world.lessons:
+		world.lessons.landmark()
 	var w := Game.power_cell(5)
 	Game.add_watts(w)
 	opened.emit(world.def.zones[c.id / PER_ZONE].capsules[c.id % PER_ZONE], w)

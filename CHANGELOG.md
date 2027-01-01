@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.59.0] - 2027-01-01
+
+### Added
+
+- Punch a weak spot to reveal nearby capsules. Try the truck Sweeper, mark a haul lane and borrow a crane grab before spending Watts.
+- Set crane drops toward a parked truck. Link two sites and recover a time capsule to earn a Core. Use a repaired outpost to pause automatic breaking in its district.
+
 ## [0.58.0] - 2027-01-01
 
 ### Added
@@ -691,6 +698,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.59.0]: https://github.com/rdegges/clean-the-world/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/rdegges/clean-the-world/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/rdegges/clean-the-world/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/rdegges/clean-the-world/compare/v0.55.0...v0.56.0

@@ -98,6 +98,8 @@ func choices() -> Array[Dictionary]:
 		rows.append({"name": "Start at home" if is_start() else "Start here next time", "icon": "home", "action": "start"})
 		if can_load():
 			rows.append({"name": "Take parcel home • 12 W", "icon": "truck", "action": "parcel"})
+	if repaired():
+		rows.append({"name": "Resume auto breaking" if world.lessons.manual(position) else "Pause auto breaking", "action": "manual", "icon": "pad"})
 	if can_unload():
 		rows.append({"name": "Unload parked truck", "icon": "rail", "action": "unload"})
 	return rows
@@ -122,6 +124,9 @@ func choose(p: Player, choice: String) -> void:
 			for post: DistrictOutpost in world.outposts.values():
 				post.refresh()
 			p.told.emit("Next start • " + (world.def.zones[zone].name if is_start() else "Home") + " unless riding", "home")
+		"manual":
+			if repaired():
+				world.lessons.toggle(zone)
 		"unload":
 			if can_unload():
 				world.truck.start_tip(position + Vector3.UP)

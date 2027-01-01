@@ -37,6 +37,7 @@ var all: Cranes
 # What the save keeps.
 var seen := false
 var own := false
+var linked := false
 var free := false                    ## dug out
 var had := 0.0                       ## units at its foot before anybody dug
 var due := 0.0                       ## seconds of work that nobody watched
@@ -87,10 +88,13 @@ func setup(site: Dictionary) -> void:
 
 # ---- save ------------------------------------------------------------------------------------------
 func store() -> Dictionary:
-	return {"seen": seen, "own": own, "free": free, "had": had, "due": due + t, "picks": picks, "lifted": lifted}
+	return {"link": [drop.x, drop.y, drop.z] if linked else [], "seen": seen, "own": own, "free": free, "had": had, "due": due + t, "picks": picks, "lifted": lifted}
 
 
 func restore(d: Dictionary) -> void:
+	if d.get("link", []).size() == 3:
+		drop = Vector3(d.link[0], d.link[1], d.link[2])
+		linked = true
 	seen = d.get("seen", false)
 	own = d.get("own", false)
 	free = d.get("free", false) or own
@@ -173,6 +177,8 @@ func _allowed(k: int) -> bool:
 	var key := _keys[k]
 	var c: CityStream.Chunk = world.stream._chunks[Vector2i(key.x, key.y)]
 	var z := c.zone[key.z]
+	if z != CityStream.NONE and world.def.zones[z].id in world.lessons.logbook.get("manual", []):
+		return false
 	return c.heart[key.z] == 0 or z == CityStream.NONE or world.trash.zone_progress(z) < LEAVE
 
 
@@ -279,7 +285,7 @@ func _put_down() -> void:
 func _take(ids: PackedInt32Array) -> Array:
 	var shown := []
 	for n in ids:
-		if not place_of(n).is_finite():      # somebody was faster
+		if not place_of(n).is_finite() or world.lessons.manual(place_of(n)):      # somebody was faster
 			continue
 		var key := _keys[n >> 10]
 		var s := world.stream
@@ -299,6 +305,36 @@ func _take(ids: PackedInt32Array) -> Array:
 ## Price of the power for a player who has this many cranes.
 func price() -> float:
 	return all.price()
+
+
+func trial(p: Player) -> void:
+	if own or not free or picks or not here() or _next < _keys.size() or position.distance_to(p.position) >= BESIDE:
+		return
+	var ids := choose()
+	if ids.is_empty():
+		p.denied.emit("No reachable scrap")
+		return
+	_take(ids)
+	_put_down()
+	world.fx.ring(drop, 2.5)
+	p.told.emit("Trial grab • Collect the pile or power the crane", "crane")
+
+
+func link(p: Player) -> void:
+	var truck := world.truck
+	var offset := truck.position - position
+	offset.y = 0
+	if not own or not truck.own or not truck.riders.is_empty() or offset.length() > 12 or offset.length() < 5 or position.distance_to(p.position) >= BESIDE:
+		return
+	var point := position + offset.normalized() * 8
+	point.y = world.stream.ground(point.x, point.z)
+	if point.distance_to(truck.position) >= 6 or world.is_water(point.x, point.z) or pile() > .01 or (t >= PARTS[3] and t < PARTS[6]):
+		p.denied.emit("Empty the pile and set the drop while the claw swings out")
+		return
+	drop = point
+	linked = true
+	world.fx.ring(drop, 3)
+	world.lessons.linked(self)
 
 
 func power(p: Player) -> void:
@@ -327,6 +363,8 @@ func _process(dt: float) -> void:
 		return
 	var p := world.nearest(position)
 	var far := Vector2(p.position.x - position.x, p.position.z - position.z).length()
+	if own and world.lessons.manual(position):
+		return
 	if not here():
 		if own and expected() < MOST:
 			due += dt
@@ -353,6 +391,9 @@ func _process(dt: float) -> void:
 			_look = .4
 			_dig()
 	elif own:
+		var truck := world.truck
+		if linked and truck.own and truck._tip < 0 and truck.position.distance_to(drop) < 6 and truck.room() > 0 and pile() > 0:
+			truck.add(truck.routes.take(self, truck.room()))
 		_work(dt)
 	if own and far < 400:
 		rig.tick(dt)
