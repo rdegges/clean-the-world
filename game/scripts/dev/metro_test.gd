@@ -212,6 +212,12 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--post-test"):
+		await _post_checks(w)
+		await _finish_short_test()
+		print("OUTPOST FAILED" if _failed else "OUTPOST PASSED")
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--bed-test"):
 		_bed_checks(w)
 		main.store()
@@ -1154,3 +1160,145 @@ func _bed_checks(w: MetroWorld) -> void:
 	Game.skills.clear()
 	Game.recompute()
 	_check("overfull cargo retained after rewire", t.room() == 0 and t.amount == 300)
+
+
+func _reload_shift() -> void:
+	main.leave()
+	MetroSave.finish()
+	main._drop_world()
+	await get_tree().process_frame
+	_check("shift save loads", Game.load_game())
+	await main.start("portland")
+
+
+func _post_checks(w: MetroWorld) -> void:
+	var p: Player = main.player
+	var z := 28
+	for i in w.def.zones.size():
+		var point := w.outpost_point(i)
+		_check("%s has a dry local stop" % w.def.zones[i].name, w.zone_at(point.x, point.y) == i and not w.is_water(point.x, point.y))
+	_check("no shortcuts on a fresh map", w.outposts.is_empty())
+	w.school.job.on = true
+	w.check_outposts()
+	var local := w.zone_at(w.school.position.x, w.school.position.z)
+	_check("finishing a local job opens its roof", w.outposts.has(local))
+	var charger := w.outposts[local]
+	await _go(charger.position.x, charger.position.z)
+	for i in w.metro.near(charger.position, 5):
+		w.metro.damage(i, 1e9, charger.position, p)
+	await _until(_quiet)
+	p.position = charger.position
+	charger.choose(p, "power")
+	p.battery = 1
+	p._power(.1, 0)
+	_check("charger does not take scrap", p.near_pad and p.battery > 1 and p.unloader.spot() == Vector3.INF)
+	w.trash.zone_mass[z] = w.trash.zone_mass0[z] * .74
+	w.check_outposts()
+	var post := w.outposts[z]
+	print("ST JOHNS ", post.position)
+	post.choose(p, "bin")
+	_check("cannot repair remotely", not post.repaired())
+	await _go(post.position.x, post.position.z)
+	p.position = post.position
+	if post.blocked_by_scrap():
+		post.choose(p, "bin")
+		_check("clear the roof before repairing", not post.repaired())
+	for i in w.metro.near(post.position, 5):
+		w.metro.damage(i, 1e9, post.position, p)
+	await _until(_quiet)
+	p.position = post.position
+	p.velocity = Vector3.ZERO
+	p.travel.offer().run.call()
+	_check("two service choices without relay tech", p.travel.open and p.travel.rows.size() == 2)
+	if p.travel.rows.size() != 2:
+		return
+	p.travel.cur = 1
+	p.travel._go()
+	post.choose(p, "power")
+	p._power(.1, 0)
+	_check("bin only, first choice wins", not p.near_pad and p.unloader.spot() != Vector3.INF and not post.complete())
+	Game.stat.relay = 1
+	_check("no travel to partial projects", p.travel.places().all(func(row): return row.at != post.position))
+	p.position = p.base_spot()
+	var locked := w.open_outpost(1)
+	Game.city_state().restored[1] = true
+	w.add_pad(1)
+	_check("undiscovered restored roof is absent from travel", not locked.repaired() and p.travel.places().is_empty())
+	p.position = post.position
+	var st := Game.city_state()
+	st.restored[z] = true
+	w.add_pad(z)
+	_check("restoration adds both services", post.accepts() and post.charges())
+	post.choose(p, "start")
+	p.position = p.base_spot()
+	# Separate the timing sample from the pile dropped by the demolition fixture.
+	for bundle in w.bundles.all:
+		if bundle.position.distance_to(post.position) < 10:
+			bundle.position += Vector3.RIGHT * 20
+	_check("only repaired and restored destination listed", p.travel.places().size() == 1 and p.travel.places()[0].name == "St. Johns")
+	await _reload_shift()
+	w = main.world
+	p = main.player
+	post = w.outposts[z]
+	_check("resumed beside the project", post.contains(p.position) and post.is_start() and w.metro.around_ready(p.position))
+	p.hopper.fill(0)
+	p.hopper[0] = p.capacity()
+	p.carried = p.capacity()
+	var start := Engine.get_physics_frames()
+	var emptied := await _until(func(): return p.carried < .001 and not p.unloader.busy() and p.unloader.flying.is_empty(), 45)
+	var seconds := float(Engine.get_physics_frames() - start) / Engine.physics_ticks_per_second
+	_check("a full hopper unloads at the restored outpost", emptied)
+	print("OUTPOST unload %.2f s, stock speed %.2f m/s" % [seconds, Game.stat.speed])
+	# Sensitivity model only. Twelve full loads in 20 minutes, level walking, no voluntary driving.
+	for distance in [20, 40, 100]:
+		var overhead: float = 12.0 * (seconds + 2.0 * distance / float(Game.stat.speed))
+		print("OUTPOST model %d m, %.1f%% of 20 min walking and unloading" % [distance, overhead / 12.0])
+	var t := w.truck
+	t.own = true
+	t.put(post.position + Vector3.RIGHT * 8, 0)
+	t.add(PackedFloat32Array([0, 0, 168, 0, 0]))
+	var queued := w.compound.queued
+	post.choose(p, "unload")
+	post.choose(p, "unload")
+	t._wait_to_tip(Truck.TIP_TIME + .1)
+	_check("twelve hoppers ship once through the bin relay", t.amount == 0 and is_equal_approx(w.compound.queued - queued, 168.0))
+	post.choose(p, "parcel")
+	t.add(PackedFloat32Array([0, 0, 10, 0, 0]))
+	Controls.seat_players([0, 1])
+	main._add_players()
+	t.enter(main.players[1])
+	t.enter(main.players[0])
+	await _reload_shift()
+	t = main.world.truck
+	_check("driver order, passenger, parcel and load restored", t.riders == [main.players[1], main.players[0]] and t.amount == 10 and t.parcel == "st_johns")
+	t.leave(main.players[0])
+	Controls.seat_players([])
+	await _reload_shift()
+	t = main.world.truck
+	_check("solo reload keeps a driver and the load", t.riders == [main.player] and t.amount == 10)
+	Game.skills = {"f_auto": 1, "f_summon": 1}
+	Game.recompute()
+	t.add(PackedFloat32Array([Truck.capacity() - t.amount, 0, 0, 0, 0]))
+	var parked := t.position
+	await main.to_title()
+	await get_tree().create_timer(2).timeout
+	_check("auto return waits for Continue", main.world.truck.position.distance_to(parked) < 2)
+	await main.start("portland")
+	t = main.world.truck
+	_check("Continue reboards the full truck at its saved location", t.riders == [main.player] and t.room() < .01 and t.position.distance_to(parked) < 2)
+	Game.skills = {}
+	Game.recompute()
+	var before := Game.watts
+	t.put(t.bay(), 0)
+	t._wait_to_tip(1)
+	t._wait_to_tip(1)
+	_check("one parcel bonus", t.parcel.is_empty() and Game.watts == before + 12)
+	t._wait_to_tip(10)
+	t.leave(main.player)
+	t.put(main.world.outposts[z].position, 0)
+	t.add(PackedFloat32Array([10, 0, 0, 0, 0]))
+	main.player.position = t.bay()
+	t.request_tow(main.player)
+	_check("tow waits for confirmation", t.amount == 10 and t.position.distance_to(t.bay()) > 60)
+	t.request_tow(main.player)
+	_check("confirmed tow drops cargo", t.amount == 0 and t.position.distance_to(t.bay()) < 5)

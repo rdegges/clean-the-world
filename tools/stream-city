@@ -21,6 +21,9 @@ if [[ ${1:-} == --check ]]; then
   grep -q '^CONTACT PASSED' "$out/contact.log"
   if grep -q 'SCRIPT ERROR' "$out/contact.log"; then exit 1; fi
   "${RUN[@]}" godot --headless --path game -- --city-test --bed-test 2>&1 | tee "$out/bed.log"
+  "${RUN[@]}" godot --headless --path game -- --city-test --post-test 2>&1 | tee "$out/post.log"
+  grep -q "^OUTPOST PASSED" "$out/post.log"
+  if grep -q "SCRIPT ERROR" "$out/post.log"; then exit 1; fi
   grep -q '^BED PASSED' "$out/bed.log"
   if grep -q 'SCRIPT ERROR' "$out/bed.log"; then exit 1; fi
   grep -q '^TRIP PASSED' "$out/trip.log"

@@ -82,8 +82,11 @@ func draw(h: Hud, top: float) -> void:
 		if absf(f) <= 1 and _close(h, i):
 			_district(h, i, Vector2(cx + f * cw * .5, y - 3), 1.0 - absf(f) * .55)
 	var marks: Array = [[w.dropoff.position, "home", UiKit.AMBER]]
+	for post: DistrictOutpost in w.outposts.values():
+		if _flat(post.position - p.position) < FAR:
+			marks.append([post.position, "pad", UiKit.CORE if post.repaired() else UiKit.AMBER])
 	for pad in w.pads:
-		if Game.stat.relay > 0:
+		if Game.stat.relay > 0 and w.outposts.is_empty():
 			marks.append([pad, "pad", UiKit.CORE])
 	if w.truck and (w.truck.own or Game.needs_truck(Game.pin)) and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])

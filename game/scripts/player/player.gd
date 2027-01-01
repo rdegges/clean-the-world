@@ -433,7 +433,10 @@ func _power(dt: float, moving: float) -> void:
 	if at_base != near_base:
 		near_base = at_base
 	near_pad = false
-	if Game.stat.relay > 0:
+	for post: DistrictOutpost in world.outposts.values():
+		if post.charges() and post.contains(position):
+			near_pad = true
+	if Game.stat.relay > 0 and world.outposts.is_empty():
 		for p in world.pads:
 			if position.distance_to(p) < PAD_R:
 				near_pad = true

@@ -4,7 +4,7 @@ Reviewed revision `28bf6fc`. Portland uses MetroWorld by default. Classic cities
 
 **First fix what can be crossed, then how the machine leans.** A collector should roll over cans, slow down on a continuous bank, go around a sheer face, and stop on a stable patch to work. Capping the animation alone would leave it driving through the same face. Keep responsive character controls, Jolt for moving junk and cheap simulation for loose scrap. Turning every visible piece into a permanently active body would jeopardize the 1080p60 target and make dense piles harder to navigate.
 
-## Changes under test for 0.57.0
+## Changes under test for 0.58.0
 
 [Travel](../../game/scripts/world/travel.gd) checks movement in segments up to 16 cm. The player and wheeled helpers use it with different step and slope limits. Rotated trash boxes block movement even before Portland creates a rigid body. Bridge support uses the height of the actor asking. A second player walking onto the bridge should leave a robot below it on the lower road.
 

@@ -9,6 +9,7 @@ const MOST := 9                      ## rows on the screen at a time
 var player: Player
 var open := false
 var rows: Array[Dictionary] = []     ## {name, at, icon}
+var post: DistrictOutpost
 var cur := 0
 var _opened := -1                    ## frame in which the list opened: that press must not also choose
 
@@ -33,20 +34,36 @@ func places() -> Array[Dictionary]:
 		out.append({"name": "Drop-off", "at": w.dropoff.position, "icon": "home"})
 	for z in w.def.zones.size():
 		var i := w.pad_of.find(z)
-		if i >= 0 and w.pads[i] != from:
+		if i >= 0 and w.pads[i] != from and (not w is MetroWorld or (z in w.outposts and w.outposts[z].complete())):
 			out.append({"name": w.def.zones[z].name, "at": w.pads[i], "icon": "pad"})
 	return out
 
 
 ## Source for Interact.
 func offer() -> Dictionary:
+	if player.truck:
+		return {}
+	for site: DistrictOutpost in player.world.outposts.values():
+		if site.contains(player.position):
+			if not site.repaired() and site.blocked_by_scrap():
+				return {"text": "Clear scrap under the roof", "priority": 9, "at": site.position, "run": site.blocked.bind(player)}
+			if not site.repaired() or site.complete() or site.can_unload():
+				return {"text": "Outpost" if site.repaired() else "Repair outpost", "priority": PRIORITY, "at": site.position, "run": show_list.bind(site)}
+			return {}
 	if Game.stat.relay <= 0 or here() == Vector3.INF or places().is_empty():
 		return {}
 	return {"text": "Travel", "priority": PRIORITY, "at": here(), "run": show_list}
 
 
-func show_list() -> void:
-	rows = places()
+func show_list(site: DistrictOutpost = null) -> void:
+	post = site
+	rows = []
+	if post:
+		rows.append_array(post.choices())
+	if Game.stat.relay > 0 and (not post or post.complete()):
+		rows.append_array(places())
+	if rows.is_empty():
+		return
 	cur = 0
 	open = true
 	_opened = Engine.get_process_frames()
@@ -57,6 +74,9 @@ func _go() -> void:
 	open = false
 	var to := rows[cur]
 	Sfx.play("ui_select", -8)
+	if to.has("action"):
+		post.choose(player, to.action)
+		return
 	if to.icon == "home":
 		player.beam_to(player.base_spot())
 	else:      # two players on one pad stand side by side
@@ -74,7 +94,7 @@ func _process(_dt: float) -> void:
 	if not open or now == _opened or now == player._resumed:
 		return
 	var s := player.seat
-	if player.dead or player.flight or Game.stat.relay <= 0 or s.just("ui_cancel") or s.just("pause"):
+	if player.dead or player.flight or (not post and Game.stat.relay <= 0) or s.just("ui_cancel") or s.just("pause"):
 		open = false
 		Sfx.play("ui_close", -10)
 	elif s.just("ui_accept") or s.just("interact"):
@@ -96,7 +116,7 @@ func draw(h: Hud) -> void:
 	var first := clampi(cur - MOST / 2, 0, rows.size() - shown)
 	var box := Rect2((h.area.x - w) * .5, h.area.y * .5 - (shown * row + 130 * k) * .5, w, shown * row + 130 * k)
 	h.draw_style_box(UiKit.box(UiKit.PANEL, Color(.24, .225, .20), 1, 0), box)
-	h._text(box.position + Vector2(28, 44 * k), "TRAVEL TO", 26, UiKit.TEXT, 0, h._fs)
+	h._text(box.position + Vector2(28, 44 * k), "OUTPOST" if post else "TRAVEL TO", 26, UiKit.TEXT, 0, h._fs)
 	if rows.size() > shown:
 		h._text(Vector2(box.end.x - 28, box.position.y + 44 * k), "%d / %d" % [cur + 1, rows.size()], 22, UiKit.DIM, 2, h._fm)
 	for i in range(first, first + shown):
@@ -107,6 +127,7 @@ func draw(h: Hud) -> void:
 		var y := r.get_center().y
 		h.draw_texture_rect(UiKit.icon(rows[i].icon, UiKit.AMBER if rows[i].icon == "home" else UiKit.CORE), Rect2(r.position.x + 12, y - 14, 28, 28), false)
 		h._text(Vector2(r.position.x + 54, y + 9 * k), rows[i].name, 27, UiKit.TEXT if on else UiKit.DIM)
-		h._text(Vector2(r.end.x - 16, y + 9 * k), "%d m" % int(player.position.distance_to(rows[i].at)), 24, UiKit.DIM, 2, h._fm)
+		if not rows[i].has("action"):
+			h._text(Vector2(r.end.x - 16, y + 9 * k), "%d m" % int(player.position.distance_to(rows[i].at)), 24, UiKit.DIM, 2, h._fm)
 	var pad := player.seat.pad()
-	h._text(Vector2(box.get_center().x, box.end.y - 22 * k), "[%s] Travel      [%s] Back" % ["A" if pad else player.seat.glyph("interact"), "B" if pad else "Esc"], 22, UiKit.DIM, 1, h._fm)
+	h._text(Vector2(box.get_center().x, box.end.y - 22 * k), "[%s] Select      [%s] Back" % ["A" if pad else player.seat.glyph("interact"), "B" if pad else "Esc"], 22, UiKit.DIM, 1, h._fm)

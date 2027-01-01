@@ -35,6 +35,10 @@ var tools := TruckTools.new()
 var routes := TruckRoutes.new()
 var world: CityWorld
 var own := false                             ## repaired
+var parcel := ""
+var pending_seats: Array = []  ## held until Continue has created the real players
+var _confirm_by := 0
+var _confirm_seat := -2
 var riders: Array[Player] = []               ## the first one drives
 var load_ := PackedFloat32Array([0, 0, 0, 0, 0])
 var amount := 0.0
@@ -48,6 +52,7 @@ var _p := {}
 var _was := Transform3D()
 var _now := Transform3D()
 var _spin := 0.0
+var _relay_mouth := Vector3.INF
 var _tip := -1.0                             ## 0 to 1 while it tips
 var _tipped := 0.0
 var _still := 0.0
@@ -128,6 +133,8 @@ func _restore() -> void:
 	var st: Dictionary = Game.city_state(world.key).get("truck", {})
 	if st.get("own", false):
 		own = true
+		pending_seats = st.get("seats", []).duplicate()
+		parcel = st.get("parcel", "")
 		pickup = st.get("pickup", true)
 		bin.restore(st.get("bin", {}))
 		tools.power = clampf(st.get("power",100),0,100)
@@ -142,7 +149,12 @@ func _restore() -> void:
 
 
 func store() -> void:
-	Game.city_state(world.key)["truck"] = {"pickup":pickup, "bin":bin.snapshot(), "power":tools.power, "blocks":Array(tools.blocks), "route":routes.selected, "own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)}
+	var seats := pending_seats if not pending_seats.is_empty() else riders.map(func(p: Player): return maxi(0, p.seat.index))
+	Game.city_state(world.key)["truck"] = {
+		"parcel": parcel, "seats": seats, "pickup": pickup, "bin": bin.snapshot(),
+		"power": tools.power, "blocks": Array(tools.blocks), "route": routes.selected,
+		"own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)
+	}
 
 
 func put(at: Vector3, turn: float) -> void:
@@ -250,8 +262,9 @@ func charges(at: Vector3) -> bool:
 func offer(p: Player) -> Dictionary:
 	if p.truck:
 		return {"text": "Get out" if absf(speed) < 1.5 and _tip < 0 else "", "priority": 100, "at": position, "run": leave.bind(p)}
-	if own and p.position.distance_to(bay()) < 5 and position.distance_to(bay()) > 60 and riders.is_empty():
-		return {"text": "Tow the truck back here, without its load", "priority": 12, "at": bay(), "run": _tow}
+	if own and _tip < 0 and p.position.distance_to(bay()) < 5 and position.distance_to(bay()) > 60 and riders.is_empty():
+		var confirm := _confirm_seat == p.seat.index and Time.get_ticks_msec() < _confirm_by
+		return {"text": "Confirm tow • Leave cargo behind" if confirm else "Tow truck home", "priority": 12, "at": bay(), "run": request_tow.bind(p)}
 	if gap(p.position) > REACH or p.carry.holding():
 		return {}
 	if not own:
@@ -330,7 +343,21 @@ func beside(p: Player) -> Vector3:
 	return position + Vector3(0, 3.2, 0)      # on its roof there is always room
 
 
+func request_tow(p: Player) -> void:
+	if _tip >= 0 or not riders.is_empty() or p.position.distance_to(bay()) >= 5 or position.distance_to(bay()) <= 60:
+		return
+	if amount > 0 or tools.blocks.count(0) < tools.blocks.size() or not parcel.is_empty():
+		if _confirm_seat != p.seat.index or Time.get_ticks_msec() >= _confirm_by:
+			_confirm_by = Time.get_ticks_msec() + 5000
+			_confirm_seat = p.seat.index
+			p.denied.emit("Tow drops scrap and forfeits blocks and parcel. Press again within 5s.")
+			return
+	_tow()
+
+
 func _tow() -> void:
+	_confirm_by = 0
+	parcel = ""
 	routes._nav = null
 	tools.blocks.fill(0)
 	for m in 5:
@@ -357,7 +384,7 @@ func _carry() -> void:
 # ---- driving --------------------------------------------------------------------------------
 func _physics_process(dt: float) -> void:
 	_was = _now
-	if not world.trash.ready_ or world.player == null:
+	if not world.trash.ready_ or world.player == null or not pending_seats.is_empty():
 		return
 	var driver: Player = null if riders.is_empty() else riders[0]
 	if own:
@@ -542,13 +569,30 @@ func _on_bridge(at: Vector3) -> bool:
 
 
 # ---- the bay ---------------------------------------------------------------------------------
+func can_relay(at: Vector3) -> bool:
+	return own and amount > .5 and _tip < 0 and riders.is_empty() and not routes.travelling() and absf(speed) < .2 and position.distance_to(at) < 14
+
+
+func start_tip(mouth := Vector3.INF) -> void:
+	_relay_mouth = mouth
+	_tip = 0
+	_tipped = 0
+	Sfx.play_at("truck_tip", position, 0)
+
+
 func _wait_to_tip(dt: float) -> void:
 	_still = _still + dt if absf(speed) < .2 else 0.0
 	if _tip < 0:
+		if not parcel.is_empty() and not riders.is_empty() and _still > .5 and position.distance_to(bay()) < BAY_R:
+			var delivered: Array = Game.city_state(world.key).get_or_add("parcels", [])
+			if not delivered.has(parcel):
+				delivered.append(parcel)
+				Game.add_watts(12)
+				Game.toast.emit("Neighborhood parcel delivered • +12 W", "truck")
+			parcel = ""
+			store()
 		if amount > .5 and _still > .5 and Vector2(position.x - bay().x, position.z - bay().z).length() < BAY_R:
-			_tip = 0
-			_tipped = 0
-			Sfx.play_at("truck_tip", position, 0)
+			start_tip()
 		return
 	var was := _tip
 	_tip += dt / TIP_TIME
@@ -587,7 +631,7 @@ func _pour(part: float, dt: float) -> void:
 		while m < 4 and r > out[m]:
 			r -= out[m]
 			m += 1
-		world.toss(_shown.to_global(Vector3(randf_range(-.9, .9), 1.5, 3.1)), world.dropoff.mouth(), m, true, 25.0)
+		world.toss(_shown.to_global(Vector3(randf_range(-.9, .9), 1.5, 3.1)), world.dropoff.mouth() if _relay_mouth == Vector3.INF else _relay_mouth, m, true, 25.0)
 	if randf() < dt * 8:
 		world.fx._fire("dust", _shown.to_global(Vector3(0, 1.2, 3.2)), 1.2)
 
