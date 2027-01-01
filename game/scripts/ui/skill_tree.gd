@@ -684,6 +684,8 @@ func _plan_open() -> void:
 		return
 	show_.dismiss()
 	_planning = true
+	_yard = false
+	_loan = false
 	_held = false
 	_drag = false
 	_confirm = 0
@@ -758,6 +760,10 @@ func _plan_refund() -> void:
 
 
 func _plan_input(dt: float) -> void:
+	# E also confirms a doctrine refund. Leave it available on keyboard.
+	if Game.has_truck_bay() and (seat.just("ui_tab_left") or (seat.pad() and seat.just("ui_tab_right"))):
+		_toggle_yard()
+		return
 	_practice_time += dt
 	var n := Input.get_vector(seat.act("ui_left"), seat.act("ui_right"), seat.act("ui_up"), seat.act("ui_down"))
 	_nav -= dt
@@ -765,10 +771,19 @@ func _plan_input(dt: float) -> void:
 		_nav = 0
 	elif _nav <= 0:
 		_nav = .25
-		if absf(n.x) > absf(n.y):
+		if _yard:
+			_yard_select(wrapi(_lane + int(signf(n.x if absf(n.x) > absf(n.y) else n.y)), 0, 3))
+		elif absf(n.x) > absf(n.y):
 			_plan_move(0, int(signf(n.x)))
 		else:
 			_plan_move(int(signf(n.y)), 0)
+	if _yard:
+		if seat.just("ui_accept"):
+			_yard_focus()
+		elif seat.just("pin"):
+			_wait_for_pin_release = true
+			_toggle_loan()
+		return
 	if seat.just("ui_accept"):
 		_plan_focus()
 	elif seat.just("pin"):
@@ -778,8 +793,18 @@ func _plan_input(dt: float) -> void:
 
 
 func _plan_click(at: Vector2) -> void:
-	if at.y < 130:
+	if _yard_tab().has_point(at):
+		_toggle_yard()
+	elif at.y < 130:
 		_planning = false
+	elif _yard:
+		if at.y < 600:
+			_yard_select(clampi(int(3 * (at.x - 60) / (size.x - 120)), 0, 2))
+		elif at.y > size.y - 100:
+			if at.x < 460:
+				_yard_focus()
+			else:
+				_toggle_loan()
 	elif at.y < 770:
 		_row = int((at.y - 130) / 160)
 		_plan_move(0, -1 if at.x < 120 else 1 if at.x > size.x - 120 else 0)
@@ -794,8 +819,15 @@ func _plan_click(at: Vector2) -> void:
 
 func _plan_draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("11191e"))
-	_txt(Vector2(68, 67), "PLAN THIS TRIP", 36, UiKit.TEXT, 0, _fs)
+	if Game.has_truck_bay():
+		var tab := _yard_tab()
+		draw_rect(tab, Color("244348"))
+		_txt(tab.position + Vector2(18, 38), ("[LB / RB] " if seat.pad() else "[Q] ") + ("Trip goals" if _yard else "Core practice"), 28, UiKit.LIFE, 0, _fb)
+	_txt(Vector2(68, 67), "PRACTICE YARD" if _yard else "PLAN THIS TRIP", 36, UiKit.TEXT, 0, _fs)
 	_txt(Vector2(size.x - 68, 64), "%s W     %s     %s      [%s] Back" % [Game.fmt(Game.watts), Game.cores_text(Game.cores), Game.chips_text(Game.chips), seat.glyph("view")], 27, UiKit.AMBER, 2, _fb)
+	if _yard:
+		_draw_yard()
+		return
 	_txt(Vector2(68, 108), "Up / down to choose a goal     •     Left / right to compare upgrades     •     Normal hits without combos or criticals", 23, UiKit.DIM, 0, _fm)
 	for i in 4:
 		var id := _choice(i)
@@ -845,3 +877,158 @@ func _plan_draw() -> void:
 		_txt(Vector2(480, size.y - 48), "[%s] %s" % [seat.glyph("pin"), "Unpin" if selected == Game.pin else "Pin as goal"], 28, UiKit.AMBER, 0, _fb)
 	if Game.refundable(selected):
 		_txt(Vector2(990, size.y - 48), "[%s] %s" % [seat.glyph("interact"), "Confirm full refund" if _undo else "Undo choice for free"], 28, UiKit.WARN, 0, _fb)
+
+
+# The yard borrows prerequisites in TripPlan's private rank copy. Only the web can buy.
+const LANES := ["d_slam", "f_plow", HUB]
+var _yard := false
+var _lane := 0
+var _loan := false
+var _drills: Array[TripPlan] = []
+
+
+func _yard_tab() -> Rect2:
+	return Rect2(480, 22, 344, 60)
+
+
+func _toggle_yard() -> void:
+	if not Game.has_truck_bay():
+		return
+	_yard = not _yard
+	if _yard:
+		_drills = [TripPlan.new("d_slam"), TripPlan.new("f_plow")]
+		# A later shift can have a fully upgraded plow on a broken truck.
+		if _drills[1].steps.is_empty() and Game.needs_truck("f_plow"):
+			_drills[1].repair = true
+			_drills[1].watts = Truck.PRICE
+			_drills[1].steps.append("Repair truck at Drop-off")
+	_loan = false
+	_undo = false
+	_lane = maxi(0, LANES.find(cur))
+
+
+func _available() -> bool:
+	return not _drills[_lane].steps.is_empty() if _lane < 2 else Game.os < Data.OS_TIERS.size()
+
+
+func _toggle_loan() -> void:
+	if not _available():
+		return
+	_loan = not _loan
+	_practice_time = 0
+	Sfx.play("ui_move", -10)
+
+
+func _yard_select(i: int) -> void:
+	_practice_time = 0
+	_lane = i
+	_loan = false
+	Sfx.play("ui_move", -12)
+
+
+func _yard_focus() -> void:
+	_planning = false
+	_loan = false
+	_focus_node(LANES[_lane])
+	_under = "?"
+
+
+func _next_core() -> String:
+	var world := _shopper.world
+	var done: Array = Game.city_state(world.key).restored
+	var best := -1
+	for z in world.def.zones.size():
+		if not done[z] and (best < 0 or world.trash.zone_progress(z) > world.trash.zone_progress(best)):
+			best = z
+	if best < 0:
+		return "All districts restored   •   Start another shift on the world map"
+	return "Next Core   •   Restore %s   /   %d%% cleaned of %d%% needed" % [world.def.zones[best].name, floori(100 * world.trash.zone_progress(best)), roundi(100 * Data.ZONE_RESTORE)]
+
+
+func _assembly() -> String:
+	var cost := "%d Chips → 1 Core" % Data.CORE_CHIPS
+	if not Game.compound.machines.has("disassembler"):
+		return cost + "   •   Build the Disassembler first"
+	return cost + "   •   " + ("Ready at the Disassembler" if Game.assemble_reason() == "" else "Find %s in electronics" % Game.chips_text(Data.CORE_CHIPS - Game.chips))
+
+
+func _draw_yard() -> void:
+	_txt(Vector2(68, 122), "Choose a lane with the arrows. Borrow the next rank and its requirements for one drill. Nothing is spent.", 27, UiKit.DIM)
+	var width := (size.x - 120) / 3
+	var tier := mini(Game.os + 1, Data.OS_TIERS.size())
+	var os_cost: int = Data.OS_TIERS[Game.os].cores if tier > Game.os else 0
+	for i in 3:
+		var x := 60 + i * width
+		var selected := i == _lane
+		var ink := UiKit.LIFE if selected else UiKit.DIM
+		var box := Rect2(x, 160, width - 16, 420)
+		draw_rect(box, Color("1b3939") if selected else Color("1c272e"))
+		if selected:
+			draw_rect(box, ink, false, 3)
+		x += 32
+		var id: String = LANES[i]
+		var plan := _drills[i] if i < 2 else null
+		var title: String = Data.SKILLS[id][1] if plan else "OS %d" % tier
+		var price := plan.price() if plan else Game.cores_text(os_cost)
+		var installed := plan.steps.is_empty() if plan else tier == Game.os
+		var path := " → ".join(plan.steps) if plan else "Install at the center of the web"
+		var icon := UiKit.skill_icon(id, ink, 96) if plan else UiKit.icon("core", ink, 96)
+		draw_texture_rect(icon, Rect2(x, 194, 72, 72), false)
+		_txt(Vector2(x + 96, 242), title, 39, ink, 0, _fb)
+		_txt(Vector2(x, 323), "Fully installed" if installed else price, 33, UiKit.AMBER, 0, _fb)
+		_txt(Vector2(x, 376), "All ranks owned" if installed else path, 26, UiKit.TEXT, 0, _fm, width - 82)
+		var effect := ["Hold and release to hit a group", "Drive forward through larger debris", "Catch more scrap at every station"][i] as String
+		_txt(Vector2(x, 490), effect, 27, UiKit.TEXT, 0, _fm)
+		var need: int = (plan.cores if plan else os_cost) - Game.cores
+		var balance := "Short " + Game.cores_text(need) if need > 0 else Game.cores_text(-need) + " left"
+		if i < 2 and need <= 0 and -need < os_cost and plan.cores:
+			balance += "   •   OS %d will need %d more" % [tier, os_cost + need]
+		_txt(Vector2(x, 543), balance, 26, UiKit.CORE)
+	var preview := _drills[_lane] if _lane < 2 else null
+	var s := preview.stats if _loan and preview else Game.stat
+	var result := ""
+	var follow := ""
+	match _lane:
+		0:
+			var damage := Player.punch_for(s, _shopper.world.heal, 0)
+			if s.slam > 0:
+				damage *= s.slam_power
+			var hits := ceili(Data.TIER_HP[2] / damage)
+			# A full charge takes .8 s, then .55 s of cooldown.
+			var cycle: float = 1.35 if s.slam > 0 else 1.0 / s.rate
+			var strikes := floori(_practice_time / cycle) % (hits + 1)
+			_drill_meter(maxf(0, 1 - damage * strikes / Data.TIER_HP[2]), "Pile HP")
+			result = "%d full slams per 20 HP pile   •   %.1f m radius" % [hits, s.slam_radius] if s.slam > 0 else "%d normal punches per 20 HP pile" % hits
+			follow = "Dead Weight adds damage. Shockplate widens the circle."
+		1:
+			var limit := 2 + int(s.truck_plow) + Game.rank("f_ram")
+			result = "At 10 m/s forward   •   Break through tier %d" % limit if _loan or not Game.needs_truck("f_plow") else "Truck needs repair before you can drive"
+			if _loan or not Game.needs_truck("f_plow"):
+				for t in range(2, 6):
+					var at := Vector2(size.x - 452 + 90 * (t - 2), 676)
+					draw_rect(Rect2(at, Vector2(76, 40)), Color("264d42") if t <= limit else Color("442d29"))
+					_txt(at + Vector2(38, 29), "T%d" % t, 25, UiKit.LIFE if t <= limit else UiKit.WARN, 1)
+			follow = "Reinforced Ram adds one tier. Hydraulic Crusher works at low speed."
+		2:
+			var test := tier if _loan else Game.os
+			_drill_meter(catches(test) / 100.0, "Capture")
+			result = "Stations catch %d%%   •   Picker Bot rank limit %d" % [catches(test), Data.max_rank("s_pick", test)]
+			follow = "Spend Watts on more pickers or bigger bins. OS installs are permanent."
+	_txt(Vector2(70, 650), "ON LOAN" if _loan else "YOUR BUILD", 29, UiKit.LIFE if _loan else UiKit.DIM, 0, _fs)
+	_txt(Vector2(420, 650), result, 34, UiKit.TEXT, 0, _fb)
+	_txt(Vector2(420, 701), follow, 27, UiKit.DIM)
+	_txt(Vector2(70, 794), _next_core(), 30, UiKit.CORE, 0, _fb)
+	_txt(Vector2(70, 849), _assembly(), 27, UiKit.CHIP)
+	var refund := 100 if Game.bed_rewire else int(Data.RESPEC_REFUND * 100)
+	_txt(Vector2(70, 929), "Rewire resets all skills and returns Cores, Chips and %d%% of Watts. OS stays installed. Only your first doctrine gets a free undo." % refund, 25, UiKit.DIM)
+	_txt(Vector2(70, size.y - 48), "[%s] Open in web" % ("A" if seat.pad() else "Enter"), 28, UiKit.LIFE, 0, _fb)
+	if _available():
+		_txt(Vector2(480, size.y - 48), "[%s] %s" % [seat.glyph("pin"), "Return loan" if _loan else "Try for free"], 28, UiKit.AMBER, 0, _fb)
+
+
+func _drill_meter(fraction: float, label: String) -> void:
+	var bar := Rect2(size.x - 452, 685, 340, 15)
+	_txt(bar.position - Vector2(0, 18), label, 24, UiKit.DIM)
+	draw_rect(bar, Color("26383b"))
+	bar.size.x *= fraction
+	draw_rect(bar, UiKit.LIFE)
