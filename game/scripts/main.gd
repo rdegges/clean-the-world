@@ -249,6 +249,8 @@ func start(city: String, shift := 1, fresh := false) -> void:
 	state = "play"
 	for i in players.size():
 		_huds()[i].bind(world, players[i])
+	if world is MetroWorld:
+		await resume_shift()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.set_mood(world.heal)
 	Sfx.music_city(city)
@@ -272,6 +274,37 @@ func start(city: String, shift := 1, fresh := false) -> void:
 		card.call()
 	if _pad_gone:
 		_open_screen("pause")
+
+
+## Restore riders only once the real seats exist, never on the title screen.
+func resume_shift() -> void:
+	var t := world.truck
+	var seats := t.pending_seats
+	if players.size() == 1 and not seats.is_empty():
+		seats = [0]
+	var at := Vector3.INF
+	if t.own and not seats.is_empty():
+		at = t.position
+	else:
+		for post: DistrictOutpost in world.outposts.values():
+			if post.is_start() and post.complete():
+				at = post.position
+	if at == Vector3.INF:
+		return
+	_busy = true
+	for i in players.size():
+		players[i].input_locked = true
+		players[i].spawn_at(at + Vector3.RIGHT * (i * 1.8 - .9), 0)
+	await world.arrive(player, player.position)
+	for i in players.size():
+		players[i].input_locked = false
+		if not seats.is_empty():
+			players[i].spawn_at(t.beside(players[i]), t.yaw)
+	t.pending_seats = []
+	for slot in seats:
+		if t.own and int(slot) in range(players.size()) and not players[int(slot)].truck:
+			t.enter(players[int(slot)])
+	_busy = false
 
 
 func _resume() -> void:

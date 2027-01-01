@@ -201,6 +201,18 @@ func _step(k: String, v: String) -> void:
 	var w: CityWorld = main.world
 	var p: Player = main.player
 	match k:
+		"outpost":
+			var z := int(v.get_slice(",", 0))
+			var point := (w as MetroWorld).outpost_point(z)
+			var at := Vector3(point.x, w.height_at(point.x, point.y), point.y)
+			print("WHERE outpost ", at)
+			p.spawn_at(at + Vector3.BACK * float(v.get_slice(",", 1)), 0)
+			await w.arrive(p, p.position)
+			if v.get_slice(",", 2) == "build":
+				(w as MetroWorld).open_outpost(z)
+			if v.get_slice(",", 2) == "clear":
+				for i in w.trash.near(at, 6):
+					w.trash.damage(i, 1e9, at, p)
 		"neighborhood":  # clear a local job and use it, for screenshots
 			var site: NeighborhoodJob = w.get(v)
 			for i in w.trash.near(site.position, 12):

@@ -98,7 +98,10 @@ func places() -> Array[Vector3]:
 		out.append(w.pipe.position)
 	if w.siding and w.siding.job.on and _unloading:
 		out.append(w.siding.position)
-	if Game.stat.relay > 0 and (w.pads_unload or not _unloading):
+	for post: DistrictOutpost in w.outposts.values():
+		if (post.accepts() if _unloading else post.charges()):
+			out.append(post.position)
+	if Game.stat.relay > 0 and w.outposts.is_empty() and (w.pads_unload or not _unloading):
 		out.append_array(w.pads)
 	return out
 
