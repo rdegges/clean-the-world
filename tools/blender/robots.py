@@ -836,38 +836,18 @@ def x_antenna(t):
 
 
 def x_garden(t):
-    """Biosphere: a window box on the back of the hopper, first moss, then flowers, then a sapling."""
+    """Sealed seed bank on the outside of the hopper."""
     def make():
         m = Model(f"x_garden_{t}")
-        L, W = (.30, .52, .27), rgb("#8a6a48")
-        m.box((.46, .15, .13), (0, -.085, 0), mat="wood", color=W, bevel=.012)
-        for x in (-1, 1):
-            m.box((.03, .165, .15), (x * .17, -.085, 0), mat="steel", color=GUN)
-        m.box((.43, .12, .03), (0, -.085, .06), mat="dirt", color=(.5, .4, .3))
-        g = m.rng
-        for i in range(10 + 5 * t):
-            m.ball((g.uniform(.03, .055), g.uniform(.03, .05), g.uniform(.018, .04)), (g.uniform(-.21, .21), -.085 + g.uniform(-.055, .055), .075),
-                   mat="grass", color=(L[0] * g.uniform(.8, 1.3), L[1] * g.uniform(.8, 1.2), L[2]), sub=1, dent=.01, dent_scale=20)
-        for i in range(2 + t * 2):   # trailing moss
-            x = g.uniform(-.21, .21)
-            h = g.uniform(.08, .12 + .05 * t)
-            m.tube([(x, -.15, .07), (x + .01, -.18, .03), (x + g.uniform(-.03, .03), -.175, -h)], [.020, .024, .006], "grass", (L[0] * g.uniform(.8, 1.2), L[1], L[2]), 5)
-        if t >= 2:
-            for i in range(9):
-                x, y, h = -.20 + i * .05, -.085 + g.uniform(-.045, .045), g.uniform(.09, .17)
-                c = [(.95, .80, .25), (.95, .95, .92), (.85, .35, .45), (.60, .45, .85)][i % 4]
-                m.cyl(.005, h, (x, y, .07 + h / 2), mat="grass", color=L, seg=4)
-                for a in range(5):
-                    m.ball((.028, .017, .012), (x + math.cos(a * TAU / 5) * .026, y + math.sin(a * TAU / 5) * .026, .075 + h), (0, 0, a * 72), mat="plastic", color=c, sub=1)
-                m.ball(.016, (x, y, .080 + h), mat="plastic", color=(.9, .65, .15), sub=1)
-        if t >= 3:
-            m.tube([(.10, -.085, .06), (.115, -.09, .20), (.09, -.08, .36), (.11, -.085, .50)], [.018, .015, .011, .006], "wood", (.50, .36, .25), 6)
-            for i in range(16):
-                a, z = i * 2.4, .30 + i * .022
-                r = .15 * (1 - abs(i - 6) / 13)
-                p = Vector((.10 + math.cos(a) * r, -.085 + math.sin(a) * r, z))
-                m.ball((.062, .055, .042), p, (g.uniform(-30, 30), g.uniform(-30, 30), 0), mat="grass", color=(.36 * g.uniform(.8, 1.2), .60 * g.uniform(.85, 1.15), .24), sub=1, dent=.012, dent_scale=16)
-        m.export_opts = dict(ground=False, ao_dist=.12)
+        m.box((.46,.12,.17),(0,-.075,0),color=rgb("#465340"),bevel=.022)
+        m.box((.39,.03,.115),(0,-.14,0),color=DARK,bevel=.008)
+        for i in range(t):
+            x = (i-(t-1)*.5)*.11
+            m.cyl(.037,.083,(x,-.166,0),mat="plastic",color=AMBER,gloss=.9,emit=.22,seg=12)
+            for z in (-.045,.045):
+                m.cyl(.04,.015,(x,-.166,z),color=GUN,seg=10)
+        m.box((.08,.05,.052),(0,-.143,.081),color=OCHRE,bevel=.008)
+        m.export_opts = dict(ground=False)
         return m
     return make
 
@@ -941,28 +921,6 @@ def x_over():
     m.torus(.070, .026, (0, 0, .29), mat="steel", color=TUNGSTEN, seg=18, tseg=8)
     m.ball(.038, (0, 0, .31), mat="plastic", color=(.5, .85, 1), sub=2, emit=.9)
     m.export_opts = dict(ground=False, ao_dist=.12)
-    return m
-
-
-def bot_picker():
-    """Knee-high scavenger that gathers loose scrap: six wheels, a scoop and a little bin."""
-    m = Model("picker")
-    G = rgb("#5f7d6a")
-    m.box((.44, .62, .20), (0, 0, .30), color=G, bevel=.04, seg=2)
-    m.box((.40, .34, .24), (0, -.10, .50), mat="steel", color=GUN, bevel=.02, taper=(1.15, 1.15))
-    m.box((.36, .30, .02), (0, -.10, .60), mat="rust", color=(.5, .5, .5))
-    m.box((.24, .16, .13), (0, .24, .46), color=DARK, bevel=.03)
-    m.cyl(.045, .05, (0, .33, .47), axis="y", mat="plastic", color=AMBER, seg=14, emit=.8)
-    for s in (-1, 1):
-        m.tube([(s * .15, .10, .52), (s * .16, .06, .72)], .006, "steel", GUN, 5, False)
-        for y in (-.24, 0, .24):
-            m.torus(.09, .045, (s * .27, y, .135), (0, 90, 0), color=(.9, .9, .9), seg=14, tseg=6)
-            m.cyl(.06, .07, (s * .27, y, .135), axis="x", mat="steel", color=GUN, seg=10)
-    m.part("Arm", (0, .30, .26), "Body")
-    for s in (-1, 1):
-        m.beam((s * .17, .26, .26), (s * .19, .48, .12), .035, color=DARK)
-    m.prism([(-.02, 0), (.16, 0), (.18, .03), (.02, .05), (0, .16), (-.03, .16)], .46, (0, .46, .04), (90, 0, 90), mat="steel", color=GUN)
-    m.export_opts = dict(ao_dist=.3)
     return m
 
 
@@ -1066,80 +1024,69 @@ def claw_arm(m, name, base, elbow, tip, q, col):
                 m.tube([(.03 * q, 0, 0), (.095 * q, 0, .06 * q), (.02 * q, 0, .15 * q)], [.016 * q, .016 * q, .006 * q], "steel", TUNGSTEN, 5)
 
 
+def picker_cargo():
+    m = Model("picker_cargo")
+    load_(m, .22, .22, .34, 32)
+    m.part("Gauge")
+    for i in range(4):
+        m.box((.039,.012,.037),(.052*i,0,0),color=AMBER,emit=.85,bevel=.003)
+    m.export_opts = dict(ground=False)
+    return m
+
+
+def picker_dims(t):
+    # Body scale, axle height and bin height. Fittings use the same mounting surfaces.
+    return [1, 1.18, 1.4, 1.7][t], [.11, .115, .12, .125][t], .34 + .045 * t
+
+
 def picker_n(t):
     m = Model(f"picker_{t}")
-    G, Gd = rgb("#5f7d6a"), rgb("#48604f")
-    q = [1, 1.18, 1.40, 1.70][t]
-    wr = [0, .125, .145, .215][t]                      # wheel radius
-    L, W = .64 * q, .46 * q
-    zc = wr + .15 * q
-    m.box((W, L, .19 * q), (0, 0, zc), color=G, bevel=.04, seg=2)
-    m.box((W * .8, L * 1.02, .07 * q), (0, 0, zc - .11 * q), color=DARK, bevel=.02)
-    # bin
-    bh, bz = [0, .30, .36, .46][t] * q * .9, zc + .09 * q
-    with m.push((0, -.10 * q, bz)):
-        X, Y = W * .50, .20 * q
-        for s in (-1, 1):
-            m.box((.022, Y * 2, bh), (s * X, 0, bh / 2), (0, s * 7, 0), mat="steel" if t < 3 else "paint", color=GUN if t < 3 else G, bevel=.006)
-            m.box((X * 2, .022, bh), (0, s * Y, bh / 2), (-s * 7, 0, 0), mat="steel" if t < 3 else "paint", color=GUN if t < 3 else G, bevel=.006)
-            m.box((X * 2 + .09, .035, .035), (0, s * (Y + .02 + bh * .06), bh), color=YELLOW if t > 1 else DARK, bevel=.008)
-            m.box((.035, Y * 2 + .09, .035), (s * (X + .02 + bh * .06), 0, bh), color=YELLOW if t > 1 else DARK, bevel=.008)
-            for y in (-.5, .5):
-                m.box((.03, .035, bh), (s * (X + .015), y * Y * 1.2, bh / 2), (0, s * 7, 0), color=DARK)
-        for i in range(12 + 5 * t):
-            mt, c = m.rng.choice(SCRAP)
-            m.box([m.rng.uniform(.06, .13) * q for _ in range(3)], (m.rng.uniform(-.7, .7) * X, m.rng.uniform(-.7, .7) * Y, bh * (.35 + .45 * i / (12 + 5 * t))),
-                  [m.rng.uniform(0, 360) for _ in range(3)], mt, c, .008)
-        with m.push((0, -Y - .06, bh * .30), (0, 0, 180)):
-            hazard(m, X * 1.5, .06, (0, 0, 0), n=6)
-    # wheels
-    ys = {1: (-.38, 0, .38), 2: (-.42, -.14, .14, .42), 3: (-.36, .06, .44)}[t]
-    for s in (-1, 1):
-        for y in ys:
-            c = (s * (W / 2 + wr * .42), y * L, wr)
-            m.torus(wr * .68, wr * .33, c, (0, 90, 0), color=(.9, .9, .9), seg=18, tseg=8, squash=1.25)
-            m.cyl(wr * .45, wr * .62, c, axis="x", mat="steel", color=GUN if t < 3 else YELLOW, seg=12, bevel=.01)
-            if t == 3:
-                for a in range(10):
-                    m.box((wr * .80, wr * .16, wr * .12), (c[0], c[1] + math.cos(R(a * 36)) * wr * .98, c[2] + math.sin(R(a * 36)) * wr * .98), (a * 36 + 90, 0, 0), mat="rubber", color=(.8, .8, .8))
-        if t >= 2:   # fenders
-            fx = s * (W / 2 + wr * .42)
-            m.box((wr * .95, L * 1.08, .035), (fx, 0, wr * 2.12), color=G, bevel=.012)
-            for y in (-1, 1):
-                m.box((wr * .95, .035, wr * .7), (fx, y * L * .60, wr * 1.80), (y * -38, 0, 0), color=Gd, bevel=.012)
-    # head
-    hy, hz = L * .40, zc + .19 * q
-    m.box((.27 * q, .18 * q, .16 * q), (0, hy, hz), color=DARK if t < 2 else G, bevel=.03, seg=2)
-    m.box((.29 * q, .10 * q, .025 * q), (0, hy + .06 * q, hz + .085 * q), (-10, 0, 0), color=DARK, bevel=.006)
-    lamp(m, .052 * q, (0, hy + .09 * q, hz))
-    for s in (-1, 1):
-        m.tube([(s * .10 * q, hy - .06 * q, hz + .06 * q), (s * .14 * q, hy - .10 * q, hz + .32 * q)], .007, "steel", GUN, 5, False)
-        m.ball(.014, (s * .14 * q, hy - .10 * q, hz + .32 * q), mat="plastic", color=(1, .3, .1), sub=1, emit=.7)
-        if t >= 2:
-            m.box((.06, .05, .05), (s * .19 * q, hy + .09 * q, hz + .02), color=DARK, bevel=.01)
-            m.box((.045, .01, .035), (s * .19 * q, hy + .09 * q + .027, hz + .02), mat="plastic", color=(1, .85, .55), emit=.75)
-    if t == 3:   # beacon bar and exhausts over the cab
-        m.box((.42 * q, .05, .05), (0, hy - .05, hz + .17 * q), color=DARK, bevel=.012)
-        for i in range(4):
-            m.box((.075 * q, .012, .034), ((i - 1.5) * .10 * q, hy - .022, hz + .17 * q), mat="plastic", color=(1, .85, .55), emit=.7)
-        for s in (-1, 1):
-            m.box((.03, .04, .12 * q), (s * .12 * q, hy - .05, hz + .11 * q), color=DARK)
-            stack(m, .035, [(s * W * .56, L * .20, zc + .05), (s * W * .60, L * .20, zc + .30 * q), (s * W * .62, L * .16, zc + .62 * q)])
-    # scoop
-    m.part("Arm", (0, L * .48, zc - .04 * q), "Body")
-    sw = [0, .56, .66, 1.04][t] * q * .92
-    for s in (-1, 1):
-        m.beam((s * W * .38, L * .42, zc - .04 * q), (s * sw * .40, L * .5 + .26 * q, .13 * q), .045 * q, color=DARK)
-    m.prism([(-.02, 0), (.17, 0), (.19, .03), (.02, .055), (0, .19), (-.035, .19)], sw, (0, L * .5 + .24 * q, .035), (90, 0, 90), mat="steel", color=GUN)
-    for s in (-1, 1):
-        m.prism([(-.03, 0), (.17, 0), (0, .19), (-.035, .19)], .02, (s * sw / 2, L * .5 + .24 * q, .035), (90, 0, 90), color=YELLOW)
-    if t >= 2:
-        for i in range(5 + 2 * (t - 2)):
-            n = 5 + 2 * (t - 2)
-            m.box((.035 * q, .14, .026), ((i / (n - 1) - .5) * sw * .9, L * .5 + .24 * q + .165, .054), mat="steel", color=TUNGSTEN)
-        for s, S in ((-1, "L"), (1, "R")):
-            claw_arm(m, "Claw" + S, (s * W * .52, L * .30, zc + .10 * q), (s * W * (.86 + .1 * (t - 2)), L * .52, zc + (.34 + .1 * (t - 2)) * q), (s * W * .62, L * .52 + .26 * q, zc + .10 * q), q * (1 + .2 * (t - 2)), G)
-    m.export_opts = dict(ao_floor=.36, ao_dist=.3)
+    q, r, h = picker_dims(t)
+    green = rgb("#5f7d60")
+    z = r + .21
+    with m.push(scale=q):
+        m.box((.51, .72, .22), (0, 0, z - .11), color=green, bevel=.035)
+        for side in (-1, 1):
+            m.box((.16, .74, .03), (side * .31, 0, r * 2 + .02), color=green, bevel=.009)
+            for y in (-.25, 0, .25):
+                c = (side * .313, y, r)
+                m.cyl(r, .123, c, axis="x", mat="rubber", color=(.8,)*3, bevel=.012, seg=16)
+                m.cyl(r*.63, .13, c, axis="x", color=GUN, bevel=.006, seg=12)
+                m.cyl(r*.29, .14, c, axis="x", color=OCHRE, seg=6)
+        # Empty through the lip, even with the full set of collars.
+        for side in (-1, 1):
+            for a, b, w, l in [(side*.253, -.1, .024, .5), (0, -.1 + side*.24, .51, .024)]:
+                m.box((w, l, h), (a, b, z+h/2), color=green, bevel=.008)
+                m.box((w+.025, l+.025, .032), (a, b, z+h), color=YELLOW, bevel=.006)
+        m.box((.22,.09,.135), (0,.19,z+.104), color=DARK, bevel=.018)
+        lamp(m,.05,(0,.245,z+.105))
+        m.box((.32,.09,.10), (0,.358,z-.061), color=green, bevel=.014)
+        with m.push((0,.285,z+.006), (-19,0,0)):
+            m.box((.31,.20,.045), color=DARK, bevel=.012)
+    for side, name in [(-1,"L"), (1,"R")]:
+        # Neutral pose for the workshop and truck crews. Pivots in model space.
+        base = Vector((side*.31,.10,z+.195))*q
+        elbow = base + Vector((side*.052,.305,-.10))*q
+        wrist = elbow + Vector((-.105*side,.152,-.256))*q
+        thick = [.043,.065,.094,.122][t]*q
+        for part, parent, a, b in [("Lift","Body",base,elbow), ("Reach","Lift"+name,elbow,wrist)]:
+            m.part(part+name, a, parent)
+            m.beam(a,b,thick,thick,mat="paint",color=YELLOW if t>=2 else green,bevel=.007)
+            m.cyl(thick*.79,thick*1.32,a,axis="x",color=DARK,seg=12)
+            m.cyl(thick*.48,thick*1.46,a,axis="x",color=GUN,seg=8)
+            if t >= 1:
+                for x in ([-.026,.026] if t==3 else [0]):
+                    off = Vector((x*q,thick*.49,thick*.53))
+                    m.beam(a.lerp(b,.14)+off,a.lerp(b,.87)+off,.018*q,color=(.94,)*3)
+                    m.beam(a.lerp(b,.14)+off,a.lerp(b,.48)+off,.032*q,color=DARK)
+        m.part("Claw"+name,wrist,"Reach"+name)
+        with m.push(wrist,scale=q*(.75+t*.14)):
+            m.cyl(.042,.088,axis="x",color=GUN,seg=12)
+            for sign in (-1,1):
+                finger = [(0,sign*.02,0),(0,sign*.074,-.071),(0,sign*.055,-.126),(0,sign*.028,-.15)]
+                for a,b in zip(finger,finger[1:]):
+                    m.beam(a,b,.026+t*.009,.022+t*.006,color=GUN,bevel=.004)
+    m.export_opts = dict(ao_floor=.50, ao_dist=.18, ground=False)
     return m
 
 
@@ -1744,7 +1691,7 @@ def scrap(kind):
 REG = dict({f"bale_{k}": bale(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"bundle_{n}": bundle(n) for n in range(3)}, **{f"scrap_{k}": scrap(k) for k in ("organics", "polymers", "metals", "glass", "circuits")}, **{f"hod_{k}_{t}": module(k, t) for k in ("body", "arms", "hopper") for t in range(5)},
            **{f"x_antenna_{t}": x_antenna(t) for t in (1, 2)}, **{f"x_garden_{t}": x_garden(t) for t in (1, 2, 3)},
            x_sledge=x_sledge, x_flurry=x_flurry, x_jug=x_jug, x_cour=x_cour, x_smelt=x_smelt, x_over=x_over,
-           picker_0=bot_picker, breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,
+           picker_cargo=picker_cargo, picker_0=lambda: picker_n(0), breaker_0=bot_breaker, hauler_0=bot_hauler, sower_0=bot_sower,
            **{f"{k}_{t}": (lambda f=f, t=t: f(t)) for k, f in (("picker", picker_n), ("breaker", breaker_n), ("hauler", hauler_n), ("sower", sower_n)) for t in (1, 2, 3)}, reclaimer=reclaimer, charge_post=charge_post, unload_plate=unload_plate, hearth_plate=hearth_plate, dropoff=dropoff, time_capsule=time_capsule)
 if __name__ == "__main__":
     main(REG, "game/assets/models/robots")

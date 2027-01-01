@@ -125,7 +125,7 @@ const SKILL_ICON := {
 	"f_convoy": "bot",
 	"f_artillery": "reach",
 	"f_bed": "truck", "f_motor": "rate", "f_scoop": "hopper", "f_plow": "wreck",
-	"s_pick": "bot", "s_bin": "hopper", "s_speed": "rate", "s_break": "drill", "s_power": "drill", "s_haul": "drone", "s_sow": "sprout", "s_brain": "brain", "s_away": "moon",
+	"s_solar": "solar", "s_pick": "bot", "s_bin": "hopper", "s_speed": "rate", "s_break": "drill", "s_power": "drill", "s_haul": "drone", "s_sow": "sprout", "s_brain": "brain", "s_away": "moon",
 	"b_soil": "sprout", "b_photo": "solar", "b_root": "root", "b_rain": "rain", "b_pollen": "bee", "b_canopy": "tree", "b_species": "bird", "b_mem": "heart"}
 
 

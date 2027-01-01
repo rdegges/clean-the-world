@@ -221,7 +221,9 @@ func collect_stop(job: Dictionary, site: Crane, dt: float) -> void:
 		bot.show()
 		var offset := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 3) * 6
 		bot.position = model.position.lerp(at + offset, reach)
-		bot.position.y = world.trash.floor_height(bot.position.x, bot.position.z) + .2
+		var toward: Vector3 = (at + offset - model.position) * (1 if job.wait < 3 else -1)
+		bot.rotation.y = atan2(-toward.x, -toward.z)
+		bot.position.y = world.trash.floor_height(bot.position.x, bot.position.z)
 	if job.wait >= 2 and job.wait - dt < 2:
 		truck.tools.break_near(at, 8, 2, 6)
 	if job.wait >= 3 and job.wait - dt < 3:
