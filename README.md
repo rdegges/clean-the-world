@@ -80,6 +80,10 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 ![The upgrade web and the trip planner](docs/img/trip-planner.jpg)
 
+**Core practice.** In Portland, open Plan this trip and press Q or either bumper. Choose Ground Slam, Plow or the next OS with the arrows. Press P or Y to borrow the upgrade and its missing ranks in a simulated drill. Press again to return it. The planner shows what you would spend and which district is closest to earning another Core. Enter or A takes you to the upgrade web.
+
+![Ground Slam on loan in the practice yard](docs/img/core-practice.jpg)
+
 **The OS** of HOD-7 lies in the middle of the upgrade web. A newer one lets the sorting line catch more scrap, and allows more ranks for your helper robots. You keep it when you rewire.
 
 | OS | Price | Stations catch | Ranks of robot upgrades | Picker Bots |

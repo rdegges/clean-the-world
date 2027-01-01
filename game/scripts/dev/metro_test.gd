@@ -1125,6 +1125,43 @@ func _trip_test(w: MetroWorld) -> void:
 	tree.open(main.player.seat, main.player)
 	tree.cur = "c_carry"
 	tree._plan_open()
+	tree._plan_click(tree._yard_tab().get_center())
+	_check("yard includes every missing rank", tree._yard and tree._drills[0].ranks.d_pow == 5 and tree._drills[1].ranks.f_motor == 2 and tree._drills[1].repair)
+	_check("forecast shows a district and keeps assembly gated", "Restore " in tree._next_core() and "Build the Disassembler" in tree._assembly())
+	var trial := Vector2(540, tree.size.y - 50)
+	tree._plan_click(trial)
+	_check("loan can be tried without funds", tree._loan and Game.skills.is_empty() and Game.watts == Truck.PRICE)
+	tree._plan_click(trial)
+	_check("loan can be returned", not tree._loan)
+	tree._plan_click(Vector2(tree.size.x * .5, 250))
+	tree._plan_click(trial)
+	tree._plan_click(Vector2(tree.size.x * .85, 250))
+	_check("changing lanes returns the plow", tree._lane == 2 and not tree._loan and not w.truck.own)
+	tree._plan_click(trial)
+	tree._plan_click(Vector2(90, tree.size.y - 50))
+	_check("opening OS hub leaves build intact", tree.cur == SkillTree.HUB and not tree._planning and not tree._loan and Game.os == 1 and Game.cores == 0 and Game.pin == "" and Game.skills.is_empty())
+	Game.skills = {"f_plow": 2, "d_slam": 1}
+	Game.os = Data.OS_TIERS.size()
+	Game.recompute()
+	tree._plan_open()
+	tree._toggle_yard()
+	tree._toggle_loan()
+	_check("latest OS cannot be borrowed again", not tree._loan and tree._lane == 2)
+	tree._yard_select(0)
+	tree._toggle_loan()
+	_check("installed slam cannot be borrowed again", not tree._loan)
+	tree._yard_select(1)
+	_check("broken truck still needs repair with max plow", tree._available() and tree._drills[1].watts == Truck.PRICE and tree._drills[1].repair)
+	Game.compound.machines["disassembler"] = 1
+	Game.chips = Data.CORE_CHIPS
+	_check("assembly forecast opens with the machine and chips", "Ready" in tree._assembly())
+	Game.compound.machines.erase("disassembler")
+	Game.chips = 0
+	Game.os = 1
+	Game.skills.clear()
+	Game.recompute()
+	tree.cur = "c_carry"
+	tree._plan_open()
 	tree._plan_pin()
 	_check("pin from planner without spending", Game.pin == "c_carry" and Game.watts == Truck.PRICE and Game.skills.is_empty())
 	tree._plan_focus()

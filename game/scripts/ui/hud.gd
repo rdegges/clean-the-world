@@ -154,6 +154,8 @@ func _on_zone(key: String, z: int) -> void:
 		Sfx.play("city_restored" if full else "district_restored", -2)
 		Sfx.duck(Sfx.DUCK_MOST)
 	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE", zn.memory if Game.shift == 1 else "", UiKit.LIFE)      # a memory is found only once
+	if Game.has_truck_bay() and Game.total_restored() == 1:
+		card("FIRST CORE", "Slam, Plow or save 2 for OS 2?", "Free trials in Upgrades → Plan this trip → Core practice", UiKit.CORE)
 	if full and Game.shift > 1:
 		card(Game.city_title(), "SHIFT DONE     +2 CORES", "The same bench, the same river. You sit down for a minute before you look at the world map.", UiKit.LIFE)
 	elif full:
