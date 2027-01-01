@@ -24,6 +24,7 @@ var item := -1:
 			_trail.hide()
 var _t := 0.0
 var _from := Transform3D()
+var _clear := Transform3D()
 var grip := 0.0                 ## 1 = narrow: the fists close on its sides. 0 = wide: it lies on top of them
 var _now := false               ## throw was pressed while the item was still on its way up
 var _gone := -1                ## the item thrown last
@@ -79,6 +80,7 @@ func lift(i: int) -> void:
 	_t = 0
 	_now = false
 	_from = tf.bodies._at(i)
+	_clear = _from
 	var half := tf.box_half(i)
 	grip = 1.0 - smoothstep(.32, .5, maxf(half.x, half.z))
 	Sfx.play("haul_grab", -4, 1.1)
@@ -127,7 +129,7 @@ func _process(dt: float) -> void:
 	var goal := overhead(tf.box_half(item))
 	var k := lifted()
 	var x := Transform3D(Basis(_from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k)), _from.origin.lerp(goal.origin, k))
-	tf.place(item, x)
+	tf.place(item, _safe_pose(item, x))
 	tf._push(item)
 	if _now and _t >= LIFT:
 		_throw()
@@ -146,17 +148,25 @@ func overhead(half: Vector3) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, rig.body_yaw + turn), hands + Vector3(0, lerpf(half.y + .10 * rig.size, half.y * .35, grip), 0))
 
 
-## Hands reach through walls, in first person far. Bring the item back to this side before its body is solid again.
-func _release_pose(i: int) -> Transform3D:
+## Test the entire load, including the corners when the hands turn.
+func _safe_pose(i: int, x: Transform3D) -> Transform3D:
 	var tf := player.world.trash
-	var x := tf.bodies._at(i)
-	var chest := player.chest()
-	var room := maxf(tf.rad[i], .3)
-	var to := x.origin - chest
-	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, x.origin + to.normalized() * room, 1))
-	if hit:
-		x.origin = chest + to.normalized() * maxf(0, chest.distance_to(hit.position) - room)
-	return x
+	var space := player.get_world_3d().direct_space_state
+	_sweep.shape_rid = tf.bodies._shape(i)
+	_sweep.collision_mask = TrashBodies.SOLID
+	_sweep.transform = Transform3D(x.basis, _clear.origin)
+	_sweep.motion = x.origin - _clear.origin
+	if _sweep.motion.length_squared() > .000001:
+		x.origin = _clear.origin + _sweep.motion * space.cast_motion(_sweep)[0]
+	_sweep.motion = Vector3.ZERO
+	_sweep.transform = x
+	if space.intersect_shape(_sweep, 1).is_empty():
+		_clear = x
+	return _clear
+
+
+func _release_pose(i: int) -> Transform3D:
+	return _safe_pose(i, player.world.trash.bodies._at(i))
 
 
 func _make_trail() -> void:

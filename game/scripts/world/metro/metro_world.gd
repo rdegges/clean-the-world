@@ -205,7 +205,7 @@ func _take_along(p: Player) -> void:
 		q.truck.leave(q)
 	var at := p.position + Vector3(1.3, 0, 0).rotated(Vector3.UP, p.cam.yaw)
 	fx.ring(q.position, 2.5, .6, Color(.4, .8, 1, .8))
-	q.spawn_at(Vector3(at.x, trash.floor_height(at.x, at.z), at.z), p.cam.yaw)
+	q.spawn_at(at, p.cam.yaw)
 
 
 ## A slab beside the Drop-off machine for the truck.

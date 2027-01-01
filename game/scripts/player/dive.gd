@@ -72,7 +72,7 @@ func steer(hv: Vector3, dt: float) -> Vector3:
 			var time := maxf(dt, (p.position.y - p.ground_y) / maxf(1.0, -p._vy))
 			# The face of a pile is no floor: come down at its foot instead of on top of it.
 			var ahead := p.position + flat * (p._shape.radius + .4)
-			if p.world.trash.floor_height(ahead.x, ahead.z) > p.position.y + .8:
+			if p.world.trash.support(ahead) > p.position.y + .8:
 				return Vector3.ZERO
 			return flat * clampf((far - FIST * p.rig.size) / time, 0, LUNGE)
 		REST:

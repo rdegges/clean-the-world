@@ -120,6 +120,4 @@ func spread(bot: BotManager.Bot, others: Array[BotManager.Bot], around: Vector3,
 	if push == 0:
 		return
 	var to := bot.position + side * clampf(push * 3.0, -1.6, 1.6) * dt
-	if not bot.world.is_water(to.x, to.z):
-		bot.position.x = to.x
-		bot.position.z = to.z
+	bot.shift(to - bot.position)

@@ -36,7 +36,7 @@ func _quiet() -> bool:
 		for z in [-24, 0, 24]:
 			if not t.blocks.has(CityStream.patch_key(p.x + x, p.z + z)):
 				return false
-	return t.stream.settled() and t.stream._sinking.is_empty() and t.bodies.awake() == 0 and t.blocks.values().all(func(b): return b.state == 3)
+	return t.stream.settled() and t.blasts.burning.is_empty() and t.stream._sinking.is_empty() and t.bodies.awake() == 0 and t.blocks.values().all(func(b): return b.state == 3)
 
 
 func _go(x: float, z: float) -> void:
@@ -57,6 +57,149 @@ func _facts() -> Array:
 		var s: CityStream.State = t.stream.states[c]
 		gone[c] = [s.clean, s.gone.duplicate(true), s.moved.duplicate(true)]
 	return [gone, Array(t.zone_mass).slice(0, -1).map(func(m): return snappedf(m, .01)), Array(t.zone_left), t.alive_total, (main.world as MetroWorld)._open.duplicate()]
+
+
+## Exercise the full controller, including planning and thrusters.
+func _rally_routes(w: MetroWorld) -> void:
+	var manager := w.bots
+	var start: Vector3 = main.player.position
+	for direction: Vector3 in [Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
+		var goal := start + direction * 45
+		goal.y = w.trash.support(goal)
+		# East runs into the river. Call from the last dry patch.
+		while w.trash.wet(goal) and goal.distance_to(start) > 5:
+			goal -= direction
+			goal.y = w.trash.support(goal)
+		manager._add("picker", 0)
+		var bot: BotManager.Bot = manager.bots[-1]
+		bot.position = start
+		w.rally.at = goal
+		w.rally.left = Rally.TIME
+		bot.answer(0)
+		manager._asked = true
+		var airborne := 0
+		var steps := 0
+		for frame in 1200:
+			manager._finder.finish()
+			manager._lead()
+			bot._physics_process(1.0 / 60)
+			steps += 1
+			airborne += int(bot.position.y > w.trash.support(bot.position) + .5)
+			if bot._rush == 0:
+				break
+		_check("rally toward %s after %d steps, %d airborne at %s" % [direction, steps, airborne, bot.position], w.rally.reached(bot.position) and airborne < steps * .5)
+		manager._finder.finish()
+		manager._lead()
+		manager.bots.erase(bot)
+		bot.free()
+		w.rally.left = 0
+
+
+func _contacts(w: MetroWorld) -> void:
+	var t := w.trash
+	var bot := BotManager.Bot.new()
+	bot.world = w
+	bot.position = Vector3(820, 4.0535, 1659)
+	bot.kind = "picker"
+	for frame in 60:
+		bot._ground(1.0 / 60)
+	var lean := rad_to_deg(bot.basis.y.angle_to(Vector3.UP))
+	_check("collector stays upright at the ledge (%.2f degrees)" % lean, lean <= 25.01)
+	_check("recovery cannot jump onto the cliff", bot.position.y < 5)
+	var travel := Travel.new()
+	var cliff := Vector3(820, t.floor_height(820, 1659), 1659)
+	var end := travel.move(t, cliff, Vector3.LEFT, .4, Travel.STEP, 1, true)
+	_check("the picker rejects the cliff before climbing it", end.x > 819.6)
+	bot._retry = 10
+	var peak := bot.position.y
+	for tick in 240:
+		bot._ground(1.0 / 60)
+		bot._drive(cliff + Vector3.LEFT * 6, 1.45, 1.0 / 60)
+		peak = maxf(peak, bot.position.y)
+	_check("ordinary work never fires jets at the cliff", peak < 5 and bot._boost == 0)
+	var shore := Vector3(834, 1.87, 1595)
+	var walked := 0.0
+	for n in 8:
+		var dest := travel.move(t, shore, Vector3.RIGHT.rotated(Vector3.UP, n * PI / 4), .45, .55, 1.9)
+		walked = maxf(walked, shore.distance_to(dest))
+	_check("the player can leave shallow water", walked > .5)
+	bot.position = Vector3(792, 0, 1648)
+	bot.position.y = t.support(bot.position) + 19
+	var high_start := bot.position.y
+	for tick in 60:
+		bot._hop(Vector3.RIGHT * .01, 1.0 / 60)
+	_check("boosted travel descends after a high crest", bot.position.y < high_start - 4)
+	bot.free()
+	var field := TrashField.new()
+	field.world = w
+	var at := Vector3(792, 0, 1648)
+	at.y = field.support(at)
+	field.pos.append(at)
+	field.off.append(Vector3.ZERO)
+	field.rot.append(Quaternion.IDENTITY)
+	field.hid.append(0)
+	field.slab.append(0)
+	field.moving.append(0)
+	field.scl.append(1)
+	field._grid_add(0)
+	for k in Data.trash.size():
+		if Data.trash[k].id == "beer_keg":
+			field.type.append(k)
+			field.hgt.append(Data.trash[k].dims[1])
+			field.rad.append(field._radius(k))
+	# Temporarily add two roads to this one cell. Restore both packed
+	# arrays before yielding to the running city.
+	var chunk: CityStream.Chunk = w.stream._chunks[CityStream.chunk_of(at.x, at.z)]
+	var low := chunk.deck
+	var high := chunk.deck_top
+	chunk.deck = PackedFloat32Array()
+	chunk.deck.resize(129 * 129)
+	chunk.deck.fill(-INF)
+	chunk.deck_top = chunk.deck.duplicate()
+	var cell := (int(at.z) % 128) * 129 + int(at.x) % 128
+	chunk.deck[cell] = at.y + 6
+	chunk.deck_top[cell] = at.y + 12
+	var lower := at + Vector3.UP * 6
+	var upper := at + Vector3.UP * 12
+	_check("each actor selects its own road", is_equal_approx(t.support(lower), lower.y) and is_equal_approx(t.support(upper), upper.y) and t.support(at) < lower.y)
+	_check("rotors cannot pass through either deck", not travel.clear_path(w, upper + Vector3.UP, lower + Vector3.UP, .4, RID(), true) and not travel.clear_path(w, lower - Vector3.UP, lower + Vector3.UP, .4, RID(), true))
+	var drone := BotManager.Bot.new()
+	drone.world = w
+	drone.position = at + Vector3.UP * 3
+	var goal := upper + Vector3.UP * 3
+	for tick in 600:
+		var point := drone._flight_goal(goal)
+		drone.position = travel.fly(t, drone.position, (point - drone.position).limit_length(.06), .5, 2.4, 3.6, 1.0 / 60)
+	_check("a drone detours to a pickup above two roads", drone.position.distance_to(goal) < .5)
+	drone.free()
+	var city := Game.city_state(w.key)
+	var rows: Array = city.get("bundles", [])
+	var heights: Array = city.get("bundle_heights", [])
+	var bundles := w.bundles
+	var before := bundles.all.size()
+	bundles.store([[lower, [1,0,0,0,0]], [upper, [0,1,0,0,0]]])
+	bundles.restore()
+	_check("bundles on separate roads survive save and restore", bundles.all.size() >= before + 2 and bundles.closest(lower, .5) != null and bundles.closest(upper, .5) != null)
+	while bundles.all.size() > before:
+		var b := bundles.all.back() as ScrapBundles.Bundle
+		bundles.recycle(bundles.take(b), b.kind)
+	city.bundles = rows
+	city.bundle_heights = heights
+	chunk.deck = low
+	chunk.deck_top = high
+	var start := at + Vector3.LEFT
+	var stop := travel.move(field, start, Vector3.RIGHT * 2, .45, .55, 1.9)
+	_check("even a dash stops at the keg", stop.x < at.x - .6 and stop.x > start.x)
+	_check("a taller step reaches the top", field.collide(at, .45, .77).y > at.y + .6)
+	var embedded := travel.move(field, at + Vector3.LEFT * .6, Vector3.ZERO, .45, .55, 1.9)
+	_check("overlap correction is gradual and outward", embedded.x < at.x - .6 and embedded.x >= at.x - .646)
+	field.rot[0] = Quaternion(Vector3.UP, PI / 4)
+	var diagonal := travel.move(field, start + Vector3.FORWARD, Vector3(2, 0, 2), .45, .55, 1.9)
+	_check("a diagonal dash cannot cross rotated junk", diagonal.x < at.x or diagonal.z < at.z)
+	var airborne := at + Vector3.UP * 2
+	var across := travel.move(field, airborne + Vector3.LEFT, Vector3.RIGHT * 2, .45, .55, 1.9)
+	_check("a jump above the keg clears it", across.x > at.x + .9)
+	field.free()
 
 
 func _run() -> void:
@@ -105,6 +248,9 @@ func _run() -> void:
 		await _finish_short_test()
 		get_tree().quit(_failed)
 		return
+	_contacts(w)
+	if OS.get_cmdline_user_args().has("--contact-test"):
+		_rally_routes(w)
 	if OS.get_cmdline_user_args().has("--trip-test"):
 		_trip_test(w)
 		await _finish_short_test()
@@ -170,6 +316,22 @@ func _run() -> void:
 	await _until(_quiet)
 	_check("pieces break (%d)" % broken, broken > 50 and Game.broken_total >= broken)
 	_check("their pile comes down (%.2f m, was %.2f m)" % [t.heap_height(spot.x, spot.z), high], t.heap_height(spot.x, spot.z) < high * .5)
+	var checked := 0
+	var drift := 0.0
+	for i in t.near(spot, 25):
+		var rid := t.bodies._body[i]
+		if not rid.is_valid() or t.moving[i]:
+			continue
+		var pose: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+		drift = maxf(drift, pose.origin.distance_to(t.bodies._at(i).origin))
+		checked += 1
+	_check("static bodies follow the sinking heap (%d checked, %.3f m worst)" % [checked, drift], checked > 0 and drift < .01)
+	if OS.get_cmdline_user_args().has("--contact-test"):
+		await _overpass(w)
+		await _finish_short_test()
+		print("CONTACT FAILED" if _failed else "CONTACT PASSED")
+		get_tree().quit(_failed)
+		return
 	_check("the district has less trash", t.zone_mass[_zone_of(spot)] < units)
 	_check("the ground heals there", w._open[w._cell(spot.x, spot.z)] > 60)
 	var high_up := 0
@@ -699,6 +861,57 @@ func _garden() -> void:
 	_check("solar stays on", w.school.job.on)
 
 
+func _overpass(w: MetroWorld) -> void:
+	var below := Vector3(1122, 2.8, 1452)
+	main.player.spawn_at(below, 0)
+	await w.arrive(main.player, below)
+	var deck := w.stream.deck(below.x, below.z, 50)
+	_check("the Portland overpass is loaded", is_finite(deck) and deck > below.y + 4)
+	if not is_finite(deck):
+		return
+	var drone := BotManager.Bot.new()
+	drone.world = w
+	drone.position = Vector3(below.x, deck + 4, below.z)
+	var above := drone.position
+	for goal: Vector3 in [below + Vector3.UP * 3.62, above]:
+		for tick in 3600:
+			var point := drone._flight_goal(goal)
+			var motion := (point - drone.position).limit_length(.1)
+			drone.position = drone._travel.fly(w.trash, drone.position, motion, .5, 2.4, 6, 1.0 / 60)
+			if drone.position.distance_to(goal) < .6:
+				break
+		_check("drone reaches %s around the Portland deck from the other level (ended %s)" % [goal, drone.position], drone.position.distance_to(goal) < .6)
+	drone.free()
+	for spot: Vector3 in [below, Vector3(1141.35, 8.47, 1458.14)]:
+		main.player.spawn_at(spot, 0)
+		var road := w.stream.deck(spot.x, spot.z, 50)
+		_check("a road crosses above %s" % spot, is_finite(road) and road > spot.y)
+		if not is_finite(road):
+			continue
+		for tier in 3:
+			var lost := 0
+			var bot := BotManager.Bot.new()
+			bot.kind = "hauler"
+			bot.player = main.player
+			bot.world = w
+			bot.tier = tier
+			add_child(bot)
+			for phase in 12:
+				bot.position = Vector3(spot.x, road + 4, spot.z)
+				bot._t = phase * TAU / 6
+				bot._vel = 0
+				bot._bypass = Vector3.INF
+				bot._bypass_retry = 0
+				for tick in 3600:
+					bot._physics_process(1.0 / 60)
+					if bot.position.distance_to(spot) < 7.5:
+						break
+				if bot.position.distance_to(spot) >= 7.5:
+					lost += 1
+			_check("idle hauler tier %d rejoins at %s (%d lost, last %s)" % [tier, spot, lost, bot.position], lost == 0)
+			bot.free()
+
+
 func _fleet(w: MetroWorld) -> void:
 	var t := w.truck
 	t.own = true
@@ -715,6 +928,63 @@ func _fleet(w: MetroWorld) -> void:
 				_check("buy "+id, Game.buy(id))
 	var kit := t.tools
 	_check("six pickers and a trailer", kit.bots.size() == 6 and kit._trailer.visible)
+	t.put(w.yard * Vector3(-8.6, 0, -8.4), w.yard.basis.get_euler().y + Truck.BAY_YAW)
+	t.store()
+	t._restore()
+	_check("a saved trailer clears the old bay", t.position.distance_to(t.bay()) < .5 and kit._clear_trailer(kit._trailer.global_transform))
+	t.put(Vector3(792, 10.6, 1648), 0)
+	t._tow()
+	_check("towing restores the hitch", kit._trailer.position.distance_to(t.position) < TruckTools.TRAILER_OFFSET + .5)
+	for direction in [1, -1]:
+		var start := t.position
+		for tick in 45:
+			t._roll(direction, 0, 1.0 / 60)
+			kit.tick(1.0 / 60, null)
+		_check("a towed truck drives in direction %d" % direction, t.position.distance_to(start) > .5)
+		t.speed = 0
+	for turn in [-1.0, -.5, .5, 1.0]:
+		t._tow()
+		for leg in [1, -1, 1, -1]:
+			for tick in 45:
+				t._roll(leg, turn * leg, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+			t.speed = 0
+		var parked := t.position
+		for gas in [1, -1]:
+			for tick in 90:
+				t._roll(gas, 0, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+			if parked.distance_to(t.position) > .5:
+				break
+		_check("truck can leave after turning %.1f at the bay (parked %s)" % [turn, parked], parked.distance_to(t.position) > .5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 124
+	var stuck := 0
+	for trial in 40:
+		t._tow()
+		for leg in (4 if trial < 30 else 10):
+			var gas := rng.randi_range(0, 1) * 2 - 1
+			var turn := rng.randf_range(-1, 1)
+			for tick in rng.randi_range(20, 120):
+				t._roll(gas, turn, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+		var parked := t.position
+		for steer in [0, -1, 1]:
+			for gas in [1, -1]:
+				for tick in 120:
+					t._roll(gas, steer, 1.0 / 60)
+					kit.tick(1.0 / 60, null)
+					if parked.distance_to(t.position) > .5:
+						break
+				if parked.distance_to(t.position) > .5:
+					break
+			if parked.distance_to(t.position) > .5:
+				break
+		if parked.distance_to(t.position) <= .5:
+			stuck += 1
+			print("wedged ", parked, " yaw ", t.yaw)
+	_check("trailer escapes seeded turns (%d stuck)" % stuck, stuck == 0)
+	kit._press = 0  # Start the independent press check with a fresh cycle.
 	t.put(t.bay()+Vector3(25,0,0),0)
 	t.add(PackedFloat32Array([40,0,0,0,0]))
 	kit.tick(.1,null)
@@ -779,6 +1049,17 @@ func _neighborhoods() -> void:
 			site.work(p)
 			_check("bell surveys once per ring", site.job.on and p.scan_left > 0 and site.offer(p).is_empty())
 		else:
+			# Loose pieces can roll back into either bay after the initial
+			# cleanup. Verify that both markers are open before testing sorting.
+			for bay in PearlSiding.BAYS:
+				for i in w.metro.near(at + bay, 2.0):
+					w.metro.damage(i, 1e9, at, p)
+			# A lethal blow on volatile junk starts a fuse. Let all resulting
+			# blasts and secondary movement finish before interacting.
+			await _until(_quiet)
+			p.position = at
+			for bay in PearlSiding.BAYS:
+				_check("the siding bay is clear before sorting", w.metro.near(at + bay, 2.0).is_empty())
 			p.hopper = PackedFloat32Array([0, 0, 2, 0, 0])
 			p.carried = 2
 			site.work(p)

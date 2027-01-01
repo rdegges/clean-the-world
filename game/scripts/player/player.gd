@@ -52,6 +52,8 @@ var aim_weak := false                 ## the next punch lands on the weak point 
 var prev_pos := Vector3.ZERO
 var ground_y := 0.0
 
+var _travel := Travel.new()
+var _litter := PackedInt32Array()
 var _vy := 0.0
 var _air := false
 var _coyote := 0.0
@@ -181,8 +183,11 @@ func _fit_body() -> void:
 
 
 func spawn_at(p: Vector3, yaw: float) -> void:
-	position = Vector3(p.x, world.trash.floor_height(p.x, p.z) if world.trash else 0.0, p.z)
+	position = Vector3(p.x, world.trash.support(p, 1.5) if world.trash else 0.0, p.z)
 	prev_pos = position
+	ground_y = position.y
+	_vy = 0
+	_air = false
 	facing = yaw
 	cam.yaw = yaw
 	cam.pitch = -.12
@@ -259,38 +264,52 @@ func _physics_process(dt: float) -> void:
 	hv = dive.steer(hv, dt)
 	velocity = hv
 	move_and_slide()
-	hv = Vector3(velocity.x, 0, velocity.z)
-	speed_now = hv.length()
-	if lunge:
-		velocity = dir * top      # the step to a target leaves no momentum behind
-	# Vertical motion follows the height field, heaps and item tops. There is no ground collider.
-	var hit := world.trash.collide(position, _shape.radius - .03, .55 * minf(rig.size, 1.4))
-	position += Vector3(hit.x, 0, hit.z) * minf(1.0, dt * 14)
-	ground_y = maxf(hit.y, world.water_level - .55)
-	if world.is_water(position.x, position.z) and world.height_at(position.x, position.z) < world.water_level - .7:
-		position.x = prev_pos.x
-		position.z = prev_pos.z
-	if world.too_far(self, prev_pos, position):
-		position.x = prev_pos.x
-		position.z = prev_pos.z
+	var step := .55 * minf(rig.size, 1.4)
+	var proposed := position
+	var travel := Vector3(proposed.x - prev_pos.x, 0, proposed.z - prev_pos.z)
+	var next := _travel.move(world.trash, prev_pos, travel, _shape.radius - .03, step, _shape.height)
+	# A slide against trash can change the route that move_and_slide swept.
+	if world.too_far(self, prev_pos, next) or (next != proposed and test_move(Transform3D(basis, prev_pos), next - prev_pos)):
+		next = prev_pos
+		_travel.move(world.trash, next, Vector3.ZERO, _shape.radius - .03, step, _shape.height)
+	position = next
+	ground_y = maxf(_travel.floor_y, world.water_level - .55)
+	speed_now = position.distance_to(prev_pos) / dt
+	if not _air and speed_now > 1 and Engine.get_physics_frames() % 8 == 0:
+		var tf := world.trash
+		for slot in tf.near_into(_litter, position, _shape.radius):
+			var i := _litter[slot]
+			if not tf.moving[i] and Data.trash[tf.type[i]].tier == 1 and travel.dot(tf.pos[i] - position) > 0:
+				tf.bodies.wake(i, travel.normalized() * minf(2.0, speed_now * .3) + Vector3.UP * .55)
+				break
+	velocity = dir * top if lunge else (position - prev_pos) / dt
 	_coyote = maxf(0, _coyote - dt)
 	_jump_buffer = maxf(0, _jump_buffer - dt)
 	_vy -= GRAVITY * dt
+	if _vy > 0 and (test_move(transform, Vector3.UP * _vy * dt) or
+			_travel.deck_between(world, position, position.y + .01, position.y + _shape.height + _vy * dt)):
+		_vy = 0
+	if ground_y > position.y and test_move(transform, Vector3.UP * (ground_y - position.y)):
+		position = prev_pos
+		ground_y = world.trash.collide(position, _shape.radius - .03, step, _shape.height).y
+		velocity = Vector3.ZERO
+		speed_now = 0
 	position.y += _vy * dt
 	if position.y <= ground_y:
 		if _air and _vy < -4.5:
+			rig.land(-_vy)
 			Sfx.play("land", -4 + minf(-_vy, 12) * .5)
 			cam.kick(minf(-_vy * .012, .16) * rig.size)
 			seat.rumble(.2, .5, .12)
 			world.fx._fire("dust", position, .9 * rig.size)
-		position.y = lerpf(position.y, ground_y, minf(1, dt * 18)) if ground_y - position.y < .7 else ground_y
+		position.y = ground_y
 		_vy = 0
 		_air = false
 		if dive.flying():
 			dive.land()
 	elif position.y > ground_y + .12:
 		if _vy <= 0 and not _air and position.y - ground_y < .6:
-			position.y = lerpf(position.y, ground_y, minf(1, dt * 14))   # stick to slopes going down
+			position.y = ground_y
 			_vy = 0
 		else:
 			if not _air:
@@ -671,7 +690,7 @@ func _do_wave() -> void:
 	_wave_hits.fill(0)
 	for s in int(rng / 1.5):
 		var at := o + d * (1.5 * s + 1.2)
-		at.y = world.trash.floor_height(at.x, at.z)
+		at.y = world.trash.support(at)
 		var w := 1.6 + s * .28
 		if s % 2 == 0:
 			world.fx.ring(at, w, .35)

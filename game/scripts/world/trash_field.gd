@@ -61,7 +61,6 @@ var _changed_tiles := {}
 var _expired := PackedInt32Array()
 var _aim_ids := PackedInt32Array()
 var _collision_ids := PackedInt32Array()
-const CARDINAL := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
 # Fixed-capacity FIFO. Each height cell can be pending at most once.
 var _queued := PackedByteArray()
 var _dirty := PackedInt32Array()
@@ -646,6 +645,19 @@ func floor_below(x: float, z: float, _y: float) -> float:
 	return floor_height(x, z)
 
 
+## A moving object chooses its own level, even when both players share the same X/Z.
+func base_at(at: Vector3) -> float:
+	return world.height_at(at.x, at.z)
+
+
+func support(at: Vector3, _step := .2) -> float:
+	return floor_height(at.x, at.z)
+
+
+func wet(at: Vector3, _step := .2) -> bool:
+	return world.is_water(at.x, at.z)
+
+
 func _add_item(t: int, p: Vector3, rng: RandomNumberGenerator, zi: int, on_heap: bool) -> void:
 	var d: Dictionary = Data.trash[t]
 	var s := rng.randf_range(.9, 1.15) if d.tier < 5 else 1.0
@@ -1036,7 +1048,7 @@ func _push(i: int, shake := Vector3.ZERO) -> void:
 		if slot_i[i] == 0:
 			mm.get_meta("batch").show()
 	var glow := _scan_flash(i) if _marked.has(i) else 0.0
-	var s := lerpf(.68, 1.0, hp[i] / hp0[i])
+	var s := lerpf(.68, 1.0, clampf(hp[i] / hp0[i], 0, 1))
 	var x := _xform(i, s)
 	x.origin += shake - (slot_mm[i].get_meta("c") as Vector3)
 	if _detached[i]:
@@ -1107,9 +1119,9 @@ func near(p: Vector3, r: float, buried := false) -> PackedInt32Array:
 
 
 ## Caller owns the buffer. Only the returned prefix is valid, including after a shorter query.
-func near_into(out: PackedInt32Array, p: Vector3, r: float, buried := false) -> int:
+func near_into(out: PackedInt32Array, p: Vector3, r: float, buried := false, margin := 1.0) -> int:
 	var found := 0
-	var c := int(ceilf((r + 1.0) / GRID))
+	var c := int(ceilf((r + margin) / GRID))
 	var gx := int(floorf(p.x / GRID))
 	var gz := int(floorf(p.z / GRID))
 	for a in range(gx - c, gx + c + 1):
@@ -1120,7 +1132,7 @@ func near_into(out: PackedInt32Array, p: Vector3, r: float, buried := false) -> 
 					if hid[i] and not buried:
 						continue
 					var d := pos[i] + Vector3(0, hgt[i] * .4, 0) - p
-					var rr := r + rad[i]
+					var rr := r + rad[i] * (1.65 if margin > 2 else 1.0)
 					if d.length_squared() < rr * rr and not held.has(i):
 						if found == out.size():
 							out.append(i)
@@ -1198,32 +1210,44 @@ func pick(from: Vector3, dir: Vector3, body: Vector3, reach: float) -> int:
 	return best
 
 
-## Y is the highest walkable top. XZ is the horizontal shove out of taller obstacles.
-## WayFinder copies these rules: change both together.
-func collide(p: Vector3, body_r: float, step: float) -> Vector3:
-	var y := floor_height(p.x, p.z)
-	y = maxf(y, world.dropoff.plate_top(p))
+## Lateral separation and support at the same point. Use the Jolt box projected
+## onto its horizontal heading so a long vehicle blocks at both ends.
+func collide(p: Vector3, body_r: float, step: float, height := 1.9) -> Vector3:
+	var y := maxf(support(p, step), world.dropoff.plate_top(p))
 	var push := Vector3.ZERO
-	for o in CARDINAL:   # the broken face of a pile is a wall
-		var d: Vector2 = o * (body_r + .35)
-		var up := floor_height(p.x + d.x, p.z + d.y) - p.y
-		if up > step + .95:
-			push -= Vector3(o.x, 0, o.y) * minf(.5, (up - step - .95) * .6 + .1)
-	for slot in near_into(_collision_ids, p, 1.2):
+	var mid := p + Vector3.UP * height * .5
+	for slot in near_into(_collision_ids, mid, maxf(height * .6, body_r + .65), false, 5.5):
 		var i := _collision_ids[slot]
-		var t: int = Data.trash[type[i]].tier
-		if t < 2 or wreck.has(i) or slab[i] and not moving[i]:
+		if Data.trash[type[i]].tier < 2 or wreck.has(i) or slab[i] and not moving[i]:
 			continue
-		var dx := p.x - pos[i].x
-		var dz := p.z - pos[i].z
-		var d := sqrt(dx * dx + dz * dz)
-		var top := pos[i].y + hgt[i] * .8
-		var r := rad[i] * .8
+		var basis_ := Basis(rot[i])
+		var c := pos[i] + off[i] + basis_ * box_center(i)
+		var h := box_half(i)
+		var up := basis_.transposed().y.abs().dot(h)
+		var top := c.y + up
+		if top <= y or c.y - up >= p.y + height:
+			continue
+		var f := Vector3(basis_.z.x, 0, basis_.z.z).normalized()
+		if f.is_zero_approx():
+			f = Vector3.BACK
+		var right := Vector3.UP.cross(f)
+		var box := basis_.transposed()
+		var half := Vector2((box * right).abs().dot(h), (box * f).abs().dot(h))
+		var q := Vector2((p - c).dot(right), (p - c).dot(f))
+		var edge := q - q.clamp(-half, half)
+		var d := edge.length()
+		if d >= body_r:
+			continue
 		if top <= p.y + step:
-			if d < r and not moving[i]:
+			if not moving[i] and d < body_r * .45:
 				y = maxf(y, top)
-		elif d < r + body_r and pos[i].y < p.y + 1.7 and t >= 3:
-			push += Vector3(dx, 0, dz) / maxf(d, .01) * (r + body_r - d)
+			continue
+		if d < .0001:
+			var room := half - q.abs()
+			edge = Vector2.RIGHT * (1 if q.x >= 0 else -1) if room.x < room.y else Vector2.DOWN * (1 if q.y >= 0 else -1)
+			d = -minf(room.x, room.y)
+		if body_r - d > push.length():
+			push = (right * edge.x + f * edge.y).normalized() * (body_r - d)
 	return Vector3(push.x, y, push.z)
 
 
@@ -1238,7 +1262,7 @@ static func tier_mult(stats: Dictionary, t: int) -> float:
 
 ## How item i is drawn right now: damage squashes it, but not the wreckage of the streets.
 func pose(i: int) -> Transform3D:
-	return _xform(i, 1.0 if wreck.has(i) else lerpf(.68, 1.0, maxf(0, hp[i]) / hp0[i]))
+	return _xform(i, 1.0 if wreck.has(i) else lerpf(.68, 1.0, clampf(hp[i] / hp0[i], 0, 1)))
 
 
 ## The visible point of item i on the side of p.
