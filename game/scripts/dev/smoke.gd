@@ -3786,6 +3786,15 @@ func _rally(p: Player) -> void:
 	p.scan_left = .01
 	await _frames(3)
 	_check("the pointer expires independently of the shared glow", p.scan_item == -1 and not t._marked.is_empty())
+	# Count each breaker's own direct hit. A bot can be repositioning between
+	# swings at the ten-second mark, and splash damage alone proves too little.
+	var hits := {}
+	var record := func(target: int, bot: BotManager.Bot):
+		if r.on() and target == goal and bot._stuck == 0:
+			hits[bot.index] = true
+	for bot in crew:
+		if bot.kind == "breaker":
+			bot.struck.connect(record.bind(bot))
 	await hold.call(.8)
 	_check("rally: holding calls every breaker and picker to the wreck (%s)" % Data.trash[t.type[goal]].name, r.on() and r.item == goal and crew.size() == 6 and
 		crew.all(func(b): return b._rush >= Rally.RUSH) and denied.size() == 1)
@@ -3797,7 +3806,10 @@ func _rally(p: Player) -> void:
 	var breakers := crew.filter(func(b): return b.kind == "breaker")
 	var pickers := crew.filter(func(b): return b.kind == "picker")
 	await _until(func(): return r.left < Rally.TIME - 10, 10)
-	_check("rally: all breakers hit the wreck", breakers.all(func(b): return b.item == goal and b._stuck == 0) and t.hp[goal] < 1e5)
+	for bot in breakers:
+		bot.struck.disconnect(record.bind(bot))
+	_check("rally: all breakers hit the wreck (%d of %d, %.1f damage)" % [hits.size(), breakers.size(), 1e5 - t.hp[goal]],
+		breakers.size() == 3 and breakers.all(func(b): return b.item == goal and hits.has(b.index)) and t.hp[goal] < 1e5)
 	var close := INF
 	for a in breakers:
 		for b in breakers:

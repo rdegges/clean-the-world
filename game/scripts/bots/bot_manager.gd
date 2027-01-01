@@ -162,6 +162,8 @@ func _clank(at: Vector3) -> void:
 
 
 class Bot extends Node3D:
+	signal struck(target: int)
+
 	var kind := ""
 	var tier := 0
 	var index := 0
@@ -793,6 +795,8 @@ class Bot extends Node3D:
 					if world.lessons and world.lessons.manual(tf.pos[j]):
 						continue
 					tf.damage(j, dmg * (1.0 if j == item else .5), position, null, 0, Vector3.INF, "crew")
+					if j == item:
+						struck.emit(j)
 				if player and position.distance_to(player.position) < 40:
 					Sfx.play_at("bot_hit", position, -8)
 					world.fx._fire("dust", c, .5)
