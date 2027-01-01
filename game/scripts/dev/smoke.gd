@@ -3453,14 +3453,25 @@ func _winch() -> void:
 		p.cam.dist = 4.6
 		p.spawn_at(Vector3(24, 0, -10), deg_to_rad(20))
 		await _frames(10)
+		# The previous shutdown dropped scrap here. Start with no pickups in flight.
+		await _until(func(): return w.scrap.coming(p) == 0, 3)
 		p.hopper = PackedFloat32Array([4, 0, 0, 0, 0])
 		p.carried = 4
+		p.recovery = null
+		# A last pickup arrives just as the magnet loses power.
+		p.shutdown_started.connect(func():
+			var piece := w.scrap.spawn(p.collect_point(), Vector3.ZERO, 1, 1)
+			_check("%s: a loose pickup is available" % who, piece >= 0)
+			if piece >= 0:
+				w.scrap.pull_to(piece, p)
+		, CONNECT_ONE_SHOT)
 		p.battery = 0
 		await _until(func(): return p.dead, 3)
 		var begun := Engine.get_physics_frames()
 		var from := p.position
 		_check("%s: half the load stays behind" % who, is_equal_approx(p.carried, 2) and p.recovery != null)
 		await _until(func(): return wi.t >= .5, 3)
+		_check("%s: no pickup enters the unpowered hopper" % who, p.hopper[1] == 0 and is_equal_approx(p.carried, 2))
 		_check("%s: it slumps before the cable comes, and the screen stays clear" % who, p.rig._slump > .7 and not wi._cable.visible and main.hud._fade < .01 and p.position.distance_to(from) < .3)
 		await _until(func(): return wi.t >= 1.6, 3)
 		var foot: Vector3 = p.rig.parts["Foot" + Winch.FOOT].global_position

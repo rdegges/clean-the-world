@@ -235,7 +235,8 @@ func _physics_process(dt: float) -> void:
 			continue
 		if s == 3:
 			var who = target[i]
-			if who == null or not is_instance_valid(who):
+			# The winch shuts off the magnet even for scrap already in flight.
+			if who == null or not is_instance_valid(who) or (who is Player and who.dead):
 				state[i] = 1
 				claimed[i] = 0
 				continue
