@@ -78,6 +78,9 @@ func spot() -> Vector3:
 	var into := truck()
 	if into:
 		return into.mouth(player.position)
+	for post: DistrictOutpost in w.outposts.values():
+		if post.accepts() and post.contains(player.position):
+			return post.position + Vector3.UP * .25
 	if player.near_pad and w.pads_unload:
 		for p in w.pads:
 			if player.position.distance_to(p) < 3.0:

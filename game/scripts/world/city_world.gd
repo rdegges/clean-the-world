@@ -38,6 +38,7 @@ var sort_belt: SortBelt
 var bots: BotManager                  ## once the robots are here
 var rally := Rally.new()               ## where the player called the bots
 var sowers: Array[Vector3] = []
+var outposts: Dictionary[int, DistrictOutpost] = {}
 var pads: Array[Vector3] = []
 var pads_unload := true                ## robots can empty their hoppers at the pads
 var truck: Truck                      ## only where the city is too large to walk

@@ -97,6 +97,16 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
+**District outposts.** Finish a local job or clear 25% of a district. Find the outpost on the map, clear the scrap under its roof and press Interact. Choose a charger to stay out longer or a bin relay to empty your hopper into the compound. Park within 14 m and select **Unload parked truck** at a bin relay to send a whole truckload at once.
+
+![St. Johns before and after installing the charger](docs/img/outpost.jpg)
+
+![The choice between a charger and a bin relay](docs/img/outpost-choice.jpg)
+
+- Restore the district to get both services. At the roof, select **Start here next time**. Select **Start at home** there to reset it. A saved truck ride takes priority, including the passenger in split screen.
+- With Relay Pads, travel between the Drop-off and repaired outposts in restored districts. Visit each roof in person to repair it, including in old saves.
+- Park your truck within 14 m and get out. Each restored outpost offers one parcel per shift. Drive it back to the home bay for 12 W. Towing drops scrap at the truck’s old location and forfeits blocks and the parcel. Press again within five seconds to confirm.
+
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
 
 **Truck storage.** Wider Hopper changes the robot’s load. Longer Bed changes the truck’s. Before equipment, the bed holds 280 units at repair and then 420, 600, 850, 1,200, 1,700, 2,300, 3,100 and 4,200. The chassis, compactor and trailer can increase it further.
