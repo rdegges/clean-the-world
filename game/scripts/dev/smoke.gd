@@ -824,7 +824,27 @@ func _blasts_ok(p: Player) -> void:
 
 
 ## Every third punch that lands in a row is an overhand, with the time and damage of any other.
+func _combo_check(p: Player) -> void:
+	var saved := Game.stat
+	for ranks in [{"d_combo": 1, "d_rate": 2}, {"d_flurry": 1}, {"d_flurry": 1, "d_rate": 8}]:
+		Game.stat = Game.derive(ranks)
+		for fps in [30, 60, 120]:
+			p.combo = 0
+			var base := p._damage_now()
+			for hit in 12:
+				p.build_combo()
+				for frame in ceili(fps / Game.stat.rate):
+					p._decay_combo(1.0 / fps)
+				if hit == 2:
+					_check("combo: three connected hits build damage at %d fps" % fps, p.combo > .2 and p._damage_now() > base)
+			_check("combo: full after twelve hits at %d fps" % fps, p.combo == 1 and is_equal_approx(p._damage_now(), base * (1 + 2 * Game.stat.combo)))
+			p._decay_combo(4.2)
+			_check("combo: a pause between hits clears the chain", p.combo == 0)
+	Game.stat = saved
+
+
 func _haymaker_ok(p: Player, target: int) -> void:
+	_combo_check(p)
 	var t: TrashField = main.world.trash
 	var crit: float = Game.stat.crit
 	Game.stat.crit = 0.0
@@ -6593,9 +6613,10 @@ func _check_goal(p: Player) -> void:
 	Game.recompute()
 	Game.toggle_pin("d_slam")
 	line.seen()
-	_check("goal line: names the upgrade that has to come first", line.id == "d_slam" and not line.ready and line.text(p.seat) == "Needs Heavier Fists rank 5")
+	_check("goal line: focus and price refer to the required rank", line.id == "d_slam" and line.ready and line.label() == "Heavier Fists 5" and line.parts().size() == 1 and line.parts()[0][1] == 26)
 	Game.buy("d_pow")
-	await _until(func(): return line.ready, 3)
+	await _until(func(): return line.ready and line.label() == "Ground Slam", 3)
+	_check("goal line: buying the prerequisite reveals the Core cost", line.parts().size() == 2 and line.parts()[0][1] == 120)
 	await _press(JOY_BUTTON_BACK)
 	_check("pin: the web opens on it when it is ready", tree.cur == "d_slam" and Game.ready_upgrades()[0] != "d_slam")
 	tree.buy()
@@ -6700,7 +6721,7 @@ func _check_lessons(p: Player) -> void:
 	_check("lessons: too few Watts for an upgrade explain the belt", "The belt takes scrap" in l.text)
 	Game.watts = Lessons.FIRST_PRICE
 	l.tick(p, .1, true)
-	_check("lessons: enough Watts ask for the first upgrade", "Spend Watts" in l.text)
+	_check("lessons: enough Watts ask for the first upgrade", "Spend Watts" in l.text and "ready" in l.text)
 	_check("lessons: which is what the cheapest one costs", Data.SKILLS.values().map(func(d): return d[4]).min() == Lessons.FIRST_PRICE)
 	Game.skills = {"d_pow": 1}
 	l.tick(p, .1, true)

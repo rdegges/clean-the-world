@@ -12,6 +12,12 @@ const LEAST := 5.0          ## width of the bright end right after a break, howe
 const MOST_ROWS := 6       ## of a survey
 const BRIGHT := Color(1, .96, .84)
 
+# Opt-in comparison on the measured Lloyd to garden drive.
+const JUNCTION := Vector2(1431.8, 555.3)
+var _detour := OS.get_cmdline_user_args().has("--garden-detour")
+var _offered := false
+var _extra := -1
+
 var zone := -1
 var at := 0.0               ## share of the district's trash that is gone
 var shown := 0.0            ## the same for the bar, which follows
@@ -115,6 +121,10 @@ func draw(h: Hud, right: float, top: float) -> void:
 		h._text(Vector2(right - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, h._fm)
 
 	if world is MetroWorld and not all and news.is_empty():
+		# Loose trash almost always offers Pick up on the way to a bench.
+		var offer := h.player.interact.best
+		if not h._card.is_empty() or h.player.travel.open or (offer.get("priority", 0) > Carry.PRIORITY and offer.get("text", "") != ""):
+			return
 		if not _site_hint(h, world as MetroWorld, right, top + tall, row_h):
 			_yard_hint(h, (world as MetroWorld).fountain, right, top + tall, row_h)
 
@@ -129,22 +139,58 @@ func _guide(p: Player, w: MetroWorld) -> String:
 	return "Restores at 90%"
 
 
+func garden_hint(w: MetroWorld, t: Truck) -> String:
+	var here := t.routes.xy(t.position)
+	var ahead := JUNCTION.y - here.y
+	if ahead < 4 or ahead > 75 or absf(here.x - JUNCTION.x) > 9:
+		if _offered:
+			_detour = false
+		return ""
+	if t.speed < 1 or -t.basis.z.z < .7 or t.routes.selected != "" or t.pilot or w.garden.job.on:
+		return ""
+	for site in w.sites:
+		if site.key != "lloyd/0" or site.share() >= 1:
+			continue
+		if not _offered:
+			_offered = true
+			var via := t.routes.xy(site.position)
+			var end := t.routes.xy(w.garden.position)
+			var into := TruckPilot.to(w.stream, JUNCTION, via)
+			var back := TruckPilot.to(w.stream, via, end)
+			var direct := TruckPilot.to(w.stream, JUNCTION, end)
+			if into.metres() > 0 and back.metres() > 0 and direct.metres() > 0 and into.way[-1].distance_to(via) < 70:
+				_extra = roundi(into.metres() + back.metres() - direct.metres())
+				if _extra > 0:
+					Game.diary.event("turnoff", site.key, "truck", _extra)
+		if _extra > 0:
+			return "Garden ahead • %s right (+%d m)" % [site.title, _extra]
+	return ""
+
+
 func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -> bool:
 	var p := h.player
 	var site := w.local_site(p.position)
-	var line := ""
+	var line := garden_hint(w, p.truck) if _detour and p.truck and not site else ""
 	var progress := 0.0
 	if site:
 		if w.fountain.cleared < YardFountain.GOAL and w.fountain.nearby(p.position) and site.share() == 0:
 			return false
+		var opening := site == w.opening_site()
+		if opening and not w.site_by_patch.has(CityStream.patch_key(p.position.x, p.position.z)):
+			return false
 		progress = site.share()
 		line = "%s  %d%% • %s" % [site.title, floori(progress * 100), site.goal()]
+		if opening:
+			line = "%s  %d%% • Bench at 25%% here" % [site.title, floori(progress * 100)]
+		elif progress >= .25 and progress < .5:
+			line = "%s %d%% • Habitat or salvage at 50%%" % [site.title, floori(progress * 100)]
 	if line == "":
 		return false
 	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
 	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
 	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)
-	h._bar(Rect2(right - 386, top + row_h, 386, 4), progress, UiKit.LIFE)
+	if site:
+		h._bar(Rect2(right - 386, top + row_h, 386, 4), progress, UiKit.LIFE)
 	return true
 
 
@@ -156,17 +202,15 @@ func _yard_hint(h: Hud, job: YardFountain, right: float, top: float, row_h: floa
 			return
 		line = "Fountain   %d / %d nearby pieces" % [job.cleared, YardFountain.GOAL]
 	else:
-		if h.world.trash.zone_progress(0) > 0:
+		var w := h.world as MetroWorld
+		var first := w.opening_site()
+		if not first or zone != first.zone or p.truck:
 			return
-		var first: Vector2 = h.world.def.zones[0].hearts[0].pos
-		var distance := first.distance_to(Vector2(p.position.x, p.position.z))
-		if distance > 125:
-			return
-		var angle := Compass.bearing(p, Vector3(first.x, 0, first.y)) * Compass.RANGE
-		var turn := "Left" if angle < 0 else "Right"
-		if absf(angle) < .2:
-			turn = "Ahead"
-		line = "Restore the park   %s  %d m" % [turn, roundi(distance)] if distance > 10 else "Clear here to restore the park"
+		var target: Vector2 = w.def.zones[first.zone].hearts[0].pos
+		var distance := target.distance_to(Vector2(p.position.x, p.position.z))
+		var angle := Compass.bearing(p, Vector3(target.x, 0, target.y)) * Compass.RANGE
+		var turn := "Ahead" if absf(angle) < .2 else "Left" if angle < 0 else "Right"
+		line = "Uncover %s bench • %s %d m" % [first.title, turn, roundi(distance)]
 	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
 	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
 	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)

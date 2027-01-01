@@ -586,6 +586,17 @@ func local_site(at: Vector3) -> LocalBloom:
 	return best
 
 
+## Keep the first bench easy to find after a return trip. Once uncovered, its
+## normal site marker takes over. Later shifts and the final pile have their own goals.
+func opening_site() -> LocalBloom:
+	if Game.shift != 1 or not fountain or fountain.cleared < YardFountain.GOAL or not sites_by_zone.has(0):
+		return null
+	var first: LocalBloom = sites_by_zone[0][0]
+	if first.share() >= .25 or trash.zone_progress(0) >= DistrictPanel.NEAR:
+		return null
+	return first
+
+
 func cluster(z: int) -> Vector2:
 	var best := Vector2.INF
 	var mass := 0.0

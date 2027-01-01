@@ -129,7 +129,7 @@ func land() -> void:
 	var dmg := p._damage_now() * f
 	var spot := tf.surface(main, fist)
 	var shown := Game.fmt(dmg * tf.item_mult(main))
-	p.combo = minf(1.0, p.combo + .09)
+	p.build_combo()
 	var heaviest := 0
 	for slot in n:
 		var j := _ids[slot]

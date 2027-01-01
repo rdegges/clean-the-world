@@ -1116,7 +1116,115 @@ func _detours() -> void:
 		_check("return to " + stop.title, stop.job.get("returned", false))
 
 
+func _pinned_goals(w: MetroWorld) -> void:
+	var tree: SkillTree = main.tree
+	var line := GoalLine.new()
+	Game.pin = "d_slam"
+	Game.watts = 120
+	Game.cores = 1
+	var plan := TripPlan.pinned()
+	_check("Slam includes all five ranks", plan.actions.size() == 6 and plan.watts == 198 and plan.cores == 1 and plan.shortfall() == "Short by 78 W")
+	for r in 5:
+		tree.open(main.player.seat, main.player)
+		line.seen()
+		_check("open on Fists %d without spending" % (r + 1), tree.cur == "d_pow" and Game.rank("d_pow") == r and line.label() == "Heavier Fists %d" % (r + 1) and line.ready and line.parts()[0][1] == Game.cost("d_pow"))
+		tree._held = true
+		tree.buy()
+		_check("hold ends at the required rank", tree._held == (r < 4))
+		tree.show_.hide_now()
+		tree.visible = false
+		_check("buy shared rank without losing goal", Game.rank("d_pow") == r + 1 and Game.pin == "d_slam" and TripPlan.pinned().shortfall() == "Short by 78 W")
+		if r == 0:
+			Game.save()
+			_check("pin survives reload", Game.load_game() and TripPlan.pinned().focus() == "d_pow")
+	tree.open(main.player.seat, main.player)
+	line.seen()
+	_check("stay on Slam with only 42 W", tree.cur == "d_slam" and Game.watts == 42 and not line.ready and line.parts().size() == 2)
+	tree.visible = false
+	Game.watts += 78
+	Game.cores = 0
+	line.seen()
+	_check("last Core is still required", not line.ready and TripPlan.pinned().shortfall() == "Short by 1 Core")
+	Game.cores = 1
+	_check("exact route budget clears the pin", Game.buy("d_slam") and Game.pin == "" and Game.watts == 0 and Game.cores == 0)
+	Game.skills.clear()
+	Game.recompute()
+	Game.pin = "f_convoy"
+	plan = TripPlan.pinned()
+	line.seen()
+	_check("repair first with one bed rank shared by two paths", line.label() == "Repair truck" and plan.focus() == Game.pin and plan.actions.filter(func(a): return a.id == "f_bed").size() == 1)
+	w.truck.own = true
+	w.truck.store()
+	plan = TripPlan.pinned()
+	Game.watts = plan.watts
+	Game.chips = plan.chips
+	Game.cores = plan.cores
+	for action in plan.actions:
+		line.seen()
+		var current := TripPlan.pinned()
+		_check("next action is legal " + action.id, current.focus() == action.id and line.ready)
+		if action.id == SkillTree.HUB:
+			tree.open(main.player.seat, main.player)
+			_check("hub shows the next tier and only Cores", tree.cur == SkillTree.HUB and line.parts().size() == 1 and line.parts()[0][1] == Data.OS_TIERS[Game.os].cores)
+			tree.visible = false
+			Game.install_os()
+		else:
+			Game.buy(action.id)
+	_check("all three OS installs and shared ranks paid exactly once", Game.os == 4 and Game.pin == "" and Game.watts == 0 and Game.cores == 0 and Game.chips == 0)
+	w.truck.own = false
+	w.truck.store()
+	Game.os = 1
+	Game.skills.clear()
+	Game.recompute()
+	var shopper: Player = main.player
+	var aimed := shopper.aim_item
+	shopper.aim_item = -1
+	_check("intact 70 HP practice pile gives ten scrap", "0.14 → 0.21" in TripPlan.new("d_pow").yield_hint(shopper))
+	shopper.aim_item = aimed
+	var first := Game.derive({"d_pow": 1})
+	var preview := TripPlan.outcome("d_pow", first, null)
+	_check("first upgrade distinguishes two common targets", "2 HP · 2 → 2" in preview and "6 HP · 6 → 4" in preview and "19 W total" in preview)
+	_check("storage and pickup previews", "+7 units" in TripPlan.outcome("c_carry", Game.derive({"c_carry": 1}), null) and "0.6 m" in TripPlan.outcome("l_mag", Game.derive({"l_mag": 1}), null))
+	var cell := Game.derive({"c_batt": 1})
+	_check("walk estimate assumes a recharge", "35 s → 49 s" in TripPlan.outcome("c_batt", cell, null))
+	var assist: bool = Game.settings.assist_battery
+	Game.settings.assist_battery = true
+	_check("battery assist has no countdown", "assist" in TripPlan.outcome("c_batt", cell, null))
+	Game.settings.assist_battery = assist
+
+
 func _trip_test(w: MetroWorld) -> void:
+	var panel := DistrictPanel.new()
+	var truck := w.truck
+	var old_pose := truck.transform
+	truck.position = Vector3(1432, 0, 520)
+	truck.rotation.y = PI
+	truck.speed = 5
+	var hint := panel.garden_hint(w, truck)
+	_check("optional garden turnoff has a connected road", "Alder Court" in hint and panel._extra > 0)
+	truck.transform = old_pose
+	truck.speed = 0
+	var web: SkillTree = main.tree
+	var reachable := [SkillTree.HUB]
+	var index := 0
+	while index < reachable.size():
+		for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+			web.cur = reachable[index]
+			web._move(direction)
+			if web.cur not in reachable:
+				reachable.append(web.cur)
+		index += 1
+	_check("cardinal navigation reaches the entire web", reachable.size() == Data.SKILLS.size() + 1)
+	web.cur = SkillTree.HUB
+	for pair in Data.FORKS:
+		var a := TripPlan.new(pair[0])
+		var b := TripPlan.new(pair[1])
+		_check("compare %s by role" % pair[0], a.result(3, main.player) != b.result(3, main.player))
+	var arm := {"d_pow": 10, "d_pow2": 6, "d_big": 3, "d_wave": 1}
+	for r in [4, 5, 6, 10]:
+		arm.d_wavep = r
+		_check("Wave %d against 900 HP" % r, TripPlan.wave_casts(Game.derive(arm), 900, 6, 0) == (2 if r == 4 else 1))
+	_pinned_goals(w)
 	var tree: SkillTree = main.tree
 	Game.watts = Truck.PRICE
 	Game.pin = "f_bed"
@@ -1580,6 +1688,20 @@ func _local_checks(w: MetroWorld) -> void:
 						labels.append(face.text)
 	_check("both sides of the Pearl corner show the right streets",
 			labels.count("NW Johnson St") == 2 and labels.count("NW 11th Ave") == 2)
+	var first: LocalBloom = w.sites_by_zone[0][0]
+	_check("the fountain comes before the bench", w.opening_site() == null)
+	w.fountain.cleared = YardFountain.GOAL
+	var mass := w.metro.zone_mass[0]
+	for removed in [0.0, 1.0, first.original * .24, first.original * .25, first.original * .5]:
+		first.left = first.original - removed
+		w.metro.zone_mass[0] = mass - removed
+		_check("bench guidance follows local progress %s" % removed, (w.opening_site() == first) == (removed < first.original * .25))
+	_check("half the site still leaves most of the park", first.goal() == "Choose at bench" and w.metro.zone_progress(0) < .25)
+	first.left = first.original
+	w.metro.zone_mass[0] = mass * .19
+	_check("the final pile takes priority", w.opening_site() == null)
+	w.metro.zone_mass[0] = mass
+	w.fountain.cleared = 0
 	for z in w.def.zones.size():
 		var total := 0.0
 		for site: LocalBloom in w.sites_by_zone[z]:
@@ -1739,8 +1861,23 @@ func _diary_route(w: MetroWorld) -> void:
 					var tier: int = Data.trash[w.metro.type[i]].tier
 					by_tier[tier - 1] += Data.TIER_UNITS[tier - 1]
 		print("Leg ", end, " metres ", route.metres(), " cumulative sites ", sites.size(), " mass ", by_tier)
+		if end == w.truck.routes.xy(w.garden.position):
+			var shortest := INF
+			for site in w.sites:
+				var via := w.truck.routes.xy(site.position)
+				var into := TruckPilot.to(w.stream, start, via)
+				var out := TruckPilot.to(w.stream, via, end)
+				if into.metres() <= 0 or out.metres() <= 0 or into.way[-1].distance_to(via) > 70:
+					continue
+				var extra := into.metres() + out.metres() - route.metres()
+				var i := 0
+				while i + 1 < mini(into.way.size(), route.way.size()) and into.way[i + 1] == route.way[i + 1]:
+					i += 1
+				if extra < shortest and i >= 2:
+					shortest = extra
+					print("Garden option ", site.title, " ", site.key, " via ", via, " junction ", route.way[i], " approach ", route.way[i-2], " extra ", extra)
 		start = end
-	for id in ["stock", "f_scoop", "f_ram"]:
+	for id in ["stock", "f_scoop", "f_plow", "f_ram"]:
 		var plan := TripPlan.new(id) if id != "stock" else null
 		var ranks := plan.ranks if plan else {}
 		var stats := Game.derive(ranks)

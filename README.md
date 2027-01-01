@@ -32,7 +32,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Break 16 pieces of street trash within 48 m of the charging pad center to bring the fountain back to life. Both players help. Follow the directions under the district bar to start restoring Waterfront Park. The label above your target tells you which pieces restore a district and which earn scrap alone.
+Break 16 pieces of street trash within 48 m of the charging pad center to bring the fountain back to life. Both players help. Follow the directions under the district bar to Alder Court. Clear 25% of that site to uncover a bench, then choose habitat or salvage at 50%. Each piece cleared there also helps restore Waterfront Park. The label above your target tells you which pieces restore a district and which earn scrap alone.
 
 Your first battery lasts about 30 seconds. It charges anywhere on the circular pad around the whole compound. To unload, stand still on the steel plate in front of the Drop-off machine. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring. The edge of the view pulses amber, faster as the power runs out, and the headlamp flickers. Camera shake at 0 keeps the headlamp steady.
 
@@ -69,11 +69,15 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 **Cores** open special upgrades and the next tier of the OS. Each restored district gives 1, and a whole city 2 more. You can also assemble one from 12 Chips on the Compound screen, once you have the Disassembler.
 
-**Your goal** is the line under your Watts: the upgrade you work toward, with a bar that fills as you earn. It reads "Ready" when you can buy it. Pin the one you want in the upgrade web, or the game picks the cheapest.
+**Your goal** appears under your Watts. Pin an upgrade and the HUD tracks the next purchase you need. Open the web to find that step and see the remaining cost of the whole route. For example, Ground Slam needs five ranks of Heavier Fists. Holding Buy stops at the required rank. Without a pin the game suggests the cheapest available upgrade.
+
+The first upgrades show what changes on your next trip. Heavier Fists uses the object in your sights or a practice example. Cell Bank estimates walking time after a full recharge.
+
+With **Rhythm Drive** or **Flurry**, keep landing punches or dives to build bonus damage. Each connected attack adds one step, even if it hits several pieces. Twelve consecutive hits fill the meter. Pause between hits and it fades. A shutdown clears it.
 
 **Plan this trip.** In the upgrade web, click Plan this trip, press V or click the right stick. Choose a goal with up and down. Compare upgrades with left and right. The price includes missing ranks, truck repairs and OS tiers. Pin one goal with P or Y. Press Enter or A to find it in the web. Buying still takes a separate press.
 
-- **Break this wreck** uses the target under the reticle, or a 70 HP practice pile. Hit counts assume normal punches without combos or critical hits.
+- **Break this wreck** uses the target under the reticle, or a 70 HP practice pile. Hit counts assume normal punches without combos or critical hits. Scrap per punch assumes an intact object and excludes collection and travel.
 - **Stay out longer** estimates walking time on the current ground, away from chargers. A bigger cell helps most once you fill it.
 - **Bring more home** shows separate hopper and truck capacities. Side Scoops show how much scrap the truck keeps.
 - **Try a doctrine** runs a practice pile without spending resources. Select your first installed doctrine and press E or X twice to undo it once. You get back its Watts, Chips and Cores. A full Rewire uses up this option. Older saves without purchase order can undo one installed doctrine of your choice.
