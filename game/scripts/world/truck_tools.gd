@@ -65,6 +65,12 @@ func cycle() -> void:
 		active = list[(list.find(active) + 1) % list.size()]
 
 
+func reset_hitch() -> void:
+	if _trailer:
+		_trailer.rotation.y = truck.yaw
+		_trailer.global_transform = _hitch_pose(0, Vector3.ZERO)
+
+
 func trailer_blocked(motion: Vector3, dt: float) -> bool:
 	if not _trailer or not _trailer.visible:
 		return false
@@ -102,6 +108,8 @@ func tick(dt: float, driver: Player) -> void:
 	power = minf(100, power + dt * 6)
 	vortex = maxf(0, vortex - dt)
 	if _trailer and _trailer.visible:
+		if _trailer.global_position.distance_to(truck.position) > TRAILER_OFFSET + 2:
+			reset_hitch()
 		var next := _hitch_pose(dt, Vector3.ZERO)
 		if not next.is_equal_approx(_trailer.global_transform) and _clear_trailer(next):
 			_trailer.global_transform = next

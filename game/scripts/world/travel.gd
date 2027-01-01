@@ -78,16 +78,25 @@ func incline(tf: TrashField, at: Vector3, forward: Vector3, span: float) -> Vect
 	return (Vector3.UP - grade.limit_length(DRIVE)).normalized()
 
 
+static func wadeable(tf: TrashField, at: Vector3) -> bool:
+	return not tf.wet(at) or tf.base_at(at) >= tf.world.water_level - .7
+
+
 func _terrain(tf: TrashField, at: Vector3, dir: Vector3, radius: float, step: float, wheels: bool) -> bool:
-	if tf.wet(at, step):
+	if tf.wet(at, step) and (wheels or not wadeable(tf, at)):
 		return false
 	var y := tf.support(at, step)
 	if y - at.y > step + .005:
 		return false
 	var ahead := at + dir * radius
-	var rise := tf.support(ahead, step) - at.y
+	var rise := tf.support(ahead, step) - (y if wheels else at.y)
 	if rise > maxf(step, radius * (DRIVE if wheels else WALK)) + .01:
 		return false
+	# A step levels off. A sustained slope keeps rising beyond the lip.
+	if rise > radius * (DRIVE if wheels else WALK) + .01:
+		var beyond := tf.support(ahead + dir * radius, step) - y
+		if beyond > maxf(step, 2 * radius * (DRIVE if wheels else WALK)) + .01:
+			return false
 	if wheels:
 		var side := dir.cross(Vector3.UP) * radius
 		if rise < -maxf(STEP, radius * DRIVE) or tf.wet(ahead):

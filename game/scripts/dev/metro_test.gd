@@ -36,7 +36,7 @@ func _quiet() -> bool:
 		for z in [-24, 0, 24]:
 			if not t.blocks.has(CityStream.patch_key(p.x + x, p.z + z)):
 				return false
-	return t.stream.settled() and t.stream._sinking.is_empty() and t.bodies.awake() == 0 and t.blocks.values().all(func(b): return b.state == 3)
+	return t.stream.settled() and t.blasts.burning.is_empty() and t.stream._sinking.is_empty() and t.bodies.awake() == 0 and t.blocks.values().all(func(b): return b.state == 3)
 
 
 func _go(x: float, z: float) -> void:
@@ -59,8 +59,42 @@ func _facts() -> Array:
 	return [gone, Array(t.zone_mass).slice(0, -1).map(func(m): return snappedf(m, .01)), Array(t.zone_left), t.alive_total, (main.world as MetroWorld)._open.duplicate()]
 
 
-## The original sideways collector and the tier-two obstacle that let a
-## capsule walk through it. No edits to live items or their physics bodies.
+## Exercise the full controller, including planning and thrusters.
+func _rally_routes(w: MetroWorld) -> void:
+	var manager := w.bots
+	var start: Vector3 = main.player.position
+	for direction: Vector3 in [Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
+		var goal := start + direction * 45
+		goal.y = w.trash.support(goal)
+		# East runs into the river. Call from the last dry patch.
+		while w.trash.wet(goal) and goal.distance_to(start) > 5:
+			goal -= direction
+			goal.y = w.trash.support(goal)
+		manager._add("picker", 0)
+		var bot: BotManager.Bot = manager.bots[-1]
+		bot.position = start
+		w.rally.at = goal
+		w.rally.left = Rally.TIME
+		bot.answer(0)
+		manager._asked = true
+		var airborne := 0
+		var steps := 0
+		for frame in 1200:
+			manager._finder.finish()
+			manager._lead()
+			bot._physics_process(1.0 / 60)
+			steps += 1
+			airborne += int(bot.position.y > w.trash.support(bot.position) + .5)
+			if bot._rush == 0:
+				break
+		_check("rally toward %s after %d steps, %d airborne at %s" % [direction, steps, airborne, bot.position], w.rally.reached(bot.position) and airborne < steps * .5)
+		manager._finder.finish()
+		manager._lead()
+		manager.bots.erase(bot)
+		bot.free()
+		w.rally.left = 0
+
+
 func _contacts(w: MetroWorld) -> void:
 	var t := w.trash
 	var bot := BotManager.Bot.new()
@@ -76,6 +110,19 @@ func _contacts(w: MetroWorld) -> void:
 	var cliff := Vector3(820, t.floor_height(820, 1659), 1659)
 	var end := travel.move(t, cliff, Vector3.LEFT, .4, Travel.STEP, 1, true)
 	_check("the picker rejects the cliff before climbing it", end.x > 819.6)
+	bot._retry = 10
+	var peak := bot.position.y
+	for tick in 240:
+		bot._ground(1.0 / 60)
+		bot._drive(cliff + Vector3.LEFT * 6, 1.45, 1.0 / 60)
+		peak = maxf(peak, bot.position.y)
+	_check("ordinary work never fires jets at the cliff", peak < 5 and bot._boost == 0)
+	var shore := Vector3(834, 1.87, 1595)
+	var walked := 0.0
+	for n in 8:
+		var dest := travel.move(t, shore, Vector3.RIGHT.rotated(Vector3.UP, n * PI / 4), .45, .55, 1.9)
+		walked = maxf(walked, shore.distance_to(dest))
+	_check("the player can leave shallow water", walked > .5)
 	bot.position = Vector3(792, 0, 1648)
 	bot.position.y = t.support(bot.position) + 19
 	var high_start := bot.position.y
@@ -116,6 +163,28 @@ func _contacts(w: MetroWorld) -> void:
 	var upper := at + Vector3.UP * 12
 	_check("each actor selects its own road", is_equal_approx(t.support(lower), lower.y) and is_equal_approx(t.support(upper), upper.y) and t.support(at) < lower.y)
 	_check("rotors cannot pass through either deck", not travel.clear_path(w, upper + Vector3.UP, lower + Vector3.UP, .4, RID(), true) and not travel.clear_path(w, lower - Vector3.UP, lower + Vector3.UP, .4, RID(), true))
+	var drone := BotManager.Bot.new()
+	drone.world = w
+	drone.position = at + Vector3.UP * 3
+	var goal := upper + Vector3.UP * 3
+	for tick in 600:
+		var point := drone._flight_goal(goal)
+		drone.position = travel.fly(t, drone.position, (point - drone.position).limit_length(.06), .5, 2.4, 3.6, 1.0 / 60)
+	_check("a drone detours to a pickup above two roads", drone.position.distance_to(goal) < .5)
+	drone.free()
+	var city := Game.city_state(w.key)
+	var rows: Array = city.get("bundles", [])
+	var heights: Array = city.get("bundle_heights", [])
+	var bundles := w.bundles
+	var before := bundles.all.size()
+	bundles.store([[lower, [1,0,0,0,0]], [upper, [0,1,0,0,0]]])
+	bundles.restore()
+	_check("bundles on separate roads survive save and restore", bundles.all.size() >= before + 2 and bundles.closest(lower, .5) != null and bundles.closest(upper, .5) != null)
+	while bundles.all.size() > before:
+		var b := bundles.all.back() as ScrapBundles.Bundle
+		bundles.recycle(bundles.take(b), b.kind)
+	city.bundles = rows
+	city.bundle_heights = heights
 	chunk.deck = low
 	chunk.deck_top = high
 	var start := at + Vector3.LEFT
@@ -168,6 +237,8 @@ func _run() -> void:
 		get_tree().quit(_failed)
 		return
 	_contacts(w)
+	if OS.get_cmdline_user_args().has("--contact-test"):
+		_rally_routes(w)
 	if OS.get_cmdline_user_args().has("--trip-test"):
 		_trip_test(w)
 		await _finish_short_test()
@@ -793,6 +864,17 @@ func _fleet(w: MetroWorld) -> void:
 				_check("buy "+id, Game.buy(id))
 	var kit := t.tools
 	_check("six pickers and a trailer", kit.bots.size() == 6 and kit._trailer.visible)
+	t.put(Vector3(792, 10.6, 1648), 0)
+	t._tow()
+	_check("towing restores the hitch", kit._trailer.position.distance_to(t.position) < TruckTools.TRAILER_OFFSET + .5)
+	for direction in [1, -1]:
+		var start := t.position
+		for tick in 45:
+			t._roll(direction, 0, 1.0 / 60)
+			kit.tick(1.0 / 60, null)
+		_check("a towed truck drives in direction %d" % direction, t.position.distance_to(start) > .5)
+		t.speed = 0
+	kit._press = 0  # Start the independent press check with a fresh cycle.
 	t.put(t.bay()+Vector3(25,0,0),0)
 	t.add(PackedFloat32Array([40,0,0,0,0]))
 	kit.tick(.1,null)
@@ -862,6 +944,11 @@ func _neighborhoods() -> void:
 			for bay in PearlSiding.BAYS:
 				for i in w.metro.near(at + bay, 2.0):
 					w.metro.damage(i, 1e9, at, p)
+			# A lethal blow on volatile junk starts a fuse. Let all resulting
+			# blasts and secondary movement finish before interacting.
+			await _until(_quiet)
+			p.position = at
+			for bay in PearlSiding.BAYS:
 				_check("the siding bay is clear before sorting", w.metro.near(at + bay, 2.0).is_empty())
 			p.hopper = PackedFloat32Array([0, 0, 2, 0, 0])
 			p.carried = 2

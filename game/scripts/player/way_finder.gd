@@ -94,13 +94,31 @@ func _cover(c: CollisionShape3D, world: CityWorld, cells: PackedInt32Array) -> v
 func find(field: TrashField, from: Vector3, goals: Array[Vector3]) -> void:
 	if busy():
 		return
-	_task = WorkerThreadPool.add_task(_search.bind(_copy(field), from, goals.duplicate()), true, "way home")
+	var city := _copy(field)
+	# Include late-built machines and the parked truck on a detour.
+	# Only query the small area around an actual blocked approach.
+	if wheels and avoid.is_finite():
+		var travel := Travel.new()
+		var walls := PackedInt32Array()
+		var mid := Vector2i((avoid - _t0).round())
+		for dx in range(-6, 7):
+			for dz in range(-6, 7):
+				var cell := mid + Vector2i(dx, dz)
+				if not region.has_point(cell):
+					continue
+				var at := Vector3(_t0.x + cell.x, from.y, _t0.y + cell.y)
+				at.y = field.support(at) + .65
+				if not travel.clear_path(field.world, at, at, BODY):
+					walls.append(cell.y * _w + cell.x)
+		city[2].append(walls)
+	_task = WorkerThreadPool.add_task(_search.bind(city, from, goals.duplicate()), true, "way home")
 
 
 ## Look for the shortest way from each of these starts to one place. Ignored while the last search still runs.
 func find_all(field: TrashField, starts: Array[Vector3], goal: Vector3) -> void:
 	if busy():
 		return
+	avoid = Vector2.INF
 	_task = WorkerThreadPool.add_task(_search_all.bind(_copy(field), starts.duplicate(), goal), true, "ways to a place")
 
 
@@ -111,7 +129,7 @@ func _copy(field: TrashField) -> Array:
 	var closed: Array[PackedInt32Array] = []
 	for s in _scenery:      # wreckage that broke or sank is gone, and what comes back with the city is there only then
 		if is_instance_valid(s[0]) and s[0].process_mode != Node.PROCESS_MODE_DISABLED:
-			closed.append(s[1])
+			closed.append(s[1].duplicate())
 	return [field._top.duplicate(), lies, closed]
 
 

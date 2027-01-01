@@ -150,6 +150,7 @@ func put(at: Vector3, turn: float) -> void:
 	speed = 0
 	position = Vector3(at.x, at.y, at.z)
 	_stand(1.0)
+	tools.reset_hitch()
 	_was = _now
 
 
@@ -317,7 +318,7 @@ func beside(p: Player) -> Vector3:
 			Vector3(0, 0, HALF.y + .7 + r), Vector3(0, 0, -HALF.y - 1.6 - r)]:
 		var at := to_global(q)
 		at.y = world.trash.floor_below(at.x, at.z, position.y)
-		if at.y < world.water_level - .3 or absf(at.y - position.y) > 2.2:
+		if not Travel.wadeable(world.trash, at) or absf(at.y - position.y) > 2.2:
 			continue
 		var hit := world.trash.collide(at, r, .55, 1.9 * p.rig.size)
 		if absf(hit.x) + absf(hit.z) > .01:

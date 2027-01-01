@@ -186,6 +186,9 @@ class Bot extends Node3D:
 	var _fall := 0.0
 	var _unstable := 0.0
 	var _boost := 0.0
+	var _takeoff := 0.0
+	var _bypass := Vector3.INF
+	var _bypass_retry := 0.0
 	var _pad := Vector3.INF
 	var _approach := Vector3.ZERO
 	var _check_pad := 0.0
@@ -533,11 +536,12 @@ class Bot extends Node3D:
 			var climb := maxf(0, -basis.y.dot(dir))
 			_vel = lerpf(_vel, speed * (1 - climb), 1.0 - exp(-4.0 * dt))
 			var motion := dir * minf(_vel * dt, d.length())
-			if _boost > 0:
+			if _boost > 0 and world.rally.on() and (_rush > 0 or _sent):
 				_hop(motion, dt)
 				return maxf(dist, absf(position.y - to.y))
 			shift(motion)
-			if (_travel.blocked or _stuck > .55) and (world.rally.on() and (_rush > 0 or _sent) or _stuck > 1.25):
+			if (_travel.blocked or _stuck > .55) and world.rally.on() and (_rush > 0 or _sent) and _fall == 0:
+				_takeoff = position.y
 				_boost = .6
 				world.fx._fire("spark", position, .45)
 			elif _travel.blocked:
@@ -558,6 +562,9 @@ class Bot extends Node3D:
 		var centre := Vector3.UP * (r + .08)
 		var tf := world.trash
 		var to := position + motion
+		if tf.wet(to):
+			_boost = 0
+			return
 		var hit := tf.collide(to, r, Travel.STEP, _middle * 2)
 		var lift := maxf(hit.y - position.y + .35, 0.0)
 		var thrust := 8.0 if _rush > 0 else 6.0
@@ -573,7 +580,7 @@ class Bot extends Node3D:
 					return
 			lift = maxf(lift, .5)
 		to.y = position.y + minf(lift, dt * thrust)
-		if lift == 0 and position.y > hit.y + 8:
+		if lift == 0:
 			_fall = minf(_fall + 16 * dt, 8)
 			var landing := to - Vector3.UP * minf(_fall * dt, position.y - hit.y)
 			var down := tf.collide(landing, r, Travel.STEP, _middle * 2)
@@ -600,7 +607,7 @@ class Bot extends Node3D:
 			to = position + Vector3.UP * dt * thrust
 			# The rally uses the same jets as the catch-up animation.
 			# A blocked wall has already stopped the horizontal sweep.
-			var limit := tf.support(position) + (8.0 if _rush > 0 else 3.5)
+			var limit := _takeoff + (8.0 if _rush > 0 else 3.5)
 			if to.y > limit or not _travel.clear_path(world, position + centre, to + centre, r):
 				_boost = 0
 				return
@@ -635,7 +642,7 @@ class Bot extends Node3D:
 			position.y = maxf(hit.y, position.y - _fall * dt)
 		else:
 			_fall = 0
-			position.y = hit.y
+			position.y = minf(hit.y, position.y + maxf(Travel.STEP, dt * 6))
 		var f := Vector3(-sin(yaw), 0, -cos(yaw))
 		var up := _travel.incline(world.trash, position, f, _foot())
 		var embedded := hit.x * hit.x + hit.z * hit.z > .09
@@ -861,6 +868,8 @@ class Bot extends Node3D:
 					world.toss(who.rig.hopper_pos(), position)
 				Sfx.play_at("bot_chirp", position, -6)
 				state = "home"
+		_bypass_retry -= dt
+		to = _flight_goal(to)
 		var d := to - position
 		var dist := d.length()
 		_vel = lerpf(_vel, minf(sp, dist * 2.5), 1.0 - exp(-3.0 * dt))
@@ -876,6 +885,38 @@ class Bot extends Node3D:
 		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:
 			if _parts.has(q[0]):
 				_parts[q[0]].rotation = Vector3(sin(_t * 1.4 + q[1]) * .12 - (.35 if state == "home" else 0.0), 0, 0)
+
+	## Keep the waypoint until level with the destination, or the drone
+	## turns back under the bridge the instant it clears the edge.
+	func _flight_goal(to: Vector3) -> Vector3:
+		if not world is MetroWorld:
+			return to
+		if _bypass.is_finite():
+			if absf(position.y - _bypass.y) > .65:
+				return _bypass
+			_bypass = Vector3.INF
+		var low := minf(position.y, to.y)
+		var high := maxf(position.y, to.y)
+		if _bypass_retry > 0 or not _travel.deck_between(world, position, low, high):
+			return to
+		var direction := Vector3(to.x - position.x, 0, to.z - position.z).normalized()
+		if direction.is_zero_approx():
+			direction = Vector3.RIGHT
+		for ring in range(2, 49, 2):
+			for k in 12:
+				var side := direction.rotated(Vector3.UP, k * TAU / 12)
+				var edge := position + side * ring
+				var across := edge + side * (_radius + .5)
+				if _travel.deck_between(world, edge, low - .5, high + .5):
+					continue
+				var exit := Vector3(across.x, to.y, across.z)
+				if world.trash.support(exit) + _radius > exit.y:
+					continue
+				if _travel.clear_path(world, position, across, _radius, RID(), true) and _travel.clear_path(world, across, exit, _radius, RID(), true):
+					_bypass = exit
+					return exit
+		_bypass_retry = .5
+		return to
 
 	func _spin(dt: float) -> void:
 		for i in 8:
