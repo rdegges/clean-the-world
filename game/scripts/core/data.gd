@@ -218,7 +218,7 @@ const SKILLS := {
 	"l_lucky": ["logistics", "Prospector", "+1.5% chance per rank that trash hides a power cell.", 5, 900, 1.9, 0, [["l_scan", 2]], {"lucky": ["+", .015]}, [4, 3]],
 	"l_smelt": ["logistics", "Doctrine: Smelter", "All scrap is worth x1.6, but the press runs 40% slower.", 1, 1000, 1, 1, [["l_circ", 1]], {"value": ["x", .6], "press": ["x", -.4]}, [5, -1]],
 	"l_over": ["logistics", "Doctrine: Overdrive", "The press runs x3 faster and every unit pressed recharges you.", 1, 1000, 1, 1, [["l_circ", 1]], {"press": ["x", 2.0], "charge_on_deposit": ["+", .5]}, [5, 0]],
-	"l_relay": ["logistics", "Relay Pads", "Restored districts get a pad where you can recharge and travel to the other pads.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
+	"l_relay": ["logistics", "Relay Pads", "Travel between home and repaired outposts in restored districts. In smaller cities, restored pads also recharge you.", 1, 2500, 1, 1, [["l_pullr", 1]], {"relay": ["+", 1]}, [5, 2]],
 	# --- FLEET
 	"f_chassis": ["fleet", "Reinforced Chassis", "Mount specialized equipment and carry 10% more.", 1, 100, 1.7, 0, [["f_bed", 1]], {"truck_bed": ["x", .10]}, [3, -1.45]],
 	"f_mag": ["fleet", "Magnetic Bumper", "Pull loose scrap from 6 m away.", 1, 180.0, 1.7, 0, [["f_scoop", 1], ["f_chassis", 1]], {}, [4, -2.90]],

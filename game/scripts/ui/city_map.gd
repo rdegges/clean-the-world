@@ -162,7 +162,12 @@ func _draw() -> void:
 		_bridge(Rect2(at(b.position.x, b.position.y), b.size * m))
 	for b in world.bundles.all:
 		mark(self, "bundle", at(b.position.x, b.position.z), clampf(4.5 + b.size_ * 2.0, 5, 8))
-	if Game.stat.relay > 0:
+	for post: DistrictOutpost in world.outposts.values():
+		var q := at(post.position.x, post.position.z)
+		mark(self, "pad" if post.repaired() else "socket_off", q, 15)
+		if m > .15:
+			_text(q + Vector2(0, -34), post.status(), 18, UiKit.CORE if post.repaired() else UiKit.AMBER)
+	if Game.stat.relay > 0 and world.outposts.is_empty():
 		for p in world.pads:
 			mark(self, "pad", at(p.x, p.z), 15)
 	var base := world.dropoff.position
@@ -318,7 +323,9 @@ static func legend(w: CityWorld) -> Control:
 		rows.append([site.icon, site.title, 12])
 	if w.cranes and not w.cranes.known().is_empty():
 		rows.append(["crane", "Scrap crane, green when it runs", 12])
-	if Game.stat.relay > 0 and not w.pads.is_empty():
+	if not w.outposts.is_empty():
+		rows.append(["pad", "Outpost", 12])
+	elif Game.stat.relay > 0 and not w.pads.is_empty():
 		rows.append(["pad", "Relay Pad", 12])
 	if not w.bundles.all.is_empty():
 		rows.append(["bundle", "Scrap left behind", 7])

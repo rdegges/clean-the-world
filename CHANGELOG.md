@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [0.57.0] - 2027-01-01
+## [0.58.0] - 2027-01-01
 
 ### Added
 
@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Swarm Pickers lift scrap with articulated arms. Their bins fill as they collect and empty as they deliver.
 - HOD-7 carries solar cells on the shoulders and a sealed seed bank outside the hopper. Picker electronics sit below the rim.
+
+## [0.57.0] - 2027-01-01
+
+### Added
+
+- Earn a local outpost by finishing a neighborhood job or clearing 25% of a district. Clear the roof and install a charger or a bin relay for hoppers and parked trucks. Restore the district for both services, a place to resume and a parcel to drive home.
+
+### Changed
+
+- Relay travel in Portland requires a repaired outpost in a restored district. Truck riders resume in their seats. Towing a loaded truck requires confirmation.
 
 ## [0.56.0] - 2027-01-01
 
@@ -681,6 +691,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.58.0]: https://github.com/rdegges/clean-the-world/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/rdegges/clean-the-world/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/rdegges/clean-the-world/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/rdegges/clean-the-world/compare/v0.54.0...v0.55.0

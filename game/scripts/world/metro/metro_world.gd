@@ -15,6 +15,7 @@ const SPEED := 512                    ## squares for each frame
 var stream: CityStream
 var metro: MetroTrash
 var fountain: YardFountain
+var _next_post := 0.0
 
 var _open := PackedByteArray()        ## how much of the trash of a square is gone, 0 to 255
 var _ground := PackedByteArray()      ## 1 = land
@@ -119,6 +120,7 @@ func setup(city: String) -> void:
 	for site in repairs:
 		site.world = self
 		add_child(site)
+	check_outposts()
 	capsules = MetroCapsules.new()
 	capsules.world = self
 	add_child(capsules)
@@ -480,7 +482,7 @@ func _celebrate(city: String, zone: int) -> void:
 
 
 ## The pad of a district is in the heart nearest to its middle, on dry ground that a robot can reach.
-func add_pad(zi: int) -> void:
+func outpost_point(zi: int) -> Vector2:
 	var z: Dictionary = def.zones[zi]
 	var was: Vector2 = z.pos
 	var at := was
@@ -498,12 +500,51 @@ func add_pad(zi: int) -> void:
 			if k >= 0 and stream.ways[k] > 0 and stream.zones[k] == zi and q.distance_to(at) + (0.0 if stream.ways[k] == 1 else 30.0) < least:
 				least = q.distance_to(at) + (0.0 if stream.ways[k] == 1 else 30.0)
 				best = q
-	z.pos = best
+	return best
+
+
+func add_pad(zi: int) -> void:
+	if zi in pad_of:
+		return
+	var z: Dictionary = def.zones[zi]
+	var was: Vector2 = z.pos
+	z.pos = outpost_point(zi)
 	super(zi)
 	z.pos = was
+	open_outpost(zi).refresh()
+
+
+func open_outpost(zi: int) -> DistrictOutpost:
+	if not outposts.has(zi):
+		var point := outpost_point(zi)
+		var post := DistrictOutpost.new()
+		post.world = self
+		post.zone = zi
+		post.position = Vector3(point.x, stream.ground(point.x, point.y), point.y)
+		outposts[zi] = post
+		add_child(post)
+		if player and not post.repaired() and not Game.city_state(key).restored[zi]:
+			Game.toast.emit("%s • Outpost ready to repair on the map" % def.zones[zi].name, "pad")
+	return outposts[zi]
+
+
+func check_outposts() -> void:
+	var saved: Dictionary = Game.city_state(key).get("outposts", {})
+	for z in def.zones.size():
+		if not outposts.has(z) and (def.zones[z].id in saved or trash.zone_progress(z) >= Milestones.MARKS[0]):
+			open_outpost(z)
+	for site in repairs:
+		if site.job.on:
+			var z := zone_at(site.position.x, site.position.z)
+			if z >= 0:
+				open_outpost(z)
 
 
 func _process(dt: float) -> void:
+	_next_post -= dt
+	if _next_post <= 0 and player and trash.ready_:
+		check_outposts()
+		_next_post = 1.0
 	for i in players.size():
 		if stream.eyes.size() <= i:
 			stream.eyes.append(Vector2.ZERO)
