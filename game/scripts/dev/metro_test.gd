@@ -1541,6 +1541,45 @@ func _lessons(w: MetroWorld) -> void:
 
 
 func _local_checks(w: MetroWorld) -> void:
+	await _go(-182, 872)
+	w.street_signs.update_near(w.stream, 1.)
+	var labels := []
+	for corner: Vector2 in w.street_signs.posts:
+		if corner.distance_to(Vector2(-182, 872)) < 12:
+			var post: MeshInstance3D = w.street_signs.posts[corner]
+			var blade0 := post.get_child(0) as MeshInstance3D
+			var worn := blade0.transform
+			_check("a neglected street sign leans and hangs crooked", post.rotation.length() > .05 and absf(blade0.rotation.z) > .05)
+			w.street_signs._weather(post, corner, 0.)
+			_check("restoration straightens the post and levels its blades", post.rotation.is_zero_approx() and is_zero_approx(blade0.rotation.z))
+			w.street_signs._weather(post, corner, 1.)
+			_check("the same corner retains its damage pattern", blade0.transform.is_equal_approx(worn))
+			var assigned: int = post.get_meta(&"pattern")
+			var silhouettes := {}
+			var exposures := {}
+			var scuffs := blade0.get_node("Scuffs") as MeshInstance3D
+			var level := true
+			w.street_signs._weather(post, corner, 0.)
+			var upright := blade0.transform
+			var upper := post.get_child(1) as MeshInstance3D
+			var upper_upright := upper.transform
+			for pattern in w.street_signs.DAMAGE.size():
+				post.set_meta(&"pattern", pattern)
+				w.street_signs._weather(post, corner, 1.)
+				silhouettes[blade0.transform] = true
+				exposures[scuffs.get_instance_shader_parameter("abrasion")] = true
+				w.street_signs._weather(post, corner, 0.)
+				level = level and post.rotation.is_zero_approx() and blade0.transform.is_equal_approx(upright) and upper.transform.is_equal_approx(upper_upright)
+			_check("letter wear varies and disappears after cleanup", exposures.size() >= 5 and not scuffs.visible)
+			_check("ten different damaged signs straighten when restored", silhouettes.size() == 10 and level)
+			post.set_meta(&"pattern", assigned)
+			w.street_signs._weather(post, corner, 1.)
+			for blade in post.get_children():
+				for face in blade.get_children():
+					if face is Label3D:
+						labels.append(face.text)
+	_check("both sides of the Pearl corner show the right streets",
+			labels.count("NW Johnson St") == 2 and labels.count("NW 11th Ave") == 2)
 	for z in w.def.zones.size():
 		var total := 0.0
 		for site: LocalBloom in w.sites_by_zone[z]:

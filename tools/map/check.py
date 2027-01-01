@@ -6,6 +6,7 @@ import sys, os
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import portland as pdx
+import bake
 
 LEAST = {"streets": 45000, "land": 8000, "places": 100, "buildings": 140000}
 bad = []
@@ -58,6 +59,46 @@ tall = [i for i, t, _ in pdx.load("buildings") if t.get("building:levels", "0").
 check("no building has more floors than the tallest one in the city", not tall, tall)
 names = {t["name"] for _, t, _ in pdx.load("buildings") if "name" in t}
 check("no names of shops or buildings", not names)
+
+# Check what players see as well as the tags. A taller shop floor used to hide the sixth row.
+silhouettes = {"w24635906": 21.32, "w25667700": 76.52, "w156423744": 45.}
+landmarks = {"w156415912", "w1227505777"} | silhouettes.keys()
+check("all landmark outlines are present", landmarks.issubset(i for i, _, _ in pdx.load("buildings")))
+for i, t, rings in pdx.load("buildings"):
+    if i == "w156415912":
+        house = bake.building(i, t, rings[0][1])
+        p = house[0]
+        check("Tanner Place has two wings around an open courtyard south of Johnson",
+              bake.inside((-164, 920), p, 5) and bake.inside((-122, 920), p, 5)
+              and not bake.inside((-143, 920), p, 0) and bake.inside((-143, 891), p, 3))
+        shape = bake.Shape()
+        bake.add_house(shape, house, 0, 0, None)
+        faces = np.concatenate(shape.p)
+        # Both lit and unlit panes span 2 m upstairs and 2.8 m at street level.
+        heights = np.ptp(faces[:, :, 1], axis=1)
+        glass = faces[np.isclose(heights, 2.) | np.isclose(heights, 2.8)]
+        rows = np.unique(glass[:, :, 1].min(1).round(2))
+        check("Tanner Place has six visible floors", len(rows) == 6, len(rows))
+    elif i == "w1227505777":
+        tower = bake.building(i, t, rings[0][1])
+        check("US Bancorp Tower uses its mapped floors and height", tower[1:3] == (42, 163.))
+    elif i in silhouettes:
+        house = bake.building(i, t, rings[0][1])
+        base = pdx.height(*house[0].T).max()
+        for mark in (None, 96):
+            mesh = bake.Shape()
+            bake.add_house(mesh, house, 0, 0, mark)
+            points = np.concatenate(mesh.p)
+            height = points[:, :, 1].max() - base
+            check(f"{i} skyline height (mark {mark})", np.isfinite(np.concatenate(mesh.n)).all()
+                  and abs(height - silhouettes[i]) < .01, f"{height:.2f} m")
+
+for mark in (None, 0):
+    mesh = bake.Shape()
+    bake.fountain(mesh, (0, 0), 0, mark)
+    low, _, north, width, height, depth = mesh.surface()["box"]
+    check(f"Jamison fountain fits the clearing (mark {mark})",
+          -152 < low < low + width < -128 and 819 < north < north + depth < 830)
 
 if len(sys.argv) > 1:
     k = 8                                                  # metres for each pixel, drawn at double size

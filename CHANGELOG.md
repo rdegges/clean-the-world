@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.65.0] - 2027-01-01
+
+### Added
+
+- Read street names on Portland corner signs. As you clear the block, faded letters turn white again and chipped paint gives way to fresh green enamel.
+- Look for Union Station’s clock tower, the convention center’s twin glass spires and the curved arena roof. Visit the stepped fountain in Jamison Square and the six-story courtyard building across NW Johnson Street.
+
+### Changed
+
+- Space tower windows using mapped floor counts where available.
+
 ## [0.64.1] - 2027-01-01
 
 ### Fixed
@@ -743,6 +754,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/rdegges/clean-the-world/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/rdegges/clean-the-world/compare/v0.62.0...v0.63.0

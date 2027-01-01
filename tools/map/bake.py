@@ -244,6 +244,62 @@ def drawn_map():
     return np.where(deck, 3, out).astype("u1")
 
 
+def street_signs():
+    """One post per named junction. Shared OSM nodes exclude roads crossing at different heights."""
+    nodes = {}
+    short = dict(zip("Northwest Northeast Southwest Southeast North South East West Street Avenue Boulevard Drive Road Lane Place Court Terrace Parkway Highway".split(),
+                     "NW NE SW SE N S E W St Ave Blvd Dr Rd Ln Pl Ct Ter Pkwy Hwy".split()))
+    for _, t, rings in pdx.load("streets"):
+        if t["highway"] not in {"residential", "unclassified", "living_street", "primary", "secondary", "tertiary"} or not t.get("name"):
+            continue
+        if t.get("bridge", "no") != "no" or t.get("tunnel", "no") != "no":
+            continue
+        name = " ".join(short.get(word, word) for word in t["name"].split())
+        p = rings[0][1]
+        for a, b in zip(p, p[1:]):
+            for point, other in ((a, b), (b, a)):
+                nodes.setdefault(tuple(point), {}).setdefault(name, (other - point, width(t)))
+    posts = {}
+    for point, roads in nodes.items():
+        if len(roads) < 2:
+            continue
+        # Solve for the crossing of two curb lines, then try each corner.
+        (one, (a, w)), (two, (b, h)) = sorted(roads.items(), key=lambda item: -item[1][1])[:2]
+        directions = np.array([a, b])
+        directions /= np.linalg.norm(directions, axis=1)[:, None]
+        normals = directions[:, ::-1] * [-1, 1]
+        if abs(np.linalg.det(normals)) < .6:
+            continue
+        for side in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            x, z = point + np.linalg.solve(normals, (np.array([w, h]) / 2 + 1.5) * side)
+            u, v = int(x + W/2), int(z + H/2)
+            if not (2 <= u < W-2 and 2 <= v < H-2) or np.hypot(x-BASE[0], z-BASE[1]) < YARD:
+                continue
+            area = np.s_[v-2:v+3, u-2:u+3]
+            if BUILT[area].any() or WATER[area].any() or KIND[v, u] == ASPHALT:
+                continue
+            angles = np.arctan2(-directions[:, 1], directions[:, 0])
+            posts.setdefault((int(x // CHUNK), int(z // CHUNK)), []).append([x, z, one, angles[0], two, angles[1]])
+            break
+    # Spread the ten damage patterns across neighboring corners, including across chunk seams.
+    rng = seed(82)
+    counts = np.zeros(10, int)
+    for (i, j), group in sorted(posts.items()):
+        neighbors = [p for a in range(i-1, i+2) for b in range(j-1, j+2) for p in posts.get((a, b), [])]
+        for post in group:
+            x, z = post[:2]
+            score = rng.random(10)
+            for other in neighbors:
+                if len(other) == 7:
+                    distance2 = (x-other[0])**2 + (z-other[1])**2
+                    score[other[6]] += max(0, 128**2 - distance2)
+            style = int(score.argmin())
+            post.append(style)
+            counts[style] += 1
+    print(f"SIGNS posts={counts.sum()} patterns={counts.tolist()}")
+    return posts
+
+
 def dashes():
     """The yellow line in the middle of the main streets, as corners of its pieces, for each chunk."""
     out = {}
@@ -502,7 +558,18 @@ def building(i, t, ring):
     color = np.array(PAINT[r.integers(len(PAINT))]) if wall in (WOOD, PLASTER) else np.array([190, 178, 168]) * r.uniform(.75, 1.1)
     # What the front looks like: a home, a shop below and flats or offices above, a tower with bands of glass, a hall with gates, or nothing.
     look = "bare" if kind in SMALL | {"storage_tank"} or area < 30 else "home" if kind in HOME else "tower" if h > 45 else "hall" if kind in WORK else "shop"
-    return p, max(1, round((h - .4) / 3.2)) if look != "bare" else 0, h, wall, color.clip(0, 255), gable and len(p) == 4, look, int(i[1:]) % 1_000_000_007
+    if i == "w156415912":  # Tanner Place, across Johnson from Jamison Square
+        look, wall, color = "tanner", BRICK, np.array([185, 126, 101])
+    elif i == "w24635906":
+        look, wall, color = "arena", CONCRETE, np.array([232, 225, 205])
+    elif i == "w25667700":
+        look, h = "spires", 14.
+    elif i == "w156423744":
+        look, wall, color = "station", BRICK, np.array([194, 127, 105])
+    rows = max(1, round((h - .4) / 3.2))
+    if look in ("tower", "tanner") and floors and 2.6 <= h / floors <= 5:
+        rows = round(floors)
+    return p, rows if look != "bare" else 0, h, wall, color.clip(0, 255), gable and len(p) == 4, look, int(i[1:]) % 1_000_000_007
 
 
 def add_house(s, b, x0, z0, mark):
@@ -512,6 +579,12 @@ def add_house(s, b, x0, z0, mark):
     low, base = float(g.min()) - 1.5, float(g.max())
     top = base + h
     q = p - (x0, z0)
+    if look in ("arena", "station", "spires"):
+        landmark(s, look, q, base, top, (x0, z0), mark)
+        if look == "arena":
+            top -= 9.64
+            h -= 9.64
+            floors = 3
     e = np.roll(q, -1, 0) - q
     long = np.hypot(*e.T).clip(.01)
     n = np.stack([e[:, 1], -e[:, 0]], 1) / long[:, None]
@@ -596,8 +669,28 @@ def front(s, q, e, long, n, n3, base, top, h, floors, wall, color, gable, look, 
                     s.quads(rect(a + a0, a + a1, y + y0, y + y1, .08), n3[k], trim, code(0))
 
         wide = long[k]
-        if look == "tower":
-            y = base + 5 + np.arange(int((h - 6) / 3.6)) * 3.6
+        if look == "tanner":
+            # Keep the recessed Johnson entrance and the open courtyard free of shop awnings.
+            bays = max(1, int(wide / 4.2))
+            centers = (np.arange(bays) + .5) * wide / bays
+            pitch = (h - 4.) / (floors - 1)
+            a, y = (v.ravel() for v in np.meshgrid(centers, base + 4. + pitch * np.arange(floors - 1)))
+            panes(a, y + .45, 1.9, 2.)
+            panes(centers, 0 * centers + base + .4, wide / bays * .77, 2.8)
+            box(0., wide, base + 3.45, base + 3.85, .22, TRIM, code(CONCRETE), True)
+            if o[1] < -.9 and 6 < wide < 7.5:
+                box(0., wide, base + 3.15, base + 3.35, 1.7, DARK, code(METAL), True)
+                s.quads(rect(.2, 1.45, base - .25, base + 2.65, .1), n3[k], DARK, code(METAL))
+            if wide > 10:
+                # Stacked balconies with open rails on the long walls.
+                a, y = (v.reshape(-1, bays)[:, 1::2].ravel() for v in (a, y))
+                box(a - 1.4, a + 1.4, y - .2, y, 1.15, TRIM, code(CONCRETE), True)
+                for lift in (.45, 1.):
+                    s.quads(rect(a - 1.4, a + 1.4, y + lift, y + lift + .07, 1.15), n3[k], DARK, code(METAL))
+                for offset in (-1.4, 0., 1.33):
+                    s.quads(rect(a + offset, a + offset + .07, y, y + 1., 1.15), n3[k], DARK, code(METAL))
+        elif look == "tower":
+            y = base + 5 + np.arange(floors - 1) * ((h - 5) / (floors - 1))
             s.quads(rect(0 * y + .8, 0 * y + wide - .8, y, y + 2.1, .03), n3[k], (62, 84, 96, 200), code(2, .95))
             box(0 * y[::4] + .4, 0 * y[::4] + wide - .4, y[::4] - .5, y[::4] - .1, .25, trim, code(5), True)
             posts = np.arange(.8, wide, max(3.2, wide / 12))
@@ -653,7 +746,7 @@ def front(s, q, e, long, n, n3, base, top, h, floors, wall, color, gable, look, 
         elif gable and look == "home" and k == street:         # a chimney
             c = q.mean(0) + d * long[k] * .28
             stand(s, c, base + h - .5, (.5, 3.6, .5), d, (150, 92, 76, 235), code(7))
-    if gable or h < 4 or np.prod(np.ptp(q, axis=0)) < 150:
+    if look in ("station", "arena", "spires") or gable or h < 4 or np.prod(np.ptp(q, axis=0)) < 150:
         return
     d = e[street] / long[street]
     for _ in range(min(9, int(1 + np.prod(np.ptp(q, axis=0)) / 260))):          # what a flat roof carries: fans, hatches, a tank
@@ -661,6 +754,86 @@ def front(s, q, e, long, n, n3, base, top, h, floors, wall, color, gable, look, 
         if inside(c, q, 2.2):
             size = [(1.6, 1.3, 1.2), (1.1, .8, 1.1), (2.4, 2.3, 2.2), (.35, 1.8, .35)][r.integers(4)]
             stand(s, c, top, size, d, (*(np.array((168, 168, 164)) * r.uniform(.7, 1.05)), 225), code(0))
+
+
+# Locations in metres from OpenStreetMap contributors (ODbL). The small meshes also
+# supply collision and the distant skyline, with the quarter id in the alpha channel.
+def landmark(s, look, q, base, top, origin, mark):
+    near = mark is None
+    stone, glass, copper = (221, 207, 179), (90, 161, 178), (147, 74, 52)
+    alpha = 235 if near else mark
+    skin = code(CONCRETE) if near else (0, 0)
+
+    def face(points, outward, tint, material=skin):
+        p = np.array(points)
+        n = np.cross(p[2] - p[0], p[1] - p[0])
+        if n @ outward < 0:
+            n, p = -n, p[::-1]
+        if len(p) == 3:
+            p = p[[0, 1, 2, 2]]
+        s.quads([p], n / np.linalg.norm(n), (*tint, alpha), material)
+
+    if look == "arena":
+        # OSM way 24635906. Sweep the perimeter up into a shallow curved cap.
+        center = (q.min(0) + q.max(0)) / 2
+        for angle in np.linspace(0, np.pi / 2, 9 if near else 5):
+            ring = center + (q - center) * np.cos(angle)
+            row = np.column_stack((ring[:, 0], np.full(len(q), top - 9.64 + 9.64 * np.sin(angle)), ring[:, 1]))
+            if angle:
+                for k in range(len(q)):
+                    face([prev[k-1], prev[k], row[k], row[k-1]], [0, 1, 0], (231, 231, 224))
+            prev = row
+    elif look == "spires":
+        # Glass wedges taper to the southwest corners of ways 450247879 and 450247878.
+        for x, z in ((1285.5, 805.9), (1344.1, 864.8)):
+            c = np.array([x, z]) - origin
+            tip = np.array([c[0], base + 76.52, c[1]])
+            for k, (a, b) in enumerate([((0, 0), (32, 0)), ((32, 0), (0, -32)), ((0, -32), (0, 0))]):
+                lo, hi = [np.array([c[0]+u, top, c[1]+v]) for u, v in (a, b)]
+                outward = ((0, 0, 1), (1, 0, -1), (-1, 0, 0))[k]
+                face([lo, hi, tip], outward, glass, code(METAL, .45) if near else skin)
+                if near:
+                    for f in np.linspace(.04, .94, 16):
+                        face([p + (tip-p)*t + np.array(outward)*.03 for p, t in
+                              ((lo,f), (hi,f), (hi,f+.005), (lo,f+.005))], outward, stone)
+    elif look == "station":
+        # Clock tower, way 421660583. Four clock faces beneath a pyramidal roof.
+        c = np.array([263.3, 845.2]) - origin
+        d = np.array([.77, -.638])
+        for y, w, h, tint in ((top, 3.65, base+40-top, stone), (base+31, 4, .65, copper), (base+40, 4.3, .8, copper)):
+            stand(s, c, y, (w, h, w), d, (*tint, alpha), skin)
+        for _ in range(4):
+            o = np.array([-d[1], d[0]])
+            normal = [o[0], 0, o[1]]
+            def point(x, y, depth):
+                a, b = c + d*x + o*depth
+                return np.array([a, base+y, b])
+            face([point(-4.3,40.8,4.3), point(4.3,40.8,4.3), point(0,45,0)], normal, copper)
+            if near:
+                for radius, depth, tint in ((2.85,3.69,(51,48,44)), (2.55,3.72,(255,239,189))):
+                    ring = [point(radius*np.cos(a), 36+radius*np.sin(a), depth) for a in np.arange(24)*np.pi/12]
+                    for k in range(24):
+                        face([point(0,36,depth), ring[k-1], ring[k]], normal, tint)
+                for x, y in ((-1.65,1), (1.2,1.8)):
+                    face([point(a,b,3.76) for a,b in ((-.16,36),(.16,35.8),(x+.1,36+y),(x-.1,36+y))], normal, (38,38,36))
+            d = o
+
+
+# Jamison Square, OSM node 1704927312. Shallow stepped stone shelves and water.
+FOUNTAIN = np.array([-139.9, 824.6])
+
+
+def fountain(s, origin, y, mark):
+    c = FOUNTAIN - origin
+    for k in range(9):
+        x = (k-4)*2.4
+        for j in range(3):
+            h = .3 + .36*j
+            stand(s, c + (x, .032*x*x - j*1.25), y-1, (1.19, 1+h, .63), (1,0),
+                  (106,102,96,235 if mark is None else mark), code(CONCRETE) if mark is None else (0,0))
+            if mark is None and k%2:
+                stand(s, c + (x, .032*x*x - j*1.25 + .12), y, (.85, h+.04, .67), (1,0),
+                      (93,168,184,205), code(METAL,.95))
 
 
 def stand(s, c, y, size, d, tint, skin):
@@ -749,6 +922,13 @@ def chunk(i, j):
     # A pile sinks by fields of 8 m, so a whole field belongs to a lane or not.
     trail = np.repeat(np.repeat(lane.reshape(16, 8, 16, 8).mean((1, 3)) > .22, 8, 0), 8, 1)
     shape, walls = Shape(), Shape()
+    if tuple(FOUNTAIN // CHUNK) == (i, j):
+        x, z = FOUNTAIN - (x0, z0)
+        y = float(ground[round(z), round(x)])
+        fountain(shape, (x0, z0), y, None)
+        fountain(walls, (x0, z0), y, 0)
+        # Clear whole 8 m fields so the interpolated trash surface cannot bury the steps.
+        off |= (gx >= -160) & (gx < -128) & (gz >= 816) & (gz < 832)
     for n in HOUSES.get((i, j), []):
         add_house(shape, n, x0, z0, None)
         add_house(walls, n, x0, z0, 0)
@@ -807,6 +987,8 @@ def chunk(i, j):
     near = {"ground": ground.tobytes(), "left": np.concatenate(left).astype("u1").tobytes(), "zone": np.array(zones, "u1").tobytes(), "heart": np.array(hearts, "u1").tobytes(), "layer": kind.tobytes(), "built": np.packbits(crop(BUILT, x0, z0, CHUNK, CHUNK) > 0, bitorder="little").tobytes(), "low": float(ground.min()), "high": float(ground.max()),
         "patches": np.array(names, "<i4"), "gone": gone,
         "wrecks": [[t, np.array([v[0] for v in e], "<i4"), np.concatenate([v[1] for v in e]).astype("<f4")] for t, e in wrecks.items()], "trees": []}
+    if (i, j) in SIGNS_BY_CHUNK:
+        near["signs"] = SIGNS_BY_CHUNK[i, j]
     tris = 0
     if shape.p:
         near["houses"] = shape.surface()
@@ -950,7 +1132,7 @@ def work(job):
 
 
 def main():
-    global DASHES, SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
+    global SIGNS_BY_CHUNK, DASHES, SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
     from multiprocessing import get_context
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -966,6 +1148,7 @@ def main():
                 m = b[0].mean(0)
                 HOUSES.setdefault((int(m[0] // CHUNK), int(m[1] // CHUNK)), []).append(b)
     shade = Image.new("L", (W // 2, H // 2), 0)      # below a deck, where no tree fits
+    SIGNS_BY_CHUNK = street_signs()
     DASHES = dashes()
     decks = bridges()
     SPANS = [np.concatenate(v) for v in zip(*[(p[:-1], p[1:], np.stack([y[:-1], y[1:]], 1), np.full(len(p) - 1, w / 2)) for p, y, w in decks])]

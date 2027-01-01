@@ -17,3 +17,12 @@ The map is 14,848 m wide and 12,800 m high around latitude 45.5365, longitude âˆ
 `tools/run python3 tools/map/import_osm.py` downloads everything again. `tools/run python3 tools/map/check.py map.jpg` checks it and draws this picture:
 
 ![The map data](../../docs/img/portland_map.jpg)
+
+## Landmark geometry
+
+The bake uses the building outlines above at all viewing distances. These extra details use [OpenStreetMap contributor data](https://www.openstreetmap.org/copyright) under ODbL 1.0, checked January 1, 2027. The materials, clock face, balconies and fountain shelves are artistic approximations. Building names stay out of the game.
+
+- [Tanner Place](https://www.openstreetmap.org/way/156415912) has six floors and an open courtyard. [Jamison Squareâ€™s fountain](https://www.openstreetmap.org/node/1704927312) lies across NW Johnson Street.
+- [Union Station](https://www.openstreetmap.org/way/156423744) uses the location and orientation of its [clock tower](https://www.openstreetmap.org/way/421660583). The tower height is approximate.
+- [Moda Center](https://www.openstreetmap.org/way/24635906) has a 9.64 m curved roof within its 21.32 m height.
+- The [convention center](https://www.openstreetmap.org/way/25667700) uses its [14 m hall](https://www.openstreetmap.org/way/450247885) and two 76.52 m glass tips ([northwest](https://www.openstreetmap.org/way/450247879), [southeast](https://www.openstreetmap.org/way/450247878)).
