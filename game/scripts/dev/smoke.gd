@@ -6773,10 +6773,25 @@ func _check_picker() -> void:
 		var ok := not bot.picker._pile.visible and bot.collect(1, 1)
 		bot.picker.tick(bot, .16 / Game.stat.bot_speed, .5)
 		ok = ok and bot.picker._piece.visible and not arm.basis.is_equal_approx(Basis.IDENTITY)
-		bot.picker.tick(bot, 1, .5)
+		bot.waits = true
+		bot._process(1.0)
 		ok = ok and bot.picker._pile.visible and not bot.picker._piece.visible and arm.basis.is_equal_approx(Basis.IDENTITY)
 		bot.picker.tick(bot, .1, 0)
 		_check("picker tier %d: lift, load, reset without duplicating cargo" % tier, ok and not bot.picker._pile.visible and bot.amount == 1 and bot.load_[1] == 1)
+		if tier == 3:
+			bot.position = Vector3.UP * 500
+			bot.picker.solar = 4
+			bot.picker.tick(bot, 1.1, 0)
+			_check("picker charges under open sky", bot.picker.charge > 0 and bot.picker._gauge.visible)
+			var roof := StaticBody3D.new()
+			var box := CollisionShape3D.new()
+			box.shape = BoxShape3D.new()
+			roof.add_child(box)
+			roof.position = bot.position + Vector3.UP * 5
+			add_child(roof)
+			bot.picker.tick(bot, 31, 0)
+			_check("picker reserve runs down under a roof", bot.picker.boost() == 1 and not bot.picker._gauge.visible)
+			roof.free()
 		bot.free()
 
 

@@ -435,6 +435,12 @@ class Bot extends Node3D:
 			if _reply < 0:
 				_pop = minf(_pop, .3)
 				Sfx.play_at("bot_chirp", position, -4, .95 + .05 * (index % 4))
+		_work(dt)
+		# A rally or celebration can pause navigation halfway through a lift.
+		if picker:
+			picker.tick(self, dt, clampf(amount / Game.stat.bot_bin, 0, 1))
+
+	func _work(dt: float) -> void:
 		if _cheers(dt):
 			return
 		_keep_up()
@@ -443,9 +449,7 @@ class Bot extends Node3D:
 			_ground(dt)
 			return
 		match kind:
-			"picker":
-				_picker(dt)
-				picker.tick(self, dt, clampf(amount / Game.stat.bot_bin, 0, 1))
+			"picker": _picker(dt)
 			"breaker": _breaker(dt)
 			"hauler": _hauler(dt)
 			"sower": _sower(dt)
