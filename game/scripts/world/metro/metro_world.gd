@@ -15,6 +15,7 @@ const SPEED := 512                    ## squares for each frame
 var stream: CityStream
 var metro: MetroTrash
 var fountain: YardFountain
+var projects: PortlandProjects
 var _next_post := 0.0
 var site_by_patch: Dictionary[Vector3i, LocalBloom] = {}
 var sites: Array[LocalBloom] = []
@@ -136,6 +137,7 @@ func setup(city: String) -> void:
 		site.world = self
 		add_child(site)
 	check_outposts()
+	_update_projects()
 	capsules = MetroCapsules.new()
 	capsules.world = self
 	add_child(capsules)
@@ -488,6 +490,19 @@ func room(x: float, z: float) -> float:
 	return _open[i] / 255.0 * (1.0 - .75 * _target_heal(i))
 
 
+func _update_projects() -> void:
+	if Game.shift != 1 or Game.city != key:
+		return
+	var next := PortlandProjects.new(Game.record(key))
+	for i in 4:
+		if next.done[i] and (not projects or not projects.done[i]):
+			next.build(self, i)
+			if projects:
+				Game.toast.emit(PortlandProjects.TITLES[i] + " • " + PortlandProjects.REWARDS[i], "sprout")
+				fx.life(player.position)
+	projects = next
+
+
 func _celebrate(city: String, zone: int) -> void:
 	if city != key:
 		return
@@ -581,9 +596,12 @@ func cluster(z: int) -> Vector2:
 
 
 func _process(dt: float) -> void:
+	if is_queued_for_deletion():
+		return
 	_next_post -= dt
 	if _next_post <= 0 and player and trash.ready_:
 		check_outposts()
+		_update_projects()
 		nearby_sites.clear()
 		for site in sites:
 			var close := nearest(site.position).position.distance_squared_to(site.position) < 145 * 145

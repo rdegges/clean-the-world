@@ -20,6 +20,8 @@ func here() -> Vector3:
 	var w := player.world
 	if w.charge.holds(player.position):
 		return w.dropoff.position
+	if w is MetroWorld and w.projects and w.projects.done[1] and player.position.distance_to(w.projects.station(w)) < Player.PAD_R:
+		return w.projects.station(w)
 	for p in w.pads:
 		if player.position.distance_to(p) < Player.PAD_R:
 			return p
@@ -37,6 +39,10 @@ func places() -> Array[Dictionary]:
 		var i := w.pad_of.find(z)
 		if i >= 0 and w.pads[i] != from and (not w is MetroWorld or (z in w.outposts and w.outposts[z].complete())):
 			out.append({"name": w.def.zones[z].name, "at": w.pads[i], "icon": "pad"})
+	if w is MetroWorld and w.projects and w.projects.done[1]:
+		var station: Vector3 = w.projects.station(w)
+		if station != from:
+			out.append({"name": "Pearl streetcar", "at": station, "icon": "rail"})
 	return out
 
 

@@ -133,6 +133,8 @@ func _show() -> void:
 		"journal": _journal()
 		"compound": _compound()
 		"world": _world()
+		"projects": _projects()
+		"postcards": _postcards()
 		"confirm_new": _confirm_new()
 		"confirm_shift": _confirm_shift()
 		"controls": _controls()
@@ -465,6 +467,9 @@ func _compound() -> void:
 
 func _world() -> void:
 	var v := _panel("WORLD MAP", 860)
+	if not Game.classic and Game.cities.has("portland") and Game.record("portland").restored.size() == 36:
+		var projects := PortlandProjects.new(Game.record("portland"))
+		_btn(v, "Portland projects   •   " + projects.summary(), func(): open("projects", true))
 	for c in Data.CITY_ORDER:
 		var d: Dictionary = Data.CITIES[c]
 		var open_: bool = c in Game.unlocked
@@ -515,3 +520,64 @@ func _confirm_shift() -> void:
 		v.add_child(l)
 	_btn(v, "Not now", back)
 	_btn(v, "Start shift %d" % n, func(): travel.emit(_shift_city, n))
+
+
+func _projects() -> void:
+	var plan := PortlandProjects.new(Game.record("portland"))
+	var v := _panel("PORTLAND  /  CITY PROJECTS", 1140)
+	v.add_child(UiKit.label("First shift    •    %d of 36 districts restored    •    Travel anytime. Your city stays." % plan.count, 26, UiKit.CORE))
+	for i in 4:
+		var status := "Complete" if plan.done[i] else "%d / %d districts" % [mini(plan.count, PortlandProjects.TARGETS[i]), PortlandProjects.TARGETS[i]]
+		var text: String = PortlandProjects.REWARDS[i]
+		if not plan.done[i] and i < 3:
+			text = ("Done   •   " if plan.tasks[i] else "Also   •   ") + PortlandProjects.TASKS[i] + "     →     " + text
+		v.add_child(UiKit.label("%02d     %s      /      %s" % [i + 1, PortlandProjects.TITLES[i], status], 31, UiKit.LIFE if plan.done[i] else UiKit.AMBER))
+		v.add_child(UiKit.label(text, 24))
+	if plan.done[3]:
+		_btn(v, "View postcards   •   Both banks, before and after", func(): open("postcards", true))
+		var n := Game.shift_open("portland")
+		if n > 1:
+			if Game.city == "portland" and Game.shift > 1:
+				n = Game.shift
+			var st: Dictionary = Game.shifts.portland if Game.shifts.has("portland") and Game.shifts.portland.shift == n else {}
+			v.add_child(UiKit.label("Optional shift %d    /    " % n + PortlandProjects.shift_goal(n, st), 26, UiKit.CORE))
+	_btn(v, "Back", back)
+
+
+func _postcards() -> void:
+	var v := _panel("PORTLAND  /  BOTH BANKS", 1180)
+	v.add_child(UiKit.label("From the river   •   The day we arrived and the night the last district lit up", 28, UiKit.CORE))
+	var view := Control.new()
+	view.custom_minimum_size = Vector2(1140, 480)
+	v.add_child(view)
+	view.draw.connect(_draw_postcards.bind(view))
+	_btn(v, "Back", back)
+
+
+func _draw_postcards(view: Control) -> void:
+	for side in 2:
+		var x := side * 580
+		var gold := Color("ffcb65")
+		var dark := Color("152633")
+		view.draw_rect(Rect2(x, 0, 560, 460), Color("184258") if side else Color("847873"))
+		view.draw_circle(Vector2(x + 406, 94), 46, gold if side else Color("bba897"))
+		for i in 14:
+			var h := 55 + i * 71 % 148
+			view.draw_rect(Rect2(x + i * 40, 283 - h, 39, h), dark)
+			if side:
+				for j in range(0, h - 15, 16):
+					view.draw_rect(Rect2(x + i * 40 + 8, 283 - h + j + 8, 18, 4), gold if j % 3 else UiKit.LIFE)
+		view.draw_rect(Rect2(x, 280, 560, 180), Color("116473") if side else Color("504c48"))
+		for i in 29:
+			var point := Vector2(x + 10 + i * 19, 258 - 71 * absf(sin(i * PI / 14)))
+			view.draw_line(point, Vector2(point.x, 260), Color("416274") if side else Color("5a5556"), 4)
+			if i:
+				var prev := Vector2(point.x - 19, 258 - 71 * absf(sin((i - 1) * PI / 14)))
+				view.draw_line(prev, point, Color("83c7c5") if side else Color("af9281"), 5, true)
+			if side:
+				view.draw_circle(point, 4, UiKit.LIFE)
+				view.draw_line(Vector2(point.x, 286), Vector2(point.x, 305 + i * 39 % 108), Color(1, .8, .3, .44), 4)
+			else:
+				view.draw_circle(Vector2(point.x, 323 + i * 29 % 100), 9 + i % 8, dark)
+		view.draw_rect(Rect2(x, 255, 560, 14), dark)
+		view.draw_string(UiKit.font("Bold"), Vector2(x + 24, 48), "AFTER  /  36" if side else "BEFORE  /  00", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)

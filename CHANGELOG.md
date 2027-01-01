@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.63.0] - 2027-01-01
+
+### Added
+
+- Follow Portland projects on the world map. Light both banks, reopen Pearl streetcar service for Relay riders, illuminate Old Town and collect two illustrated postcards.
+- Try optional habitat and salvage goals on later shifts. The first city keeps its projects.
+
 ## [0.62.0] - 2027-01-01
 
 ### Added
@@ -723,6 +730,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.63.0]: https://github.com/rdegges/clean-the-world/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/rdegges/clean-the-world/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/rdegges/clean-the-world/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/rdegges/clean-the-world/compare/v0.59.0...v0.60.0

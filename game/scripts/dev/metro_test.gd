@@ -1603,8 +1603,68 @@ func _local_checks(w: MetroWorld) -> void:
 	await _reload_shift()
 	w = main.world
 	_check("solo return keeps the bloom and pays once", Game.cores == cores + 1 and Game.record().memories.count(0) == 1 and w.sites_by_zone[0].all(func(s): return s.share() == 1))
+	await _project_checks(w)
+	w = main.world
 	# A queued city can still draw its last frame after New Game resets the district list.
 	var old_site: LocalBloom = w.sites_by_zone[0][0]
 	main._drop_world()
 	Game.new_game()
 	_check("a departing site can still report progress during New Game", old_site.share() == 1.0)
+
+
+func _project_checks(w: MetroWorld) -> void:
+	var st := Game.record()
+	var earned := Game.cores
+	st.river_pipe.on = true
+	st.restored[1] = true
+	w._update_projects()
+	_check("two districts leave river lights off", not w.projects.done[0])
+	st.restored[2] = true
+	w._update_projects()
+	_check("any three and the pipe light both banks", w.projects.done[0] and not w.projects.done[1])
+	await _reload_shift()
+	w = main.world
+	st = Game.record()
+	_check("first project survives return", w.projects.done[0] and Game.cores == earned)
+	for z in range(3, 9):
+		st.restored[z] = true
+	w._update_projects()
+	_check("streetcar needs a story", not w.projects.done[1])
+	st.night_camera.on = true
+	w._update_projects()
+	var stop := w.projects.station(w)
+	var p: Player = main.player
+	_check("camera opens streetcar without a capsule", w.projects.done[1] and p.travel.places().any(func(row): return row.at.distance_to(stop) < .5))
+	await p.beam_to(stop)
+	await get_tree().physics_frame
+	_check("streetcar arrival stays on dry ground", not w.is_water(stop.x, stop.z) and not p.input_locked)
+	_check("station offers return trip", p.travel.here().distance_to(stop) < .5 and p.travel.places()[0].icon == "home" and not p.travel.places().any(func(row): return row.at.distance_to(stop) < .5))
+	_check("station respects the Relay upgrade", p.travel.offer().is_empty())
+	Game.skills.l_relay = 1
+	Game.recompute()
+	var prompt := p.travel.offer()
+	_check("Relay riders can interact at Pearl", prompt.get("text") == "Travel")
+	if prompt.get("text") == "Travel":
+		prompt.run.call()
+		p.travel._go()
+		_check("return trip reaches home", await _until(func(): return not p.input_locked and p.travel.here() == w.dropoff.position, 15))
+	var sample := st.duplicate(true)
+	sample.night_camera.on = false
+	sample.capsules = [1]
+	sample.river_pipe.on = false
+	sample.night_lane.on = true
+	sample.gardens = {"a": "habitat"}
+	sample.restored.fill(true)
+	_check("alternate routes qualify independently", PortlandProjects.new(sample).done.count(true) == 4)
+	for z in range(9, 18):
+		st.restored[z] = true
+	st.community_garden.on = true
+	w._update_projects()
+	_check("garden opens skyline at eighteen", w.projects.done[2] and not w.projects.done[3])
+	st.restored.fill(true)
+	w._update_projects()
+	var before := w.bell.get_child_count()
+	w._update_projects()
+	_check("festival builds once without extra Cores", w.projects.done[3] and before == w.bell.get_child_count() and Game.cores == earned)
+	var later := {"gardens": {"a": "habitat", "b": "habitat", "c": "habitat"}}
+	_check("later goals alternate independently", "Complete" in PortlandProjects.shift_goal(2, later) and "0 / 3" in PortlandProjects.shift_goal(3, later))

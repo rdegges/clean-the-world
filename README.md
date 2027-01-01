@@ -196,6 +196,12 @@ The truck stores 100 power and recovers 6 per second. The numbers next to Fire s
 |---|---|
 | ![Before planting](docs/img/garden-before.jpg) | ![Garden in bloom](docs/img/garden-after.jpg) |
 
+**Portland projects.** Open Map → World map → Portland projects. Any three restored districts and either the river pipe or the Lloyd arrow light both banks. At nine, find one capsule or repair the bridge camera to connect Pearl siding to the Relay network. At eighteen, grow a habitat or plant the community garden to light the Old Town beacon. At thirty-six, festival lanterns and two illustrated postcards celebrate the whole city. Earlier work counts, and each project stands on its own.
+
+![Portland projects after three districts](docs/img/portland-projects.jpg)
+
+**Optional shifts.** Try growing three habitats on even shifts or opening three salvage stops on odd shifts after the first. See progress on the projects screen. Return to the original city from the world map whenever you like.
+
 **School solar array.** Follow the sun on the Portland map southwest of the base. Clear the switch box outside the school. Use Interact there to send up to 10 glass blocks, 5 metal ingots and 3 crates of parts from the compound racks. You can send a few at a time. Anything in a player’s hands stays there. After the first request, the survey pulse highlights materials you still need. Interact again when the order is full to unfold the panels and light the classrooms. The school earns 2 W per second and stays lit on later shifts. If all 36 districts are clean, an empty delivery recovers missing supplies from swept scrap.
 
 | Empty brackets | Solar panels and lit classrooms |
