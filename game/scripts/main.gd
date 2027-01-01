@@ -21,7 +21,8 @@ var _title_t := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	get_tree().set_auto_accept_quit(true)
+	get_tree().set_auto_accept_quit(false)
+	get_window().close_requested.connect(Game.quit_game)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	hud = Hud.new()

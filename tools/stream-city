@@ -38,6 +38,7 @@ if [[ ${1:-} == --check ]]; then
   if grep -q 'SCRIPT ERROR' "$out/fleet.log"; then exit 1; fi
   grep -q '^METRO PASSED' "$out/test.log"
   if grep -q 'SCRIPT ERROR' "$out/check.log" "$out/test.log"; then exit 1; fi
+  if grep -E "resources? still in use at exit|ObjectDB instances? .*leaked at exit" "$out"/{check,test,fleet,trip,contact,bed,post,lessons,local}.log; then exit 1; fi
   exit
 fi
 tools/bake-city

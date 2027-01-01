@@ -23,6 +23,7 @@ const FIRST_HAUL := 4
 
 const SAVE_VERSION := 2      ## 2: the whole of Portland. A later change of the format has to read version 2
 
+var _quitting := false
 var watts := 0.0
 var first_haul_paid := false
 var total_watts := 0.0
@@ -710,3 +711,35 @@ static func fmt(v: float) -> String:
 	var i := mini(int(log(v) / log(1000)), u.size() - 1)
 	var x := v / pow(1000, i)
 	return ("%.2f" if x < 10 else "%.1f" if x < 100 else "%.0f") % x + u[i]
+
+
+## Stop the city (including its fountains) before the last sound, then let the
+## audio thread retire its playbacks while the main loop is still running.
+func quit_game(code := 0) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	var tree := get_tree()
+	var recording := not Engine.get_write_movie_path().is_empty()
+	if recording:
+		# Keep the last shot on screen while Movie Maker mixes the last buffers.
+		tree.current_scene.process_mode = PROCESS_MODE_DISABLED
+		for player in tree.current_scene.find_children("*", "AudioStreamPlayer3D", true, false):
+			player.stop()
+	else:
+		tree.current_scene.queue_free()
+		await tree.current_scene.tree_exited
+		await tree.process_frame
+	Sfx.set_process(false)
+	for source in Sfx.get_children():
+		if source is AudioStreamPlayer or source is AudioStreamPlayer3D:
+			source.stop()
+	if recording:
+		for frame in 3:
+			await tree.process_frame
+	else:
+		# Fixed-FPS tests can run faster than the mixer. Use real time.
+		var deadline := Time.get_ticks_msec() + 250
+		while Time.get_ticks_msec() < deadline:
+			await tree.process_frame
+	tree.quit(code)
