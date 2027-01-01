@@ -1546,7 +1546,15 @@ func _local_checks(w: MetroWorld) -> void:
 	var labels := []
 	for corner: Vector2 in w.street_signs.posts:
 		if corner.distance_to(Vector2(-182, 872)) < 12:
-			for blade in w.street_signs.posts[corner].get_children():
+			var post: MeshInstance3D = w.street_signs.posts[corner]
+			var blade0 := post.get_child(0) as MeshInstance3D
+			var worn := blade0.transform
+			_check("a neglected street sign leans and hangs crooked", post.rotation.length() > .05 and absf(blade0.rotation.z) > .05)
+			w.street_signs._weather(post, corner, 0.)
+			_check("restoration straightens the post and levels its blades", post.rotation.is_zero_approx() and is_zero_approx(blade0.rotation.z))
+			w.street_signs._weather(post, corner, 1.)
+			_check("the same corner retains its damage pattern", blade0.transform.is_equal_approx(worn))
+			for blade in post.get_children():
 				for face in blade.get_children():
 					if face is Label3D:
 						labels.append(face.text)

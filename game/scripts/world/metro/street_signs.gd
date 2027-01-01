@@ -15,9 +15,9 @@ func _ready() -> void:
 	enamel.shader = PAINT
 	board.material = enamel
 	board.size = Vector3(3, .5, .075)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("929894")
-	steel.metallic = .55
+	var steel := ShaderMaterial.new()
+	steel.shader = PAINT
+	steel.set_shader_parameter("pole", true)
 	pole.material = steel
 	pole.height = 3.35
 	pole.top_radius = .055
@@ -30,6 +30,7 @@ func update_near(stream: CityStream, dt: float) -> void:
 	if delay > 0:
 		return
 	delay = .35
+	var world := get_parent() as MetroWorld
 	var seen := {}
 	for eye in stream.eyes:
 		var center := CityStream.chunk_of(eye.x, eye.y)
@@ -48,10 +49,33 @@ func update_near(stream: CityStream, dt: float) -> void:
 						_blade(post, sign_data[2], sign_data[3], 1.92)
 						_blade(post, sign_data[4], sign_data[5], 2.47)
 						posts[at] = post
+					_weather(posts[at], at, 1.0 - world.heal_at(at.x, at.y))
 	for at in posts.keys():
 		if not seen.has(at):
 			posts[at].queue_free()
 			posts.erase(at)
+
+
+## The same battered corner after every visit. Pivot at the pavement, keeping
+## both labels attached to each blade as it straightens.
+func _weather(post: MeshInstance3D, at: Vector2, wear: float) -> void:
+	if post.get_meta(&"weather", -1.0) == wear:
+		return
+	post.set_meta(&"weather", wear)
+	var seed_ := hash(at)
+	var lean := Vector3(.06 if seed_ & 1 else -.06, 0, .08 if seed_ & 2 else -.08)
+	post.rotation = lean * wear
+	var offset := post.basis.y * 1.575
+	post.position.x = at.x + offset.x
+	post.position.z = at.y + offset.z
+	post.set_instance_shader_parameter("wear", wear)
+	for i in 2:
+		var blade := post.get_child(i) as MeshInstance3D
+		if i == 0:
+			blade.position.y = 1.92 - .18 * wear
+		var direction := 1.0 if seed_ & (4 << i) else -1.0
+		blade.rotation.z = direction * (.10 + .012 * ((seed_ >> (4 + i * 3)) & 7)) * wear
+		blade.set_instance_shader_parameter("wear", wear)
 
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3D:
