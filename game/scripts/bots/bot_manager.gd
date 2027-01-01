@@ -676,6 +676,13 @@ class Bot extends Node3D:
 		if _rush > 0:      # get there first, then look around
 			_drive(_toward(world.rally.at), sp, dt)
 			return
+		# Once inside the rally, take reachable bundles before chasing a
+		# loose piece under the wreck at the centre of the call.
+		if called and not is_instance_valid(stash):
+			var nearby := world.bundles.closest(position, 1.5)
+			if nearby and nearby.position.distance_to(from) <= far and _travel.visible_from(world, collect_point(), nearby.collect_point()):
+				stash = nearby
+				item = -1
 		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
 			if _drive(stash.position, sp, dt) < 1.5 and is_instance_valid(stash):
 				_vel = 0
