@@ -875,14 +875,35 @@ func _overpass(w: MetroWorld) -> void:
 			if drone.position.distance_to(goal) < .6:
 				break
 		_check("drone reaches %s around the Portland deck from the other level (ended %s)" % [goal, drone.position], drone.position.distance_to(goal) < .6)
-	drone.kind = "hauler"
-	drone.player = main.player
-	for tick in 3600:
-		drone._hauler(1.0 / 60)
-		if drone.position.distance_to(main.player.position) < 6:
-			break
-	_check("an idle hauler rejoins the player under the overpass (%s)" % drone.position, drone.position.distance_to(main.player.position) < 6)
 	drone.free()
+	for spot: Vector3 in [below, Vector3(1141.35, 8.47, 1458.14)]:
+		main.player.spawn_at(spot, 0)
+		var road := w.stream.deck(spot.x, spot.z, 50)
+		_check("a road crosses above %s" % spot, is_finite(road) and road > spot.y)
+		if not is_finite(road):
+			continue
+		for tier in 3:
+			var lost := 0
+			var bot := BotManager.Bot.new()
+			bot.kind = "hauler"
+			bot.player = main.player
+			bot.world = w
+			bot.tier = tier
+			add_child(bot)
+			for phase in 12:
+				bot.position = Vector3(spot.x, road + 4, spot.z)
+				bot._t = phase * TAU / 6
+				bot._vel = 0
+				bot._bypass = Vector3.INF
+				bot._bypass_retry = 0
+				for tick in 3600:
+					bot._physics_process(1.0 / 60)
+					if bot.position.distance_to(spot) < 7.5:
+						break
+				if bot.position.distance_to(spot) >= 7.5:
+					lost += 1
+			_check("idle hauler tier %d rejoins at %s (%d lost, last %s)" % [tier, spot, lost, bot.position], lost == 0)
+			bot.free()
 
 
 func _fleet(w: MetroWorld) -> void:
@@ -901,6 +922,10 @@ func _fleet(w: MetroWorld) -> void:
 				_check("buy "+id, Game.buy(id))
 	var kit := t.tools
 	_check("six pickers and a trailer", kit.bots.size() == 6 and kit._trailer.visible)
+	t.put(w.yard * Vector3(-8.6, 0, -8.4), w.yard.basis.get_euler().y + Truck.BAY_YAW)
+	t.store()
+	t._restore()
+	_check("a saved trailer clears the old bay", t.position.distance_to(t.bay()) < .5 and kit._clear_trailer(kit._trailer.global_transform))
 	t.put(Vector3(792, 10.6, 1648), 0)
 	t._tow()
 	_check("towing restores the hitch", kit._trailer.position.distance_to(t.position) < TruckTools.TRAILER_OFFSET + .5)
@@ -926,6 +951,33 @@ func _fleet(w: MetroWorld) -> void:
 			if parked.distance_to(t.position) > .5:
 				break
 		_check("truck can leave after turning %.1f at the bay (parked %s)" % [turn, parked], parked.distance_to(t.position) > .5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 124
+	var stuck := 0
+	for trial in 40:
+		t._tow()
+		for leg in (4 if trial < 30 else 10):
+			var gas := rng.randi_range(0, 1) * 2 - 1
+			var turn := rng.randf_range(-1, 1)
+			for tick in rng.randi_range(20, 120):
+				t._roll(gas, turn, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+		var parked := t.position
+		for steer in [0, -1, 1]:
+			for gas in [1, -1]:
+				for tick in 120:
+					t._roll(gas, steer, 1.0 / 60)
+					kit.tick(1.0 / 60, null)
+					if parked.distance_to(t.position) > .5:
+						break
+				if parked.distance_to(t.position) > .5:
+					break
+			if parked.distance_to(t.position) > .5:
+				break
+		if parked.distance_to(t.position) <= .5:
+			stuck += 1
+			print("wedged ", parked, " yaw ", t.yaw)
+	_check("trailer escapes seeded turns (%d stuck)" % stuck, stuck == 0)
 	kit._press = 0  # Start the independent press check with a fresh cycle.
 	t.put(t.bay()+Vector3(25,0,0),0)
 	t.add(PackedFloat32Array([40,0,0,0,0]))

@@ -846,6 +846,9 @@ class Bot extends Node3D:
 			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other
 			var n := index / world.players.size()
 			to = world.bots.lens.station(who, n, _t, orbit, 2.6 + who.rig.size + tier * .35 + index * .4, _radius)
+			# Approach the player's road before tracking a moving orbit under cover.
+			if world is MetroWorld and position.distance_to(who.position) > 7 and _travel.deck_between(world, who.position, who.position.y + 2, who.position.y + 40):
+				to = who.position + Vector3.UP * 3.6
 			if loaded.call(who):
 				# Approach the hopper from above even when the orbit crosses a building.
 				to = who.rig.hopper_pos() + Vector3.UP * (2.5 + .25 * tier)
@@ -898,7 +901,7 @@ class Bot extends Node3D:
 			var across := Vector3(_bypass.x, position.y, _bypass.z)
 			if position.distance_to(across) > .15:
 				return across
-			if absf(position.y - _bypass.y) > .65:
+			if absf(position.y - _bypass.y) > .06:
 				return Vector3(position.x, _bypass.y, position.z)
 			_bypass = Vector3.INF
 		var low := minf(position.y, to.y)
@@ -918,7 +921,9 @@ class Bot extends Node3D:
 				var exit := Vector3(across.x, to.y, across.z)
 				if world.trash.support(exit) + 2.4 > exit.y:
 					continue
-				if _travel.clear_path(world, position, across, _radius, RID(), true) and _travel.clear_path(world, across, exit, _radius, RID(), true):
+				if _travel.clear_path(world, position, across, _radius, RID(), true) \
+						and _travel.clear_path(world, across, exit, _radius, RID(), true) \
+						and _travel.clear_path(world, exit, to, _radius, RID(), true):
 					_bypass = exit
 					_bypass_target = to
 					_bypass_left = 5 + ring / 3.0 + (high - low) / 4

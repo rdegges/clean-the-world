@@ -7,7 +7,7 @@ extends CharacterBody3D
 ## What it did and carries is in Game.city_state(city).truck. Its origin is on the ground below the middle of the frame, front = -Z.
 
 const PRICE := 40.0
-const BAY := Vector3(-8.6, 0, -8.4)          ## its middle, in the space of the yard. The truck backs up to the Drop-off machine
+const BAY := Vector3(-10.8, 0, -9.3)         ## Leave room for the trailer between the post and the Drop-off.
 const BAY_YAW := PI / 2
 const BAY_R := 7.0                           ## parked this close to the bay, it tips
 const BED := [280, 420, 600, 850, 1200, 1700, 2300, 3100, 4200]
@@ -142,6 +142,10 @@ func _restore() -> void:
 			tools.blocks = PackedInt32Array(st.blocks)
 		at = Vector3(st.x, st.y, st.z)
 		yaw = st.yaw
+		# Older saves parked at the original bay leave the trailer in the machine.
+		var old_bay: Vector3 = world.yard * Vector3(-8.6, 0, -8.4)
+		if Game.rank("f_trailer") and Vector2(at.x - old_bay.x, at.z - old_bay.z).length() < .5 and absf(angle_difference(yaw, world.yard.basis.get_euler().y + BAY_YAW)) < .1:
+			at = bay()
 		for m in 5:
 			load_[m] = maxf(0, st.load[m])
 			amount += load_[m]
@@ -159,6 +163,7 @@ func store() -> void:
 
 func put(at: Vector3, turn: float) -> void:
 	yaw = turn
+	steer = 0
 	speed = 0
 	position = Vector3(at.x, at.y, at.z)
 	_stand(1.0)
@@ -463,6 +468,10 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		yaw = previous
 		way = Vector3(-sin(yaw), 0, -cos(yaw))
 		blocked = tools.trailer_blocked(way * speed * dt, dt, true)
+	# Sliding sideways along a wall invalidates the trailer sweep and can
+	# wedge the cab between obstacles. Stop the whole rig before contact.
+	if tools.towing() and test_move(global_transform, way * speed * dt):
+		blocked = true
 	if blocked or _edge(way * signf(speed)):
 		yaw = previous
 		_bump()
@@ -490,7 +499,13 @@ func _edge(way: Vector3) -> bool:
 	for x in [-.9, 0.0, .9]:
 		var a: Vector3 = position + way * (HALF.y - 1.2) + side * x
 		var b: Vector3 = position + way * (HALF.y + .2) + side * x
-		if world.trash.floor_below(b.x, b.z, position.y) - maxf(world.trash.floor_below(a.x, a.z, position.y), position.y) > STEP:
+		var floor_a := world.trash.floor_below(a.x, a.z, position.y)
+		var floor_b := world.trash.floor_below(b.x, b.z, position.y)
+		# Check before the wheels go under. Once submerged, the rollback in
+		# _roll would reject even a move back onto the bank.
+		if floor_b < world.water_level - .3 and floor_b < floor_a:
+			return true
+		if floor_b - maxf(floor_a, position.y) > STEP:
 			return true
 	return false
 

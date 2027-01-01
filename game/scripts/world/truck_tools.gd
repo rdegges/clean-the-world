@@ -73,9 +73,13 @@ func reset_hitch() -> void:
 		_trailer.global_transform = _hitch_pose(0, Vector3.ZERO)
 
 
+func towing() -> bool:
+	return _trailer != null and _trailer.visible
+
+
 func trailer_blocked(motion: Vector3, dt: float, straight: bool) -> bool:
 	_slide_from = Vector3.INF
-	if not _trailer or not _trailer.visible:
+	if not towing():
 		return false
 	var next := _hitch_pose(dt, motion)
 	if _clear_trailer(next):
