@@ -9,6 +9,8 @@ var lens: ClearLens
 var _tiers := {}
 var _ranks := {}       ## swarm upgrades the bots show
 var _finder: WayFinder
+var _detour: Bot
+var _detour_goal := Vector3.ZERO
 var _asked := false                 ## the bots need a way to the rally
 var _runners: Array[Bot] = []       ## whose ways the finder works out now
 var _party := 0.0                   ## s of the party that waits until the players can see it, see Cheer
@@ -25,7 +27,8 @@ func _ready() -> void:
 	world.rally.called.connect(_answer)
 	Game.zone_restored.connect(_celebrate)
 	world.milestones.reached.connect(func(): _party = maxf(_party, Cheer.SHORT))
-	_finder = WayFinder.of(world)      # now, because it takes a few frames' time
+	_finder = WayFinder.of(world)
+	_finder.wheels = true      # now, because it takes a few frames' time
 
 
 ## Draw a faded bot once behind the loading screen, or the first one in play would cost a long frame.
@@ -98,6 +101,13 @@ func _answer() -> void:
 func _lead() -> void:
 	if _finder.busy():
 		return
+	if is_instance_valid(_detour):
+		if not _asked and _detour._rush > 0 and world.rally.at.distance_to(_detour_goal) < 2:
+			_detour.follow(_finder.way)
+		elif not _asked and _detour._target.distance_to(_detour_goal) < 2:
+			_detour._route = _finder.way
+			_detour._node = 0
+		_detour = null
 	if not _runners.is_empty():
 		for i in _runners.size():
 			if is_instance_valid(_runners[i]) and not _asked:      # asked again: it may be another place now
@@ -167,6 +177,18 @@ class Bot extends Node3D:
 	var _think := 0.0
 	var _hit_t := 0.0
 	var _stuck := 0.0
+	var _travel := Travel.new()
+	var _route := PackedVector2Array()
+	var _node := 0
+	var _target := Vector3.INF
+	var _best := INF
+	var _retry := 0.0
+	var _fall := 0.0
+	var _unstable := 0.0
+	var _boost := 0.0
+	var _pad := Vector3.INF
+	var _approach := Vector3.ZERO
+	var _check_pad := 0.0
 	var _dodge := 0.0
 	var _t := randf() * 10
 	var _goal := Vector3.ZERO
@@ -268,8 +290,6 @@ class Bot extends Node3D:
 			return false
 		if kind == "hauler":
 			_spin(dt)
-		else:
-			_ground(dt)
 		if kind == "sower":
 			_walk()
 		if cheer.done():
@@ -280,6 +300,10 @@ class Bot extends Node3D:
 		stop_cheer()      # the player comes first
 		_rush = world.rally.rush(position)
 		_way.clear()
+		_along = 0
+		_boost = 0
+		_fall = 0
+		_route.clear()
 		_reply = wait if kind == "breaker" or amount < Game.stat.bot_bin * .95 else -1.0
 		_think = 0
 		_stuck = 0
@@ -308,9 +332,14 @@ class Bot extends Node3D:
 		if _rush == 0:
 			return to
 		var here := Vector2(position.x, position.z)
+		# Rejoin the route after being pushed off a corner by another bot.
+		if _stuck > .35 or _along == 0:
+			for n in range(_along + 1, mini(_along + 20, _way.size())):
+				if _way[n].distance_to(here) < 2.5 or _way[n].distance_to(here) < _way[_along].distance_to(here):
+					_along = n
 		while _along < _way.size() and _way[_along].distance_to(here) < 1.5:
 			_along += 1
-		return to if _along >= _way.size() else Vector3(_way[_along].x, 0, _way[_along].y)
+		return to if _along >= _way.size() else Vector3(_way[_along].x, position.y, _way[_along].y)
 
 	func eff() -> float:
 		var e: float = Game.stat.bot_eff
@@ -358,10 +387,13 @@ class Bot extends Node3D:
 			return
 		for k in 8:
 			var at: Vector3 = player.position + Vector3.FORWARD.rotated(Vector3.UP, index * 1.3 + kind.length() + k) * (4.0 + index % 3)
-			if world.is_water(at.x, at.z):
+			at.y = world.trash.support(at)
+			if not _travel.stable(world.trash, at, _foot()):
 				continue
 			world.fx.life(position)
-			position = Vector3(at.x, world.trash.floor_height(at.x, at.z), at.z)
+			position = at + Vector3.UP * (2.4 if kind == "hauler" else 0.0)
+			_fall = 0
+			_route.clear()
 			_pop = minf(_pop, .3)
 			world.fx._fire("spark", position + Vector3(0, .5, 0), .8)
 			item = -1
@@ -378,7 +410,6 @@ class Bot extends Node3D:
 		var into := truck()
 		var to := (into.position if into else world.dropoff.position) - position
 		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
-		_ground(dt)
 		_swing = minf(1, _swing + dt * 3)
 		_claws()
 		if _hit_t > 0:
@@ -420,8 +451,11 @@ class Bot extends Node3D:
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("deposit", position, -14, 1.25)
 
-	func _process(dt: float) -> void:
+	func _physics_process(dt: float) -> void:
 		_t += dt
+		_retry -= dt
+		if waits:
+			_boost = 0
 		_fade(dt)
 		if _pop < 1:   # spring from small to full size
 			_pop = minf(1, _pop + dt / .8)
@@ -431,12 +465,22 @@ class Bot extends Node3D:
 			if _reply < 0:
 				_pop = minf(_pop, .3)
 				Sfx.play_at("bot_chirp", position, -4, .95 + .05 * (index % 4))
+		_boost = maxf(0, _boost - dt)
+		if _rush > 0 and world.rally.on() and world.rally.reached(position) and position.y > maxf(world.rally.at.y + 2, world.trash.support(position) + .25):
+			# Arriving over the rally is not landing there. Cut the jets and
+			# settle before choosing a job or declaring arrival.
+			_boost = 0
+			_ground(dt)
+			if _fall == 0:
+				_rush = 0
+			return
+		if kind != "hauler" and _boost <= 0:
+			_ground(dt)
 		if _cheers(dt):
 			return
 		_keep_up()
 		if waits:
 			_vel = 0
-			_ground(dt)
 			return
 		match kind:
 			"picker": _picker(dt)
@@ -444,57 +488,172 @@ class Bot extends Node3D:
 			"hauler": _hauler(dt)
 			"sower": _sower(dt)
 
-	## Steers around walls with one feeler ray. Returns the remaining distance.
+	func _foot() -> float:
+		return clampf(_radius * .64, .24, .76)
+
+	func shift(motion: Vector3) -> void:
+		position = _travel.move(world.trash, position, motion, _foot(), Travel.STEP, maxf(.6, _middle * 2), true)
+
+	## Share a single background search with rallies. Only a lack of progress
+	## warrants a detour. Long unobstructed trips never time out.
 	func _drive(to: Vector3, speed: float, dt: float) -> float:
-		var d := Vector3(to.x - position.x, 0, to.z - position.z)
-		var dist := d.length()
-		if dist < .05:
-			return dist
-		var dir := d / dist
-		_dodge -= dt
-		if Engine.get_process_frames() % 6 == index % 6:
-			var from := position + Vector3(0, .6, 0)
-			var q := PhysicsRayQueryParameters3D.create(from, from + dir * minf(2.6, dist), 1)
-			var hit := get_world_3d().direct_space_state.intersect_ray(q)
-			if hit:
-				_dodge = .9
-				var n: Vector3 = hit.normal
-				var side := Vector3(-n.z, 0, n.x)
-				_goal = side if side.dot(dir) >= 0 else -side
-				if _stuck > 3.0:
-					_goal = -_goal
-		if _dodge > 0:
-			dir = (_goal + dir * .15).normalized()
-		else:
-			dir = world.bots.lens.steer(dir, middle(), _radius, true)
-		var want := atan2(-dir.x, -dir.z)
-		yaw += angle_difference(yaw, want) * (1.0 - exp(-7.0 * dt))
-		_vel = lerpf(_vel, speed, 1.0 - exp(-4.0 * dt))
-		var step := minf(_vel * dt, dist)
-		var np := position + dir * step
-		if world.is_water(np.x, np.z):
-			np = position
-			_stuck += dt * 3
-		position.x = np.x
-		position.z = np.z
-		_stuck = _stuck + dt if dist > 3 else 0.0
-		if _stuck > 22.0:   # hopelessly boxed in: hop home on thrusters
+		var here := Vector2(position.x, position.z)
+		var target := Vector2(to.x, to.z)
+		var dist := here.distance_to(target)
+		if _target.distance_to(to) > 2:
+			_target = to
+			_best = INF
 			_stuck = 0
-			world.fx.life(position)
-			position = home()
-		_ground(dt)
-		return dist
+			_route.clear()
+		if dist < _best - .15:
+			_best = dist
+			_stuck = 0
+		else:
+			_stuck += dt
+		var manager := world.bots
+		if _stuck > (1.6 if _rush > 0 else .65) and _retry <= 0 and not manager._asked and not is_instance_valid(manager._detour) and manager._runners.is_empty() and not manager._finder.busy():
+			manager._detour = self
+			manager._detour_goal = world.rally.at if _rush > 0 else to
+			manager._finder.avoid = here.move_toward(target, 1.5)
+			manager._finder.find(world.trash, position, [manager._detour_goal])
+			_retry = 3
+		while _node < _route.size() and here.distance_to(_route[_node]) < .65:
+			_node += 1
+		if _node < _route.size():
+			target = _route[_node]
+		var d := Vector3(target.x - here.x, 0, target.y - here.y)
+		if d.length() > .05:
+			var dir := manager.lens.steer(d.normalized(), middle(), _radius, true)
+			if world.rally.on() and (_sent or _rush > 0) and _stuck > .3:
+				dir = d.normalized()
+			_dodge -= dt
+			if _dodge > 0 and _boost <= 0 and _node >= _route.size():
+				dir = (_goal + dir * .3).normalized()
+			yaw += angle_difference(yaw, atan2(-dir.x, -dir.z)) * (1.0 - exp(-7.0 * dt))
+			var climb := maxf(0, -basis.y.dot(dir))
+			_vel = lerpf(_vel, speed * (1 - climb), 1.0 - exp(-4.0 * dt))
+			var motion := dir * minf(_vel * dt, d.length())
+			if _boost > 0:
+				_hop(motion, dt)
+				return maxf(dist, absf(position.y - to.y))
+			shift(motion)
+			if (_travel.blocked or _stuck > .55) and (world.rally.on() and (_rush > 0 or _sent) or _stuck > 1.25):
+				_boost = .6
+				world.fx._fire("spark", position, .45)
+			elif _travel.blocked:
+				_goal = d.normalized().cross(Vector3.UP) * (1 if index % 2 == 0 else -1)
+				_dodge = .45
+		if _stuck > 9:
+			item = -1
+			stash = null
+			_think = 1
+			_route.clear()
+			_stuck = 0
+		return maxf(dist, absf(position.y - to.y))
+
+	## Thrusters carry a called helper over a short obstruction on its route.
+	## Sweep the body during takeoff and landing, just as for a flying hauler.
+	func _hop(motion: Vector3, dt: float) -> void:
+		var r := _foot()
+		var centre := Vector3.UP * (r + .08)
+		var tf := world.trash
+		var to := position + motion
+		var hit := tf.collide(to, r, Travel.STEP, _middle * 2)
+		var lift := maxf(hit.y - position.y + .35, 0.0)
+		var thrust := 8.0 if _rush > 0 else 6.0
+		if hit.x or hit.z:
+			# Follow the exposed edge of a wreck instead of climbing its face.
+			var normal := Vector3(hit.x, 0, hit.z).normalized()
+			var along := motion.slide(normal)
+			if along.length_squared() > motion.length_squared() * .04:
+				var next := position + along.normalized() * motion.length()
+				var edge := tf.collide(next, r, Travel.STEP, _middle * 2)
+				if edge.y <= next.y and not edge.x and not edge.z and _travel.clear_path(world, position + centre, next + centre, r):
+					position = next
+					return
+			lift = maxf(lift, .5)
+		to.y = position.y + minf(lift, dt * thrust)
+		if lift == 0 and position.y > hit.y + 8:
+			_fall = minf(_fall + 16 * dt, 8)
+			var landing := to - Vector3.UP * minf(_fall * dt, position.y - hit.y)
+			var down := tf.collide(landing, r, Travel.STEP, _middle * 2)
+			if not down.x and not down.z:
+				to.y = maxf(landing.y, down.y)
+		else:
+			_fall = 0
+		if not _travel.clear_path(world, position + centre, to + centre, r):
+			# Slide along a facade toward the next corner. A roof is not a step.
+			var side := motion.cross(Vector3.UP)
+			if _along < _way.size():
+				var look := _way[mini(_along + 12, _way.size() - 1)]
+				if side.dot(Vector3(look.x, position.y, look.y) - position) < 0:
+					side = -side
+			for v: Vector3 in [side, -side]:
+				var next := position + v
+				var edge := tf.collide(next, r, Travel.STEP, _middle * 2)
+				if edge.y <= next.y and not edge.x and not edge.z and _travel.clear_path(world, position + centre, next + centre, r):
+					position = next
+					return
+			_boost = 0
+			return
+		if hit.y > to.y or hit.x or hit.z:
+			to = position + Vector3.UP * dt * thrust
+			# The rally uses the same jets as the catch-up animation.
+			# A blocked wall has already stopped the horizontal sweep.
+			var limit := tf.support(position) + (8.0 if _rush > 0 else 3.5)
+			if to.y > limit or not _travel.clear_path(world, position + centre, to + centre, r):
+				_boost = 0
+				return
+		if _travel.deck_between(world, to, position.y + Travel.STEP, to.y + _middle * 2):
+			_boost = 0
+			return
+		position = to
+
+	func _recover() -> void:
+		var tf := world.trash
+		for ring in range(1, 9):
+			for k in 12:
+				var at := position + Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 12) * ring
+				at.y = tf.support(at)
+				if absf(at.y - position.y) > Travel.STEP + ring * Travel.DRIVE:
+					continue
+				if not _travel.stable(tf, at, _foot()):
+					continue
+				world.fx.life(position)
+				position = at
+				_fall = 0
+				_stuck = 0
+				_route.clear()
+				_pop = .25
+				world.fx.life(at)
+				return
 
 	func _ground(dt: float) -> void:
-		var y := world.trash.floor_height(position.x, position.z)
-		position.y = lerpf(position.y, y, 1.0 - exp(-10.0 * dt))
-		var e := .5
-		var nx := world.trash.floor_height(position.x + e, position.z) - world.trash.floor_height(position.x - e, position.z)
-		var nz := world.trash.floor_height(position.x, position.z + e) - world.trash.floor_height(position.x, position.z - e)
-		var up := Vector3(-nx, e * 2, -nz).normalized()
+		var hit := world.trash.collide(position, _foot(), Travel.STEP, maxf(.6, _middle * 2))
+		if position.y > hit.y + Travel.STEP:
+			_fall += 16 * dt
+			position.y = maxf(hit.y, position.y - _fall * dt)
+		else:
+			_fall = 0
+			position.y = hit.y
 		var f := Vector3(-sin(yaw), 0, -cos(yaw))
+		var up := _travel.incline(world.trash, position, f, _foot())
+		var embedded := hit.x * hit.x + hit.z * hit.z > .09
+		if _stuck > .6 and _travel.reason == "wall":
+			var centre := position + Vector3.UP * (_foot() + .06)
+			embedded = embedded or not _travel.clear_path(world, centre, centre, _foot())
+		if _fall == 0 and embedded:
+			_unstable += dt
+			if _unstable >= .75 and not cheer:
+				_unstable = 0
+				if not _travel.stable(world.trash, position, _foot()):
+					_recover()
+		else:
+			_unstable = 0
+		var angle := basis.y.angle_to(up)
+		up = basis.y.slerp(up, minf(1.0, dt * PI * .5 / maxf(angle, .0001))).normalized()
 		f = (f - up * f.dot(up)).normalized()
-		basis = basis.slerp(Basis(f.cross(up), up, -f).orthonormalized(), 1.0 - exp(-9.0 * dt)).orthonormalized()
+		basis = Basis(f.cross(up), up, -f).orthonormalized()
 
 	func _picker(dt: float) -> void:
 		var sp: float = 1.45 * Game.stat.bot_speed * eff() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
@@ -503,8 +662,6 @@ class Bot extends Node3D:
 			state = "home"
 			if player and position.distance_to(player.position) > 7:
 				_drive(player.position, sp, dt)
-			else:
-				_ground(dt)
 			return
 		if state == "home" or full:
 			state = "home"
@@ -520,7 +677,7 @@ class Bot extends Node3D:
 			_drive(_toward(world.rally.at), sp, dt)
 			return
 		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
-			if _drive(stash.position, sp, dt) < 1.5:
+			if _drive(stash.position, sp, dt) < 1.5 and is_instance_valid(stash):
 				_vel = 0
 				_hit_t -= dt
 				if _hit_t <= 0:
@@ -544,7 +701,6 @@ class Bot extends Node3D:
 					_drive(from, sp, dt)
 				else:
 					world.rally.spread(self, get_parent().bots, from, dt)
-					_ground(dt)
 				return
 			if item < 0:
 				if amount > Game.stat.bot_bin * .2:
@@ -589,11 +745,14 @@ class Bot extends Node3D:
 		var tf := world.trash
 		var reach := tf.rad[item] + 1.3 + tier * .28
 		var called := world.rally.on()
-		if Vector2(position.x - tf.pos[item].x, position.z - tf.pos[item].z).length() > reach:
+		var surface := tf.surface(item, middle()) if position.distance_to(tf.pos[item]) <= reach + tf.hgt[item] else tf.pos[item]
+		if middle().distance_to(surface) > 1.4 + _foot() + tier * .28 or not _travel.visible_from(world, middle(), surface):
 			var pace := _pace(1.5 * Game.stat.bot_speed * eff())
-			if _drive(_toward(tf.pos[item]), pace, dt) > 1 and _stuck > 9:
-				item = -1
-				_stuck = 0
+			var approach := tf.pos[item]
+			if called and _rush == 0:
+				var side := (position - approach).cross(Vector3.UP).normalized()
+				approach += side * ((index % 3) - 1) * .85
+			_drive(_toward(approach), pace, dt)
 			_hit_t = .2
 		else:
 			_stuck = 0
@@ -605,10 +764,7 @@ class Bot extends Node3D:
 			var turn := world.bots.lens.swing(middle(), tf.pos[item], _radius)
 			if turn:      # around the item, so it stays within reach
 				var to := tf.pos[item] - d.rotated(Vector3.UP, turn * 1.6 * dt / maxf(1, Vector2(d.x, d.z).length()))
-				if not world.is_water(to.x, to.z):
-					position.x = to.x
-					position.z = to.z
-			_ground(dt)
+				shift(Vector3(to.x - position.x, 0, to.z - position.z))
 			_hit_t -= dt
 			if _hit_t <= 0:
 				_hit_t = .55 * lerpf(1.6, 1.0, clampf(Game.stat.bot_speed - 1.0, 0, 1))
@@ -669,14 +825,29 @@ class Bot extends Node3D:
 				who = p if loaded.call(p) else who
 		if state == "home":
 			to = home() + Vector3(0, 3.4, 0)
-			if position.distance_to(to) < 1.2:
+			if position.distance_to(to) < 1.2 and _travel.clear_path(world, position, to, .12):
 				_deliver()
 				state = "seek"
 		else:
 			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other
 			var n := index / world.players.size()
 			to = world.bots.lens.station(who, n, _t, orbit, 2.6 + who.rig.size + tier * .35 + index * .4, _radius)
-			if position.distance_to(to) < 2.6 and loaded.call(who):
+			if loaded.call(who):
+				# Approach the hopper from above even when the orbit crosses a building.
+				to = who.rig.hopper_pos() + Vector3.UP * (2.5 + .25 * tier)
+				_check_pad -= dt
+				if _check_pad <= 0 or _pad.distance_squared_to(to) > .25:
+					_pad = to
+					_check_pad = .4
+					_approach = Vector3.ZERO
+					for k in range(-1, 8):
+						var offset := Vector3.ZERO if k < 0 else Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8) * 3.0
+						var station := to + offset
+						if _travel.clear_path(world, station + Vector3.UP * 28, station, _radius, RID(), true) and _travel.visible_from(world, who.rig.hopper_pos(), station):
+							_approach = offset
+							break
+				to += _approach
+			if position.distance_to(to) < 2.6 and loaded.call(who) and _travel.visible_from(world, who.rig.hopper_pos(), position):
 				load_ = who.take_from_hopper(cap)
 				amount = cap
 				for k in 4:
@@ -686,9 +857,11 @@ class Bot extends Node3D:
 		var d := to - position
 		var dist := d.length()
 		_vel = lerpf(_vel, minf(sp, dist * 2.5), 1.0 - exp(-3.0 * dt))
-		if dist > .05:
-			position += world.bots.lens.steer(d / dist, middle(), _radius, false) * minf(_vel * dt, dist)
-		position.y = maxf(position.y, world.trash.floor_height(position.x, position.z) + 2.4)
+		var dir := world.bots.lens.steer(d.normalized(), middle(), _radius, false)
+		if Vector2(d.x, d.z).length() > 10 and d.y < 0:
+			dir = Vector3(dir.x, 0, dir.z).normalized()
+		var motion := dir * minf(_vel * dt, dist)
+		position = _travel.fly(world.trash, position, motion, _radius, 2.4, _vel, dt)
 		if Vector2(d.x, d.z).length() > .6:
 			yaw += angle_difference(yaw, atan2(-d.x, -d.z)) * (1.0 - exp(-4.0 * dt))
 		rotation = Vector3(-minf(.35, _vel * .03), yaw, sin(_t * 1.7) * .04)
@@ -720,7 +893,7 @@ class Bot extends Node3D:
 				var s := (1.0 - absf(h - .55)) * 40 + world.natural_at(x, z) * 25 - position.distance_to(Vector3(x, 0, z)) * .25
 				if s > bs:
 					bs = s
-					best = Vector3(x, 0, z)
+					best = Vector3(x, world.trash.support(Vector3(x, position.y, z)), z)
 			_dest = best
 		_hit_t -= dt
 		if _hit_t <= 0:

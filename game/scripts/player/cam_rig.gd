@@ -135,7 +135,7 @@ func _clear_of_rim(from: Vector3, back: Vector3, d: float) -> float:
 	var t := .5
 	while t < d:
 		var p := from + back * t
-		if tf.floor_height(p.x, p.z) - p.y > .25:
+		if tf.support(Vector3(p.x, player.position.y, p.z)) - p.y > .25:
 			return t - .25
 		t += .25
 	return d
@@ -231,7 +231,7 @@ func _chase_view(t: Truck, dt: float) -> Transform3D:
 	_shown = goal if _in_cab or goal < _shown else lerpf(_shown, goal, 1.0 - exp(-3.0 * dt))
 	_in_cab = false
 	var tp := from + back * _shown
-	tp.y = maxf(tp.y, maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .4)
+	tp.y = maxf(tp.y, maxf(player.world.trash.support(Vector3(tp.x, player.position.y, tp.z)), player.world.water_level) + .4)
 	return Transform3D(rot, tp)
 
 
@@ -294,7 +294,7 @@ func _process(dt: float) -> void:
 	var room := 1.15 * size + .25
 	if _shown < room:
 		tp.y += (1.0 - _shown / room) * 1.3 * size
-	var fl := maxf(player.world.trash.floor_height(tp.x, tp.z), player.world.water_level) + .3
+	var fl := maxf(player.world.trash.support(Vector3(tp.x, player.position.y, tp.z)), player.world.water_level) + .3
 	tp.y = clampf(fl, tp.y, tp.y + .8 * size)
 	cam.global_position = eye.lerp(tp, b)
 	_kick = lerpf(_kick, 0, 1.0 - exp(-9.0 * dt))

@@ -164,20 +164,20 @@ func _plan() -> void:
 	_way.clear()
 	for i in range(-BEHIND, 0):
 		var q := _from + dir * i * STEP
-		_way.append(tf.floor_height(q.x, q.z))
+		_way.append(tf.support(q))
 	for y in best:
 		_way.append(y)
 	_piles.clear()
 	for i in int(minf(CABLE, maxf(far, SLIDE + 2.0)) / SPAN) + 1:
 		var q := _from + dir * i * SPAN
-		_piles.append(tf.floor_height(q.x, q.z) + .1)
+		_piles.append(tf.support(q) + .1)
 	_piles[-1] += 3.0      # the drum, on top of the machine
 
 
 ## Heights along a way, one for each step the robot can be dragged. The first is where it stands.
 func _march(d: Vector3, most: float, loose: bool) -> Array[float]:
 	var w := player.world
-	var at := Vector3(_from.x, w.trash.floor_height(_from.x, _from.z), _from.z)
+	var at := Vector3(_from.x, w.trash.support(_from), _from.z)
 	var out: Array[float] = [at.y]
 	for i in ceili(most / STEP):
 		var to := _from + d * (i + 1) * STEP
@@ -236,7 +236,7 @@ func _hidden(a: Vector3, b: Vector3) -> int:
 	var n := 0
 	for i in 8:
 		var q := a.lerp(b, i / 8.0)
-		if player.world.trash.floor_height(q.x, q.z) > q.y - .15:
+		if player.world.trash.support(q) > q.y - .15:
 			n += 1
 	return n + (8 if _wall(b, a) else 0)
 
@@ -247,7 +247,7 @@ func _look() -> void:
 	var size := player.rig.size
 	var k := lying()
 	var lens := feet + _shot - dir * slid * .3      # it slides a little ahead of the camera
-	lens.y = maxf(lens.y, player.world.trash.floor_height(lens.x, lens.z) + .5)
+	lens.y = maxf(lens.y, player.world.trash.support(lens) + .5)
 	var at := (feet + Vector3.UP * 1.1 * size).lerp(feet - dir * .7 * size + Vector3.UP * .5 * size, k)
 	var goal := Basis.looking_at(at - lens)
 	var w := smoothstep(.05, .65, t) if _glide else float(t > .3)

@@ -103,7 +103,7 @@ func _find() -> int:
 	var way := dir * maxf(gap, 0)
 	for part: float in [.5, 1.0]:
 		var to := player.position + way * part
-		if w.is_water(to.x, to.z) or absf(w.trash.floor_height(to.x, to.z) - player.position.y) > .9:
+		if w.trash.wet(to) or absf(w.trash.support(to) - player.position.y) > .9:
 			return -1
 	return -1 if player.test_move(player.global_transform, way) else i
 

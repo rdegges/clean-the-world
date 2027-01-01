@@ -59,6 +59,80 @@ func _facts() -> Array:
 	return [gone, Array(t.zone_mass).slice(0, -1).map(func(m): return snappedf(m, .01)), Array(t.zone_left), t.alive_total, (main.world as MetroWorld)._open.duplicate()]
 
 
+## The original sideways collector and the tier-two obstacle that let a
+## capsule walk through it. No edits to live items or their physics bodies.
+func _contacts(w: MetroWorld) -> void:
+	var t := w.trash
+	var bot := BotManager.Bot.new()
+	bot.world = w
+	bot.position = Vector3(820, 4.0535, 1659)
+	bot.kind = "picker"
+	for frame in 60:
+		bot._ground(1.0 / 60)
+	var lean := rad_to_deg(bot.basis.y.angle_to(Vector3.UP))
+	_check("collector stays upright at the ledge (%.2f degrees)" % lean, lean <= 25.01)
+	_check("recovery cannot jump onto the cliff", bot.position.y < 5)
+	var travel := Travel.new()
+	var cliff := Vector3(820, t.floor_height(820, 1659), 1659)
+	var end := travel.move(t, cliff, Vector3.LEFT, .4, Travel.STEP, 1, true)
+	_check("the picker rejects the cliff before climbing it", end.x > 819.6)
+	bot.position = Vector3(792, 0, 1648)
+	bot.position.y = t.support(bot.position) + 19
+	var high_start := bot.position.y
+	for tick in 60:
+		bot._hop(Vector3.RIGHT * .01, 1.0 / 60)
+	_check("boosted travel descends after a high crest", bot.position.y < high_start - 4)
+	bot.free()
+	var field := TrashField.new()
+	field.world = w
+	var at := Vector3(792, 0, 1648)
+	at.y = field.support(at)
+	field.pos.append(at)
+	field.off.append(Vector3.ZERO)
+	field.rot.append(Quaternion.IDENTITY)
+	field.hid.append(0)
+	field.slab.append(0)
+	field.moving.append(0)
+	field.scl.append(1)
+	field._grid_add(0)
+	for k in Data.trash.size():
+		if Data.trash[k].id == "beer_keg":
+			field.type.append(k)
+			field.hgt.append(Data.trash[k].dims[1])
+			field.rad.append(field._radius(k))
+	# Temporarily add two roads to this one cell. Restore both packed
+	# arrays before yielding to the running city.
+	var chunk: CityStream.Chunk = w.stream._chunks[CityStream.chunk_of(at.x, at.z)]
+	var low := chunk.deck
+	var high := chunk.deck_top
+	chunk.deck = PackedFloat32Array()
+	chunk.deck.resize(129 * 129)
+	chunk.deck.fill(-INF)
+	chunk.deck_top = chunk.deck.duplicate()
+	var cell := (int(at.z) % 128) * 129 + int(at.x) % 128
+	chunk.deck[cell] = at.y + 6
+	chunk.deck_top[cell] = at.y + 12
+	var lower := at + Vector3.UP * 6
+	var upper := at + Vector3.UP * 12
+	_check("each actor selects its own road", is_equal_approx(t.support(lower), lower.y) and is_equal_approx(t.support(upper), upper.y) and t.support(at) < lower.y)
+	_check("rotors cannot pass through either deck", not travel.clear_path(w, upper + Vector3.UP, lower + Vector3.UP, .4, RID(), true) and not travel.clear_path(w, lower - Vector3.UP, lower + Vector3.UP, .4, RID(), true))
+	chunk.deck = low
+	chunk.deck_top = high
+	var start := at + Vector3.LEFT
+	var stop := travel.move(field, start, Vector3.RIGHT * 2, .45, .55, 1.9)
+	_check("even a dash stops at the keg", stop.x < at.x - .6 and stop.x > start.x)
+	_check("a taller step reaches the top", field.collide(at, .45, .77).y > at.y + .6)
+	var embedded := travel.move(field, at + Vector3.LEFT * .6, Vector3.ZERO, .45, .55, 1.9)
+	_check("overlap correction is gradual and outward", embedded.x < at.x - .6 and embedded.x >= at.x - .646)
+	field.rot[0] = Quaternion(Vector3.UP, PI / 4)
+	var diagonal := travel.move(field, start + Vector3.FORWARD, Vector3(2, 0, 2), .45, .55, 1.9)
+	_check("a diagonal dash cannot cross rotated junk", diagonal.x < at.x or diagonal.z < at.z)
+	var airborne := at + Vector3.UP * 2
+	var across := travel.move(field, airborne + Vector3.LEFT, Vector3.RIGHT * 2, .45, .55, 1.9)
+	_check("a jump above the keg clears it", across.x > at.x + .9)
+	field.free()
+
+
 func _run() -> void:
 	await get_tree().process_frame
 	await main.start("portland")
@@ -93,6 +167,7 @@ func _run() -> void:
 		await _finish_short_test()
 		get_tree().quit(_failed)
 		return
+	_contacts(w)
 	if OS.get_cmdline_user_args().has("--trip-test"):
 		_trip_test(w)
 		await _finish_short_test()
@@ -158,6 +233,21 @@ func _run() -> void:
 	await _until(_quiet)
 	_check("pieces break (%d)" % broken, broken > 50 and Game.broken_total >= broken)
 	_check("their pile comes down (%.2f m, was %.2f m)" % [t.heap_height(spot.x, spot.z), high], t.heap_height(spot.x, spot.z) < high * .5)
+	var checked := 0
+	var drift := 0.0
+	for i in t.near(spot, 25):
+		var rid := t.bodies._body[i]
+		if not rid.is_valid() or t.moving[i]:
+			continue
+		var pose: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
+		drift = maxf(drift, pose.origin.distance_to(t.bodies._at(i).origin))
+		checked += 1
+	_check("static bodies follow the sinking heap (%d checked, %.3f m worst)" % [checked, drift], checked > 0 and drift < .01)
+	if OS.get_cmdline_user_args().has("--contact-test"):
+		await _finish_short_test()
+		print("CONTACT FAILED" if _failed else "CONTACT PASSED")
+		get_tree().quit(_failed)
+		return
 	_check("the district has less trash", t.zone_mass[_zone_of(spot)] < units)
 	_check("the ground heals there", w._open[w._cell(spot.x, spot.z)] > 60)
 	var high_up := 0
@@ -767,6 +857,12 @@ func _neighborhoods() -> void:
 			site.work(p)
 			_check("bell surveys once per ring", site.job.on and p.scan_left > 0 and site.offer(p).is_empty())
 		else:
+			# Loose pieces can roll back into either bay after the initial
+			# cleanup. Verify that both markers are open before testing sorting.
+			for bay in PearlSiding.BAYS:
+				for i in w.metro.near(at + bay, 2.0):
+					w.metro.damage(i, 1e9, at, p)
+				_check("the siding bay is clear before sorting", w.metro.near(at + bay, 2.0).is_empty())
 			p.hopper = PackedFloat32Array([0, 0, 2, 0, 0])
 			p.carried = 2
 			site.work(p)

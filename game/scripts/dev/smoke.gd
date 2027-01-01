@@ -1688,7 +1688,7 @@ func _coop() -> void:
 	await _frames(5)
 	main.bots._add("hauler", 0)
 	var drone: BotManager.Bot = main.bots.bots[-1]
-	drone.set_process(false)
+	drone.set_physics_process(false)
 	drone.position = a.cam.cam.global_position
 	for q in 6:
 		drone._fade(.1)
@@ -3236,7 +3236,7 @@ func _way_home() -> void:
 	var tf := w.trash
 	for i in tf.count:
 		var at := Vector2(tf.pos[i].x, tf.pos[i].z)
-		if tf.alive[i] and Data.trash[tf.type[i]].tier >= 3 and not tf.slab[i] and not tf.wreck.has(i) and at.distance_to(tf.home[i]) > .1 and at.distance_to(Vector2(start.x, start.z)) < 16:
+		if tf.alive[i] and Data.trash[tf.type[i]].tier >= 2 and not tf.slab[i] and not tf.wreck.has(i) and at.distance_to(tf.home[i]) > .1 and at.distance_to(Vector2(start.x, start.z)) < 16:
 			tf._remove(i)
 	p.spawn_at(start, 0)
 	p.battery = Game.stat.battery * .5
@@ -3845,7 +3845,11 @@ func _rally(p: Player) -> void:
 			b.amount = Game.stat.bot_bin if b == pickers[0] and far == 0 else 0.0      # one brings its load home first
 			far = maxf(far, b.position.distance_to(r.at))
 		r.called.emit()
-		await _until(func(): return crew.all(func(b): return b._rush == 0), 17)
+		# The rally expires on game time. A slow headless worker may run
+		# fewer than 60 physics ticks per wall second during a collapse.
+		var deadline := get_tree().create_timer(17, false, true)
+		while deadline.time_left > 0 and crew.any(func(b): return b._rush > 0):
+			await get_tree().physics_frame
 		for b in crew.filter(func(q): return q._rush > 0 or q.position.distance_to(r.at) > r.size + Rally.AREA + 4):
 			late += 1
 			print("late: %s from %s is at %s" % [b.kind, from.round(), b.position.round()])
@@ -3878,7 +3882,12 @@ func _clear_lens(p: Player) -> void:
 	var third: bool = p.cam.third
 	var had := [p.hopper.duplicate(), p.carried, p.position, p.cam.yaw]
 	# An open place far from the base. Nearby, a trip is so short that the way to the waiting place counts for much more than 5%.
-	p.spawn_at(Vector3(-20, 0, -54.6), 0)
+	# Old Town at (-20, -54.6) has a 21.8 m roof above the hopper.
+	p.spawn_at(Vector3(-20, 0, -61), 0)
+	var pad := p.position + Vector3.UP * 5
+	var roof := Vector3(-20, 5, -54.6)
+	_check("lens: rotors cannot descend through Old Town", not Travel.new().clear_path(p.world, roof + Vector3.UP * 25, roof, 2.1, RID(), true))
+	_check("lens: the pickup has an open approach", Travel.new().clear_path(p.world, pad + Vector3.UP * 25, pad, 2.1, RID(), true))
 	p.cam.third = true
 	p.cam.tight = false
 	p.cam.blend = 1.0
@@ -3886,7 +3895,7 @@ func _clear_lens(p: Player) -> void:
 	var add := func(kind: String, n: int) -> BotManager.Bot:
 		bots._add(kind, n)
 		var b: BotManager.Bot = bots.bots[-1]
-		b.set_process(false)      # stepped by hand
+		b.set_physics_process(false)      # stepped by hand
 		b.rebuild(3, false)
 		return b
 	var crew: Array = range(4).map(func(n): return add.call("hauler", n))
@@ -3902,7 +3911,7 @@ func _clear_lens(p: Player) -> void:
 		await _frames(4)
 		for step in 540:
 			for b in crew:
-				b._process(1 / 30.0)
+				b._physics_process(1 / 30.0)
 				if step >= 180:
 					seen += 1
 					blocked += int(inside.call(b))
@@ -3925,7 +3934,7 @@ func _clear_lens(p: Player) -> void:
 			for step in 18000:
 				p.carried = p.capacity()
 				var was: String = b.state
-				b._process(1 / 30.0)
+				b._physics_process(1 / 30.0)
 				b.load_.fill(0)      # nothing gets paid
 				steps += 1
 				left -= int(was == "home" and b.state == "seek")
@@ -3982,7 +3991,7 @@ func _crew_cheers(p: Player) -> void:
 	for i in 5:      # one of each kind near the player, and one too far away
 		bots._add(kinds[i % 4], i)
 		var b: BotManager.Bot = bots.bots[-1]
-		b.set_process(false)      # stepped by hand
+		b.set_physics_process(false)      # stepped by hand
 		b.rebuild(3, false)
 		b.position = p.position + Vector3(3.0 + i * 3, 0, 0)
 		b.position.y = w.trash.floor_height(b.position.x, b.position.z) + (4.0 if b.kind == "hauler" else 0.0)
@@ -4027,7 +4036,7 @@ func _crew_cheers(p: Player) -> void:
 			var raised := 0.0
 			var steps := 0
 			while b.cheer and steps < 200:
-				b._process(1 / 60.0)
+				b._physics_process(1 / 60.0)
 				steps += 1
 				high = maxf(high, b.cheer.off.y if b.cheer else 0.0)
 				turned += b._model.basis.get_rotation_quaternion().get_angle()
@@ -4043,7 +4052,7 @@ func _crew_cheers(p: Player) -> void:
 	Cheer.party(w, crew, Cheer.FULL)
 	var party: Cheer = crew[0].cheer
 	_check("cheer: a milestone does not cut a big party short", Cheer.party(w, crew, Cheer.SHORT) == 0 and crew[0].cheer == party)
-	crew[0]._process(.3)
+	crew[0]._physics_process(.3)
 	crew[0].answer(0)
 	_check("cheer: a call from the player ends it", crew[0].cheer == null and crew[0]._model.transform.is_equal_approx(Transform3D.IDENTITY))
 	for b in bots.bots:
@@ -4150,7 +4159,7 @@ func _compound() -> void:
 	Game.stat.press = 0.0
 	main.bots._add("picker", 9)
 	var bot: BotManager.Bot = main.bots.bots[-1]
-	bot.set_process(false)
+	bot.set_physics_process(false)
 	bot.load_ = load_.duplicate()
 	bot.amount = 19.25
 	var queued := w.compound.queued
@@ -4208,7 +4217,7 @@ func _compound() -> void:
 		Game.stat.press = 0.0
 		main.bots._add("picker", 9)
 		bot = main.bots.bots[-1]
-		bot.set_process(false)
+		bot.set_physics_process(false)
 		p.spawn_at(w.dropoff.to_global(Dropoff.PLATE), 0)
 		p.battery = Game.stat.battery
 		p.hopper = PackedFloat32Array([0, 0, p.capacity(), 0, 0])

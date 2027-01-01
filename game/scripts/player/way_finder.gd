@@ -4,7 +4,10 @@ extends AStarGrid2D
 ## costs so much that the way only goes through when there is none around it (then you can break through), houses and water
 ## are closed. find() returns at once and works in a thread: a long way takes about a tenth of a second.
 
-const CLIFF := 1.6          ## a rise per metre that TrashField.collide() no longer lets a robot walk up
+var wheels := false
+var avoid := Vector2.INF  ## centre of a failed approach, for a single detour
+var cliff: float:
+	get: return Travel.DRIVE if wheels else Travel.WALK
 const BODY := .6            ## room that a robot needs around its middle
 const BARRED := 40.0        ## metres of detour that are better than to break through something
 const HEAD := 2.2           ## what hangs higher does not block
@@ -25,6 +28,8 @@ var _y := PackedFloat32Array()
 var _toll := PackedFloat32Array()      ## what it costs to step on a cell besides the distance, in metres
 var _scenery: Array[Array] = []        ## [body, the cells it closes]
 var _task := -1
+var _gaps := {}    # sub-cell clearance between two solid pieces
+const OFFSETS := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN, Vector2(-1,-1), Vector2(1,-1), Vector2(-1,1), Vector2(1,1)]
 
 
 static func of(world: CityWorld) -> WayFinder:
@@ -101,7 +106,8 @@ func find_all(field: TrashField, starts: Array[Vector3], goal: Vector3) -> void:
 
 ## [the piles, what lies around, the closed scenery]. The game goes on meanwhile, so the thread gets its own copy.
 func _copy(field: TrashField) -> Array:
-	var lies := [field.pos.duplicate(), field.rad.duplicate(), field.hgt.duplicate(), field.type.duplicate(), field.alive.duplicate(), field.slab.duplicate(), field.wreck.duplicate()]
+	var lies := [field.pos.duplicate(), field.type.duplicate(), field.alive.duplicate(), field.slab.duplicate(),
+		field.wreck.duplicate(), field.rot.duplicate(), field.scl.duplicate(), field.off.duplicate()]
 	var closed: Array[PackedInt32Array] = []
 	for s in _scenery:      # wreckage that broke or sank is gone, and what comes back with the city is there only then
 		if is_instance_valid(s[0]) and s[0].process_mode != Node.PROCESS_MODE_DISABLED:
@@ -131,6 +137,13 @@ func _search_all(city: Array, starts: Array[Vector3], goal: Vector3) -> void:
 
 func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
 	_survey(city[0], city[1], city[2])
+	if avoid.is_finite():
+		var centre := Vector2i((avoid - _t0).round())
+		for x in range(-2, 3):
+			for z in range(-2, 3):
+				var c := centre + Vector2i(x, z)
+				if region.has_point(c) and (_t0 + Vector2(c)).distance_to(avoid) <= 2.0:
+					_toll[c.y * _w + c.x] += BARRED * 6
 	var a := _open(from)
 	var best := INF
 	var cells: Array[Vector2i] = []
@@ -167,10 +180,9 @@ func _survey(top: PackedFloat32Array, lies: Array, closed: Array[PackedInt32Arra
 	for k in _land.size():
 		_y[k] = _land[k] + maxf(0, top[k])
 	_toll.fill(0)
-	var foot := _y.duplicate()      # the height from which a robot steps on a cell, at worst
+	_gaps.clear()
 	for k in range(_w + 1, _land.size() - _w - 1):
-		foot[k] = minf(_y[k], minf(minf(_y[k - 1], _y[k + 1]), minf(_y[k - _w], _y[k + _w])))
-		var rim := _y[k] + CLIFF
+		var rim := _y[k] + cliff
 		var walls := int(_y[k - 1] > rim) + int(_y[k + 1] > rim) + int(_y[k - _w] > rim) + int(_y[k + _w] > rim)
 		if walls > 0:      # not close under a cliff: it pushes you away
 			_toll[k] = maxf(_toll[k], 1.0)
@@ -178,19 +190,66 @@ func _survey(top: PackedFloat32Array, lies: Array, closed: Array[PackedInt32Arra
 			for q in [k - 1, k + 1, k - _w, k + _w, k - _w - 1, k - _w + 1, k + _w - 1, k + _w + 1]:
 				if _y[q] > rim:
 					_toll[q] = BARRED
+	var edges := {}
 	var pos: PackedVector3Array = lies[0]
 	for i in pos.size():
-		if lies[4][i] == 0 or lies[5][i] == 1 or Data.trash[lies[3][i]].tier < 3 or lies[6].has(i):      # what TrashField.collide() lets pass
+		if lies[2][i] == 0 or lies[3][i] == 1 or Data.trash[lies[1][i]].tier < 2 or lies[4].has(i):      # what TrashField.collide() lets pass
 			continue
-		var p := pos[i]
-		var r: float = lies[1][i] * .8 + .5
-		var wide := r + .6      # it can pass there, but rather not
-		for cz in range(maxi(0, ceili(p.z - wide - _t0.y)), mini(_h, floori(p.z + wide - _t0.y) + 1)):
-			for cx in range(maxi(0, ceili(p.x - wide - _t0.x)), mini(_w, floori(p.x + wide - _t0.x) + 1)):
+		var turn := Basis(lies[5][i])
+		var dims: Array = Data.trash[lies[1][i]].dims
+		var scale_: float = lies[6][i]
+		var half := Vector3(dims[0] * .41, dims[1] * .46, dims[2] * .41) * scale_
+		var p: Vector3 = pos[i] + lies[7][i] + turn.y * dims[1] * .48 * scale_
+		var up := turn.transposed().y.abs().dot(half)
+		var r := half.length() + BODY + .95
+		if p.x + r < _t0.x or p.z + r < _t0.y or p.x - r >= _t0.x + _w or p.z - r >= _t0.y + _h:
+			continue
+		var f := Vector2(turn.z.x, turn.z.z).normalized()
+		var right := Vector2(f.y, -f.x)
+		var box := turn.transposed()
+		var size := Vector2((box * Vector3(right.x, 0, right.y)).abs().dot(half), (box * Vector3(f.x, 0, f.y)).abs().dot(half))
+		for cz in range(maxi(0, ceili(p.z - r - _t0.y)), mini(_h, floori(p.z + r - _t0.y) + 1)):
+			for cx in range(maxi(0, ceili(p.x - r - _t0.x)), mini(_w, floori(p.x + r - _t0.x) + 1)):
 				var k := cz * _w + cx
-				var d := Vector2(_t0.x + cx - p.x, _t0.y + cz - p.z).length()
-				if d < wide and p.y < _y[k] + 1.7 and p.y + lies[2][i] * .8 > foot[k] + .55:
-					_toll[k] = maxf(_toll[k], BARRED if d < r else 1.5)
+				if p.y - up >= _y[k] + HEAD or p.y + up <= _y[k] + (Travel.STEP if wheels else .55):
+					continue
+				var delta := Vector2(_t0.x + cx - p.x, _t0.y + cz - p.z)
+				var q := Vector2(right.dot(delta), f.dot(delta))
+				var d := q.distance_to(q.clamp(-size, size))
+				if wheels:
+					# A low obstacle costs a brief lift. Avoid tall wrecks even
+					# when a path through them would be a few metres shorter.
+					if d < BODY:
+						var rise := p.y + up - _y[k]
+						_toll[k] = maxf(_toll[k], 4 + rise * 3 if rise < 1.8 else BARRED * 4)
+					elif d < BODY + .95:
+						_toll[k] = maxf(_toll[k], 2.0)
+					continue
+				if d < BODY + .95:
+					_toll[k] = maxf(_toll[k], BARRED * 4 if d < BODY else 3.0)
+				if d < 1 and d > 0:
+					if not edges.has(k):
+						edges[k] = []
+					edges[k].append([q, size, right, f])
+				elif d == 0:
+					_toll[k] = BARRED * 5
+	# A 1 m grid misses narrow passages. Test a common offset against
+	# every adjacent box and guide the walker through the gap.
+	for k: int in edges:
+		if _toll[k] != BARRED * 4:
+			continue
+		for dir: Vector2 in OFFSETS:
+			var offset := dir.normalized() * .38
+			var fits := true
+			for edge: Array in edges[k]:
+				var q: Vector2 = edge[0] + Vector2(offset.dot(edge[2]), offset.dot(edge[3]))
+				if q.distance_to(q.clamp(-edge[1], edge[1])) < .48:
+					fits = false
+					break
+			if fits:
+				_toll[k] = 15.0
+				_gaps[k] = offset
+				break
 
 
 ## The nearest cell to a place that is not closed.
@@ -215,12 +274,17 @@ func _compute_cost(from: Vector2i, to: Vector2i) -> float:
 	var k := to.y * _w + to.x
 	var was := _y[from.y * _w + from.x]
 	var up := _y[k] - was
-	var wall := up
+	var wall := absf(up) if wheels else up
 	var d := 1.0
 	if from.x != to.x and from.y != to.y:      # a cliff at the shoulder stops the robot too
 		d = 1.4142
-		wall = maxf(up / 1.2, maxf(_y[from.y * _w + to.x], _y[to.y * _w + from.x]) - was)
-	return d + maxf(0, up) * 1.2 + _toll[k] + (BARRED if wall > CLIFF else 0.0)
+		wall = maxf(wall / 1.2, maxf(_y[from.y * _w + to.x], _y[to.y * _w + from.x]) - was)
+	var penalty := BARRED if wall > cliff else 0.0
+	if wheels and wall > cliff:
+		# Price the full height of a wall. Several low obstacles are
+		# preferable to a single jump the suspension cannot absorb.
+		penalty = 4.0 * wall if wall < 1.25 else BARRED * wall
+	return d + maxf(0, up) * 1.2 + _toll[k] + penalty
 
 
 func _estimate_cost(from: Vector2i, to: Vector2i) -> float:
@@ -245,6 +309,8 @@ func _straighten(ids: Array[Vector2i]) -> Array[Vector2i]:
 		var along := _compute_cost(ids[i], ids[next])
 		for j in range(i + 2, mini(ids.size(), i + 16)):
 			along += _compute_cost(ids[j - 1], ids[j])
+			if _gaps.has(ids[j - 1].y * _w + ids[j - 1].x):
+				break
 			if _line(ids[i], ids[j]) <= along + .01:
 				next = j
 		out.append(ids[next])
@@ -276,8 +342,10 @@ func _smooth(ids: Array[Vector2i], from: Vector2) -> PackedVector2Array:
 			out.append(from.lerp(start, float(s) / steps))
 	for i in ids.size() - 1:
 		var n := maxi(1, roundi(Vector2(ids[i]).distance_to(ids[i + 1]) / STEP))
+		var a: Vector2 = Vector2(ids[i]) + _gaps.get(ids[i].y * _w + ids[i].x, Vector2.ZERO)
+		var b: Vector2 = Vector2(ids[i + 1]) + _gaps.get(ids[i + 1].y * _w + ids[i + 1].x, Vector2.ZERO)
 		for s in n:
-			out.append(_t0 + Vector2(ids[i]).lerp(ids[i + 1], float(s) / n))
+			out.append(_t0 + a.lerp(b, float(s) / n))
 	if not ids.is_empty():
 		out.append(_t0 + Vector2(ids[-1]))
 	for pass_ in 2:

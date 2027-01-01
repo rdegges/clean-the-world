@@ -58,6 +58,8 @@ var _hit_t := 0.0
 var _told := 0.0
 var _shake := 0.0
 var _shape := BoxShape3D.new()
+var _wheel_y := {}
+var _suspension := {}
 var _ids := PackedInt32Array()
 var _scraps := PackedInt32Array()
 var _lamp := SpotLight3D.new()
@@ -88,6 +90,8 @@ func _ready() -> void:
 	add_child(_shown)
 	for n in _shown.find_children("*", "Node3D", true, false):
 		_p[String(n.name)] = n
+	for wheel in WHEELS:
+		_wheel_y[wheel] = _p[wheel].position.y
 	for n in ["Gate", "Sides", "Load"]:
 		_p[n].reparent(_p.Bed)
 	_lamp.position = Vector3(0, 1.4, -4.0)
@@ -315,6 +319,10 @@ func beside(p: Player) -> Vector3:
 		at.y = world.trash.floor_below(at.x, at.z, position.y)
 		if at.y < world.water_level - .3 or absf(at.y - position.y) > 2.2:
 			continue
+		var hit := world.trash.collide(at, r, .55, 1.9 * p.rig.size)
+		if absf(hit.x) + absf(hit.z) > .01:
+			continue
+		at.y = hit.y
 		_query.transform = Transform3D(Basis(), at + Vector3(0, 1.25, 0))
 		if get_world_3d().direct_space_state.intersect_shape(_query, 1).is_empty():
 			return at
@@ -408,7 +416,12 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		speed = move_toward(speed, 0, dt * 3.0)
 	var most := minf(.62, atan(GRIP * BASE_LENGTH / maxf(1, speed * speed)))
 	steer = lerpf(steer, -turn * most, 1.0 - exp(-7.0 * dt))
+	var previous := yaw
 	yaw = wrapf(yaw + speed / BASE_LENGTH * tan(steer) * dt, -PI, PI)
+	if absf(steer * speed) > .01:
+		var turn_pose := Transform3D(Basis(Vector3.UP, angle_difference(previous, yaw)) * basis, position)
+		if test_move(turn_pose, -turn_pose.basis.z * speed * dt, null, .001, true):
+			yaw = previous
 	var way := Vector3(-sin(yaw), 0, -cos(yaw))
 	_push(way, dt)
 	if absf(speed) < .01:
@@ -416,7 +429,8 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		_stand(1.0 - exp(-12.0 * dt))
 		return
 	var from := position
-	if _edge(way * signf(speed)):
+	if _edge(way * signf(speed)) or tools.trailer_blocked(way * speed * dt, dt):
+		yaw = previous
 		_bump()
 	velocity = way * speed
 	move_and_slide()
@@ -428,8 +442,9 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 	var b := world.def.bounds
 	if position.y < world.water_level - .3 or not b.has_point(Vector2(position.x, position.z)) \
 			or riders.any(func(p: Player): return world.too_far(p, from, position)):
-		position.x = from.x
-		position.z = from.z
+		position = from
+		yaw = previous
+		velocity = Vector3.ZERO
 		speed = 0
 	_spin -= speed * dt / WHEEL_R
 	_stand(1.0 - exp(-14.0 * dt))
@@ -515,6 +530,9 @@ func _stand(k: float) -> void:
 	var up := s.cross(f).normalized()
 	var want := Basis(up.cross(-f).normalized(), up, -f.normalized())
 	basis = basis.orthonormalized().slerp(want.orthonormalized(), k)
+	for w in WHEELS:
+		var travel := clampf(h[w] - (global_transform * WHEELS[w]).y, -.18, .18)
+		_suspension[w] = lerpf(_suspension.get(w, 0.0), travel, k)
 	_now = global_transform
 
 
@@ -591,6 +609,7 @@ func _process(dt: float) -> void:
 		t.origin.y -= .05
 	_shown.global_transform = t
 	for w: String in WHEELS:
+		_p[w].position.y = _wheel_y[w] + _suspension.get(w, 0.0)
 		_p[w].basis = Basis(Vector3.UP, steer if w.begins_with("WheelF") else 0.0) * Basis(Vector3.RIGHT, _spin)
 	var up := lift()
 	_p.Bed.rotation.x = up * .84

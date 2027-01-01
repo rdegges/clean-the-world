@@ -112,6 +112,8 @@ func _load_city(city: String, shift := 1) -> void:
 	bots.world = world
 	world.add_child(bots)
 	_add_players()
+	if OS.get_cmdline_user_args().has("--contacts"):
+		world.add_child(ContactOverlay.new())
 	_busy = false
 
 
