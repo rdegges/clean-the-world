@@ -16,6 +16,9 @@ if [[ ${1:-} == --check ]]; then
   export CTW_TIMEOUT=1200
   "${RUN[@]}" godot --headless --path game -- --city-test 2>&1 | tee "$out/test.log" | grep -E "^(ok|FAIL|METRO)|SCRIPT ERROR|^   at:" || true
   "${RUN[@]}" godot --headless --path game -- --city-test --fleet-test 2>&1 | tee "$out/fleet.log"
+  "${RUN[@]}" godot --headless --path game -- --city-test --trip-test 2>&1 | tee "$out/trip.log"
+  grep -q '^TRIP PASSED' "$out/trip.log"
+  if grep -q 'SCRIPT ERROR' "$out/trip.log"; then exit 1; fi
   grep -q '^FLEET PASSED' "$out/fleet.log"
   if grep -q 'SCRIPT ERROR' "$out/fleet.log"; then exit 1; fi
   grep -q '^METRO PASSED' "$out/test.log"

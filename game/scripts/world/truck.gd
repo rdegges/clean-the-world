@@ -61,7 +61,11 @@ var _query := PhysicsShapeQueryParameters3D.new()
 
 
 static func capacity() -> float:
-	return Game.stat.carry * HOPPERS * Game.stat.truck_bed * (1.5 if Game.rank("f_compact") else 1.0) * (2 if Game.rank("f_trailer") else 1)
+	return capacity_for(Game.stat, Game.skills)
+
+
+static func capacity_for(stats: Dictionary, ranks: Dictionary) -> float:
+	return stats.carry * HOPPERS * stats.truck_bed * (1.5 if ranks.get("f_compact", 0) else 1.0) * (2 if ranks.get("f_trailer", 0) else 1)
 
 
 func _ready() -> void:

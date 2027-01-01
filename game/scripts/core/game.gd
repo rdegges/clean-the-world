@@ -32,6 +32,7 @@ var chips := 0
 var total_chips := 0      ## ever earned
 var salvage := 0.0        ## circuits broken since the last Chip that lay in the trash
 var skills := {}
+var first_doctrine := ""  ## first choice only, "-" once refunded or rewired
 var pin := ""             ## the upgrade pinned as the next goal, see goal()
 var stat := {}
 var city := "portland"
@@ -71,6 +72,7 @@ func _process(dt: float) -> void:
 
 
 func new_game() -> void:
+	first_doctrine = ""
 	first_haul_paid = false
 	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; pin = ""; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
 	play_time = 0; broken_total = 0; kinds = {}; tutorial = 0; hinted = []; throws = 0; away_gain = 0
@@ -259,6 +261,8 @@ func buy(id: String, spend_reserve := false) -> bool:
 	watts -= cost(id)
 	chips -= chip_price
 	skills[id] = rank(id) + 1
+	if first_doctrine == "" and Data.fork_partner(id) != "":
+		first_doctrine = id
 	if pin == id or not can_pin(pin):      # reached, or shut out by this choice
 		pin = ""
 	if cc:
@@ -325,7 +329,28 @@ func assemble_core() -> bool:
 	return true
 
 
+func refundable(id: String) -> bool:
+	return (id == first_doctrine or first_doctrine == "legacy") and rank(id) == 1 and Data.fork_partner(id) != ""
+
+
+func undo_doctrine(id: String) -> bool:
+	if not refundable(id):
+		return false
+	first_doctrine = "-"
+	skills.erase(id)
+	watts += cost(id, 0)
+	cores += Data.SKILLS[id][6]
+	chips += chip_cost(id, 0)
+	recompute()
+	watts_changed.emit(watts, 0)
+	cores_changed.emit(cores, 0)
+	chips_changed.emit(chips, 0)
+	return true
+
+
 func respec() -> void:
+	if first_doctrine != "":
+		first_doctrine = "-"
 	var back := 0.0
 	for id in skills:
 		for r in skills[id]:
@@ -447,7 +472,11 @@ func total_species() -> int:
 
 
 func damage_mult(heal: float) -> float:
-	return (1.0 + stat.canopy * heal) * (1.0 + stat.zone_power * total_restored())
+	return damage_for(stat, heal)
+
+
+func damage_for(stats: Dictionary, heal: float) -> float:
+	return (1.0 + stats.canopy * heal) * (1.0 + stats.zone_power * total_restored())
 
 
 func value_mult(heal: float) -> float:
@@ -503,7 +532,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": SAVE_VERSION, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "pin": pin, "city": city, "unlocked": unlocked,
+	var d := {"v": SAVE_VERSION, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "first_doctrine": first_doctrine, "pin": pin, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "hinted": hinted, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -594,6 +623,13 @@ func load_game() -> bool:
 	for id in d.skills:
 		if Data.SKILLS.has(id):
 			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
+	first_doctrine = str(d.get("first_doctrine", ""))
+	if first_doctrine == "":
+		for id in skills:
+			if Data.fork_partner(id) != "":
+				# Old saves have no purchase order. Allow a single choice of refund.
+				first_doctrine = "legacy"
+				break
 	var goal_ = d.get("pin")      # older saves have none
 	if goal_ is String and can_pin(goal_):
 		pin = goal_

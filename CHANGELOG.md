@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.55.0] - 2027-01-01
+
+### Added
+
+- Open Plan this trip from the upgrade web to compare hits, walking time, hopper and truck capacity, and the full cost of each path. Preview doctrines on a practice pile. Undo the first doctrine once for a full refund.
+
 ## [0.54.0] - 2027-01-01
 
 ### Added
@@ -654,6 +660,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.55.0]: https://github.com/rdegges/clean-the-world/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/rdegges/clean-the-world/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/rdegges/clean-the-world/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.52.0

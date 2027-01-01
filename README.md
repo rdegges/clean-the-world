@@ -71,6 +71,15 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 **Your goal** is the line under your Watts: the upgrade you work toward, with a bar that fills as you earn. It reads "Ready" when you can buy it. Pin the one you want in the upgrade web, or the game picks the cheapest.
 
+**Plan this trip.** In the upgrade web, click Plan this trip, press V or click the right stick. Choose a goal with up and down. Compare upgrades with left and right. The price includes missing ranks, truck repairs and OS tiers. Pin one goal with P or Y. Press Enter or A to find it in the web. Buying still takes a separate press.
+
+- **Break this wreck** uses the target under the reticle, or a 70 HP practice pile. Hit counts assume normal punches without combos or critical hits.
+- **Stay out longer** estimates walking time on the current ground, away from chargers. A bigger cell helps most once you fill it.
+- **Bring more home** shows how a larger hopper also changes truck capacity. Side Scoops show how much scrap the truck keeps.
+- **Try a doctrine** runs a practice pile without spending resources. Select your first installed doctrine and press E or X twice to undo it once. You get back its Watts, Chips and Cores. A full Rewire uses up this option. Older saves without purchase order can undo one installed doctrine of your choice.
+
+![The upgrade web and the trip planner](docs/img/trip-planner.jpg)
+
 **The OS** of HOD-7 lies in the middle of the upgrade web. A newer one lets the sorting line catch more scrap, and allows more ranks for your helper robots. You keep it when you rewire.
 
 | OS | Price | Stations catch | Ranks of robot upgrades | Picker Bots |
