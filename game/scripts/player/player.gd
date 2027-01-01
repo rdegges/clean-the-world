@@ -403,6 +403,10 @@ func needs_charge() -> bool:
 		near_base or near_pad or dead or flight or truck or Game.settings.assist_battery)
 
 
+static func drain_for(stats: Dictionary, moving: float, sprint: bool, h: float) -> float:
+	return (Data.DRAIN_IDLE + moving * (Data.DRAIN_SPRINT if sprint else Data.DRAIN_WALK)) * stats.drain * (1.0 - minf(.85, stats.heal_drain * h))
+
+
 func _power(dt: float, moving: float) -> void:
 	if dead:
 		return
@@ -424,7 +428,7 @@ func _power(dt: float, moving: float) -> void:
 	if near_base or near_pad:
 		battery = minf(Game.stat.battery, battery + dt * Game.stat.battery * .42)
 	var h := world.heal_at(position.x, position.z)
-	var use: float = (Data.DRAIN_IDLE + moving * (Data.DRAIN_SPRINT if sprinting else Data.DRAIN_WALK)) * Game.stat.drain * (1.0 - minf(.85, Game.stat.heal_drain * h))
+	var use := drain_for(Game.stat, moving, sprinting, h)
 	if flight:
 		use = 0.0
 	if not (near_base or near_pad):
@@ -527,7 +531,11 @@ func _start_punch() -> void:
 
 
 func _damage_now() -> float:
-	return Game.stat.power * Game.damage_mult(world.heal) * (1.0 + minf(combo, 1.0) * Game.stat.combo * 2.0)
+	return punch_for(Game.stat, world.heal, combo)
+
+
+static func punch_for(stats: Dictionary, heal: float, chain: float) -> float:
+	return stats.power * Game.damage_for(stats, heal) * (1.0 + minf(chain, 1.0) * stats.combo * 2.0)
 
 
 func _land_punch() -> void:

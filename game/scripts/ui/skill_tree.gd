@@ -74,7 +74,9 @@ static func catches(tier: int) -> int:
 	return roundi(Compound.capture(Data.lanes.keys()[0], tier) * 100)
 
 
-func open(who := Seat.new()) -> void:
+func open(who := Seat.new(), shopper: Player = null) -> void:
+	_shopper = shopper
+	_planning = false
 	seat = who
 	visible = true
 	_t = 0
@@ -124,6 +126,15 @@ func _at(m: Vector2) -> String:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if _planning:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_plan_click(e.position)
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(_shopper) and _trip_button().has_point(e.position):
+		_drag = false
+		if e.pressed:
+			_plan_open()
+		return
 	if e is InputEventMouseMotion:
 		if _drag:
 			_moved += e.relative.length()
@@ -144,8 +155,9 @@ func _gui_input(e: InputEvent) -> void:
 				_drag = true
 				_moved = 0
 			else:
+				var started_here := _drag
 				_drag = false
-				if _moved < 8 and _at(e.position) != "":
+				if started_here and _moved < 8 and _at(e.position) != "":
 					cur = _at(e.position)
 					buy()
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -156,6 +168,10 @@ func _gui_input(e: InputEvent) -> void:
 
 func _input(e: InputEvent) -> void:
 	if not visible:
+		return
+	if _planning and e.is_action_pressed(seat.act("ui_cancel")):
+		_planning = false
+		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed(seat.act("ui_cancel")) and show_.visible:
 		get_viewport().set_input_as_handled()
@@ -219,6 +235,17 @@ func _opened(tier: int) -> Array:
 func _process(dt: float) -> void:
 	if not visible:
 		return
+	if seat.just("view") and is_instance_valid(_shopper):
+		if _planning:
+			_planning = false
+		else:
+			_plan_open()
+		queue_redraw()
+		return
+	if _planning:
+		_plan_input(dt)
+		queue_redraw()
+		return
 	if _spend_on != cur:
 		_spend_on = ""
 	_t += dt
@@ -260,7 +287,9 @@ func _process(dt: float) -> void:
 	var z := Input.get_axis(seat.act("look_up"), seat.act("look_down"))
 	if absf(z) > .3:
 		zoom = clampf(zoom * (1 - z * dt * 1.2), .42, 1.4)
-	if seat.pressed("wave") and Game.skills.size() > 0:
+	if not seat.pressed("wave"):
+		_wait_for_pin_release = false
+	if seat.pressed("wave") and not _wait_for_pin_release and Game.skills.size() > 0:
 		_confirm += dt
 		if _confirm > 1.2:
 			_confirm = -99
@@ -328,6 +357,9 @@ func _hex(c: Vector2, r: float, rot := 0.0) -> PackedVector2Array:
 
 
 func _draw() -> void:
+	if _planning:
+		_plan_draw()
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(.018, .019, .021, .95))
 	var cc := _to_screen(Vector2.ZERO)
 	for i in range(1, 9):
@@ -386,6 +418,10 @@ func _draw() -> void:
 		foot = foot.replace("Buy   Hold to repeat", "Buy").replace("Buy", "Unpin repair" if Game.pin == cur else "Pin repair")
 	foot = foot % ("      [%s] %s" % [seat.glyph("pin"), "Unpin" if Game.pin == cur else "Pin as goal"] if Game.can_pin(cur) else "")
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
+	if is_instance_valid(_shopper) and _confirm <= TAP:
+		var b := _trip_button()
+		draw_rect(b, Color("16393b"))
+		_txt(b.position + Vector2(18, 34), "[%s] Plan this trip" % seat.glyph("view"), 25, UiKit.LIFE, 0, _fb)
 	if _confirm > TAP:
 		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf((_confirm - TAP) / (1.2 - TAP), 0, 1), 5), UiKit.WARN)
@@ -536,7 +572,7 @@ func _panel() -> void:
 	var other := Data.fork_partner(cur)
 	if other != "":
 		y += 14
-		_txt(Vector2(X, y), "A choice. Taking this locks out %s until you rewire." % Data.SKILLS[other][1].trim_prefix("Doctrine: "), 23, Color(1, .7, .4), 0, _fm, W)
+		_txt(Vector2(X, y), "A choice. Locks out %s. Use Plan this trip to compare or check for a free undo." % Data.SKILLS[other][1].trim_prefix("Doctrine: "), 23, Color(1, .7, .4), 0, _fm, W)
 	# cost block
 	var by := size.y - 190
 	draw_line(Vector2(X, by - 26), Vector2(X + W, by - 26), Color(1, 1, 1, .1), 1)
@@ -614,3 +650,188 @@ func _os_panel(x: float) -> void:
 		_txt(b.get_center() + Vector2(0, 11), "[%s]  Install OS %d" % ["A" if seat.pad() else "Click", tier], 30, Color.WHITE, 1, _fb)
 	else:
 		_txt(Vector2(X, by + 76), "%s. Restore districts, or assemble Cores on the Compound screen." % why, 25, UiKit.WARN.lightened(.25), 0, _fm, W)
+
+
+# Trip planner. The web remains the only place to spend.
+const GOALS := ["Break this wreck", "Stay out longer", "Bring more home", "Try a doctrine"]
+var _shopper: Player
+var _planning := false
+var _choices := []
+var _indices := [0, 0, 0, 0]
+var _row := 0
+var _undo := false
+var _wait_for_pin_release := false
+var _practice_time := 0.0
+var _plans: Array[TripPlan] = []
+
+
+func _trip_button() -> Rect2:
+	return Rect2(48, size.y - 126, 310, 52)
+
+
+func _plan_open() -> void:
+	if not is_instance_valid(_shopper):
+		return
+	show_.dismiss()
+	_planning = true
+	_held = false
+	_drag = false
+	_confirm = 0
+	_pin_t = -1
+	_undo = false
+	_row = 0
+	if _shopper.battery < Game.stat.battery * Player.LOW:
+		_row = 1
+	elif _shopper.carried >= _shopper.capacity() or _shopper.truck:
+		_row = 2
+	_indices = [0, 0, 0, 0]
+	_choices = [["d_pow", "d_pow2", "d_big", "d_rate"], ["c_batt", "c_eff", "c_batt2"], ["c_carry", "c_carry2"], []]
+	if Game.has_truck_bay():
+		_choices[2].insert(1, "f_bed")
+		_choices[2].append_array(["f_scoop", "f_compact", "f_trailer", "f_vacuum"])
+	for pair in Data.FORKS:
+		_choices[3].append_array(pair)
+	for i in 4:
+		var choices: Array = _choices[i]
+		if i < 3:
+			var available := choices.filter(func(id): return Game.can_pin(id))
+			if available:
+				choices = available
+				_choices[i] = choices
+		if cur in choices and (i == 3 or _row == 0 or i == _row):
+			_indices[i] = choices.find(cur)
+			_row = i
+		elif i == 3 and Game.first_doctrine in choices:
+			_indices[i] = choices.find(Game.first_doctrine)
+	_replan()
+
+
+func _choice(i: int) -> String:
+	return _choices[i][_indices[i]]
+
+
+func _replan() -> void:
+	_practice_time = 0
+	_plans.clear()
+	for i in 4:
+		_plans.append(TripPlan.new(_choice(i)))
+
+
+func _plan_move(vertical: int, horizontal: int) -> void:
+	_undo = false
+	_row = wrapi(_row + vertical, 0, 4)
+	_indices[_row] = wrapi(_indices[_row] + horizontal, 0, _choices[_row].size())
+	_replan()
+	Sfx.play("ui_move", -12)
+
+
+func _plan_focus() -> void:
+	_planning = false
+	_focus_node(_choice(_row))
+	_under = "?"
+
+
+func _plan_pin() -> void:
+	_wait_for_pin_release = true
+	_undo = false
+	if Game.toggle_pin(_choice(_row)):
+		Sfx.play("ui_move", -8)
+
+
+func _plan_refund() -> void:
+	if not Game.refundable(_choice(_row)):
+		return
+	if _undo and Game.undo_doctrine(_choice(_row)):
+		Sfx.play("reboot", -6)
+		_replan()
+	_undo = not _undo
+
+
+func _plan_input(dt: float) -> void:
+	_practice_time += dt
+	var n := Input.get_vector(seat.act("ui_left"), seat.act("ui_right"), seat.act("ui_up"), seat.act("ui_down"))
+	_nav -= dt
+	if n.length() < .5:
+		_nav = 0
+	elif _nav <= 0:
+		_nav = .25
+		if absf(n.x) > absf(n.y):
+			_plan_move(0, int(signf(n.x)))
+		else:
+			_plan_move(int(signf(n.y)), 0)
+	if seat.just("ui_accept"):
+		_plan_focus()
+	elif seat.just("pin"):
+		_plan_pin()
+	elif seat.just("interact"):
+		_plan_refund()
+
+
+func _plan_click(at: Vector2) -> void:
+	if at.y < 130:
+		_planning = false
+	elif at.y < 770:
+		_row = int((at.y - 130) / 160)
+		_plan_move(0, -1 if at.x < 120 else 1 if at.x > size.x - 120 else 0)
+	elif at.y > size.y - 100:
+		if at.x < 460:
+			_plan_focus()
+		elif at.x < 960:
+			_plan_pin()
+		else:
+			_plan_refund()
+
+
+func _plan_draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("11191e"))
+	_txt(Vector2(68, 67), "PLAN THIS TRIP", 36, UiKit.TEXT, 0, _fs)
+	_txt(Vector2(size.x - 68, 64), "%s W     %s     %s      [%s] Back" % [Game.fmt(Game.watts), Game.cores_text(Game.cores), Game.chips_text(Game.chips), seat.glyph("view")], 27, UiKit.AMBER, 2, _fb)
+	_txt(Vector2(68, 108), "Up / down to choose a goal     •     Left / right to compare upgrades     •     Normal hits without combos or criticals", 23, UiKit.DIM, 0, _fm)
+	for i in 4:
+		var id := _choice(i)
+		var plan := _plans[i]
+		var y := 130 + i * 160
+		var ink := UiKit.LIFE if i == _row else UiKit.DIM
+		var box := Rect2(56, y, size.x - 112, 146)
+		draw_rect(box, Color("1b3939") if i == _row else Color("1c272e"))
+		if i == _row:
+			draw_rect(box, ink, false, 3)
+		_txt(Vector2(88, y + 86), "<", 38, ink, 1)
+		_txt(Vector2(size.x - 88, y + 86), ">", 38, ink, 1)
+		draw_texture_rect(UiKit.skill_icon(id, ink, 96), Rect2(132, y + 36, 72, 72), false)
+		_txt(Vector2(233, y + 59), GOALS[i], 31, ink, 0, _fb)
+		_txt(Vector2(233, y + 104), "%d / %d%s" % [_indices[i] + 1, _choices[i].size(), "    PINNED" if Game.pin == id else ""], 23, UiKit.AMBER if Game.pin == id else UiKit.DIM)
+		_txt(Vector2(600, y + 57), Data.SKILLS[id][1], 32, UiKit.TEXT, 0, _fb)
+		_txt(Vector2(600, y + 105), plan.result(i, _shopper), 27, UiKit.TEXT, 0, _fm)
+		_txt(Vector2(size.x - 136, y + 56), plan.price() if plan.steps else "Installed", 28, UiKit.AMBER, 2, _fb)
+		_txt(Vector2(size.x - 136, y + 103), "Including prerequisites" if plan.steps.size() > 1 or plan.os > Game.os else "Next rank" if plan.steps else "Maximum rank", 22, UiKit.DIM, 2)
+	if _row == 3:
+		# Run a repeatable, cost-free practice pile at the projected punch rate.
+		var s := _plans[3].stats
+		var hit := Player.punch_for(s, _shopper.world.heal, 0) * TrashField.tier_mult(s, 4)
+		var strikes := floori(_practice_time * s.rate) % (ceili(70 / hit) + 2)
+		var bar := Rect2(600, 741, 720, 7)
+		draw_rect(bar, Color("0c181c"))
+		bar.size.x *= maxf(0, 1.0 - strikes * hit / 70)
+		draw_rect(bar, UiKit.LIFE)
+	var selected := _choice(_row)
+	var route := _plans[_row]
+	var info: String = "  →  ".join(route.steps)
+	if _row == 3:
+		info = Data.SKILLS[selected][2]
+		if route.steps.size() > 1:
+			info += "   /   " + " → ".join(route.steps.slice(0, -1))
+	elif _row == 1:
+		var ground := _shopper.world.heal_at(_shopper.position.x, _shopper.position.z)
+		var heal := _shopper.world.heal
+		info += "    •    Walking on current charge  %s → %s" % [TripPlan.walking(Game.stat, heal, ground, _shopper.battery), TripPlan.walking(route.stats, heal, ground, _shopper.battery)]
+	_txt(Vector2(70, 813), info, 26, UiKit.TEXT, 0, _fm, size.x - 140)
+	var tip := route.guidance() if route.steps else "Installed"
+	if _row == 3 and Game.first_doctrine == "":
+		tip += "   /   First doctrine has one free undo"
+	_txt(Vector2(70, 899), tip, 26, UiKit.CORE, 0, _fm, size.x - 140)
+	_txt(Vector2(70, size.y - 48), "[%s] Open in web" % ("A" if seat.pad() else "Enter"), 28, UiKit.LIFE, 0, _fb)
+	if Game.can_pin(selected):
+		_txt(Vector2(480, size.y - 48), "[%s] %s" % [seat.glyph("pin"), "Unpin" if selected == Game.pin else "Pin as goal"], 28, UiKit.AMBER, 0, _fb)
+	if Game.refundable(selected):
+		_txt(Vector2(990, size.y - 48), "[%s] %s" % [seat.glyph("interact"), "Confirm full refund" if _undo else "Undo choice for free"], 28, UiKit.WARN, 0, _fb)

@@ -294,7 +294,7 @@ func _open_screen(screen: String, by := -1) -> bool:
 	get_tree().paused = true
 	Controls.show_cursor()
 	if screen == "upgrades":
-		tree.open(players[by].seat if by >= 0 else player.seat)
+		tree.open(players[by].seat if by >= 0 else player.seat, players[by] if by >= 0 else player)
 	else:
 		menus.open(screen, true)
 	return true

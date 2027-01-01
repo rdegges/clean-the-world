@@ -722,7 +722,7 @@ func _step(k: String, v: String) -> void:
 		"tree":
 			var n := v.split(",")   # id[,2]: the second player opens it
 			get_tree().paused = true
-			main.tree.open(main.players[1].seat if n.size() > 1 else main.player.seat)
+			main.tree.open(main.players[1].seat if n.size() > 1 else main.player.seat, main.players[1] if n.size() > 1 else main.player)
 			main.tree.cur = n[0] if n[0] != "" else "d_pow"
 			main.tree._goal = main.tree.pos[main.tree.cur]
 			main.tree.view = main.tree._goal

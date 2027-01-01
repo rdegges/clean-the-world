@@ -69,6 +69,12 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--trip-test"):
+		_trip_test(w)
+		await _finish_short_test()
+		print("TRIP FAILED" if _failed else "TRIP PASSED")
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--fleet-test"):
 		_fleet(w)
 		main.store()
@@ -785,3 +791,68 @@ func _detours() -> void:
 		p.position = at
 		stop._process(.1)
 		_check("return to " + stop.title, stop.job.get("returned", false))
+
+
+func _trip_test(w: MetroWorld) -> void:
+	var tree: SkillTree = main.tree
+	Game.watts = Truck.PRICE
+	Game.pin = "f_bed"
+	_check("preview respects repair savings", "Reserving" in TripPlan.new("c_carry").guidance())
+	Game.pin = ""
+	tree.open(main.player.seat, main.player)
+	tree.cur = "c_carry"
+	tree._plan_open()
+	tree._plan_pin()
+	_check("pin from planner without spending", Game.pin == "c_carry" and Game.watts == Truck.PRICE and Game.skills.is_empty())
+	tree._plan_focus()
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = tree._to_screen(tree.pos["c_carry"])
+	tree._gui_input(release)
+	_check("releasing over a node after leaving the planner cannot buy it", Game.skills.is_empty() and Game.watts == Truck.PRICE)
+	tree.visible = false
+	Game.pin = ""
+	var bed := TripPlan.new("f_bed")
+	_check("broken truck includes repair", bed.repair and bed.watts == 100)
+	w.truck.own = true
+	w.truck.store()
+	bed = TripPlan.new("f_bed")
+	var hopper := TripPlan.new("c_carry")
+	_check("compare storage paths", hopper.watts == 10 and bed.watts == 60 and Truck.capacity_for(hopper.stats, hopper.ranks) == 420 and Truck.capacity_for(bed.stats, bed.ranks) == 350)
+	_check("no change at one hit", TripPlan.hits(hopper.stats, 1, 1, 0) == 1)
+	var total := 0
+	for id in ["d_pow", "d_pow2", "d_big", "d_rate", "c_batt", "c_eff", "c_batt2", "c_carry", "c_carry2", "f_bed", "f_compact", "f_trailer", "f_scoop", "f_vacuum", "s_hive", "s_over", "d_sledge", "d_flurry", "c_jug", "c_cour", "b_storm", "b_rewild", "l_smelt", "l_over"]:
+		Game.skills.clear()
+		Game.recompute()
+		Game.os = 1
+		for r in Data.SKILLS[id][3]:
+			var plan := TripPlan.new(id)
+			Game.watts = plan.watts
+			Game.chips = plan.chips
+			Game.cores = plan.cores
+			for tier in range(Game.os, plan.os):
+				_check("OS cost", Game.install_os())
+			for key in plan.ranks:
+				for n in range(Game.rank(key), plan.ranks[key]):
+					_check("install " + key, Game.buy(key))
+			_check("preview matches %s rank %d" % [id, r + 1], Game.stat == plan.stats and is_zero_approx(Game.watts) and Game.chips == 0 and Game.cores == 0 and Truck.capacity() == Truck.capacity_for(plan.stats, plan.ranks))
+			total += 1
+	print("Compared %d ranks" % total)
+	Game.skills.clear()
+	Game.first_doctrine = ""
+	Game.recompute()
+	Game.watts = 10000
+	Game.cores = 20
+	for i in 5:
+		Game.buy("d_pow")
+	Game.buy("d_slam")
+	var before := [Game.watts, Game.cores, Game.skills.duplicate()]
+	_check("buy the first doctrine", Game.buy("d_sledge"))
+	var other := TripPlan.new("d_flurry")
+	_check("the other doctrine offers free undo first", "Undo" in other.guidance())
+	_check("preview both without spending", other.alternate and not other.ranks.has("d_sledge") and Game.rank("d_sledge") == 1 and Game.rank("d_flurry") == 0)
+	Game.save()
+	_check("free undo restores only the choice after reload", Game.load_game() and Game.undo_doctrine("d_sledge") and before == [Game.watts, Game.cores, Game.skills])
+	_check("switch once", Game.buy("d_flurry"))
+	Game.save()
+	_check("no second refund after reload", Game.load_game() and not Game.undo_doctrine("d_flurry"))

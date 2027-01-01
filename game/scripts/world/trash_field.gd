@@ -1229,8 +1229,11 @@ func collide(p: Vector3, body_r: float, step: float) -> Vector3:
 
 # ---- damage -------------------------------------------------------------------------------
 func item_mult(i: int) -> float:
-	var t: int = Data.trash[type[i]].tier
-	return Game.stat.big_mult if t >= 4 else (Game.stat.small_mult if t <= 2 else 1.0)
+	return tier_mult(Game.stat, Data.trash[type[i]].tier)
+
+
+static func tier_mult(stats: Dictionary, t: int) -> float:
+	return stats.big_mult if t >= 4 else (stats.small_mult if t <= 2 else 1.0)
 
 
 ## How item i is drawn right now: damage squashes it, but not the wreckage of the streets.
