@@ -457,7 +457,13 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		_stand(1.0 - exp(-12.0 * dt))
 		return
 	var from := position
-	if _edge(way * signf(speed)) or tools.trailer_blocked(way * speed * dt, dt):
+	var blocked := tools.trailer_blocked(way * speed * dt, dt, yaw == previous)
+	if blocked and yaw != previous:
+		# Unwind the steering before trying to pull the trailer straight out.
+		yaw = previous
+		way = Vector3(-sin(yaw), 0, -cos(yaw))
+		blocked = tools.trailer_blocked(way * speed * dt, dt, true)
+	if blocked or _edge(way * signf(speed)):
 		yaw = previous
 		_bump()
 	velocity = way * speed

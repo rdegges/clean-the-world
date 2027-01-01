@@ -18,6 +18,7 @@ var _clock := 0.0
 var _shots: Array[Dictionary] = []
 var _travel := Travel.new()
 var _trailer: Node3D
+var _slide_from := Vector3.INF
 var _press := 0.0
 var blocks := PackedInt32Array([0, 0, 0, 0, 0])
 
@@ -66,16 +67,25 @@ func cycle() -> void:
 
 
 func reset_hitch() -> void:
+	_slide_from = Vector3.INF
 	if _trailer:
 		_trailer.rotation.y = truck.yaw
 		_trailer.global_transform = _hitch_pose(0, Vector3.ZERO)
 
 
-func trailer_blocked(motion: Vector3, dt: float) -> bool:
+func trailer_blocked(motion: Vector3, dt: float, straight: bool) -> bool:
+	_slide_from = Vector3.INF
 	if not _trailer or not _trailer.visible:
 		return false
 	var next := _hitch_pose(dt, motion)
-	return not _clear_trailer(next)
+	if _clear_trailer(next):
+		return false
+	# At a tight corner the hitch can pull free before the axle can turn.
+	# Keep the current articulation for this step and sweep the translation.
+	if straight and _clear_trailer(_trailer.global_transform.translated(motion)):
+		_slide_from = truck.position
+		return false
+	return true
 
 
 func _clear_trailer(next: Transform3D) -> bool:
@@ -111,6 +121,9 @@ func tick(dt: float, driver: Player) -> void:
 		if _trailer.global_position.distance_to(truck.position) > TRAILER_OFFSET + 2:
 			reset_hitch()
 		var next := _hitch_pose(dt, Vector3.ZERO)
+		if _slide_from.is_finite():
+			next = _trailer.global_transform.translated(truck.position - _slide_from)
+			_slide_from = Vector3.INF
 		if not next.is_equal_approx(_trailer.global_transform) and _clear_trailer(next):
 			_trailer.global_transform = next
 	if driver and not driver.locked() and truck._tip < 0:

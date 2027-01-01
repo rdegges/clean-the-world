@@ -188,6 +188,8 @@ class Bot extends Node3D:
 	var _boost := 0.0
 	var _takeoff := 0.0
 	var _bypass := Vector3.INF
+	var _bypass_target := Vector3.INF
+	var _bypass_left := 0.0
 	var _bypass_retry := 0.0
 	var _pad := Vector3.INF
 	var _approach := Vector3.ZERO
@@ -395,6 +397,8 @@ class Bot extends Node3D:
 				continue
 			world.fx.life(position)
 			position = at + Vector3.UP * (2.4 if kind == "hauler" else 0.0)
+			_bypass = Vector3.INF
+			_bypass_retry = 0
 			_fall = 0
 			_route.clear()
 			_pop = minf(_pop, .3)
@@ -868,12 +872,11 @@ class Bot extends Node3D:
 					world.toss(who.rig.hopper_pos(), position)
 				Sfx.play_at("bot_chirp", position, -6)
 				state = "home"
-		_bypass_retry -= dt
-		to = _flight_goal(to)
+		to = _flight_goal(to, dt)
 		var d := to - position
 		var dist := d.length()
 		_vel = lerpf(_vel, minf(sp, dist * 2.5), 1.0 - exp(-3.0 * dt))
-		var dir := world.bots.lens.steer(d.normalized(), middle(), _radius, false)
+		var dir := d.normalized() if _bypass.is_finite() else world.bots.lens.steer(d.normalized(), middle(), _radius, false)
 		if Vector2(d.x, d.z).length() > 10 and d.y < 0:
 			dir = Vector3(dir.x, 0, dir.z).normalized()
 		var motion := dir * minf(_vel * dt, dist)
@@ -888,12 +891,19 @@ class Bot extends Node3D:
 
 	## Keep the waypoint until level with the destination, or the drone
 	## turns back under the bridge the instant it clears the edge.
-	func _flight_goal(to: Vector3) -> Vector3:
+	func _flight_goal(to: Vector3, dt := 1.0 / 60) -> Vector3:
 		if not world is MetroWorld:
 			return to
+		_bypass_retry -= dt
+		_bypass_left -= dt
+		if _bypass_left <= 0 or _bypass_target.distance_squared_to(to) > 144:
+			_bypass = Vector3.INF
 		if _bypass.is_finite():
+			var across := Vector3(_bypass.x, position.y, _bypass.z)
+			if position.distance_to(across) > .15:
+				return across
 			if absf(position.y - _bypass.y) > .65:
-				return _bypass
+				return Vector3(position.x, _bypass.y, position.z)
 			_bypass = Vector3.INF
 		var low := minf(position.y, to.y)
 		var high := maxf(position.y, to.y)
@@ -910,11 +920,13 @@ class Bot extends Node3D:
 				if _travel.deck_between(world, edge, low - .5, high + .5):
 					continue
 				var exit := Vector3(across.x, to.y, across.z)
-				if world.trash.support(exit) + _radius > exit.y:
+				if world.trash.support(exit) + 2.4 > exit.y:
 					continue
 				if _travel.clear_path(world, position, across, _radius, RID(), true) and _travel.clear_path(world, across, exit, _radius, RID(), true):
 					_bypass = exit
-					return exit
+					_bypass_target = to
+					_bypass_left = 5 + ring / 3.0 + (high - low) / 4
+					return across
 		_bypass_retry = .5
 		return to
 

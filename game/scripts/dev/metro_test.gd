@@ -321,6 +321,7 @@ func _run() -> void:
 		checked += 1
 	_check("static bodies follow the sinking heap (%d checked, %.3f m worst)" % [checked, drift], checked > 0 and drift < .01)
 	if OS.get_cmdline_user_args().has("--contact-test"):
+		await _overpass(w)
 		await _finish_short_test()
 		print("CONTACT FAILED" if _failed else "CONTACT PASSED")
 		get_tree().quit(_failed)
@@ -854,6 +855,36 @@ func _garden() -> void:
 	_check("solar stays on", w.school.job.on)
 
 
+func _overpass(w: MetroWorld) -> void:
+	var below := Vector3(1122, 2.8, 1452)
+	main.player.spawn_at(below, 0)
+	await w.arrive(main.player, below)
+	var deck := w.stream.deck(below.x, below.z, 50)
+	_check("the Portland overpass is loaded", is_finite(deck) and deck > below.y + 4)
+	if not is_finite(deck):
+		return
+	var drone := BotManager.Bot.new()
+	drone.world = w
+	drone.position = Vector3(below.x, deck + 4, below.z)
+	var above := drone.position
+	for goal: Vector3 in [below + Vector3.UP * 3.62, above]:
+		for tick in 3600:
+			var point := drone._flight_goal(goal)
+			var motion := (point - drone.position).limit_length(.1)
+			drone.position = drone._travel.fly(w.trash, drone.position, motion, .5, 2.4, 6, 1.0 / 60)
+			if drone.position.distance_to(goal) < .6:
+				break
+		_check("drone reaches %s around the Portland deck from the other level (ended %s)" % [goal, drone.position], drone.position.distance_to(goal) < .6)
+	drone.kind = "hauler"
+	drone.player = main.player
+	for tick in 3600:
+		drone._hauler(1.0 / 60)
+		if drone.position.distance_to(main.player.position) < 6:
+			break
+	_check("an idle hauler rejoins the player under the overpass (%s)" % drone.position, drone.position.distance_to(main.player.position) < 6)
+	drone.free()
+
+
 func _fleet(w: MetroWorld) -> void:
 	var t := w.truck
 	t.own = true
@@ -880,6 +911,21 @@ func _fleet(w: MetroWorld) -> void:
 			kit.tick(1.0 / 60, null)
 		_check("a towed truck drives in direction %d" % direction, t.position.distance_to(start) > .5)
 		t.speed = 0
+	for turn in [-1.0, -.5, .5, 1.0]:
+		t._tow()
+		for leg in [1, -1, 1, -1]:
+			for tick in 45:
+				t._roll(leg, turn * leg, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+			t.speed = 0
+		var parked := t.position
+		for gas in [1, -1]:
+			for tick in 90:
+				t._roll(gas, 0, 1.0 / 60)
+				kit.tick(1.0 / 60, null)
+			if parked.distance_to(t.position) > .5:
+				break
+		_check("truck can leave after turning %.1f at the bay (parked %s)" % [turn, parked], parked.distance_to(t.position) > .5)
 	kit._press = 0  # Start the independent press check with a fresh cycle.
 	t.put(t.bay()+Vector3(25,0,0),0)
 	t.add(PackedFloat32Array([40,0,0,0,0]))
