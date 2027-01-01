@@ -6788,13 +6788,13 @@ func _check_picker() -> void:
 		bot.tier = tier
 		bot.world = main.world
 		add_child(bot)
-		bot.set_process(false)
+		bot.set_physics_process(false)
 		var arm: Node3D = bot._parts.LiftL
 		var ok := not bot.picker._pile.visible and bot.collect(1, 1)
 		bot.picker.tick(bot, .16 / Game.stat.bot_speed, .5)
 		ok = ok and bot.picker._piece.visible and not arm.basis.is_equal_approx(Basis.IDENTITY)
 		bot.waits = true
-		bot._process(1.0)
+		bot._physics_process(1.0)
 		ok = ok and bot.picker._pile.visible and not bot.picker._piece.visible and arm.basis.is_equal_approx(Basis.IDENTITY)
 		bot.picker.tick(bot, .1, 0)
 		_check("picker tier %d: lift, load, reset without duplicating cargo" % tier, ok and not bot.picker._pile.visible and bot.amount == 1 and bot.load_[1] == 1)
