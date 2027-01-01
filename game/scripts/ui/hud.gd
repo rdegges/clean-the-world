@@ -360,6 +360,8 @@ func _draw() -> void:
 		draw_texture_rect(UiKit.icon("truck", tc), Rect2(M, by - 128, 42, 42), false)
 		_bar(Rect2(M + 48, by - 116, 270, 18), share, tc)
 		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.volume())), Game.fmt(Truck.capacity())], 24, tc)
+		if not player.truck and world.lessons and world.lessons.can_mark(player):
+			_text(Vector2(M, by - 149), "Aim at trash • Hold [%s] for a haul lane" % player.seat.glyph("scan"), 21, UiKit.CORE)
 		if player.truck and truck.riders[0] == player:
 			var kit := truck.tools
 			var road := "[%s] Road pickup %s" % [player.seat.glyph("sprint"), "on" if truck.pickup else "off"]
@@ -370,7 +372,11 @@ func _draw() -> void:
 			_text(Vector2(M, by - 272), road, 22, tc)
 			if kit.bots.size() and not Game.rank("f_deploy"):
 				_text(Vector2(M,by-242),"%s  Deploy or recall pickers" % Controls.glyph("wave",player.seat.pad()),21,tc)
-			if kit.active != "":
+			if kit.active == "sweeper":
+				var left := CleanupShift.LIMIT - int(world.lessons.logbook.get("swept", 0))
+				var name_ := "Sweeper" if Game.rank("f_scoop") else "Sweeper trial • %d left" % left
+				_text(Vector2(M, by - 149), "[%s] Switch   Hold [%s] %s • Spare glass" % [player.seat.glyph("scan"), player.seat.glyph("slam"), name_], 21, UiKit.CORE)
+			elif kit.active != "":
 				_text(Vector2(M,by-149), "%s  %s    %s  Fire  %d / %d" % [Controls.glyph("scan",player.seat.pad()),Data.SKILLS[kit.active][1],Controls.glyph("slam",player.seat.pad()),kit.power,kit.COST[kit.active]],22,UiKit.AMBER)
 			if Game.rank("f_sort"):
 				_text(Vector2(M,by-180), "Organic %d   Plastic %d   Metal %d   Glass %d   Circuits %d   Blocks %d" % [truck.load_[0],truck.load_[1],truck.load_[2],truck.load_[3],truck.load_[4],Array(kit.blocks).reduce(func(a,b): return a+b,0)],20,tc)
@@ -412,6 +418,8 @@ func _draw() -> void:
 			var local := yard_job.counts(i)
 			var restores := world.trash.zone[i] < world.def.zones.size()
 			var label := "Clear for fountain" if local else ("Restores district" if restores else "Scrap for Watts")
+			if player.aim_weak and i == player.aim_item and not world.lessons.logbook.get("precision", false):
+				label = "Punch the glow • Reveal nearby capsules"
 			_text(c - Vector2(0, 38), label, 22, UiKit.LIFE if local or restores else UiKit.AMBER, 1)
 		var hp := world.trash.hp[i] / world.trash.hp0[i]
 		if d.tier >= 2 or hp < 1:

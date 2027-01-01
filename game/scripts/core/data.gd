@@ -262,7 +262,7 @@ const SKILLS := {
 	"f_artillery": ["fleet", "Scrap Artillery", "Spend 10 cargo for a massive long shot.", 1, 6200, 1.7, 1, [["f_gun", 1], ["f_press", 1]], {}, [12, 1.45]],
 	"f_bed": ["fleet", "Longer Bed", "Grow from 280 to 4,200 units. Rank 2 extends side loading. Rank 4 adds a detachable bin.", 8, 60, 1.6, 0, [], {}, [1, 0]],
 	"f_motor": ["fleet", "Rebuilt Motor", "The truck drives 7% faster per rank.", 6, 90, 1.7, 0, [["f_bed", 1]], {"truck_speed": ["+", .07]}, [2, -1]],
-	"f_scoop": ["fleet", "Side Scoops", "The truck keeps 10% more of what it breaks on its way per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
+	"f_scoop": ["fleet", "Side Scoops", "Unlock the 5 m Sweeper for light scrap. Keep 10% more road scrap per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
 	"f_plow": ["fleet", "Plow", "Breaks larger trash in the way of the truck, and wrecks at rank 2.", 2, 700, 5.0, 1, [["f_motor", 2]], {"truck_plow": ["+", 1]}, [3, 0]],
 	# --- SWARM
 	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
@@ -271,7 +271,7 @@ const SKILLS := {
 	"s_speed": ["swarm", "Bot Motors", "Bots move and work 17% faster per rank.", 8, 90, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .17]}, [2, 1]],
 	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own. Hold Survey to call them.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
 	"s_power": ["swarm", "Breaker Bits", "Breaker damage x1.3 per rank.", 16, 320, 1.56, 0, [["s_break", 1]], {"bot_power": ["x", .3]}, [4, 0]],
-	"s_haul": ["swarm", "Hauler Drones", "+1 hauler per rank. Haulers empty your hopper while you work.", 4, 900, 2.6, 1, [["s_bin", 2]], {"haulers": ["+", 1]}, [3, -2]],
+	"s_haul": ["swarm", "Hauler Drones", "+1 hauler per rank. Haulers empty your hopper and unlock repeat haul lanes near the truck.", 4, 900, 2.6, 1, [["s_bin", 2]], {"haulers": ["+", 1]}, [3, -2]],
 	"s_sow": ["swarm", "Sower Bots", "+1 sower per rank. Sowers walk healed ground and spread life.", 4, 700, 2.4, 0, [["s_speed", 2]], {"sowers": ["+", 1]}, [3, 2]],
 	"s_brain": ["swarm", "Shared Mind", "All bot work +10% per rank.", 8, 2400, 1.75, 0, [["s_power", 3]], {"bot_eff": ["x", .1]}, [5, 0]],
 	"s_hive": ["swarm", "Doctrine: Hive", "+2 pickers and +2 breakers, but each bot works 20% slower.", 1, 3000, 1, 1, [["s_power", 2]], {"pickers": ["+", 2], "breakers": ["+", 2], "bot_eff": ["x", -.2]}, [5, -1]],

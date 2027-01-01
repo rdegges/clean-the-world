@@ -96,6 +96,9 @@ func setup(city: String) -> void:
 	await metro.generate()
 	_build_yard()
 	pads_unload = false
+	lessons = CleanupShift.new()
+	lessons.world = self
+	add_child(lessons)
 	_build_bay()
 	fountain = YardFountain.new()
 	fountain.world = self

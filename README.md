@@ -113,6 +113,18 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
 
+**Ways to work.** The first weak spot you punch highlights buried time capsules within 65 m. You can still clean every district by hand.
+
+| When | What to try |
+|---|---|
+| Driving | Switch tools with Survey. Hold Slam to sweep a 5 m arc ahead of the bumper. The Sweeper skips glass, volatile pieces and dense piles. Stop short so the wheels miss them too. The trial covers 12 pieces per shift. Side Scoops keeps the tool. |
+| Beside an empty cab | Aim at trash and hold Survey. A loaner collects loose scrap along the lit lane for 20 seconds while you clear the path. Keep the truck parked. Hauler Drones unlock repeat calls. |
+| At a cleared crane | Hold Survey at the foot for one free grab. Power the crane, empty the pile and park 5–12 m away. Use the switch as the claw swings out to aim the drop toward your truck. Stay within 6 m of the drop to load. |
+| After linking two cranes | Find and open a time capsule for one extra Core per shift. If every capsule is already open, linking the second site pays it. |
+| At a repaired outpost | Pause automatic breaking in that district. Breaker bots, cranes and automatic truck crushers leave the work to you. Collection and manual tools still work. |
+
+![Truck controls before and during the Sweeper trial](docs/img/sweeper.jpg)
+
 **Truck storage.** Wider Hopper changes the robot’s load. Longer Bed changes the truck’s. Before equipment, the bed holds 280 units at repair and then 420, 600, 850, 1,200, 1,700, 2,300, 3,100 and 4,200. The chassis, compactor and trailer can increase it further.
 
 - Click the left stick or press Shift to pause automatic road pickup and bumper magnets. Pickers, a fired vortex and scrap already in flight still work.

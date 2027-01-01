@@ -47,9 +47,7 @@ func offer() -> Dictionary:
 		if site.contains(player.position):
 			if not site.repaired() and site.blocked_by_scrap():
 				return {"text": "Clear scrap under the roof", "priority": 9, "at": site.position, "run": site.blocked.bind(player)}
-			if not site.repaired() or site.complete() or site.can_unload():
-				return {"text": "Outpost" if site.repaired() else "Repair outpost", "priority": PRIORITY, "at": site.position, "run": show_list.bind(site)}
-			return {}
+			return {"text": "Outpost" if site.repaired() else "Repair outpost", "priority": PRIORITY, "at": site.position, "run": show_list.bind(site)}
 	if Game.stat.relay <= 0 or here() == Vector3.INF or places().is_empty():
 		return {}
 	return {"text": "Travel", "priority": PRIORITY, "at": here(), "run": show_list}

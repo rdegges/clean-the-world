@@ -31,7 +31,7 @@ func setup() -> void:
 			Sfx.play("memory_found", -8)
 			told.emit("SCRAP CRANE", c.title.to_upper(), "Clear the trash around its foot, then power it with Watts."))
 		c.powered.connect(func():
-			told.emit("CRANE RUNNING", c.title.to_upper(), "It piles up scrap from now on, also while you are away. Bring the truck."))
+			told.emit("CRANE RUNNING", c.title.to_upper(), "Park 5–12 m away. Use the switch to set the truck drop. Link two cranes for a city job."))
 		all.append(c)
 
 
@@ -66,5 +66,10 @@ func offer(p: Player) -> Dictionary:
 		return {}
 	for c in all:
 		if c.free and not c.own and c.position.distance_to(p.position) < Crane.BESIDE:
-			return {"text": "Power the crane for %s W" % Game.fmt(price()), "priority": 12, "at": c.position, "run": c.power.bind(p)}
+			var hint := " • Hold [%s] for a free grab" % p.seat.glyph("scan") if not c.picks else ""
+			return {"text": "Power crane • %s W" % Game.fmt(price()) + hint, "priority": 12, "at": c.position, "run": c.power.bind(p)}
+		if c.own and c.position.distance_to(p.position) < Crane.BESIDE and world.truck.own and world.truck.riders.is_empty():
+			var gap := c.position.distance_to(world.truck.position)
+			if gap >= 5 and gap <= 12:
+				return {"text": "Set crane drop toward truck", "priority": 12, "at": c.position, "run": c.link.bind(p)}
 	return {}

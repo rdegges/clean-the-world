@@ -62,6 +62,8 @@ func dock(i: int) -> Vector3:
 
 func cycle() -> void:
 	var list := COST.keys().filter(func(id): return Game.rank(id) > 0)
+	if truck.world.lessons and truck.world.lessons.available():
+		list.append("sweeper")
 	if list.size():
 		active = list[(list.find(active) + 1) % list.size()]
 
@@ -133,7 +135,13 @@ func tick(dt: float, driver: Player) -> void:
 	if driver and not driver.locked() and truck._tip < 0:
 		if driver.seat.just("scan"):
 			cycle()
-		if driver.seat.just("slam"):
+		if active == "sweeper":
+			if not truck.world.lessons.available():
+				active = ""
+				cycle()
+			elif driver.seat.pressed("slam"):
+				truck.world.lessons.sweep(truck, dt)
+		elif driver.seat.just("slam"):
 			fire(driver)
 		if driver.seat.just("wave"):
 			deployed = not deployed
@@ -171,8 +179,8 @@ func tick(dt: float, driver: Player) -> void:
 		var bundle := truck.world.bundles.closest(truck.position, radius)
 		if bundle and not truck.world.cranes.all.any(func(c): return c.own and c.drop.distance_to(bundle.position) < ScrapBundles.JOIN):
 			truck.world.bundles.give(bundle, truck, truck.room())
-		if Game.rank("f_crusher"):
-			break_near(truck.position, radius, 3 if vortex > 0 else 1, 5 if vortex > 0 else 1)
+		if Game.rank("f_crusher") and not (truck.world.lessons and truck.world.lessons.manual(truck.position)):
+			break_near(truck.position, radius, 3 if vortex > 0 else 1, 5 if vortex > 0 else 1, true)
 		if vortex > 0:
 			truck.world.fx.ring(truck.position, radius, .7, Color(.1, .9, 1, .5))
 	if not bots.is_empty():
@@ -214,20 +222,22 @@ func crew(dt: float) -> void:
 			if pile:
 				truck.world.bundles.give(pile, truck, truck.room())
 			pull(bot.position, 10 if Game.rank("f_mdrone") else (6 if Game.rank("f_scavenge") else 3))
-			if Game.rank("f_break"):
+			if Game.rank("f_break") and not (truck.world.lessons and truck.world.lessons.manual(bot.position)):
 				var bomb := Game.rank("f_botbomb") > 0
 				var point := bot.position + (bot.position - truck.position).normalized() * 3 if bomb else bot.position
-				if break_near(point, 5 if bomb or fly else 2, 4 if Game.rank("f_hive") else 2, 3 if bomb else 1) and bomb:
+				if break_near(point, 5 if bomb or fly else 2, 4 if Game.rank("f_hive") else 2, 3 if bomb else 1, true) and bomb:
 					truck.world.fx.ring(point, 4)
 	if _work <= 0:
 		_work = .65
 
 
-func break_near(at: Vector3, radius: float, tier: int, limit: int) -> int:
+func break_near(at: Vector3, radius: float, tier: int, limit: int, automatic := false) -> int:
 	var tf := truck.world.trash
 	var count := 0
 	for n in tf.near_into(_ids, at, radius):
 		var i := _ids[n]
+		if automatic and truck.world.lessons and truck.world.lessons.manual(tf.pos[i]):
+			continue
 		if tf.alive[i] and not tf.held.has(i) and Data.trash[tf.type[i]].tier <= tier:
 			tf.damage(i, tf.hp0[i] * 2 + 1, at, null, 5)
 			count += 1
@@ -266,7 +276,7 @@ func _impact(origin: Vector3, target: Vector3) -> Vector3:
 
 
 func fire(driver: Player) -> void:
-	if active == "" or cooling > 0:
+	if not COST.has(active) or cooling > 0:
 		return
 	if power < COST[active]:
 		driver.denied.emit("Truck charging")

@@ -743,6 +743,8 @@ class Bot extends Node3D:
 			item = -1
 
 	func _breaker(dt: float) -> void:
+		if item >= 0 and world.lessons and world.lessons.manual(world.trash.pos[item]):
+			item = -1
 		_think -= dt
 		# Somebody took it, or the call is over: back to its own work.
 		if item >= 0 and (world.trash.alive[item] == 0 or world.trash.held.has(item) or _sent and not world.rally.on()):
@@ -786,6 +788,8 @@ class Bot extends Node3D:
 				var c := tf.center(item)
 				var dmg: float = Game.stat.bot_power * eff() * Game.damage_mult(world.heal)
 				for j in tf.near(c, .6):
+					if world.lessons and world.lessons.manual(tf.pos[j]):
+						continue
 					tf.damage(j, dmg * (1.0 if j == item else .5), position)
 				if player and position.distance_to(player.position) < 40:
 					Sfx.play_at("bot_hit", position, -8)
@@ -803,7 +807,7 @@ class Bot extends Node3D:
 		var tf := world.trash
 		var rally := world.rally
 		if rally.on():
-			if rally.item >= 0 and tf.alive[rally.item]:
+			if rally.item >= 0 and tf.alive[rally.item] and not (world.lessons and world.lessons.manual(tf.pos[rally.item])):
 				return rally.item
 			for r in [Rally.AREA * .5, Rally.AREA]:
 				var next := _nearest(rally.at, r)
@@ -822,6 +826,8 @@ class Bot extends Node3D:
 		var best := -1
 		var bs := INF
 		for i in tf.near(around, r):
+			if world.lessons and world.lessons.manual(tf.pos[i]):
+				continue
 			var s := position.distance_to(tf.pos[i]) + tf.hp[i] / maxf(Game.stat.bot_power, .1) * .02
 			if s < bs:
 				bs = s
