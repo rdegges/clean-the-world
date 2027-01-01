@@ -249,6 +249,11 @@ func _run() -> void:
 		print("BED FAILED" if _failed else "BED PASSED")
 		get_tree().quit(_failed)
 		return
+	if OS.get_cmdline_user_args().has("--diary-route"):
+		await _diary_route(w)
+		await _finish_short_test()
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--bed-routes"):
 		await _bed_routes(w)
 		await _finish_short_test()
@@ -258,6 +263,7 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--contact-test"):
 		_rally_routes(w)
 	if OS.get_cmdline_user_args().has("--trip-test"):
+		_diary_test(w)
 		_trip_test(w)
 		await _finish_short_test()
 		print("TRIP FAILED" if _failed else "TRIP PASSED")
@@ -1668,3 +1674,85 @@ func _project_checks(w: MetroWorld) -> void:
 	_check("festival builds once without extra Cores", w.projects.done[3] and before == w.bell.get_child_count() and Game.cores == earned)
 	var later := {"gardens": {"a": "habitat", "b": "habitat", "c": "habitat"}}
 	_check("later goals alternate independently", "Complete" in PortlandProjects.shift_goal(2, later) and "0 / 3" in PortlandProjects.shift_goal(3, later))
+
+
+## Compare the same road sample for all builds. Count each slot once, even on overlapping legs.
+func _diary_route(w: MetroWorld) -> void:
+	var by_tier := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var seen := {}
+	var sites := {}
+	var start := Vector2(w.truck.bay().x, w.truck.bay().z)
+	for end in [Vector2(722, 1120), Vector2(1248, 408), Vector2(2494, 1824)]:
+		var route := TruckPilot.to(w.stream, start, end)
+		_check("connected road to %s" % end, route.metres() > 0)
+		for d in range(0, ceili(route.metres()), 4):
+			var at := w.truck.routes.place(route, d)
+			main.player.position = at
+			if not w.metro.around_ready(at) and not await _until(func(): return w.metro.around_ready(at), 15):
+				_check("stream at " + str(at), false)
+				return
+			at.y = maxf(w.stream.ground(at.x, at.z), w.stream.deck(at.x, at.z, 100))
+			var site: LocalBloom = w.site_by_patch.get(CityStream.patch_key(at.x, at.z))
+			if site:
+				sites[site.key] = true
+			for nearby in w.sites:
+				if nearby.position.distance_squared_to(at) < 70 * 70:
+					sites[nearby.key] = true
+			for i in w.metro.near(at, 3):
+				var block := w.metro.by_number[i >> 10]
+				var key := Vector4i(block.key.x, block.key.y, block.q, i & 1023)
+				if not seen.has(key):
+					seen[key] = true
+					var tier: int = Data.trash[w.metro.type[i]].tier
+					by_tier[tier - 1] += Data.TIER_UNITS[tier - 1]
+		print("Leg ", end, " metres ", route.metres(), " cumulative sites ", sites.size(), " mass ", by_tier)
+		start = end
+	for id in ["stock", "f_scoop", "f_ram"]:
+		var plan := TripPlan.new(id) if id != "stock" else null
+		var ranks := plan.ranks if plan else {}
+		var stats := Game.derive(ranks)
+		var limit := 2 + int(stats.truck_plow) + int(ranks.get("f_ram", 0))
+		var mass := 0.0
+		for tier in limit:
+			mass += by_tier[tier]
+		var price := "%d W" % Truck.PRICE if not plan else "%d W, %d Cores, %d Chips" % [plan.watts, plan.cores, plan.chips]
+		print("Route ", id, " cost ", price, " ranks ", ranks, " tier ", limit, " eligible mass ", mass, " bed ", Truck.capacity_for(stats, ranks), " retention ", stats.truck_scoop)
+
+
+func _diary_test(w: MetroWorld) -> void:
+	var diary := Game.diary
+	var path := "user://test-diary-%d.jsonl" % Time.get_ticks_usec()
+	var p: Player = main.player
+	var site := w.sites[0]
+	_check("recording starts off", not diary.file)
+	diary.start(path)
+	_check("local session opens", diary.file != null)
+	if not diary.file:
+		return
+	var old := p.position
+	p.position = site.position
+	diary.hit(p, w, site.position)
+	diary.hit(p, w, site.position)
+	diary.visit(p, site)
+	p.position = old
+	diary.preview("d_pow")
+	diary.preview("d_pow")
+	diary.flow("work", "crew", 2)
+	diary.flow("work", "crew", 3)
+	diary.flow("work", "machine", 7)
+	diary.depart()
+	_check("departure clears visit and flushes previous work", diary._visits.is_empty() and diary._flows.is_empty())
+	diary.event("answer", "I wanted to explore")
+	Game.save()
+	diary.stop()
+	diary.event("after")
+	var events := []
+	var crew := 0.0
+	for line in FileAccess.get_file_as_string(path).split("\n", false):
+		var row: Dictionary = JSON.parse_string(line)
+		events.append(row.event)
+		if row.actor == "crew":
+			crew += row.value
+	_check("visits and previews debounce", events.count("enter") == 1 and events.count("first_hit") == 1 and events.count("preview") == 1)
+	_check("aggregates separate work and stop is final", crew == 5 and events.count("work") == 2 and "answer" in events and "save" in events and events.back() == "stop")
+	DirAccess.remove_absolute(path)

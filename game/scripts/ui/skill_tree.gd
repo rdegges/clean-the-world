@@ -235,6 +235,8 @@ func _opened(tier: int) -> Array:
 func _process(dt: float) -> void:
 	if not visible:
 		return
+	if Game.diary.file:
+		Game.diary.preview((LANES[_lane] if _yard else _choice(_row)) if _planning else cur)
 	if seat.just("view") and is_instance_valid(_shopper):
 		if _planning:
 			_planning = false

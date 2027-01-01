@@ -279,6 +279,8 @@ Two people can clean one city together on the same screen. Select **Split screen
 - Stay within 300 m of each other. Fast travel takes both of you along, and the truck has a second seat.
 - The game draws the city twice. If it is slow, set Graphics lower.
 
+**Playtest diary.** In Portland, choose Pause → Playtest diary → Start recording. Everyone on this device shares the diary. Ask first. You can answer a question about your last drive or stop at any time. The game keeps a local file and uploads nothing. See the [playtest guide](docs/PLAYTEST.md) to read or delete a diary.
+
 ## Develop
 
 Everything runs in a container, so you need only Docker or Podman and Python 3. The first command builds the image.

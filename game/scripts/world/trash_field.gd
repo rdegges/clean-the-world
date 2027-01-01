@@ -1283,13 +1283,18 @@ func struck(i: int, from: Vector3, dir: Vector3, body: Vector3, reach: float) ->
 ## Returns true when the item broke. A volatile one only starts to hiss, see Blasts.
 ## from = where the force came from, by = the player who gets the credit (null: nobody),
 ## shove = speed it gives a loose item, m/s, at = the point that was struck (left out: the side towards from).
-func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.0, at := Vector3.INF) -> bool:
+func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.0, at := Vector3.INF, source := "environment") -> bool:
 	if alive[i] == 0:
 		return false
 	if not at.is_finite():
 		at = surface(i, from)
 	var was := hp[i] / hp0[i]
 	var on_model := pose(i).affine_inverse() * at
+	if Game.diary.file and amount > 0 and hp[i] > 0:
+		if by:
+			Game.diary.hit(by, world, pos[i])
+		var share := minf(hp[i], amount) / hp0[i]
+		Game.diary.flow("work", "player" if by else source, share * Data.TIER_UNITS[Data.trash[type[i]].tier - 1])
 	hp[i] -= amount
 	at = pose(i) * on_model      # the blow squashes the item, and the point goes with it
 	if hp[i] <= 0.0 and Data.trash[type[i]].has("volatile") and (by or _hush <= 0):      # it blows up a moment later

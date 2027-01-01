@@ -218,6 +218,7 @@ func add(units: PackedFloat32Array) -> void:
 	for m in 5:
 		load_[m] += units[m]
 		amount += units[m]
+		Game.diary.flow("load", "machine", units[m])
 	_shake = minf(1, _shake + .5)
 	_show_load()
 
@@ -231,6 +232,7 @@ func collect(m: int, u: float) -> bool:
 		return false
 	load_[m] += u
 	amount += u
+	Game.diary.flow("load", "machine", u)
 	_show_load()
 	return true
 
@@ -300,6 +302,8 @@ func _repair(p: Player) -> void:
 
 
 func enter(p: Player) -> void:
+	if riders.is_empty():
+		Game.diary.event("board", "", "machine", amount)
 	riders.append(p)
 	p.truck = self
 	p.boards(true)
@@ -326,6 +330,9 @@ func leave(p: Player) -> void:
 	p.prev_pos = at
 	p.boards(false)
 	if riders.is_empty():
+		if Game.diary.file:
+			Game.diary.flush()
+		Game.diary.event("park", "", "machine", amount)
 		Sfx.loop("truck_engine", false)
 
 
@@ -489,6 +496,8 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		yaw = previous
 		velocity = Vector3.ZERO
 		speed = 0
+	if Game.diary.file and not riders.is_empty() and position != from:
+		Game.diary.flow("drive" if amount > .01 else "empty", "machine", went.length())
 	_spin -= speed * dt / WHEEL_R
 	_stand(1.0 - exp(-14.0 * dt))
 
@@ -547,7 +556,7 @@ func _push(way: Vector3, dt: float) -> void:
 			if broke < 5:
 				broke += 1
 				speed *= [1.0, .996, .96, .82, .72, .6][mini(tier, 5)]
-				tf.damage(i, tf.hp0[i] * 2.0 + 1.0, position + way * ahead * 2.0, null, 3.0 + pace * .3)
+				tf.damage(i, tf.hp0[i] * 2.0 + 1.0, position + way * ahead * 2.0, null, 3.0 + pace * .3, Vector3.INF, "machine")
 				if tier >= 3:
 					for p in riders:
 						p.cam.kick(.07)
@@ -639,6 +648,7 @@ func _pour(part: float, dt: float) -> void:
 		out[m] = load_[m] * share
 		load_[m] -= out[m]
 	amount = maxf(0, amount - part)
+	Game.diary.flow("unload", "machine", part)
 	for m in 5:
 		world.compound.route(m, out[m], world.heal, Game.rank("f_sort") > 0)
 	Game.reward_first_haul(out)

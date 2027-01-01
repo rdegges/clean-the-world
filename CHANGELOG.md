@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.64.0] - 2027-01-01
+
+### Added
+
+- Start an optional, local playtest diary from Pause in Portland. Record cleanup, exploration, upgrades and travel, and answer an optional question about a trip. Nothing uploads.
+- Compare three truck builds on a repeatable route and summarize session files with the developer tools.
+
 ## [0.63.0] - 2027-01-01
 
 ### Added
@@ -730,6 +737,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.64.0]: https://github.com/rdegges/clean-the-world/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/rdegges/clean-the-world/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/rdegges/clean-the-world/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/rdegges/clean-the-world/compare/v0.60.0...v0.61.0

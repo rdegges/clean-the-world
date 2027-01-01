@@ -239,7 +239,7 @@ func break_near(at: Vector3, radius: float, tier: int, limit: int, automatic := 
 		if automatic and truck.world.lessons and truck.world.lessons.manual(tf.pos[i]):
 			continue
 		if tf.alive[i] and not tf.held.has(i) and Data.trash[tf.type[i]].tier <= tier:
-			tf.damage(i, tf.hp0[i] * 2 + 1, at, null, 5)
+			tf.damage(i, tf.hp0[i] * 2 + 1, at, null, 5, Vector3.INF, "machine")
 			count += 1
 			if count >= limit:
 				break

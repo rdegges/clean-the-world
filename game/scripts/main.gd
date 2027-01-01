@@ -207,6 +207,7 @@ func _watch_arrival(id: String) -> void:
 func to_title() -> void:
 	if state == "play":
 		leave()
+	Game.diary.stop()
 	menus.close_all()
 	Controls.seat_players([])
 	_share_screen()
@@ -369,6 +370,7 @@ func _process(dt: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and state == "play":
 		leave()
+		Game.diary.stop()
 
 
 ## The robots go for good. As when they travel, the press pays what it holds and their load stays behind in the city.

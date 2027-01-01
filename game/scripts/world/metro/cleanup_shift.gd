@@ -71,7 +71,7 @@ func sweep(t: Truck, dt: float) -> void:
 	for i in world.metro.near(at, ARC):
 		if not inside(world.metro.center(i) - at, front) or not safe_piece(Data.trash[world.metro.type[i]]):
 			continue
-		if world.metro.damage(i, world.metro.hp0[i] + 1, at):
+		if world.metro.damage(i, world.metro.hp0[i] + 1, at, null, 0, Vector3.INF, "machine"):
 			count += 1
 			logbook.swept = int(logbook.get("swept", 0)) + 1
 			if not available():

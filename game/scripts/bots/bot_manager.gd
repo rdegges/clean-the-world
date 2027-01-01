@@ -365,6 +365,7 @@ class Bot extends Node3D:
 			return false
 		load_[m] += u
 		amount += u
+		Game.diary.flow("load", "crew", u)
 		if picker:
 			picker.pickup(m)
 		return true
@@ -438,6 +439,7 @@ class Bot extends Node3D:
 		else:
 			world.press_add_all(parts)
 		amount -= g
+		Game.diary.flow("unload", "crew", g)
 		world.toss(to_global(picker.mouth()), into.mouth(position) if into else world.dropoff.mouth(), m, into == null)
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
@@ -790,7 +792,7 @@ class Bot extends Node3D:
 				for j in tf.near(c, .6):
 					if world.lessons and world.lessons.manual(tf.pos[j]):
 						continue
-					tf.damage(j, dmg * (1.0 if j == item else .5), position)
+					tf.damage(j, dmg * (1.0 if j == item else .5), position, null, 0, Vector3.INF, "crew")
 				if player and position.distance_to(player.position) < 40:
 					Sfx.play_at("bot_hit", position, -8)
 					world.fx._fire("dust", c, .5)
