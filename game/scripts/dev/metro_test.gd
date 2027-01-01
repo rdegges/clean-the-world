@@ -216,19 +216,19 @@ func _run() -> void:
 		await _local_checks(w)
 		await _finish_short_test()
 		print("LOCAL FAILED" if _failed else "LOCAL PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--lesson-test"):
 		await _lessons(w)
 		await _finish_short_test()
 		print("LESSONS FAILED" if _failed else "LESSONS PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--post-test"):
 		await _post_checks(w)
 		await _finish_short_test()
 		print("OUTPOST FAILED" if _failed else "OUTPOST PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--bed-test"):
 		_bed_checks(w)
@@ -247,17 +247,17 @@ func _run() -> void:
 		_check("immediate save sees the cargo exactly once", Game.city_state().truck.bin.is_empty() and Game.compound.queue[2] >= 700)
 		await _finish_short_test()
 		print("BED FAILED" if _failed else "BED PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--diary-route"):
 		await _diary_route(w)
 		await _finish_short_test()
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--bed-routes"):
 		await _bed_routes(w)
 		await _finish_short_test()
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	_contacts(w)
 	if OS.get_cmdline_user_args().has("--contact-test"):
@@ -267,7 +267,7 @@ func _run() -> void:
 		_trip_test(w)
 		await _finish_short_test()
 		print("TRIP FAILED" if _failed else "TRIP PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--fleet-test"):
 		_fleet(w)
@@ -285,7 +285,7 @@ func _run() -> void:
 		_check("unloads once at the compound", not Game.city_state().has("hauler0") and main.world.compound.queued >= 11.9)
 		await _finish_short_test()
 		print("FLEET PASSED" if not _failed else "FLEET FAILED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	if OS.get_cmdline_user_args().has("--repair-test"):
 		await _solar()
@@ -300,7 +300,7 @@ func _run() -> void:
 		_check("garden survives a reload", main.world.garden.job.on and main.world.garden.plants != null)
 		_neighborhood_reload(main.world)
 		await _finish_short_test()
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	# The street cleanup belongs to both players and leaves district mass alone.
 	var job := w.fountain
@@ -342,7 +342,7 @@ func _run() -> void:
 		await _overpass(w)
 		await _finish_short_test()
 		print("CONTACT FAILED" if _failed else "CONTACT PASSED")
-		get_tree().quit(_failed)
+		Game.quit_game(_failed)
 		return
 	_check("the district has less trash", t.zone_mass[_zone_of(spot)] < units)
 	_check("the ground heals there", w._open[w._cell(spot.x, spot.z)] > 60)
@@ -462,7 +462,7 @@ func _run() -> void:
 	for f in [Game.save_path, MetroSave.path("portland")]:
 		DirAccess.remove_absolute(f)
 	print("METRO %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))
-	get_tree().quit(mini(_failed, 1))
+	Game.quit_game(mini(_failed, 1))
 
 
 ## Two players: neither can walk off, and who travels far takes the other along.
@@ -1021,12 +1021,6 @@ func _finish_short_test() -> void:
 	MetroSave.finish()
 	for file in [Game.save_path, MetroSave.path("portland")]:
 		DirAccess.remove_absolute(file)
-	# Let the audio mixer release active streams before the headless test exits.
-	Sfx.set_process(false)
-	for source in Sfx.get_children():
-		if source is AudioStreamPlayer or source is AudioStreamPlayer3D:
-			source.stop()
-	await get_tree().create_timer(.25).timeout
 
 
 func _neighborhoods() -> void:

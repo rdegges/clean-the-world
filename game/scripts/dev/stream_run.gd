@@ -79,7 +79,7 @@ func _ready() -> void:
 	var f := FileAccess.open(out.path_join("route.json"), FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, "\t"))
 	f.close()
-	get_tree().quit()
+	Game.quit_game()
 
 
 var _travel_s := []
