@@ -128,6 +128,7 @@ func _show() -> void:
 	match stack[-1]:
 		"title": _title()
 		"pause": _pause()
+		"diary": _diary()
 		"settings": _settings()
 		"map": _map()
 		"journal": _journal()
@@ -348,6 +349,8 @@ func _pause() -> void:
 	_btn(v, "Compound", func(): open("compound", true))
 	_btn(v, "Settings", func(): open("settings", true))
 	_btn(v, "Controls", func(): open("controls", true))
+	if world is MetroWorld or Game.diary.file:
+		_btn(v, "Playtest diary   •   Recording" if Game.diary.file else "Playtest diary", func(): open("diary", true))
 	_btn(v, "Save and quit to title", func(): to_title.emit())
 	var t := int(Game.play_time)
 	v.add_child(UiKit.label("%dh %02dm played     %s pieces broken" % [t / 3600, t / 60 % 60, Game.fmt(Game.broken_total)], 21, UiKit.DIM, "Medium"))
@@ -581,3 +584,30 @@ func _draw_postcards(view: Control) -> void:
 				view.draw_circle(Vector2(point.x, 323 + i * 29 % 100), 9 + i % 8, dark)
 		view.draw_rect(Rect2(x, 255, 560, 14), dark)
 		view.draw_string(UiKit.font("Bold"), Vector2(x + 24, 48), "AFTER  /  36" if side else "BEFORE  /  00", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
+
+
+func _diary() -> void:
+	var v := _panel("PLAYTEST DIARY", 980)
+	var logbook := Game.diary
+	v.add_child(UiKit.label("Local only    /    This session    /    No upload", 28, UiKit.LIFE))
+	v.add_child(UiKit.label("Records times, sites, finds, cleanup, cargo, upgrades and saves for everyone playing.", 24))
+	v.add_child(UiKit.label("Ask everyone first. Recording ends when you stop or return to the title.", 24))
+	if logbook.failed:
+		v.add_child(UiKit.label("Recording stopped. Could not write the diary.", 26, UiKit.WARN))
+	if logbook.file:
+		v.add_child(UiKit.label("Recording    •    " + logbook.file.get_path().get_file(), 25, UiKit.CORE))
+		_btn(v, "Stop and save diary", func():
+			logbook.stop()
+			back())
+		v.add_child(UiKit.label("Optional    /    Why did you take that last trip?", 28, UiKit.AMBER))
+		for choice in ["I wanted to explore", "I needed to get there", "A bit of both"]:
+			_btn(v, choice, func():
+				logbook.event("answer", choice)
+				logbook.flush()
+				back())
+	else:
+		v.add_child(UiKit.label("Files stay in the game data folder as playtest-*.jsonl.", 24, UiKit.DIM))
+		_btn(v, "Start recording", func():
+			logbook.start()
+			_show())
+	_btn(v, "Back", back)

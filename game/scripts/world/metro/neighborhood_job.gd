@@ -22,6 +22,8 @@ func _process(dt: float) -> void:
 	_next_sound = 2.0
 	if world.nearest(position).position.distance_squared_to(position) > 65 * 65:
 		return
+	if not job.get("discovered", false):
+		Game.diary.event("discovery", title)
 	job.discovered = true
 	if not job.on:
 		Sfx.play_at(cue, position, -8, .8)
@@ -53,6 +55,7 @@ func offer(p: Player) -> Dictionary:
 
 
 func blocked(p: Player) -> void:
+	Game.diary.event("attempt", title)
 	for i in world.metro.near(target(p), 2.0):
 		world.fx.ring(world.metro.pos[i], maxf(.5, world.metro.rad[i]), 1.2, BRASS)
 	p.denied.emit("Break the marked scrap first")
@@ -73,9 +76,12 @@ func work(p: Player) -> void:
 	if not job.on and not world.metro.near(target(p), 2.0).is_empty():
 		return
 	var was_on: bool = job.on
+	if not was_on:
+		Game.diary.event("attempt", title)
 	activate(p)
 	_refresh()
 	if not was_on and job.on:
+		Game.diary.event("complete", title)
 		world.fx.life(position)
 		Sfx.play("memory_found", -6)
 		Game.toast.emit(status(), icon)

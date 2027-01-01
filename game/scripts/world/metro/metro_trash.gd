@@ -623,6 +623,9 @@ func lift(c: CityStream.Chunk, q: int, i: int) -> PackedFloat32Array:
 	var d: Dictionary = Data.trash[kind[0]]
 	var u: float = Data.TIER_UNITS[kind[3] - 1]
 	var b: Block = blocks.get(Vector3i(c.at.x, c.at.y, q))
+	if Game.diary.file:
+		var slot := b.number * SLOTS + i if b and b.state == 3 else -1
+		Game.diary.flow("work", "machine", u * clampf(hp[slot] / hp0[slot], 0, 1) if slot >= 0 else u)
 	if b and b.state == 3:
 		_remove(b.number * SLOTS + i)
 	else:      # _fill() leaves out what goes while a patch loads

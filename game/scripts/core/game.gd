@@ -59,7 +59,13 @@ var classic: bool = OS.get_cmdline_user_args().has("--classic") or OS.get_cmdlin
 var away_gain := 0.0      ## Watts the living cities gathered while the game was closed, until play begins and the player is told
 
 
+var diary := PlayDiary.new()
+
+
 func _ready() -> void:
+	upgraded.connect(func(id): diary.event("purchase", id, "player", rank(id)))
+	os_installed.connect(func(tier): diary.event("purchase", "os", "player", tier))
+	zone_restored.connect(func(_key, zone): diary.event("restore", str(zone)))
 	process_mode = PROCESS_MODE_ALWAYS
 	compound = clean_compound({})      # not earlier: Data has to know the lanes
 	load_settings()
@@ -70,9 +76,12 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if not get_tree().paused:
 		play_time += dt
+		if diary.file:
+			diary.tick(dt)
 
 
 func new_game() -> void:
+	diary.stop()
 	bed_rewire = false
 	first_doctrine = ""
 	first_haul_paid = false
@@ -434,6 +443,7 @@ func shift_begun(key: String) -> bool:
 
 ## Which city, and which shift of it, is loaded next. A new later shift starts here, and replaces the finished one before it.
 func enter(key: String, n := 1) -> void:
+	diary.depart()
 	city = key
 	shift = n
 	if n > 1 and (not shifts.has(key) or shifts[key].shift != n):
@@ -545,7 +555,10 @@ func save() -> void:
 		return
 	f.store_string(JSON.stringify(d))
 	f.close()
-	DirAccess.rename_absolute(save_path + ".tmp", save_path)
+	if DirAccess.rename_absolute(save_path + ".tmp", save_path) != OK:
+		push_warning("Could not replace the save")
+		return
+	diary.event("save")
 	has_save = true
 
 

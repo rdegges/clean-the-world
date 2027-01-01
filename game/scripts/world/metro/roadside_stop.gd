@@ -86,6 +86,7 @@ func _restore() -> void:
 func discover() -> void:
 	if known():
 		return
+	Game.diary.event("discovery", title)
 	job.discovered = true
 	signpost.show()
 	Game.toast.emit(title + " marked on the map", icon)
@@ -128,6 +129,7 @@ func work(p: Player) -> void:
 	discover()
 	away = false
 	job.on = true
+	Game.diary.event("complete", title)
 	lamp.emission_energy_multiplier = 2
 	_restore()
 	_refresh()

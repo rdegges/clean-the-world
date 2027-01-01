@@ -608,6 +608,9 @@ func _process(dt: float) -> void:
 			site.update_site(close)
 			if close:
 				nearby_sites.append(site)
+		if Game.diary.file:
+			for p in players:
+				Game.diary.visit(p, local_site(p.position))
 		_next_post = 1.0
 	for i in players.size():
 		if stream.eyes.size() <= i:

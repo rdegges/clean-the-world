@@ -81,6 +81,7 @@ func choose(p: Player, option: String) -> void:
 	if not nearby(p.position) or p.truck or share() < .5 or choice != "" or not option in ["habitat", "salvage"]:
 		return
 	choice = option
+	Game.diary.event("discovery", key + "/" + choice)
 	Game.city_state(world.key).get_or_add("gardens", {})[key] = choice
 	world.fx.life(position)
 	Sfx.play("memory_found", -6)

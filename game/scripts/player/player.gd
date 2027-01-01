@@ -482,6 +482,7 @@ func take_from_hopper(n: float) -> PackedFloat32Array:
 		out[m] = hopper[m] * share
 		hopper[m] -= out[m]
 	carried -= g
+	Game.diary.flow("unload", "player", g)
 	load_changed.emit()
 	return out
 
@@ -495,6 +496,7 @@ func collect(m: int, u: float) -> bool:
 	if room <= 0:
 		return false
 	hopper[m] += u
+	Game.diary.flow("load", "player", u)
 	carried += u      # the last piece may overfill slightly, which feels better than leaving it
 	Sfx.pickup()
 	rig.gulp()
