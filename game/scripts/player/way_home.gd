@@ -89,7 +89,7 @@ func places() -> Array[Vector3]:
 	var w := player.world
 	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if _unloading else w.charge.middle]
 	var t := w.truck
-	if t and t.own and t.riders.is_empty() and (t.room() > 0 or not _unloading):
+	if t and t.own and t.riders.is_empty() and (t.room() > .001 or not _unloading):
 		out.append(t.beside(player))
 	for stop in w.stops:
 		if not _unloading and stop.kind == RoadsideStop.Stop.POWER and stop.job.on:

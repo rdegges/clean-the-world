@@ -416,6 +416,8 @@ func _draw() -> void:
 	var foot := "[A] Buy   Hold to repeat%s      [Right stick] Zoom      Hold [Y] Rewire      [B] Back" if seat.pad() else "[Click] Buy%s      [Drag / wheel] Pan and zoom      Hold [R] Rewire      [Esc] Back"
 	if Game.needs_truck(cur) and Game.can_pin(cur):
 		foot = foot.replace("Buy   Hold to repeat", "Buy").replace("Buy", "Unpin repair" if Game.pin == cur else "Pin repair")
+	if Game.bed_rewire:
+		foot = foot.replace("Rewire", "Free Rewire")
 	foot = foot % ("      [%s] %s" % [seat.glyph("pin"), "Unpin" if Game.pin == cur else "Pin as goal"] if Game.can_pin(cur) else "")
 	_txt(Vector2(48, size.y - 34), foot, 22, UiKit.DIM, 0, _fm)
 	if is_instance_valid(_shopper) and _confirm <= TAP:
@@ -423,7 +425,7 @@ func _draw() -> void:
 		draw_rect(b, Color("16393b"))
 		_txt(b.position + Vector2(18, 34), "[%s] Plan this trip" % seat.glyph("view"), 25, UiKit.LIFE, 0, _fb)
 	if _confirm > TAP:
-		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % int(Data.RESPEC_REFUND * 100), 24, UiKit.WARN)
+		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % (100 if Game.bed_rewire else int(Data.RESPEC_REFUND * 100)), 24, UiKit.WARN)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf((_confirm - TAP) / (1.2 - TAP), 0, 1), 5), UiKit.WARN)
 
 
@@ -559,7 +561,15 @@ func _panel() -> void:
 	var after := Game.skills.duplicate()
 	after[cur] = mini(r + 1, s[3])
 	var nxt := Game.derive(after)
+	if cur in ["f_bed", "f_chassis", "f_compact", "f_trailer"]:
+		var bed := Truck.capacity_for(nxt, after)
+		var label := "%.0f → %.0f units" % [Truck.capacity(), bed] if r < s[3] else "%.0f units" % bed
+		_txt(Vector2(X, y), "Bed", 24, UiKit.DIM, 0, _fm)
+		_txt(Vector2(X + W, y), label, 27, UiKit.LIFE, 2, _fb)
+		y += 42
 	for k in s[8]:
+		if k == "truck_bed":
+			continue
 		draw_rect(Rect2(X - 8, y - 29, W + 16, 39), Color(B.color, .14))
 		_txt(Vector2(X, y), STAT_TXT[k][0], 24, UiKit.DIM, 0, _fm)
 		if r < s[3]:

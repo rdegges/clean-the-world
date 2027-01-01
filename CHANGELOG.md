@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.56.0] - 2027-01-01
+
+### Changed
+
+- Truck storage now grows through Fleet. Longer Bed starts at 280 units and reaches 4,200 before equipment. Older saves with hopper or bed upgrades get one free Rewire. Existing cargo stays aboard.
+
+### Added
+
+- Toggle road pickup while driving. Longer Bed rank 2 extends side loading and rank 4 lets you leave a freight bin for collection.
+
 ## [0.55.0] - 2027-01-01
 
 ### Added
@@ -660,6 +670,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.56.0]: https://github.com/rdegges/clean-the-world/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/rdegges/clean-the-world/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/rdegges/clean-the-world/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/rdegges/clean-the-world/compare/v0.52.0...v0.53.0

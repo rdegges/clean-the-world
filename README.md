@@ -75,7 +75,7 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 - **Break this wreck** uses the target under the reticle, or a 70 HP practice pile. Hit counts assume normal punches without combos or critical hits.
 - **Stay out longer** estimates walking time on the current ground, away from chargers. A bigger cell helps most once you fill it.
-- **Bring more home** shows how a larger hopper also changes truck capacity. Side Scoops show how much scrap the truck keeps.
+- **Bring more home** shows separate hopper and truck capacities. Side Scoops show how much scrap the truck keeps.
 - **Try a doctrine** runs a practice pile without spending resources. Select your first installed doctrine and press E or X twice to undo it once. You get back its Watts, Chips and Cores. A full Rewire uses up this option. Older saves without purchase order can undo one installed doctrine of your choice.
 
 ![The upgrade web and the trip planner](docs/img/trip-planner.jpg)
@@ -98,6 +98,15 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
+
+**Truck storage.** Wider Hopper changes the robot’s load. Longer Bed changes the truck’s. Before equipment, the bed holds 280 units at repair and then 420, 600, 850, 1,200, 1,700, 2,300, 3,100 and 4,200. The chassis, compactor and trailer can increase it further.
+
+- Click the left stick or press Shift to pause automatic road pickup and bumper magnets. Pickers, a fired vortex and scrap already in flight still work.
+- At rank 2, stand within 5.5 m of either side of the parked truck to unload. Excess scrap stays in the hopper.
+- At rank 4, stop outside the bay and press D-pad up or B. One detachable bin can carry up to 700 units. The crew delivers it after 90 seconds of play in that city. Drive away to see the bin and its timer.
+- If your older save has Wider Hopper or Longer Bed, your next Rewire refunds all Watts, Chips and Cores spent on upgrades. It resets the web and keeps your OS. Cargo above the new limit stays aboard until you unload.
+
+![Dropping a bin and leaving it for pickup](docs/img/freight-bin.jpg)
 
 **Truck upgrades.** Buy Longer Bed and Reinforced Chassis in Fleet. The five paths can all be installed together. OS 2 through 4 open later tools. The driver controls the equipment in split screen.
 

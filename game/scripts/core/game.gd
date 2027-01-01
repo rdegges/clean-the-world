@@ -32,6 +32,7 @@ var chips := 0
 var total_chips := 0      ## ever earned
 var salvage := 0.0        ## circuits broken since the last Chip that lay in the trash
 var skills := {}
+var bed_rewire := false
 var first_doctrine := ""  ## first choice only, "-" once refunded or rewired
 var pin := ""             ## the upgrade pinned as the next goal, see goal()
 var stat := {}
@@ -72,6 +73,7 @@ func _process(dt: float) -> void:
 
 
 func new_game() -> void:
+	bed_rewire = false
 	first_doctrine = ""
 	first_haul_paid = false
 	watts = 0; total_watts = 0; cores = 0; os = 1; chips = 0; total_chips = 0; salvage = Data.CHIP_SALVAGE - Data.CHIP_FIRST; skills = {}; pin = ""; city = "portland"; unlocked = ["portland"]; cities = {}; shift = 1; shifts = {}; compound = clean_compound({})
@@ -358,7 +360,8 @@ func respec() -> void:
 			chips += chip_cost(id, r)
 		cores += Data.SKILLS[id][6]
 	skills = {}
-	watts += back * Data.RESPEC_REFUND
+	watts += back * (1.0 if bed_rewire else Data.RESPEC_REFUND)
+	bed_rewire = false
 	recompute()
 	watts_changed.emit(watts, 0)
 	cores_changed.emit(cores, 0)
@@ -532,7 +535,7 @@ func restore_zone(key: String, zone: int) -> void:
 func save() -> void:
 	if not save_enabled:
 		return
-	var d := {"v": SAVE_VERSION, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "first_doctrine": first_doctrine, "pin": pin, "city": city, "unlocked": unlocked,
+	var d := {"v": SAVE_VERSION, "watts": watts, "total": total_watts, "cores": cores, "os": os, "chips": chips, "total_chips": total_chips, "salvage": salvage, "skills": skills, "bed_rewire": bed_rewire, "first_doctrine": first_doctrine, "pin": pin, "city": city, "unlocked": unlocked,
 		"cities": cities, "shift": shift, "shifts": shifts, "compound": compound, "time": play_time, "broken": broken_total, "kinds": kinds, "tutorial": tutorial, "hinted": hinted, "throws": throws, "third": third_person, "cam": cam_dist,
 		"first_haul_paid": first_haul_paid, "at": Time.get_unix_time_from_system()}
 	# Write to a temp file first, so a crash cannot leave a half-written save.
@@ -623,6 +626,8 @@ func load_game() -> bool:
 	for id in d.skills:
 		if Data.SKILLS.has(id):
 			skills[id] = mini(int(d.skills[id]), Data.SKILLS[id][3])
+	# Saves from the coupled bed could have invested in Chassis for cargo space.
+	bed_rewire = d.get("bed_rewire", rank("c_carry") > 0 or rank("f_bed") > 0) == true
 	first_doctrine = str(d.get("first_doctrine", ""))
 	if first_doctrine == "":
 		for id in skills:

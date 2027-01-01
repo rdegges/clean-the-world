@@ -156,6 +156,18 @@ func _listen(dt: float, at: Vector3) -> void:
 ## Only scrap delivered by a player counts, not the bots or the beat bonus.
 func _deliver(units: PackedFloat32Array, into: Truck = null) -> void:
 	if into:      # it is worth something once the truck has tipped it
+		# A second seat or another flying armful may have filled the last space.
+		var mass := 0.0
+		for u in units:
+			mass += u
+		var share := minf(1, into.room() / maxf(mass, .000001))
+		if share < 1:
+			for m in 5:
+				var spare := units[m] * (1.0 - share)
+				player.hopper[m] += spare
+				player.carried += spare
+				units[m] *= share
+			player.load_changed.emit()
 		into.add(units)
 		return
 	player.world.press_add_all(units)

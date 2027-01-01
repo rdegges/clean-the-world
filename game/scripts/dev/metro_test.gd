@@ -69,6 +69,30 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--bed-test"):
+		_bed_checks(w)
+		main.store()
+		MetroSave.finish()
+		main._drop_world()
+		await get_tree().process_frame
+		_check("bed save loads", Game.load_game())
+		await main._load_city("portland")
+		var restored: Truck = main.world.truck
+		_check("bin and pickup policy survive reload", not restored.pickup and restored.bin.left > 0 and restored.bin.cargo[2] == 700 and restored.amount == 300)
+		var queued: float = main.world.compound.queued
+		restored.bin.tick(restored, 100)
+		restored.bin.tick(restored, 100)
+		_check("one pickup per bin", is_equal_approx(main.world.compound.queued - queued, 700.0) and restored.bin.snapshot().is_empty())
+		_check("immediate save sees the cargo exactly once", Game.city_state().truck.bin.is_empty() and Game.compound.queue[2] >= 700)
+		await _finish_short_test()
+		print("BED FAILED" if _failed else "BED PASSED")
+		get_tree().quit(_failed)
+		return
+	if OS.get_cmdline_user_args().has("--bed-routes"):
+		await _bed_routes(w)
+		await _finish_short_test()
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--trip-test"):
 		_trip_test(w)
 		await _finish_short_test()
@@ -818,7 +842,7 @@ func _trip_test(w: MetroWorld) -> void:
 	w.truck.store()
 	bed = TripPlan.new("f_bed")
 	var hopper := TripPlan.new("c_carry")
-	_check("compare storage paths", hopper.watts == 10 and bed.watts == 60 and Truck.capacity_for(hopper.stats, hopper.ranks) == 420 and Truck.capacity_for(bed.stats, bed.ranks) == 350)
+	_check("compare storage paths", hopper.watts == 10 and bed.watts == 60 and Truck.capacity_for(hopper.stats, hopper.ranks) == 280 and Truck.capacity_for(bed.stats, bed.ranks) == 420)
 	_check("no change at one hit", TripPlan.hits(hopper.stats, 1, 1, 0) == 1)
 	var total := 0
 	for id in ["d_pow", "d_pow2", "d_big", "d_rate", "c_batt", "c_eff", "c_batt2", "c_carry", "c_carry2", "f_bed", "f_compact", "f_trailer", "f_scoop", "f_vacuum", "s_hive", "s_over", "d_sledge", "d_flurry", "c_jug", "c_cour", "b_storm", "b_rewild", "l_smelt", "l_over"]:
@@ -856,3 +880,94 @@ func _trip_test(w: MetroWorld) -> void:
 	_check("switch once", Game.buy("d_flurry"))
 	Game.save()
 	_check("no second refund after reload", Game.load_game() and not Game.undo_doctrine("d_flurry"))
+
+
+## Sample the same six-metre swath along each mapped road, once per item.
+## These are upper bounds for a clean run, not a simulation of driving collisions.
+func _bed_routes(w: MetroWorld) -> void:
+	var t := w.truck
+	var bay := Vector2(t.bay().x, t.bay().z)
+	for goal in [Vector2(722, 1120), Vector2(-144, 816), Vector2(1248, 408)]:
+		var seen := {}
+		var cargo := 0.0
+		var samples := []
+		for end in [goal, bay]:
+			var route := TruckPilot.to(w.stream, bay if end == goal else goal, end)
+			for d in range(0, ceili(route.metres()), 4):
+				var at := t.routes.place(route, d)
+				main.player.position = at
+				if not w.metro.around_ready(at):
+					if not await _until(func(): return w.metro.around_ready(at), 10):
+						_check("route streamed at " + str(at), false)
+						return
+				at.y = w.stream.ground(at.x, at.z)
+				var deck := w.stream.deck(at.x, at.z, 100)
+				if deck > at.y:
+					at.y = deck
+				for i in w.metro.near(at, 3):
+					var block := w.metro.by_number[i >> 10]
+					var key := Vector4i(block.key.x, block.key.y, block.q, i & 1023)
+					var tier: int = Data.trash[w.metro.type[i]].tier
+					if tier <= 3 and not seen.has(key):
+						seen[key] = true
+						cargo += Data.TIER_UNITS[tier - 1] * .3
+			samples.append(cargo)
+			if end == goal:
+				cargo += 280
+				samples.append(cargo)
+		print("BED ", goal, " arrival, departure, return ", samples)
+		for rank in [0, 4, 8]:
+			var ranks := {"f_bed": rank, "c_carry": rank}
+			var stats := Game.derive(ranks)
+			var bed := Truck.capacity_for(stats, ranks)
+			var hybrid: float = bed * (1 + .1 * (stats.carry / Data.BASE.carry - 1))
+			print("rank ", rank, " bed ", bed, " hybrid ", hybrid, " trips ", ceili(cargo / bed), " / ", ceili(cargo / hybrid))
+
+
+func _bed_checks(w: MetroWorld) -> void:
+	var t := w.truck
+	t.own = true
+	t.store()
+	for r in Truck.BED.size():
+		var robot := {"c_carry": 8, "c_carry2": 12, "c_jug": 1, "f_bed": r}
+		_check("independent bed rank %d" % r, Truck.capacity_for(Game.derive(robot), robot) == Truck.BED[r])
+	Game.skills = {"c_carry": 1, "f_bed": 1}
+	Game.watts = 0
+	Game.save()
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+	old.erase("bed_rewire")
+	var f := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	_check("old cargo build earns a free rewire", Game.load_game() and Game.bed_rewire)
+	Game.respec()
+	_check("all 70 Watts refunded", Game.watts == 70 and not Game.bed_rewire)
+	Game.buy("c_carry")
+	Game.save()
+	_check("free rewire stays spent", Game.load_game() and not Game.bed_rewire)
+	Game.respec()
+	_check("normal refunds resume", is_equal_approx(Game.watts, 68.5))
+	t.put(t.bay() + Vector3.RIGHT * 25, 0)
+	var side := t.to_global(Vector3(6, 0, 0))
+	_check("starter bed requires close unloading", not t.takes(side))
+	Game.skills = {"f_bed": 2}
+	Game.recompute()
+	_check("rank two extends the sides only", t.takes(side) and not t.takes(t.to_global(Vector3(0, 0, 8))))
+	t.add(PackedFloat32Array([0, 0, 598, 0, 0]))
+	var p: Player = main.player
+	p.carried = 0
+	p.hopper.fill(0)
+	p.unloader._deliver(PackedFloat32Array([0, 0, 10, 0, 0]), t)
+	_check("overflow stays with the robot", t.amount == 600 and is_equal_approx(p.carried, 8) and is_equal_approx(p.hopper[2], 8))
+	_check("no early dispatch", not t.bin.detach(t))
+	Game.skills = {"f_bed": 4}
+	Game.recompute()
+	t.add(PackedFloat32Array([0, 0, 400, 0, 0]))
+	t.speed = 4
+	_check("no moving dispatch", not t.bin.detach(t))
+	t.speed = 0
+	t.pickup = false
+	_check("one 700-unit bin", t.bin.detach(t) and not t.bin.detach(t) and t.amount == 300 and t.bin.cargo[2] == 700)
+	Game.skills.clear()
+	Game.recompute()
+	_check("overfull cargo retained after rewire", t.room() == 0 and t.amount == 300)

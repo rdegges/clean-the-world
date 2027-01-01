@@ -10,7 +10,9 @@ const PRICE := 40.0
 const BAY := Vector3(-8.6, 0, -8.4)          ## its middle, in the space of the yard. The truck backs up to the Drop-off machine
 const BAY_YAW := PI / 2
 const BAY_R := 7.0                           ## parked this close to the bay, it tips
-const HOPPERS := 20.0                        ## loads of HOD-7 that fit in the first bed
+const BED := [280, 420, 600, 850, 1200, 1700, 2300, 3100, 4200]
+const SIDE_RANK := 2
+const BIN_RANK := 4
 const BASE_LENGTH := 3.6                     ## between the axles, m
 const HALF := Vector2(1.2, 3.75)             ## from its middle to a side and to an end
 const PLOW := 1.0                            ## how much further it reaches with a plow
@@ -27,6 +29,8 @@ const TIP_TIME := 3.6
 const WHEELS := {"WheelFL": Vector3(-.98, 0, -2.05), "WheelFR": Vector3(.98, 0, -2.05), "WheelBL": Vector3(-.98, 0, 1.55), "WheelBR": Vector3(.98, 0, 1.55)}
 const WHEEL_R := .505
 
+var pickup := true
+var bin := FreightBin.new()
 var tools := TruckTools.new()
 var routes := TruckRoutes.new()
 var world: CityWorld
@@ -65,7 +69,7 @@ static func capacity() -> float:
 
 
 static func capacity_for(stats: Dictionary, ranks: Dictionary) -> float:
-	return stats.carry * HOPPERS * stats.truck_bed * (1.5 if ranks.get("f_compact", 0) else 1.0) * (2 if ranks.get("f_trailer", 0) else 1)
+	return BED[ranks.get("f_bed", 0)] * stats.truck_bed * (1.5 if ranks.get("f_compact", 0) else 1.0) * (2 if ranks.get("f_trailer", 0) else 1)
 
 
 func _ready() -> void:
@@ -99,6 +103,7 @@ func _ready() -> void:
 	s.height = 1.9
 	_query.shape = s
 	_query.collision_mask = 1
+	add_child(bin)
 	add_child(tools)
 	add_child(routes)
 	_restore()
@@ -119,6 +124,8 @@ func _restore() -> void:
 	var st: Dictionary = Game.city_state(world.key).get("truck", {})
 	if st.get("own", false):
 		own = true
+		pickup = st.get("pickup", true)
+		bin.restore(st.get("bin", {}))
 		tools.power = clampf(st.get("power",100),0,100)
 		if st.get("blocks",[]).size() == 5:
 			tools.blocks = PackedInt32Array(st.blocks)
@@ -131,7 +138,7 @@ func _restore() -> void:
 
 
 func store() -> void:
-	Game.city_state(world.key)["truck"] = {"power":tools.power, "blocks":Array(tools.blocks), "route":routes.selected, "own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)}
+	Game.city_state(world.key)["truck"] = {"pickup":pickup, "bin":bin.snapshot(), "power":tools.power, "blocks":Array(tools.blocks), "route":routes.selected, "own": own, "x": position.x, "y": position.y, "z": position.z, "yaw": yaw, "load": Array(load_)}
 
 
 func put(at: Vector3, turn: float) -> void:
@@ -225,7 +232,8 @@ func gap(at: Vector3) -> float:
 
 
 func takes(at: Vector3) -> bool:
-	return own and riders.is_empty() and not routes.travelling() and _tip < 0 and room() > 0 and gap(at) < REACH
+	var side := Game.rank("f_bed") >= SIDE_RANK and absf(to_local(at).z) <= HALF.y
+	return own and riders.is_empty() and not routes.travelling() and _tip < 0 and room() > .001 and gap(at) < (5.5 if side else REACH)
 
 
 func charges(at: Vector3) -> bool:
@@ -344,6 +352,15 @@ func _physics_process(dt: float) -> void:
 		return
 	var driver: Player = null if riders.is_empty() else riders[0]
 	if own:
+		bin.tick(self, dt)
+		if driver and driver.awake() and _tip < 0:
+			if driver.seat.just("sprint"):
+				pickup = not pickup
+				store()
+				driver.told.emit("Road pickup on" if pickup else "Road pickup off • Saving room", "truck")
+			if driver.seat.just("recall") and Game.rank("f_bed") >= BIN_RANK:
+				if not bin.detach(self):
+					driver.denied.emit("Park outside the bay with cargo and an empty bin")
 		tools.tick(dt,driver)
 		routes.tick(dt,driver)
 	if driver == null and pilot == null and _tip < 0:
@@ -473,6 +490,8 @@ func _push(way: Vector3, dt: float) -> void:
 						p.seat.rumble(.5, .8, .15)
 		elif tier >= 3 or tf.hgt[i] > .85 and tier == 2:
 			_bump()
+	if not pickup:
+		return
 	for slot in world.scrap.near_into(_scraps, position + way * ahead * 2.5, 3.4, 40):
 		world.scrap.pull_to(_scraps[slot], self)
 
