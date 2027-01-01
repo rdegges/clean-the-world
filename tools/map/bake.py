@@ -281,7 +281,22 @@ def street_signs():
             angles = np.arctan2(-directions[:, 1], directions[:, 0])
             posts.setdefault((int(x // CHUNK), int(z // CHUNK)), []).append([x, z, one, angles[0], two, angles[1]])
             break
-    print(f"SIGNS posts={sum(map(len, posts.values()))}")
+    # Spread the ten damage patterns across neighboring corners, including across chunk seams.
+    rng = seed(82)
+    counts = np.zeros(10, int)
+    for (i, j), group in sorted(posts.items()):
+        neighbors = [p for a in range(i-1, i+2) for b in range(j-1, j+2) for p in posts.get((a, b), [])]
+        for post in group:
+            x, z = post[:2]
+            score = rng.random(10)
+            for other in neighbors:
+                if len(other) == 7:
+                    distance2 = (x-other[0])**2 + (z-other[1])**2
+                    score[other[6]] += max(0, 128**2 - distance2)
+            style = int(score.argmin())
+            post.append(style)
+            counts[style] += 1
+    print(f"SIGNS posts={counts.sum()} patterns={counts.tolist()}")
     return posts
 
 

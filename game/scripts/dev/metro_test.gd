@@ -1554,6 +1554,22 @@ func _local_checks(w: MetroWorld) -> void:
 			_check("restoration straightens the post and levels its blades", post.rotation.is_zero_approx() and is_zero_approx(blade0.rotation.z))
 			w.street_signs._weather(post, corner, 1.)
 			_check("the same corner retains its damage pattern", blade0.transform.is_equal_approx(worn))
+			var assigned: int = post.get_meta(&"pattern")
+			var silhouettes := {}
+			var level := true
+			w.street_signs._weather(post, corner, 0.)
+			var upright := blade0.transform
+			var upper := post.get_child(1) as MeshInstance3D
+			var upper_upright := upper.transform
+			for pattern in w.street_signs.DAMAGE.size():
+				post.set_meta(&"pattern", pattern)
+				w.street_signs._weather(post, corner, 1.)
+				silhouettes[blade0.transform] = true
+				w.street_signs._weather(post, corner, 0.)
+				level = level and post.rotation.is_zero_approx() and blade0.transform.is_equal_approx(upright) and upper.transform.is_equal_approx(upper_upright)
+			_check("ten different damaged signs straighten when restored", silhouettes.size() == 10 and level)
+			post.set_meta(&"pattern", assigned)
+			w.street_signs._weather(post, corner, 1.)
 			for blade in post.get_children():
 				for face in blade.get_children():
 					if face is Label3D:
