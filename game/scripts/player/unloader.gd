@@ -78,6 +78,10 @@ func spot() -> Vector3:
 	var into := truck()
 	if into:
 		return into.mouth(player.position)
+	if w is MetroWorld:
+		var local := (w as MetroWorld).local_site(player.position)
+		if local and local.choice == "salvage" and local.nearby(player.position):
+			return local.position + Vector3(2.2, 1.4, 0)
 	for post: DistrictOutpost in w.outposts.values():
 		if post.accepts() and post.contains(player.position):
 			return post.position + Vector3.UP * .25

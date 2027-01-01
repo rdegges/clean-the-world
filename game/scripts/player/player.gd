@@ -433,6 +433,9 @@ func _power(dt: float, moving: float) -> void:
 	if at_base != near_base:
 		near_base = at_base
 	near_pad = false
+	if world is MetroWorld:
+		var site := (world as MetroWorld).local_site(position)
+		near_pad = site != null and site.choice == "habitat" and site.nearby(position)
 	for post: DistrictOutpost in world.outposts.values():
 		if post.charges() and post.contains(position):
 			near_pad = true

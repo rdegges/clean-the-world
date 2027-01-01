@@ -98,6 +98,10 @@ func places() -> Array[Vector3]:
 		out.append(w.pipe.position)
 	if w.siding and w.siding.job.on and _unloading:
 		out.append(w.siding.position)
+	if w is MetroWorld:
+		for local in (w as MetroWorld).sites:
+			if local.choice == ("salvage" if _unloading else "habitat"):
+				out.append(local.position)
 	for post: DistrictOutpost in w.outposts.values():
 		if (post.accepts() if _unloading else post.charges()):
 			out.append(post.position)

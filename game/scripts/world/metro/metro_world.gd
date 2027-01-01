@@ -16,6 +16,10 @@ var stream: CityStream
 var metro: MetroTrash
 var fountain: YardFountain
 var _next_post := 0.0
+var site_by_patch: Dictionary[Vector3i, LocalBloom] = {}
+var sites: Array[LocalBloom] = []
+var sites_by_zone := {}
+var nearby_sites: Array[LocalBloom] = []
 
 var _open := PackedByteArray()        ## how much of the trash of a square is gone, 0 to 255
 var _ground := PackedByteArray()      ## 1 = land
@@ -94,6 +98,14 @@ func setup(city: String) -> void:
 		if st.restored.size() <= i:
 			st.restored.append(false)
 	await metro.generate()
+	for z in stream.districts.size():
+		sites_by_zone[z] = []
+		var hearts: Array = stream.districts[z].hearts
+		for i in hearts.size():
+			var site := LocalBloom.new()
+			site.setup_site(self, z, i, hearts[i])
+			sites.append(site)
+			sites_by_zone[z].append(site)
 	_build_yard()
 	pads_unload = false
 	lessons = CleanupShift.new()
@@ -543,10 +555,41 @@ func check_outposts() -> void:
 				open_outpost(z)
 
 
+func local_site(at: Vector3) -> LocalBloom:
+	var patch := CityStream.patch_key(at.x, at.z)
+	if site_by_patch.has(patch):
+		return site_by_patch[patch]
+	var best: LocalBloom
+	var distance := 70.0 * 70.0
+	for site in nearby_sites:
+		var d := site.position.distance_squared_to(at)
+		if d < distance:
+			best = site
+			distance = d
+	return best
+
+
+func cluster(z: int) -> Vector2:
+	var best := Vector2.INF
+	var mass := 0.0
+	for site: LocalBloom in sites_by_zone[z]:
+		for patch: Vector3i in site.patch_mass:
+			if site.patch_mass[patch] > mass:
+				mass = site.patch_mass[patch]
+				best = LocalBloom.middle(patch)
+	return best
+
+
 func _process(dt: float) -> void:
 	_next_post -= dt
 	if _next_post <= 0 and player and trash.ready_:
 		check_outposts()
+		nearby_sites.clear()
+		for site in sites:
+			var close := nearest(site.position).position.distance_squared_to(site.position) < 145 * 145
+			site.update_site(close)
+			if close:
+				nearby_sites.append(site)
 		_next_post = 1.0
 	for i in players.size():
 		if stream.eyes.size() <= i:

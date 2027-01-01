@@ -236,7 +236,9 @@ def write(out, jobs, work, limit, city=None, districts=()):
             if kind == "chunk":
                 if isinstance(items, tuple):
                     items, tiers = items
-                    for zone, n in tiers:
+                    for zone, heart, q, form, n in tiers:
+                        site = districts[zone]["hearts"][heart]
+                        site.setdefault("patches", []).append([i, j, q, form, n.tolist()])
                         districts[zone]["tiers"] = [int(a + b) for a, b in zip(districts[zone]["tiers"], n)]
                 counts.append(items)
                 most["items"], most["triangles"] = max(most["items"], items), max(most["triangles"], tris)

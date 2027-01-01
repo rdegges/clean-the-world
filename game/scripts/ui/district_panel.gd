@@ -47,7 +47,7 @@ func tick(world: CityWorld, z: int, dt: float) -> void:
 		shown = move_toward(lerpf(shown, at, 1.0 - exp(-5.0 * dt)), at, dt * .002)
 	shown = minf(shown, at)
 	var done: bool = z >= 0 and Game.city_state(world.key).restored[z]
-	open = move_toward(open, 1.0 if _left > 0 and z >= 0 and not done else 0.0, dt * 4)
+	open = move_toward(open, 1.0 if (_left > 0 or (world is MetroWorld and at >= NEAR)) and z >= 0 and not done else 0.0, dt * 4)
 	near = move_toward(near, 1.0 if at >= NEAR and not done else 0.0, dt * 2)
 
 
@@ -97,7 +97,9 @@ func draw(h: Hud, right: float, top: float) -> void:
 			if grow > .01:
 				h._text(Vector2(right, y + 8), percent(shown), 24, Color(UiKit.AMBER.lerp(BRIGHT, _heat), grow), 2, h._fb)
 			if goal > .01:
-				h._text(Vector2(right, large.end.y + goal_h - 4), "Life returns at %d%%" % roundi(Data.ZONE_RESTORE * 100), 22, Color(UiKit.LIFE, goal), 2, h._fm)
+				var guide := _guide(h.player, world as MetroWorld) if world is MetroWorld else "Life returns at %d%%" % roundi(Data.ZONE_RESTORE * 100)
+				var width := h._fm.get_string_size(guide, 0, -1, int(22 * scale)).x
+				h._text(Vector2(right, large.end.y + goal_h - 4), guide, int(22 * minf(1.0, 380.0 / width)), Color(UiKit.LIFE, goal), 2, h._fm)
 		else:
 			var r := Rect2(right - SMALL.x, y - 1, SMALL.x, SMALL.y)
 			h._bar(r, world.trash.zone_progress(i), UiKit.DIM)
@@ -113,7 +115,37 @@ func draw(h: Hud, right: float, top: float) -> void:
 		h._text(Vector2(right - gw - 16, ny), line, int(23 * minf(1.0, (370 - gw) / lw)), Color(UiKit.LIFE, a), 2, h._fm)
 
 	if world is MetroWorld and not all and news.is_empty():
-		_yard_hint(h, (world as MetroWorld).fountain, right, top + tall, row_h)
+		if not _site_hint(h, world as MetroWorld, right, top + tall, row_h):
+			_yard_hint(h, (world as MetroWorld).fountain, right, top + tall, row_h)
+
+
+func _guide(p: Player, w: MetroWorld) -> String:
+	if zone >= 0 and at >= NEAR and not Game.city_state(w.key).restored[zone]:
+		var point := w.cluster(zone)
+		if point.is_finite():
+			var angle := Compass.bearing(p, Vector3(point.x, p.position.y, point.y)) * Compass.RANGE
+			var direction := "Ahead" if absf(angle) < .2 else "Left" if angle < 0 else "Right"
+			return "%s %d m • Restores at 90%%" % [direction, roundi(point.distance_to(Vector2(p.position.x, p.position.z)))]
+	return "Restores at 90%"
+
+
+func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -> bool:
+	var p := h.player
+	var site := w.local_site(p.position)
+	var line := ""
+	var progress := 0.0
+	if site:
+		if w.fountain.cleared < YardFountain.GOAL and w.fountain.nearby(p.position) and site.share() == 0:
+			return false
+		progress = site.share()
+		line = "%s  %d%% • %s" % [site.title, floori(progress * 100), site.goal()]
+	if line == "":
+		return false
+	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
+	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
+	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)
+	h._bar(Rect2(right - 386, top + row_h, 386, 4), progress, UiKit.LIFE)
+	return true
 
 
 func _yard_hint(h: Hud, job: YardFountain, right: float, top: float, row_h: float) -> void:
