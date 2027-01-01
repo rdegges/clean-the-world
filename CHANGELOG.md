@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.66.0] - 2027-01-01
+
+### Added
+
+- Follow a pinned upgrade through each prerequisite, truck repair and OS installation. See what the full trip costs and what you still need.
+- Compare doctrines by job, preview the first upgrades, see Core tradeoffs and Rewire refunds, and estimate how many punches a later shift will take.
+- Follow the fountain cleanup to Alder Court and see when the bench appears.
+- Compare restoration milestones in the optional local playtest diary.
+
+### Fixed
+
+- Consecutive hits build a combo at normal punching speeds. Missing does not extend it, and shutdown clears it.
+
 ## [0.65.0] - 2027-01-01
 
 ### Added
@@ -754,6 +767,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.66.0]: https://github.com/rdegges/clean-the-world/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/rdegges/clean-the-world/compare/v0.63.0...v0.64.0

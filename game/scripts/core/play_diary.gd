@@ -41,7 +41,8 @@ func event(kind: String, detail := "", actor := "", value := 0.0) -> void:
 	if not file:
 		return
 	file.store_line(JSON.stringify({"ms": Time.get_ticks_msec() - _start, "play": snappedf(elapsed, .001),
-		"event": kind, "detail": detail, "actor": actor, "value": value, "city": Game.city, "shift": Game.shift, "cores": Game.cores}))
+		"event": kind, "detail": detail, "actor": actor, "value": value, "city": Game.city, "shift": Game.shift, "cores": Game.cores,
+		"watts": Game.watts, "earned": Game.total_watts, "chips": Game.chips, "districts": Game.total_restored()}))
 	if file.get_error() != OK:
 		failed = true
 		file.close()

@@ -275,6 +275,8 @@ func buy(id: String, spend_reserve := false) -> bool:
 		return false
 	var cc := core_cost(id)
 	var chip_price := chip_cost(id)
+	if diary.file:
+		diary.event("skill_watts", id, "player", cost(id))
 	watts -= cost(id)
 	chips -= chip_price
 	skills[id] = rank(id) + 1
@@ -365,17 +367,27 @@ func undo_doctrine(id: String) -> bool:
 	return true
 
 
-func respec() -> void:
-	if first_doctrine != "":
-		first_doctrine = "-"
+func rewire_receipt() -> Dictionary:
+	var parts := 0
+	var refund := 0
 	var back := 0.0
 	for id in skills:
 		for r in skills[id]:
 			back += cost(id, r)
-			chips += chip_cost(id, r)
-		cores += Data.SKILLS[id][6]
+			parts += chip_cost(id, r)
+		refund += Data.SKILLS[id][6]
+	var paid := back * (1.0 if bed_rewire else Data.RESPEC_REFUND)
+	return {"watts": paid, "lost": back - paid, "chips": parts, "cores": refund}
+
+
+func respec() -> void:
+	var receipt := rewire_receipt()
+	if first_doctrine != "":
+		first_doctrine = "-"
+	chips += receipt.chips
+	cores += receipt.cores
 	skills = {}
-	watts += back * (1.0 if bed_rewire else Data.RESPEC_REFUND)
+	watts += receipt.watts
 	bed_rewire = false
 	recompute()
 	watts_changed.emit(watts, 0)

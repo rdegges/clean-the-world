@@ -1194,6 +1194,36 @@ func _pinned_goals(w: MetroWorld) -> void:
 
 
 func _trip_test(w: MetroWorld) -> void:
+	var panel := DistrictPanel.new()
+	var truck := w.truck
+	var old_pose := truck.transform
+	truck.position = Vector3(1432, 0, 520)
+	truck.rotation.y = PI
+	truck.speed = 5
+	var hint := panel.garden_hint(w, truck)
+	_check("optional garden turnoff has a connected road", "Alder Court" in hint and panel._extra > 0)
+	truck.transform = old_pose
+	truck.speed = 0
+	var web: SkillTree = main.tree
+	var reachable := [SkillTree.HUB]
+	var index := 0
+	while index < reachable.size():
+		for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+			web.cur = reachable[index]
+			web._move(direction)
+			if web.cur not in reachable:
+				reachable.append(web.cur)
+		index += 1
+	_check("cardinal navigation reaches the entire web", reachable.size() == Data.SKILLS.size() + 1)
+	web.cur = SkillTree.HUB
+	for pair in Data.FORKS:
+		var a := TripPlan.new(pair[0])
+		var b := TripPlan.new(pair[1])
+		_check("compare %s by role" % pair[0], a.result(3, main.player) != b.result(3, main.player))
+	var arm := {"d_pow": 10, "d_pow2": 6, "d_big": 3, "d_wave": 1}
+	for r in [4, 5, 6, 10]:
+		arm.d_wavep = r
+		_check("Wave %d against 900 HP" % r, TripPlan.wave_casts(Game.derive(arm), 900, 6, 0) == (2 if r == 4 else 1))
 	_pinned_goals(w)
 	var tree: SkillTree = main.tree
 	Game.watts = Truck.PRICE
@@ -1831,8 +1861,23 @@ func _diary_route(w: MetroWorld) -> void:
 					var tier: int = Data.trash[w.metro.type[i]].tier
 					by_tier[tier - 1] += Data.TIER_UNITS[tier - 1]
 		print("Leg ", end, " metres ", route.metres(), " cumulative sites ", sites.size(), " mass ", by_tier)
+		if end == w.truck.routes.xy(w.garden.position):
+			var shortest := INF
+			for site in w.sites:
+				var via := w.truck.routes.xy(site.position)
+				var into := TruckPilot.to(w.stream, start, via)
+				var out := TruckPilot.to(w.stream, via, end)
+				if into.metres() <= 0 or out.metres() <= 0 or into.way[-1].distance_to(via) > 70:
+					continue
+				var extra := into.metres() + out.metres() - route.metres()
+				var i := 0
+				while i + 1 < mini(into.way.size(), route.way.size()) and into.way[i + 1] == route.way[i + 1]:
+					i += 1
+				if extra < shortest and i >= 2:
+					shortest = extra
+					print("Garden option ", site.title, " ", site.key, " via ", via, " junction ", route.way[i], " approach ", route.way[i-2], " extra ", extra)
 		start = end
-	for id in ["stock", "f_scoop", "f_ram"]:
+	for id in ["stock", "f_scoop", "f_plow", "f_ram"]:
 		var plan := TripPlan.new(id) if id != "stock" else null
 		var ranks := plan.ranks if plan else {}
 		var stats := Game.derive(ranks)

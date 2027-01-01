@@ -12,6 +12,12 @@ const LEAST := 5.0          ## width of the bright end right after a break, howe
 const MOST_ROWS := 6       ## of a survey
 const BRIGHT := Color(1, .96, .84)
 
+# Opt-in comparison on the measured Lloyd to garden drive.
+const JUNCTION := Vector2(1431.8, 555.3)
+var _detour := OS.get_cmdline_user_args().has("--garden-detour")
+var _offered := false
+var _extra := -1
+
 var zone := -1
 var at := 0.0               ## share of the district's trash that is gone
 var shown := 0.0            ## the same for the bar, which follows
@@ -133,10 +139,38 @@ func _guide(p: Player, w: MetroWorld) -> String:
 	return "Restores at 90%"
 
 
+func garden_hint(w: MetroWorld, t: Truck) -> String:
+	var here := t.routes.xy(t.position)
+	var ahead := JUNCTION.y - here.y
+	if ahead < 4 or ahead > 75 or absf(here.x - JUNCTION.x) > 9:
+		if _offered:
+			_detour = false
+		return ""
+	if t.speed < 1 or -t.basis.z.z < .7 or t.routes.selected != "" or t.pilot or w.garden.job.on:
+		return ""
+	for site in w.sites:
+		if site.key != "lloyd/0" or site.share() >= 1:
+			continue
+		if not _offered:
+			_offered = true
+			var via := t.routes.xy(site.position)
+			var end := t.routes.xy(w.garden.position)
+			var into := TruckPilot.to(w.stream, JUNCTION, via)
+			var back := TruckPilot.to(w.stream, via, end)
+			var direct := TruckPilot.to(w.stream, JUNCTION, end)
+			if into.metres() > 0 and back.metres() > 0 and direct.metres() > 0 and into.way[-1].distance_to(via) < 70:
+				_extra = roundi(into.metres() + back.metres() - direct.metres())
+				if _extra > 0:
+					Game.diary.event("turnoff", site.key, "truck", _extra)
+		if _extra > 0:
+			return "Garden ahead • %s right (+%d m)" % [site.title, _extra]
+	return ""
+
+
 func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -> bool:
 	var p := h.player
 	var site := w.local_site(p.position)
-	var line := ""
+	var line := garden_hint(w, p.truck) if _detour and p.truck and not site else ""
 	var progress := 0.0
 	if site:
 		if w.fountain.cleared < YardFountain.GOAL and w.fountain.nearby(p.position) and site.share() == 0:
@@ -155,7 +189,8 @@ func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -
 	h.draw_rect(Rect2(right - 396, top, 406, row_h + 8), Color(.018, .027, .032, .78))
 	var width := h._fm.get_string_size(line, 0, -1, int(22 * Game.settings.text_scale)).x
 	h._text(Vector2(right, top + row_h - 5), line, int(22 * minf(1.0, 380.0 / width)), UiKit.LIFE, 2, h._fm)
-	h._bar(Rect2(right - 386, top + row_h, 386, 4), progress, UiKit.LIFE)
+	if site:
+		h._bar(Rect2(right - 386, top + row_h, 386, 4), progress, UiKit.LIFE)
 	return true
 
 

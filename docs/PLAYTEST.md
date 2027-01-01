@@ -36,6 +36,7 @@ The January 1 sample covered 5.30 km. Two sites were near the first leg and one 
 | --- | --- | --- | ---: | ---: | ---: |
 | Stock | 40 W | Repair only | 280 | 30% | 3,069 |
 | Side Scoops | 316 W | Longer Bed ×2, Side Scoops | 600 | 40% | 3,069 |
+| Plow | 1,040 W + 1 Core | Longer Bed, Rebuilt Motor ×2, Plow | 420 | 30% | 4,073 |
 | Reinforced Ram | 1,320 W + 1 Core | Longer Bed, Rebuilt Motor ×2, Plow, Reinforced Chassis, Reinforced Ram | 462 | 30% | 6,083 |
 
 These are tier eligibility estimates at speed. Steering, damage, bed limits and unloads affect actual yield. No maxed build enters this comparison. Run max-rank stress tests separately.
@@ -47,3 +48,15 @@ These are tier eligibility estimates at speed. Steering, damage, bed limits and 
 3. Start with “What would you like to do next?” Give no choices until they answer. Let them roam first. Then try the same route on matched saves, rotating the truck builds. Mark voluntary stops, empty returns, abandoned jobs, and times when navigation or costs are unclear.
 4. At the first Core, ask what spending it delays and where another comes from. Aim for four of five to answer without hints. Next day, ask what they remember, where they would go and whether they want to return before showing the map.
 5. Compare discovery counts, first-hit delays, voluntary returns and stated reasons alongside throughput. Treat faster cleanup paired with fewer discoveries or less interest in returning as a failed experiment. Revisit the worst session before changing prices. This small study cannot establish a 40-hour campaign length.
+
+## Progression comparisons
+
+At each restoration, compare the diary checkpoints for elapsed play, district count, gross lifetime Watts, current balances and skill spending since recording began. Compare changes between checkpoints within a single shift. Refunds change the balance and leave gross spending intact. Keep the same starting save for hand tools, truck and helper runs. Check time spent travelling and unloading before attributing slow progress to prices.
+
+For the optional garden drive, append `-- --garden-detour` to the game command. Drive south from Lloyd toward the community garden. The hint appears once near the turn for Lloyd’s Alder Court if unfinished. The estimate covers roads to the stop and onward, excluding walking. Compare with a run without the flag and alternate the order between players. Check whether participants can stay on the main road without confusion.
+
+The upgrade panel previews the Core balance after buying. Ask players which purchase they would defer and where they would earn the next Core.
+
+| Before | After |
+|---|---|
+| ![Ground Slam price](img/core-before.png) | ![Ground Slam with the balance and a source for the next Core](img/core-after.png) |

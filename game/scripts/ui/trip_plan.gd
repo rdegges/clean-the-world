@@ -131,6 +131,11 @@ static func hits(s: Dictionary, hp: float, tier: int, heal: float) -> int:
 	return ceili(hp / damage)
 
 
+static func wave_casts(s: Dictionary, hp: float, tier: int, heal: float) -> int:
+	var damage: float = Player.punch_for(s, heal, 0) * s.wave_power * TrashField.tier_mult(s, tier)
+	return ceili(hp / damage)
+
+
 static func walking(s: Dictionary, heal: float, ground: float, charge := -1.0) -> String:
 	if Game.settings.assist_battery:
 		return "Assist"
@@ -160,6 +165,28 @@ static func outcome(id: String, after: Dictionary, p: Player) -> String:
 				var both := Game.cost(id, 0) + Game.cost(id, 1)
 				example += "\nRank 2 breaks 2 HP in one hit · %d W total" % both
 			return example
+		"d_wavep":
+			var hp := float(Data.TIER_HP[5])
+			var tier := 6
+			var label := "Practice 900 HP"
+			var heal := 0.0
+			if is_instance_valid(p):
+				heal = p.world.heal
+				var i := p.aim_item
+				var field := p.world.trash
+				if i >= 0 and i < field.alive.size() and field.alive[i]:
+					tier = Data.trash[field.type[i]].tier
+					hp = field.hp[i]
+					label = "Target"
+			var a := wave_casts(old, hp, tier, heal)
+			var b := wave_casts(after, hp, tier, heal)
+			if a == 1:
+				return label + " • Already one wave here without combo. Try Long Throw for reach."
+			return "%s • %d → %d waves without combo" % [label, a, b]
+		"f_scoop", "f_ram", "f_plow":
+			var tier := 2 + int(after.truck_plow) + Game.rank("f_ram") + int(id == "f_ram")
+			var kept := 100 if Game.rank("f_vacuum") else roundi(after.truck_scoop * 100)
+			return "At 10 m/s forward • Tier %d (%d HP base) • Keep %d%%" % [tier, Data.TIER_HP[tier - 1], kept]
 		"c_carry":
 			return "+%s units per full trip" % Game.fmt(after.carry - old.carry)
 		"l_mag":
@@ -204,6 +231,8 @@ func result(row: int, p: Player) -> String:
 	if row == 1:
 		var ground := p.world.heal_at(p.position.x, p.position.z)
 		return "Full cell  %s → %s   /   Carry  %.1f → %.1f" % [walking(old, heal, ground), walking(stats, heal, ground), old.carry, stats.carry]
+	if target == "s_pick":
+		return "Loose scrap → parked truck or home" if p.truck else "Loose scrap → home • Hold Survey to call"
 	if row == 2:
 		var line := "Carry  %.1f → %.1f" % [old.carry, stats.carry]
 		if Game.has_truck_bay():
@@ -213,4 +242,14 @@ func result(row: int, p: Player) -> String:
 			if not is_equal_approx(kept, after):
 				line = "Keep %d%% → %d%%" % [roundi(100 * kept), roundi(100 * after)] + "   /   Bed %.1f → %.1f" % [Truck.capacity(), Truck.capacity_for(stats, ranks)]
 		return line
-	return "Practice pile • 70 HP   /   %d hits   /   %.1f per sec" % [hits(stats, 70, 4, heal), stats.rate]
+	match target:
+		"c_jug", "c_cour":
+			return "60 units • %d trips • %.0f s per 120 m walk" % [ceili(60.0 / stats.carry), 120.0 / stats.speed]
+		"l_smelt", "l_over":
+			return "30 units • %.1f s pressing • ×%.2f value • +%.0f charge" % [30.0 / stats.press, stats.value, 30 * stats.charge_on_deposit]
+		"s_hive", "s_over":
+			return "%d pickers • %d breakers • ×%.2f away / ×%.2f near" % [stats.pickers, stats.breakers, stats.bot_eff, stats.bot_eff * stats.bot_near]
+		"b_storm", "b_rewild":
+			var n := Game.total_restored()
+			return "Land ×%.1f • District power +%d%% → +%d%% after one more" % [stats.life_income, roundi(100 * stats.zone_power * n), roundi(100 * stats.zone_power * (n + 1))]
+	return "70 HP • %d plain hits • %.1f/s • +%d%% at full combo" % [hits(stats, 70, 4, heal), stats.rate, roundi(200 * stats.combo)]

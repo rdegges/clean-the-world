@@ -438,7 +438,12 @@ func _draw() -> void:
 	if _confirm <= TAP:
 		_draw_route()
 	if _confirm > TAP:
-		_txt(Vector2(48, size.y - 70), "Rewiring: refunds the Cores and Chips of all upgrades, and %d%% of their Watts. The OS stays." % (100 if Game.bed_rewire else int(Data.RESPEC_REFUND * 100)), 24, UiKit.WARN)
+		var back := Game.rewire_receipt()
+		var note := "Rewire returns %s W, %s and %s • Lose %s W • OS stays" % [Game.fmt(back.watts), Game.cores_text(back.cores), Game.chips_text(back.chips), Game.fmt(back.lost)]
+		if Game.first_doctrine in Data.SKILLS:
+			note += "\nUses free undo • Release and open Plan this trip to undo only " + Data.SKILLS[Game.first_doctrine][1]
+		draw_rect(Rect2(32, size.y - 146, size.x - 575, 85), Color("10232d"))
+		_txt(Vector2(48, size.y - 116), note, 23, UiKit.WARN, 0, _fm, size.x - 610)
 		draw_rect(Rect2(48, size.y - 62, 420 * clampf((_confirm - TAP) / (1.2 - TAP), 0, 1), 5), UiKit.WARN)
 
 
@@ -597,7 +602,16 @@ func _panel() -> void:
 		var outcome := TripPlan.outcome(cur, nxt, _shopper)
 		if outcome != "":
 			y += _txt(Vector2(X, y), outcome, 24, UiKit.LIFE, 0, _fb, W) + 18
-	if cur in ["f_bed", "f_chassis", "f_compact", "f_trailer"]:
+	if not repair and r < s[3] and Game.core_cost(cur) and Game.cores >= Game.core_cost(cur) and not Game.rank(Data.fork_partner(cur)):
+		var left := Game.cores - Game.core_cost(cur)
+		var text := "%s left" % Game.cores_text(left)
+		if Game.os < Data.OS_TIERS.size():
+			var need: int = Data.OS_TIERS[Game.os].cores
+			text += " • OS %d needs %d more" % [Game.os + 1, need - left] if left < need else " • OS %d funded" % (Game.os + 1)
+		y += _txt(Vector2(X, y), text, 22, UiKit.CORE, 0, _fm, W) + 10
+		if is_instance_valid(_shopper):
+			y += _txt(Vector2(X, y), _next_core().get_slice("   /", 0), 21, UiKit.DIM, 0, _fm, W) + 10
+	if cur in ["f_bed", "f_chassis", "f_compact", "f_trailer", "f_scoop", "f_ram", "f_plow"]:
 		var bed := Truck.capacity_for(nxt, after)
 		var label := "%.0f → %.0f units" % [Truck.capacity(), bed] if r < s[3] else "%.0f units" % bed
 		_txt(Vector2(X, y), "Bed", 24, UiKit.DIM, 0, _fm)
@@ -737,6 +751,10 @@ func _plan_open() -> void:
 	if Game.has_truck_bay():
 		_choices[2].insert(1, "f_bed")
 		_choices[2].append_array(["f_scoop", "f_compact", "f_trailer", "f_vacuum"])
+	if Game.chips > 0 or Game.rank("s_pick"):
+		_choices[2].append("s_pick")
+		if not Game.rank("s_pick") and Game.pin == "":
+			_choices[2].push_front(_choices[2].pop_back())
 	for pair in Data.FORKS:
 		_choices[3].append_array(pair)
 	for i in 4:
@@ -882,13 +900,13 @@ func _plan_draw() -> void:
 		_txt(Vector2(88, y + 86), "<", 38, ink, 1)
 		_txt(Vector2(size.x - 88, y + 86), ">", 38, ink, 1)
 		draw_texture_rect(UiKit.skill_icon(id, ink, 96), Rect2(132, y + 36, 72, 72), false)
-		_txt(Vector2(233, y + 59), GOALS[i], 31, ink, 0, _fb)
+		_txt(Vector2(233, y + 59), "Get help collecting" if id == "s_pick" else GOALS[i], 31, ink, 0, _fb)
 		_txt(Vector2(233, y + 104), "%d / %d%s" % [_indices[i] + 1, _choices[i].size(), "    PINNED" if Game.pin == id else ""], 23, UiKit.AMBER if Game.pin == id else UiKit.DIM)
 		_txt(Vector2(600, y + 57), Data.SKILLS[id][1], 32, UiKit.TEXT, 0, _fb)
 		_txt(Vector2(600, y + 105), plan.result(i, _shopper), 27, UiKit.TEXT, 0, _fm)
 		_txt(Vector2(size.x - 136, y + 56), plan.price() if plan.steps else "Installed", 28, UiKit.AMBER, 2, _fb)
 		_txt(Vector2(size.x - 136, y + 103), "Including prerequisites" if plan.steps.size() > 1 or plan.os > Game.os else "Next rank" if plan.steps else "Maximum rank", 22, UiKit.DIM, 2)
-	if _row == 3:
+	if _row == 3 and _choice(3) in ["d_sledge", "d_flurry"]:
 		# Run a repeatable, cost-free practice pile at the projected punch rate.
 		var s := _plans[3].stats
 		var hit := Player.punch_for(s, _shopper.world.heal, 0) * TrashField.tier_mult(s, 4)
@@ -903,9 +921,13 @@ func _plan_draw() -> void:
 	if _row == 0:
 		info += "    •    " + route.yield_hint(_shopper)
 	elif _row == 3:
-		info = Data.SKILLS[selected][2]
+		var other := Data.fork_partner(selected)
+		var side := TripPlan.new(other)
+		info = "Compare %s • %s • %s" % [Data.SKILLS[other][1].trim_prefix("Doctrine: "), side.result(3, _shopper), side.price() if side.steps else "Installed"]
 		if route.steps.size() > 1:
 			info += "   /   " + " → ".join(route.steps.slice(0, -1))
+	elif selected == "s_pick":
+		info += " • Hold Survey to call pickers. They collect loose scrap, not intact wrecks."
 	elif _row == 1:
 		var ground := _shopper.world.heal_at(_shopper.position.x, _shopper.position.z)
 		var heal := _shopper.world.heal
@@ -979,9 +1001,21 @@ func _next_core() -> String:
 	var world := _shopper.world
 	var done: Array = Game.city_state(world.key).restored
 	var best := -1
+	var least := INF
+	var nearest := INF
+	var here := Vector2(_shopper.position.x, _shopper.position.z)
 	for z in world.def.zones.size():
-		if not done[z] and (best < 0 or world.trash.zone_progress(z) > world.trash.zone_progress(best)):
+		if done[z]:
+			continue
+		var progress := world.trash.zone_progress(z)
+		var remaining := maxf(0, Data.ZONE_RESTORE - progress) * world.trash.zone_mass0[z] if progress > 0 else INF
+		var distance := INF
+		for heart in world.def.zones[z].get("hearts", []):
+			distance = minf(distance, here.distance_to(heart.pos))
+		if best < 0 or remaining < least or (remaining == least and distance < nearest):
 			best = z
+			least = remaining
+			nearest = distance
 	if best < 0:
 		return "All districts restored   •   Start another shift on the world map"
 	return "Next Core   •   Restore %s   /   %d%% cleaned of %d%% needed" % [world.def.zones[best].name, floori(100 * world.trash.zone_progress(best)), roundi(100 * Data.ZONE_RESTORE)]

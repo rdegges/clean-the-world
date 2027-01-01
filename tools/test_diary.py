@@ -20,6 +20,12 @@ class DiaryTest(unittest.TestCase):
         self.assertEqual(result["discoveries"], 1)
         self.assertFalse(result["complete"])
 
+    def test_checkpoint(self):
+        restored = dict(event("restore", play=60), earned=38, watts=30, chips=1, districts=1, shift=1)
+        result = summarize([event("start"), event("skill_watts", "d_pow", "player", 8), restored])
+        self.assertEqual(result["checkpoints"][0]["skill_spend"], 8)
+        self.assertEqual(result["checkpoints"][0]["watts"], 30)
+
     def test_short_drives_and_transfers(self):
         rows = [event("start", "test")]
         for distance, loaded in [(20, False), (80, True), (60, False)]:
