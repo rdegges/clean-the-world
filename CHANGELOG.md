@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.54.0] - 2027-01-01
+
+### Added
+
+- Watch for flashing work lights between Waterfront Park and Lloyd. Find an outlet, fit a lost camera to its tripod and uncover a service lane. Approach or scan to mark a stop, then read the night crew’s story in the journal.
+
 ## [0.53.0] - 2026-12-31
 
 ### Added
@@ -648,6 +654,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.54.0]: https://github.com/rdegges/clean-the-world/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/rdegges/clean-the-world/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/rdegges/clean-the-world/compare/v0.50.3...v0.52.0
 [0.50.3]: https://github.com/rdegges/clean-the-world/compare/v0.50.2...v0.50.3

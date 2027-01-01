@@ -356,6 +356,9 @@ func _process(dt: float) -> void:
 		_do_wave()
 	if seat.just("scan") and scan_cd <= 0:
 		scan_cd = SCAN_COOLDOWN
+		for stop in world.stops:
+			if position.distance_to(stop.position) <= Game.stat.scan:
+				stop.discover()
 		var found := world.trash.survey(position, Game.stat.scan)
 		scan_item = found.item
 		scan_left = Survey.SHOW
@@ -411,6 +414,9 @@ func _power(dt: float, moving: float) -> void:
 		for p in world.pads:
 			if position.distance_to(p) < PAD_R:
 				near_pad = true
+	for stop in world.stops:
+		if stop.charges(position):
+			near_pad = true
 	if world.pipe and world.pipe.charges(position):
 		near_pad = true
 	if world.truck and world.truck.charges(position):

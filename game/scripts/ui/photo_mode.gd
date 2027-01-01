@@ -71,6 +71,12 @@ func _ready() -> void:
 		var back := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, .1, .46) * player.rig.size
 		for i in 10:
 			_go(back)
+	for stop in world.stops:
+		if stop.kind == RoadsideStop.Stop.CAMERA and stop.job.on and player.position.distance_to(stop.position) < 8:
+			cam.position = _near(stop.position + Vector3(22, 6.22, 4))
+			yaw = deg_to_rad(-122)
+			pitch = deg_to_rad(-13)
+			fov = 68
 	cam.make_current()
 	_start = _view()
 	_aim()

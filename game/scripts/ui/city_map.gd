@@ -171,11 +171,15 @@ func _draw() -> void:
 	if world.truck and (world.truck.own or world.truck.position.distance_to(world.player.position) < 400):
 		mark(self, "truck", at(world.truck.position.x, world.truck.position.z), 14)
 	for site in world.repairs:
+		if site is RoadsideStop and not site.known():
+			continue
 		var q := at(site.position.x, site.position.z)
 		if not Rect2(Vector2.ZERO, size).has_point(q):
 			continue
+		if site is RoadsideStop and site.kind == RoadsideStop.Stop.LANE and site.job.on:
+			draw_line(q, at(RoadsideStop.EXIT.x, RoadsideStop.EXIT.z), UiKit.LIFE, 4, true)
 		mark(self, site.icon if site.job.on else site.icon + "_off", q, 14)
-		if m > .15:
+		if m > .15 and not site is RoadsideStop:
 			var label := q + Vector2(0, 42)
 			for zone in world.def.zones:
 				var offset := label - at(zone.pos.x, zone.pos.y)
@@ -309,6 +313,8 @@ static func legend(w: CityWorld) -> Control:
 	if w.truck:
 		rows.append(["truck", "Truck", 12])
 	for site in w.repairs:
+		if site is RoadsideStop and not site.known():
+			continue
 		rows.append([site.icon, site.title, 12])
 	if w.cranes and not w.cranes.known().is_empty():
 		rows.append(["crane", "Scrap crane, green when it runs", 12])
@@ -355,8 +361,8 @@ static func mark(on: CanvasItem, kind: String, c: Vector2, r: float, yaw := 0.0)
 		"bundle":
 			for k in [[r + 2.5, ink], [r, UiKit.AMBER.lightened(.35)]]:
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k[0]), c + Vector2(k[0], 0), c + Vector2(0, k[0]), c + Vector2(-k[0], 0)]), k[1])
-		"home", "pad", "truck", "crane", "crane_off", "solar", "solar_off", "sprout", "sprout_off", "valve", "valve_off", "bell", "bell_off", "rail", "rail_off":
-			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind in ["crane", "solar", "sprout", "valve", "bell", "rail"] else UiKit.AMBER
+		"home", "pad", "truck", "crane", "crane_off", "solar", "solar_off", "sprout", "sprout_off", "valve", "valve_off", "bell", "bell_off", "rail", "rail_off", "socket", "socket_off", "viewfinder", "viewfinder_off", "lane", "lane_off":
+			var col: Color = UiKit.CORE if kind == "pad" else UiKit.LIFE if kind in ["crane", "solar", "sprout", "valve", "bell", "rail", "socket", "viewfinder", "lane"] else UiKit.AMBER
 			on.draw_circle(c, r + 3, ink)
 			on.draw_arc(c, r + 3, 0, TAU, 40, col, 2, true)
 			on.draw_texture_rect(UiKit.icon(kind.trim_suffix("_off"), col), Rect2(c - Vector2.ONE * r * .8, Vector2.ONE * r * 1.6), false)

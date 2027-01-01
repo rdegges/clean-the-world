@@ -115,6 +115,9 @@ func _name_zone(i: int) -> void:
 	if _span > 6000 and float(z.radius) < 500 and i != world.zone_at(world.player.position.x, world.player.position.z):
 		return
 	var c := at(z.pos.x, z.pos.y)
+	for stop in world.stops:
+		if stop.kind == RoadsideStop.Stop.LANE and stop.job.on and c.distance_to(at(stop.position.x, stop.position.z)) < 90:
+			c.y += 60 if c.y < size.y - 110 else -70
 	if not Rect2(Vector2.ZERO, size).grow(-10).has_point(c):
 		return
 	var done: bool = Game.city_state(world.key).restored[i]

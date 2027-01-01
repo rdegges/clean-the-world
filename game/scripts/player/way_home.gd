@@ -91,6 +91,9 @@ func places() -> Array[Vector3]:
 	var t := w.truck
 	if t and t.own and t.riders.is_empty() and (t.room() > 0 or not _unloading):
 		out.append(t.beside(player))
+	for stop in w.stops:
+		if not _unloading and stop.kind == RoadsideStop.Stop.POWER and stop.job.on:
+			out.append(stop.position)
 	if w.pipe and w.pipe.job.on and not _unloading:
 		out.append(w.pipe.position)
 	if w.siding and w.siding.job.on and _unloading:

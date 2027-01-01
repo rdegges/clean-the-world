@@ -112,6 +112,10 @@ func setup(city: String) -> void:
 	bell = OldTownBell.new()
 	siding = PearlSiding.new()
 	repairs.assign([school, garden, pipe, bell, siding])
+	for kind in [RoadsideStop.Stop.POWER, RoadsideStop.Stop.CAMERA, RoadsideStop.Stop.LANE]:
+		var stop := RoadsideStop.new(kind)
+		stops.append(stop)
+		repairs.append(stop)
 	for site in repairs:
 		site.world = self
 		add_child(site)
