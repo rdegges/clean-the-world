@@ -93,6 +93,10 @@ The survey pulse lights up the trash around you for a few seconds. The colour sh
 
 ![A Chip found in a broken computer](docs/img/chips.jpg)
 
+**Solar Pickers** unlock after the first Bigger Bins upgrade. Each rank gives Swarm Pickers 5% more driving and unloading speed while charged. The hood charges under open sky, faster as the city heals. The second rank doubles charging speed. Rear batteries extend the reserve from 6 seconds to 18 and then 30. In shade, a drained Picker keeps working at normal speed.
+
+![Pickers before and after the arm upgrades, then lifting scrap into the bin](docs/img/solar-pickers.jpg)
+
 To call your bots, aim at a piece of trash and hold the survey button. Breaker and Picker Bots run there and work on it, and on what lies around it, for 20 seconds. A marker shows the place.
 
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.

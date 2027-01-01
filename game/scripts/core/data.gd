@@ -267,6 +267,7 @@ const SKILLS := {
 	# --- SWARM
 	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
 	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
+	"s_solar": ["swarm", "Solar Pickers", "Pickers drive and unload 5% faster per rank on solar charge. Clear skies recharge faster. Ranks 3 and 4 add reserve batteries. Empty batteries keep normal speed.", 4, 400, 2.0, 0, [["s_bin", 1]], {}, [2, -2]],
 	"s_speed": ["swarm", "Bot Motors", "Bots move and work 17% faster per rank.", 8, 90, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .17]}, [2, 1]],
 	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own. Hold Survey to call them.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
 	"s_power": ["swarm", "Breaker Bits", "Breaker damage x1.3 per rank.", 16, 320, 1.56, 0, [["s_break", 1]], {"bot_power": ["x", .3]}, [4, 0]],

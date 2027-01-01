@@ -46,26 +46,12 @@ def jet(m, r, h, loc, rot, col=CYAN):
         m.cyl(r * .8, h * .04, (0, 0, -h * .46), mat="plastic", color=col, seg=10, emit=.8)
 
 
-def tuft(m, at, r, n, col=MOSS, mat="grass", flat=.5):
-    g = m.rng
-    for i in range(n):
-        a, f = i * 2.4, g.uniform(.8, 1.25)
-        d = r * .55 * (i > 0)
-        m.ball((r * .62, r * .55, r * .62 * flat), Vector(at) + Vector((math.cos(a) * d, math.sin(a) * d, g.uniform(-.1, .3) * r * flat)),
-               (g.uniform(-25, 25), g.uniform(-25, 25), 0), mat=mat, color=tuple(c * f for c in col), sub=1)
-
-
-def bird(m, at, s, col, yaw=0):
-    with m.push(at, (0, 0, yaw), s):
-        m.ball((.55, .85, .60), (0, 0, .55), (24, 0, 0), color=col, sub=2)
-        m.ball(.42, (0, .62, 1.12), color=col, sub=2)
-        m.ball((.40, .55, .40), (0, .22, .42), color=(.92, .88, .80), sub=1)
-        m.lathe([(.14, 0), (0, .42)], (0, .98, 1.10), (-90, 0, 0), color=YELLOW, seg=5)
-        m.prism([(-.22, 0), (.22, 0), (.30, 1.0), (-.30, 1.0)], .10, (0, -.70, .55), (-22, 0, 180), color=[c * .7 for c in col])
-        for x in (-1, 1):
-            m.ball(.08, (x * .30, .86, 1.22), color=(.03, .03, .03), sub=1)
-            m.ball((.12, .62, .34), (x * .54, -.05, .62), (16, 0, 0), color=[c * .75 for c in col], sub=1)
-            m.cyl(.05, .35, (x * .2, .1, .0), color=YELLOW, seg=4)
+def solar_plate(m, w, length):
+    m.box((w,length,.024),color=OCHRE,bevel=.005)
+    m.box((w-.014,length-.012,.005),(0,0,.013),mat="plastic",color=(.066,.112,.18),gloss=.9)
+    for i in range(-2,3):
+        m.box((.002,length-.014,.002),(i*w/6,0,.016),color=GUN)
+    m.box((w-.016,.002,.002),(0,0,.016),color=GUN)
 
 
 # ---- HOD-7: hips, torso, head and legs ----------------------------------------------------------------------------
@@ -161,15 +147,13 @@ def body(t):
     for a in (45, 135):
         m.tube([bar + Vector((math.cos(R(a + e)) * .058 * k, math.sin(R(a + e)) * .058 * k, .04)) for e in (0,)] +
                [bar + Vector((0, 0, .06 + .125 * k))] + [bar + Vector((math.cos(R(a + 180)) * .058 * k, math.sin(R(a + 180)) * .058 * k, .04))], .006 * k, "steel", GUN, 4)
-    for i, a in enumerate((0, 1, -1, 2, -2)):     # a fan of panels behind the head
+    for i in range(5):
         fit(m, "c_solar", i + 1, "Torso")
-        with m.push((0, bar.y - .06, top + .16 * q), (12, a * 33, 0)):
-            m.beam((0, 0, 0), (0, 0, .24 * k), .022, color=GUN)
-            m.box((.20 * k, .020, .27 * k), (0, 0, .37 * k), color=(.80, .80, .78), taper=(1.25, 1), bevel=.004)
-            m.box((.175 * k, .012, .24 * k), (0, .008, .37 * k), mat="plastic", color=(.07, .14, .34), taper=(1.25, 1), gloss=.9)
-            for z in (-.06, 0, .06):
-                m.box((.195 * k, .004, .006), (0, .016, (.37 + z) * k), mat="steel", color=(.8, .8, .8))
-            m.box((.006, .004, .24 * k), (0, .016, .37 * k), mat="steel", color=(.8, .8, .8))
+        for side in (-1, 1):
+            x = side * hw * .65
+            slope = math.atan2(deck(x+.05)-deck(x-.05), .10)
+            with m.push((x, d*(.72-i*.30), deck(x)+.022), (0,-math.degrees(slope),0)):
+                solar_plate(m,hw*.38,d*.29)
     # magnet cannon on the right shoulder
     mx = hw * .60
     c = Vector((mx, d * .10, deck(mx) + .15 * k))
@@ -190,21 +174,13 @@ def body(t):
         p = Vector((-hw * (.80 if t < 2 else .97) , d + (.03 if t < 2 else .02), Z(.42 + .105 * i)))
         m.box((.075 * k, .05, .062 * k), p, color=DARK, bevel=.01)
         m.ball((.030 * k, .030 * k, .034 * k), p + Vector((0, .035, 0)), mat="plastic", color=rgb("#73d1e0"), sub=1, emit=.8, smooth=False)
-    # --- living things ---
-    for i, (u, v) in enumerate(((-.62, .25), (.48, -.35), (-.38, -.45), (.85, .20), (-.90, -.15))):
-        fit(m, "b_soil", i + 1, "Torso")
-        tuft(m, (u * hw, v * d, deck(u * hw) + .015), .115 * k, 5)
-    for i, u in enumerate((-.80, .80, -.50, .50, -.98, .98, -.24, .24)):
-        fit(m, "b_canopy", i + 1, "Torso")
-        p = Vector((u * hw, -d * .72, deck(u * hw)))
-        h = (.17 + .05 * (i % 3)) * k
-        m.tube([p, p + Vector((.02, 0, h * .6)), p + Vector((0, .01, h))], [.014 * k, .011 * k, .007 * k], "wood", (.5, .36, .25), 5, False)
-        tuft(m, p + Vector((0, 0, h)), .125 * k, 7, (.36, .60, .24), "grass", .85)
-    birds = (rgb("#c8452f"), rgb("#3f7fc0"), rgb("#e0b23c"), rgb("#ece6da"), rgb("#4f9a56"))
-    for i in range(5):
-        fit(m, "b_species", i + 1, "Torso")
-        at = bar + Vector(((-.11, .11, -.19, .19)[i] * q, (0, 0, .01, .01)[i], (.02, .02, -.0, -.0)[i])) if i < 4 else Vector((-hw * .74, d * .25, deck(-hw * .74) + .01))
-        bird(m, at, .062 * k, birds[i], (12, -20, 35, -30, 25)[i])
+    # Flush enamel and ribs along the shoulder edges.
+    for key, count, u, col in [("b_soil",5,.43,MOSS),("b_canopy",8,.9,rgb("#487461")),("b_species",5,.33,OCHRE)]:
+        for i in range(count):
+            fit(m,key,i+1,"Torso")
+            for side in (-1,1):
+                x = hw*u*side
+                m.box((.036*k,d*1.4/count,.042*k),(x,d*(.75-1.6*i/count),deck(x)+.012),color=col,bevel=.005)
     for i in range(5):     # keepsakes on a line under the chest
         fit(m, "b_mem", i + 1, "Torso")
         x = (i - 2) * cw * .42
@@ -235,18 +211,10 @@ def body(t):
             m.cyl(.007, h, p + Vector((0, 0, h / 2)), color=GUN, seg=5)
             ring(m, .035, .007, p + Vector((0, 0, h * .8)), CYAN, mat="plastic", emit=.6, seg=10)
             m.ball(.013, p + Vector((0, 0, h)), mat="plastic", color=CYAN, sub=1, emit=.8)
-    fit(m, "b_rewild", 1, "Head")
-    for s in (-1, 1):      # antlers in leaf
-        a = [(s * .13, .08, 2.03), (s * .22, .04, 2.16), (s * .34, .02, 2.24), (s * .38, .02, 2.40)]
-        m.tube(a, [.022, .018, .014, .007], "wood", (.62, .48, .34), 6)
-        m.tube([a[1], (s * .19, .08, 2.31)], [.013, .006], "wood", (.62, .48, .34), 5, False)
-        m.tube([a[2], (s * .46, .06, 2.29)], [.012, .005], "wood", (.62, .48, .34), 5, False)
-        for p in (a[3], (s * .19, .08, 2.31), (s * .46, .06, 2.29), a[1]):
-            tuft(m, p, .045, 4, (.40, .66, .26), "grass", .8)
-    fit(m, "b_storm", 1, "Head")
-    for i in range(13):    # a crown of blossom
-        a = i * TAU / 13
-        tuft(m, (math.cos(a) * .22, .13 + math.sin(a) * .19, 2.055 + .02 * (i % 2)), .052, 3, (.96, .62, .74) if i % 3 else (.98, .90, .92), "plaster", .8)
+    for key, col, n in [("b_rewild", MOSS, 6), ("b_storm", (.96,.58,.48), 8)]:
+        fit(m,key,1,"Head")
+        m.cyl(.11,.032,(0,.12,2.06),color=DARK,seg=n)
+        m.cyl(.087,.012,(0,.12,2.08),color=col,seg=n,emit=.24)
     m.pop()
     m.pop()
     return m
@@ -440,33 +408,21 @@ def hopper(t):
     m.cyl(.105 * k, .05, c, axis="y", color=DARK, seg=6, bevel=.010)
     ring(m, .070 * k, .014 * k, c - Vector((0, .028, 0)), CYAN, (90, 0, 0), "plastic", emit=.8)
     m.prism([(-.035 * k, .02 * k), (.035 * k, .02 * k), (0, -.035 * k)], .012, c - Vector((0, .030, 0)), (90, 0, 0), mat="plastic", color=CYAN, emit=.8)
-    # --- living things ---
-    g = m.rng
+    # Keep every biosphere fitting below the load opening.
     for i in range(14):
-        fit(m, "b_photo", i + 1, on)
-        x = ((i + 1) // 2) * (1 if i % 2 else -1) / 7 * ox * .95
-        c = Vector((x, rear(H) + .02, H + .03))
-        h = g.uniform(.34, .46) * k      # clears a full set of sideboards
-        m.tube([c, c + Vector((g.uniform(-.03, .03), -.02, h))], .007 * k, "grass", (.30, .50, .22), 4, False)
-        for j in range(4):
-            a = j * 100 + g.uniform(0, 40)
-            m.ball((.060 * k, .030 * k, .010 * k), c + Vector((math.cos(R(a)) * .045 * k, math.sin(R(a)) * .045 * k, h * (.62 + .13 * j))), (0, -28, a), mat="grass", color=(.40, .68, .26), sub=1)
+        fit(m,"b_photo",i+1,on)
+        z = H*(.22+.09*(i//2))
+        s = (-1,1)[i%2]
+        m.box((.036,.46*Y,.068*H),(s*(side(z)+.038),-Y,z),color=MOSS,bevel=.005)
     for i in range(8):
-        fit(m, "b_pollen", i + 1, on)
-        s, j = (-1, 1)[i % 2], i // 2
-        c = Vector((s * (side(H) + .02), -2 * Y * (j + .5) / 4, H + .02))
-        col = [(.98, .82, .25), (.96, .95, .92), (.90, .38, .48), (.64, .48, .90)][(i * 3 + j) % 4]
-        m.cyl(.007 * k, .34 * k, c + Vector((0, 0, .17 * k)), mat="grass", color=MOSS, seg=4)
-        for a in range(6):
-            m.ball((.034 * k, .020 * k, .012 * k), c + Vector((math.cos(a * TAU / 6) * .034 * k, math.sin(a * TAU / 6) * .034 * k, .345 * k)), (0, 0, a * 60), mat="plastic", color=col, sub=1)
-        m.ball(.020 * k, c + Vector((0, 0, .350 * k)), mat="plastic", color=(.95, .65, .12), sub=1)
+        fit(m,"b_pollen",i+1,on)
+        z = H*(.30+.16*(i//2))
+        m.cyl(.037*k,.055,((-1,1)[i%2]*(side(z)+.036),-Y*.42,z),axis="x",color=OCHRE,seg=6)
     for i in range(4):
-        fit(m, "b_root", i + 1, on)
-        x = (-.58, .58, -.34 if t < 4 else -.70, .34 if t < 4 else .70)[i] * ox
-        pts = [Vector((x + math.sin(j * 1.7 + i) * .03, rear(H * (1 - .20 * j)) - .045, H * (1 - .20 * j))) for j in range(5)]
-        m.tube(pts, [.016 * k, .014 * k, .012 * k, .009 * k, .004 * k], "wood", (.46, .38, .24), 5)
-        for j, q in enumerate(pts[:-1]):
-            m.ball((.045 * k, .012 * k, .034 * k), q + Vector(((-1) ** j * .035 * k, -.015, -.03)), (0, (-1) ** j * 35, 0), mat="grass", color=(.36, .60, .26), sub=1)
+        fit(m,"b_root",i+1,on)
+        s = (-1,1)[i%2]
+        m.beam((s*(side(.2*H)+.04),-Y*(1.45+.18*(i//2)),.2*H),
+               (s*(side(.85*H)+.04),-Y*(1.45+.18*(i//2)),.85*H),.023,color=OCHRE)
     rx = 0 if t < 4 else .47
     for i in range(5):
         fit(m, "b_rain", i + 1, on)
@@ -530,30 +486,43 @@ def doctrine(m, left, right, s):
 
 def fit_picker(t):
     m = Model(f"fit_picker_{t}")
-    q = [1, 1.18, 1.40, 1.70][t]
-    G = rgb("#5f7d6a")
-    wr = [.135, .125, .145, .215][t]
-    L, W = .64 * q, .46 * q
-    zc = wr + .15 * q
-    bh = [.24, .30, .36, .46][t] * q * .9
-    top = zc + .09 * q + bh if t else .62
-    X, Y = (W * .5 + .12 * bh, .20 * q + .12 * bh) if t else (.23, .20)
-    p = .026 * q
-    for i in range(12):
-        fit(m, "s_bin", i + 1, "Body")
-        col = YELLOW if i % 4 == 3 else (G if i % 2 else [c * 1.25 for c in G])
-        dx, dz = math.sin(R(26)) * p * (i + .5) + .02, math.cos(R(26)) * p * (i + .5) + .015
-        for s in (-1, 1):
-            m.box((.022, 2 * (Y + dx), p * .95), (s * (X + dx), -.10 * q, top + dz), (0, s * 26, 0), color=col)
-            m.box((2 * (X + dx), .022, p * .95), (0, -.10 * q + s * (Y + dx), top + dz), (-s * 26, 0, 0), color=col)
-    for i in range(8):
-        fit(m, "s_speed", i + 1, "Body")
-        j = i % 4
-        pod(m, i, (((j + 1) // 2 * (1 if j % 2 else -1) + .5) * W * .235, -L * .5 - .05 * q, zc + (.045 - .100 * (i // 4)) * q), (0, -1, 0), .042 * q)
-    hy, hz = L * .40, zc + .19 * q
-    brain(m, (0, hy - .01, hz + (.075 if t < 3 else .19) * q), .062 * q)
-    night(m, (W * .5 + .012, .0, zc + .055 * q), L * .15, 0, q)
-    doctrine(m, (-X * .8, -.10 * q - Y - .03, zc + .1 * q), (X * .8, -.10 * q - Y - .03, zc + .1 * q), q * 1.15)
+    q, r, h = picker_dims(t)
+    z = r + .21
+    with m.push(scale=q):
+        for i in range(12):
+            fit(m, "s_bin", i+1, "Body")
+            col = YELLOW if i%4 == 3 else rgb("#647867")
+            w = .26 + .006*(i//4)
+            for side in (-1,1):
+                m.box((.024,2*w,.013),(side*w,-.10,z+h+.022+i*.013),color=col)
+                m.box((2*w,.024,.013),(0,-.10+side*w,z+h+.022+i*.013),color=col)
+        for i in range(8):
+            fit(m,"s_speed",i+1,"Body")
+            pod(m,i,((i%4-1.5)*.108,-.387,z-.055-.095*(i//4)),(0,-1,0),.038)
+        brain(m, (0,.201,z+.173), .041)
+        night(m, (.26,0,z-.038), .13,0,1)
+        for key in ["s_hive","s_over"]:
+            fit(m,key,1,"Body")
+            with m.push((0,.165,z+.26)):
+                m.box((.16,.04,.118),color=DARK,bevel=.009)
+                if key == "s_hive":
+                    for x,y in [(0,.027),(-.031,-.02),(.031,-.02)]:
+                        glow(m,.026,.018,(x,.023,y),AMBER,seg=6)
+                else:
+                    ring(m,.038,.007,(0,.023,0),CYAN,(90,0,0),emit=.5)
+                    glow(m,.015,.018,(0,.023,0),CYAN)
+        for i in range(4):
+            fit(m,"s_solar",i+1,"Body")
+            if i < 2:
+                with m.push((0,.285,z+.006),(-19,0,0)):
+                    with m.push((0,.046 if i else -.046,.034)):
+                        solar_plate(m,.296,.091)
+            else:
+                x = -.102 if i==2 else .102
+                m.box((.19,.086,.218),(x,-.394,z+.145),color=DARK,bevel=.014)
+                m.box((.16,.026,.18),(x,-.44,z+.145),color=rgb("#5f7d60"),bevel=.006)
+                m.box((.062,.03,.052),(x,-.454,z+.205),color=OCHRE,bevel=.004)
+                m.tube([(x-.05,-.41,z+.24),(x-.05,-.41,z+.29),(x+.05,-.41,z+.29),(x+.05,-.41,z+.24)],.01,"steel",GUN,6)
     m.export_opts = dict(ground=False)
     return m
 

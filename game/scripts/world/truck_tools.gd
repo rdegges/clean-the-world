@@ -140,10 +140,10 @@ func crew(dt: float) -> void:
 			var a := _clock * .42 + TAU * i / bots.size()
 			var reach := 15 if Game.rank("f_hive") else (9 if Game.rank("f_scavenge") else 5)
 			goal = truck.position + Vector3(sin(a), 0, cos(a)) * reach
-			goal.y = truck.world.trash.floor_height(goal.x, goal.z) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .12)
+			goal.y = truck.world.trash.floor_height(goal.x, goal.z) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .0)
 		var delta := goal - bot.position
 		if delta.length() > .05:
-			bot.rotation.y = atan2(delta.x, delta.z)
+			bot.rotation.y = atan2(-delta.x, -delta.z)
 		bot.position = bot.position.move_toward(goal, dt * 10) if working else bot.position.lerp(goal, 1 - exp(-8 * dt))
 		if working and _work <= 0:
 			var pile := truck.world.bundles.closest(bot.position, 6 if Game.rank("f_scavenge") else 3)

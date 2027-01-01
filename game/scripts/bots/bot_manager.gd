@@ -173,6 +173,7 @@ class Bot extends Node3D:
 	var _model: Node3D
 	var _parts := {}
 	var _swing := 1.0
+	var picker: PickerRig
 	var _vel := 0.0
 	var _pop := 1.0
 	var _ram_z := 0.0
@@ -206,6 +207,10 @@ class Bot extends Node3D:
 		for n in _model.find_children("*", "MeshInstance3D", true, false):
 			_parts[String(n.name)] = n
 		Fittings.mount("fit_%s_%d" % [kind, tier], _parts, Game.skills, mat)
+		if kind == "picker":
+			if not picker:
+				picker = PickerRig.new()
+			picker.mount(_model, _parts, tier)
 		_measure()
 		_meshes.assign(_model.find_children("*", "MeshInstance3D", true, false))
 		_show_ghost()
@@ -319,13 +324,15 @@ class Bot extends Node3D:
 		return e
 
 	func collect_point() -> Vector3:
-		return position + Vector3(0, .5, 0)
+		return to_global(picker.grip()) if picker else position + Vector3(0, .5, 0)
 
 	func collect(m: int, u: float) -> bool:
 		if amount >= Game.stat.bot_bin:
 			return false
 		load_[m] += u
 		amount += u
+		if picker:
+			picker.pickup(m)
 		return true
 
 	func _main_material() -> int:
@@ -374,17 +381,14 @@ class Bot extends Node3D:
 
 	## Pickers hand their scrap over piece by piece.
 	func _unload(dt: float) -> void:
-		_hit_t -= dt * Game.stat.bot_speed * eff()
+		_hit_t -= dt * Game.stat.bot_speed * eff() * picker.boost()
 		var into := truck()
 		var to := (into.position if into else world.dropoff.position) - position
 		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
 		_ground(dt)
-		_swing = minf(1, _swing + dt * 3)
-		_claws()
 		if _hit_t > 0:
 			return
 		_hit_t = .55
-		_swing = 0
 		var g := minf(amount, maxf(1.0, Game.stat.bot_bin * .25))
 		var m := _main_material()
 		var parts := PackedFloat32Array([0, 0, 0, 0, 0])
@@ -396,7 +400,7 @@ class Bot extends Node3D:
 		else:
 			world.press_add_all(parts)
 		amount -= g
-		world.toss(position + Vector3(0, 1.0, 0), into.mouth(position) if into else world.dropoff.mouth(), m, into == null)
+		world.toss(to_global(picker.mouth()), into.mouth(position) if into else world.dropoff.mouth(), m, into == null)
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
 		if amount < .05:
@@ -439,7 +443,9 @@ class Bot extends Node3D:
 			_ground(dt)
 			return
 		match kind:
-			"picker": _picker(dt)
+			"picker":
+				_picker(dt)
+				picker.tick(self, dt, clampf(amount / Game.stat.bot_bin, 0, 1))
 			"breaker": _breaker(dt)
 			"hauler": _hauler(dt)
 			"sower": _sower(dt)
@@ -497,7 +503,7 @@ class Bot extends Node3D:
 		basis = basis.slerp(Basis(f.cross(up), up, -f).orthonormalized(), 1.0 - exp(-9.0 * dt)).orthonormalized()
 
 	func _picker(dt: float) -> void:
-		var sp: float = 1.45 * Game.stat.bot_speed * eff() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
+		var sp: float = 1.45 * Game.stat.bot_speed * eff() * picker.boost() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
 		if (state == "home" or full) and _far_from_home():      # it walks along with its full bin
 			state = "home"
@@ -525,10 +531,7 @@ class Bot extends Node3D:
 				_hit_t -= dt
 				if _hit_t <= 0:
 					_hit_t = .22
-					_swing = 0
 					world.bundles.give(stash, self, Game.stat.bot_bin - amount - world.scrap.coming(self))
-			_swing = minf(1, _swing + dt * 3)
-			_claws()
 			return
 		stash = null
 		if item < 0 or world.scrap.state[item] != 2 or world.scrap.claimed[item]:
@@ -560,17 +563,6 @@ class Bot extends Node3D:
 				if amount < Game.stat.bot_bin:
 					world.scrap.pull_to(i, self)
 			item = -1
-			_swing = 0
-		_swing = minf(1, _swing + dt * 3)
-		_claws()
-
-	func _claws() -> void:
-		if _parts.has("Arm"):
-			_parts.Arm.rotation.x = sin(_swing * PI) * .5
-		for q in [["ClawL", 1.0], ["ClawR", -1.0]]:   # the claws reach down in turn, then rest
-			if _parts.has(q[0]):
-				var w := sin(clampf(_swing * 1.6 - (.6 if q[1] < 0 else 0.0), 0, 1) * PI)
-				_parts[q[0]].rotation = Vector3(-w * .55 + sin(_t * 1.3 + q[1]) * .04, q[1] * w * .25, 0)
 
 	func _breaker(dt: float) -> void:
 		_think -= dt
