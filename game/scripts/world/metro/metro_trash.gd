@@ -321,9 +321,10 @@ func _sank(c: CityStream.Chunk, q: int) -> void:
 			var y := _floor[j] + _lift0[j] * CityStream.share_at(share, 0, at)
 			if y < pos[j].y:
 				pos[j].y = y
+				(bodies as MetroBodies).sync_static(j)
 				if _loose.has(j):
 					_push(j)
-		elif alive[j] and _lift0[j] < 0 and not moving[j] and pos[j].y > floor_height(pos[j].x, pos[j].z) + .25:
+		elif alive[j] and _lift0[j] < 0 and not moving[j] and pos[j].y > support(pos[j]) + .25:
 			bodies.wake(j)
 	bodies.pile_changed(b.key)
 
@@ -336,8 +337,21 @@ func floor_height(x: float, z: float) -> float:
 
 ## No pile reaches up to the road of a bridge.
 func floor_below(x: float, z: float, y: float) -> float:
-	var up := stream.deck(x, z, y + 1.5)
-	return up if up > -900 else stream.ground(x, z) + stream.pile(x, z)
+	return support(Vector3(x, y, z), 1.5)
+
+
+func base_at(at: Vector3) -> float:
+	var deck := stream.deck(at.x, at.z, at.y + .2)
+	return deck if deck > -900 else stream.ground(at.x, at.z)
+
+
+func support(at: Vector3, step := .2) -> float:
+	var up := stream.deck(at.x, at.z, at.y + step)
+	return up if up > -900 else stream.ground(at.x, at.z) + stream.pile(at.x, at.z)
+
+
+func wet(at: Vector3, step := .2) -> bool:
+	return stream.ground(at.x, at.z) < world.water_level - .05 and stream.deck(at.x, at.z, at.y + step) < -900
 
 
 func heap_height(x: float, z: float) -> float:
@@ -373,10 +387,10 @@ func apply_quality(_q: int) -> void:
 
 
 # ---- queries -----------------------------------------------------------------------------------------
-func near_into(out: PackedInt32Array, p: Vector3, r: float, _buried := false) -> int:
+func near_into(out: PackedInt32Array, p: Vector3, r: float, _buried := false, margin := 1.5) -> int:
 	var found := 0
 	var room := out.size()
-	var reach := r + 1.5
+	var reach := r + margin
 	for a in range(floori((p.x - reach) / CELL) + 4096, floori((p.x + reach) / CELL) + 4097):
 		for b in range(floori((p.z - reach) / CELL) + 4096, floori((p.z + reach) / CELL) + 4097):
 			var l = _grid.get(a * 8192 + b)
@@ -385,7 +399,7 @@ func near_into(out: PackedInt32Array, p: Vector3, r: float, _buried := false) ->
 			for i: int in l:
 				var d := pos[i] - p
 				d.y += hgt[i] * .4
-				var rr := r + rad[i]
+				var rr := r + rad[i] * (1.65 if margin > 2 else 1.0)
 				if d.length_squared() < rr * rr and not held.has(i):
 					if found == room:
 						out.append(i)

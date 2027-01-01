@@ -16,7 +16,9 @@ var _pieces := PackedInt32Array()
 var _work := 0.0
 var _clock := 0.0
 var _shots: Array[Dictionary] = []
+var _travel := Travel.new()
 var _trailer: Node3D
+var _slide_from := Vector3.INF
 var _press := 0.0
 var blocks := PackedInt32Array([0, 0, 0, 0, 0])
 
@@ -64,14 +66,70 @@ func cycle() -> void:
 		active = list[(list.find(active) + 1) % list.size()]
 
 
+func reset_hitch() -> void:
+	_slide_from = Vector3.INF
+	if _trailer:
+		_trailer.rotation.y = truck.yaw
+		_trailer.global_transform = _hitch_pose(0, Vector3.ZERO)
+
+
+func towing() -> bool:
+	return _trailer != null and _trailer.visible
+
+
+func trailer_blocked(motion: Vector3, dt: float, straight: bool) -> bool:
+	_slide_from = Vector3.INF
+	if not towing():
+		return false
+	var next := _hitch_pose(dt, motion)
+	if _clear_trailer(next):
+		return false
+	# At a tight corner the hitch can pull free before the axle can turn.
+	# Keep the current articulation for this step and sweep the translation.
+	if straight and _clear_trailer(_trailer.global_transform.translated(motion)):
+		_slide_from = truck.position
+		return false
+	return true
+
+
+func _clear_trailer(next: Transform3D) -> bool:
+	for side in [-1, 1]:
+		for back in [.3, 1.45, 2.5]:
+			var corner := Vector3(side * .85, .9, back)
+			if not _travel.clear_path(truck.world, _trailer.to_global(corner), next * corner, .32, truck.get_rid()):
+				return false
+	return true
+
+
+func _hitch_pose(dt: float, motion: Vector3) -> Transform3D:
+	var yaw := lerp_angle(_trailer.rotation.y, truck.yaw, 1 - exp(-6 * dt))
+	yaw = truck.yaw + clampf(angle_difference(truck.yaw, yaw), -.75, .75)
+	var turn := Basis(Vector3.UP, yaw)
+	var hitch := truck.position + motion + Basis(Vector3.UP, truck.yaw).z * Truck.HALF.y
+	var at := hitch + turn.z * (TRAILER_OFFSET - Truck.HALF.y)
+	var axle := at + turn.z * 1.55
+	var tf := truck.world.trash
+	var left := tf.support(axle - turn.x * .98, Truck.STEP)
+	var right := tf.support(axle + turn.x * .98, Truck.STEP)
+	var rise := (left + right) * .5 - hitch.y
+	var angles := Vector3(-clampf(atan2(rise, 2), -.45, .45), yaw, clampf(atan2(right - left, 1.96), -.4, .4))
+	return Transform3D(Basis.from_euler(angles), at + Vector3.UP * clampf(rise * .225, -.3, .3))
+
+
 func tick(dt: float, driver: Player) -> void:
 	_clock += dt
 	cooling -= dt
 	power = minf(100, power + dt * 6)
 	vortex = maxf(0, vortex - dt)
 	if _trailer and _trailer.visible:
-		_trailer.position = truck.to_global(Vector3(0, 0, TRAILER_OFFSET))
-		_trailer.rotation.y = lerp_angle(_trailer.rotation.y, truck.yaw, 1 - exp(-6 * dt))
+		if _trailer.global_position.distance_to(truck.position) > TRAILER_OFFSET + 2:
+			reset_hitch()
+		var next := _hitch_pose(dt, Vector3.ZERO)
+		if _slide_from.is_finite():
+			next = _trailer.global_transform.translated(truck.position - _slide_from)
+			_slide_from = Vector3.INF
+		if not next.is_equal_approx(_trailer.global_transform) and _clear_trailer(next):
+			_trailer.global_transform = next
 	if driver and not driver.locked() and truck._tip < 0:
 		if driver.seat.just("scan"):
 			cycle()
@@ -140,11 +198,17 @@ func crew(dt: float) -> void:
 			var a := _clock * .42 + TAU * i / bots.size()
 			var reach := 15 if Game.rank("f_hive") else (9 if Game.rank("f_scavenge") else 5)
 			goal = truck.position + Vector3(sin(a), 0, cos(a)) * reach
-			goal.y = truck.world.trash.floor_height(goal.x, goal.z) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .0)
+			goal.y = truck.world.trash.support(goal, Truck.STEP) + (3.0 + sin(_clock * 3 + i) * .3 if fly else .0)
 		var delta := goal - bot.position
 		if delta.length() > .05:
 			bot.rotation.y = atan2(-delta.x, -delta.z)
-		bot.position = bot.position.move_toward(goal, dt * 10) if working else bot.position.lerp(goal, 1 - exp(-8 * dt))
+		var tf := truck.world.trash
+		var motion := delta.limit_length(10 * dt)
+		if fly or not working or bot.position.y > tf.support(bot.position) + .45:
+			bot.position = _travel.fly(tf, bot.position, motion, .24, .12 if not fly or not working else 2.4, 10, dt, truck.get_rid())
+		else:
+			bot.position = _travel.move(tf, bot.position, Vector3(motion.x, 0, motion.z), .25, Travel.STEP, .6, true, truck.get_rid())
+			bot.position.y = move_toward(bot.position.y, _travel.floor_y, 4 * dt)
 		if working and _work <= 0:
 			var pile := truck.world.bundles.closest(bot.position, 6 if Game.rank("f_scavenge") else 3)
 			if pile:
@@ -183,6 +247,24 @@ func queue_blast(at: Vector3, radius: float, tier: int, limit: int, delay: float
 	_shots.append({"at": at, "radius": radius, "tier": tier, "limit": limit, "delay": delay, "implode": implode})
 
 
+## Follow the same arc as ScrapSim, stopping a projectile at the first wall.
+func _impact(origin: Vector3, target: Vector3) -> Vector3:
+	var from := origin
+	var query := PhysicsRayQueryParameters3D.create(from, target, 1 | TrashBodies.BIG, [truck.get_rid()])
+	for i in range(1, 25):
+		var k := i / 24.0
+		var at := origin.lerp(target, k) + Vector3.UP * sin(k * PI) * (.35 + origin.distance_to(target) * .22)
+		query.from = from
+		query.to = at
+		var hit := truck.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit:
+			return hit.position
+		if at.y <= truck.world.trash.support(at):
+			return at
+		from = at
+	return target
+
+
 func fire(driver: Player) -> void:
 	if active == "" or cooling > 0:
 		return
@@ -219,7 +301,9 @@ func fire(driver: Player) -> void:
 			for i in 6:
 				queue_blast(at + forward * (6 + i * 5), 5, 4, 12, i * .09)
 		_:
-			truck.world.scrap.toss(at + Vector3.UP * 3 + forward * 4, target, 0, false, 32, .85 if active == "f_artillery" else .4)
+			var muzzle := at + Vector3.UP * 3 + forward * 4
+			target = _impact(muzzle, target)
+			truck.world.scrap.toss(muzzle, target, 0, false, 32, .85 if active == "f_artillery" else .4)
 			match active:
 				"f_gun": queue_blast(target, 3, 3, 8, .4)
 				"f_siege": queue_blast(target, 20, 6, 180, .4)

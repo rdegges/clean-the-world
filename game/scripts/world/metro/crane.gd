@@ -54,6 +54,7 @@ var _id := PackedInt32Array()        ## of each piece: place in _keys * 1024 + s
 var _cells := {}                     ## Vector2i -> the pieces there
 var _at_foot := PackedInt32Array()
 var _look := 0.0
+var _clearance := Travel.new()
 var _goal := PackedInt32Array()
 var _from := Vector2.ZERO            ## yaw and distance of the arm when a part began
 var _to := Vector2.ZERO
@@ -198,6 +199,10 @@ func choose() -> PackedInt32Array:
 				for e in _there(from + Vector2i(x, z), open):
 					var d := Vector2(e[1].x, e[1].z).distance_to(want)
 					if d < least:
+						var low: Vector3 = e[1] + Vector3.UP * 1.6
+						var high := Vector3(low.x, position.y + CraneRig.HIGH - CraneRig.REST, low.z)
+						if low.y >= high.y or not _clearance.clear_path(world, high, low, .7):
+							continue
 						least = d
 						best = e[1]
 	if not best.is_finite():

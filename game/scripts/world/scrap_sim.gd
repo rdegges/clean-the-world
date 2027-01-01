@@ -32,6 +32,7 @@ var _mm: Array[MultiMesh] = []
 var _drawn := PackedInt32Array() # fixed PER slots per material
 var _used := PackedInt32Array()
 var live := 0
+var _walls := PhysicsRayQueryParameters3D.new()
 var _drops: Dictionary[int, Recovery] = {}   # loose piece ID to shutdown load
 
 
@@ -48,6 +49,7 @@ class Recovery:
 
 
 func _ready() -> void:
+	_walls.collision_mask = 1
 	p.resize(MAX); v.resize(MAX); target.resize(MAX)
 	mat.resize(MAX); units.resize(MAX); state.resize(MAX); spin.resize(MAX); slot.resize(MAX); claimed.resize(MAX); rest.resize(MAX)
 	for buffer in [_cannon, _motion_ids, _moving, _free, _arc_from, _arc_to, _arc_time, _arc_duration, _chew]:
@@ -221,6 +223,11 @@ func _physics_process(dt: float) -> void:
 		var s := state[i]
 		if s == 2:
 			rest[i] += dt
+			# Stagger support checks, including after a collapse while asleep.
+			if (i + Engine.get_physics_frames()) % 12 == 0 and p[i].y > tf.support(p[i]) + .12:
+				state[i] = 1
+				v[i] = Vector3.ZERO
+				s = 1
 		if s == 0 or s == 2:
 			continue
 		if s == 4:
@@ -228,7 +235,8 @@ func _physics_process(dt: float) -> void:
 			continue
 		if s == 3:
 			var who = target[i]
-			if who == null or not is_instance_valid(who):
+			# The winch shuts off the magnet even for scrap already in flight.
+			if who == null or not is_instance_valid(who) or (who is Player and who.dead):
 				state[i] = 1
 				claimed[i] = 0
 				continue
@@ -236,6 +244,14 @@ func _physics_process(dt: float) -> void:
 			var dist := p[i].distance_to(goal)
 			var d := goal + Vector3(0, minf(dist * .45, 1.3) if dist > .8 else 0.0, 0) - p[i]   # come in from above
 			v[i] = v[i].lerp(d / maxf(dist, .01) * (7.0 + 5.0 / maxf(dist, .3)), 1.0 - exp(-9.0 * dt))
+			_walls.from = p[i]
+			_walls.to = goal if dist < .45 else p[i] + v[i] * dt
+			var obstacle := get_world_3d().direct_space_state.intersect_ray(_walls)
+			if obstacle and obstacle.collider != who:
+				state[i] = 1
+				claimed[i] = 0
+				v[i] = Vector3.ZERO
+				continue
 			p[i] += v[i] * dt
 			spin[i] += dt * 9
 			if dist < .45:
@@ -249,15 +265,27 @@ func _physics_process(dt: float) -> void:
 			continue
 		v[i].y -= 14.0 * dt
 		var np := p[i] + v[i] * dt
-		var g := tf.floor_height(np.x, np.z) + .07
+		if v[i].length_squared() > 4:
+			_walls.from = p[i]
+			_walls.to = np
+			var hit := get_world_3d().direct_space_state.intersect_ray(_walls)
+			if hit:
+				np = hit.position + hit.normal * .025
+				v[i] = v[i].bounce(hit.normal) * .35
+		var g := tf.support(np) + .07
 		spin[i] += dt * v[i].length() * 1.6
 		if np.y < g:
 			np.y = g
 			if absf(v[i].y) < 1.0:
-				state[i] = 2
-				rest[i] = 0
+				var grade := Vector3(g - .07 - tf.support(np + Vector3.RIGHT * .25), 0, g - .07 - tf.support(np + Vector3.BACK * .25)) * 4
+				if grade.length() > .55 and rest[i] < 2:
+					v[i] += grade.limit_length(1.5)
+					rest[i] += dt
+				else:
+					state[i] = 2
+					rest[i] = 0
 			v[i] = Vector3(v[i].x * .5, -v[i].y * .32, v[i].z * .5)
-		if world.is_water(np.x, np.z):
+		if tf.wet(np):
 			np.x = p[i].x
 			np.z = p[i].z
 			v[i].x *= -.4
@@ -305,6 +333,6 @@ func closest(at: Vector3, max_d: float) -> int:
 func settle_all() -> void:
 	for i in MAX:
 		if state[i] == 2:
-			var g := world.trash.floor_height(p[i].x, p[i].z) + .07
+			var g := world.trash.support(p[i]) + .07
 			if p[i].y > g + .05:
 				state[i] = 1

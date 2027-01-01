@@ -95,7 +95,7 @@ func _model(kind: int) -> Node3D:
 func _make(at: Vector3) -> Bundle:
 	# Bots and scrap in flight reference the pickup, so recycle only its graphics.
 	var b := Bundle.new()
-	b.position = Vector3(at.x, world.trash.floor_height(at.x, at.z), at.z)
+	b.position = Vector3(at.x, world.trash.support(at), at.z)
 	b.rotation.y = randf() * TAU
 	b.kind = randi() % 3
 	var pool: Array = _spares[b.kind]
@@ -208,7 +208,7 @@ func _process(dt: float) -> void:
 		_t = .25
 		_gather()
 	for b in all:
-		var y := world.trash.floor_height(b.position.x, b.position.z)
+		var y := world.trash.support(b.position)
 		if b.position.y > y + .02:      # the pile below it went away
 			b.drop += 14.0 * dt
 			b.position.y = maxf(y, b.position.y - b.drop * dt)
@@ -252,7 +252,7 @@ func _process(dt: float) -> void:
 func store(carried := []) -> void:
 	var out := []
 	for b in all:
-		out.append([snappedf(b.position.x, .01), snappedf(b.position.z, .01)] + Array(b.units))
+		out.append([snappedf(b.position.x, .01), snappedf(b.position.z, .01)] + Array(b.units) + [snappedf(b.position.y, .01)])
 	var s := world.scrap
 	for i in s.MAX:
 		if s.state[i] == 0 or s.state[i] == 4:
@@ -262,20 +262,31 @@ func store(carried := []) -> void:
 		for m in 5:
 			if c[1][m] > 0:
 				_saved_at(out, c[0])[2 + m] += c[1][m]
-	Game.city_state(world.key).bundles = out
+	# Keep material rows compatible with old saves and cargo totals.
+	var city := Game.city_state(world.key)
+	var heights := []
+	for row in out:
+		heights.append(row.pop_back())
+	city.bundle_heights = heights
+	city.bundles = out
 
 
 ## The saved bundle for scrap at this place, a new one if there is none near.
 func _saved_at(out: Array, at: Vector3) -> Array:
 	for o in out:
-		if Vector2(o[0] - at.x, o[1] - at.z).length() < JOIN:
+		if absf(o[7] - at.y) < JOIN and Vector2(o[0] - at.x, o[1] - at.z).length() < JOIN:
 			return o
-	out.append([snappedf(at.x, .01), snappedf(at.z, .01), 0.0, 0.0, 0.0, 0.0, 0.0])
+	out.append([snappedf(at.x, .01), snappedf(at.z, .01), 0.0, 0.0, 0.0, 0.0, 0.0, snappedf(at.y, .01)])
 	return out[-1]
 
 
 func restore() -> void:
-	for o in Game.city_state(world.key).get("bundles", []):
-		var b := _make(world.beside_yard(Vector3(o[0], 0, o[1])))
+	var city := Game.city_state(world.key)
+	var rows: Array = city.get("bundles", [])
+	var heights: Array = city.get("bundle_heights", [])
+	for i in rows.size():
+		var o: Array = rows[i]
+		var y: float = heights[i] if heights.size() == rows.size() else world.trash.floor_height(o[0], o[1])
+		var b := _make(world.beside_yard(Vector3(o[0], y, o[1])))
 		for m in 5:
 			b.collect(m, float(o[2 + m]))

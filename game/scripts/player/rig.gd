@@ -296,6 +296,29 @@ func _rot(n: String, v: Vector3, k: float) -> void:
 	parts[n].rotation = player.idle.over(n, c)
 
 
+func land(speed: float) -> void:
+	_compression = maxf(_compression, clampf(speed * .016, .04, .16))
+
+
+var _plants := {}
+
+
+## Keep a planted foot near the same contact until the next swing. Limit the
+## correction so a changing support cannot stretch a leg across a gap.
+func _plant(side: String, stance: bool) -> void:
+	var foot: Node3D = parts["Foot" + side]
+	foot.position = rest["Foot" + side]
+	if not stance:
+		_plants.erase(side)
+		return
+	var at := foot.global_position
+	var ground := player.world.trash.support(Vector3(at.x, player.ground_y, at.z), .35)
+	var anchor: Vector3 = _plants.get(side, at)
+	anchor.y = at.y + clampf(ground - position.y, -.14, .18) * size
+	_plants[side] = anchor
+	foot.global_position = at + (anchor - at).limit_length(.17 * size)
+
+
 func _process(dt: float) -> void:
 	var p := player
 	_evolve(dt)
@@ -303,9 +326,12 @@ func _process(dt: float) -> void:
 	_model.scale = Vector3.ONE * (size / Data.BODY_SIZE[tiers.body]) * lerpf(1.0, pop("body"), .5)
 	for q in [["UpperArmL", "arms"], ["UpperArmR", "arms"], ["Hopper", "hopper"]]:
 		parts[q[0]].scale = _scales[q[0]] * pop(q[1])
-	position = p.shown_pos()
+	var shown := p.shown_pos()
+	if not p._air and not p.locked() and absf(position.y - shown.y) < .8:
+		shown.y = lerpf(position.y, shown.y, 1.0 - exp(-24 * dt))
+	position = shown
 	var hv := Vector2(p.velocity.x, p.velocity.z)
-	var spd := hv.length()
+	var spd := p.speed_now
 	var busy: bool = _punch < 1 or _slam < 1 or p.slam_charge >= 0 or p.dive.state != Dive.NONE or p.pulling or p.carry.facing() or player.seat.pressed("punch") and not p.locked()
 	var un := p.unloader
 	var greet := p.greeting
@@ -353,8 +379,6 @@ func _process(dt: float) -> void:
 	# Suspension catches a landing, then unloads under the weight of the hopper.
 	var accel := ((p.velocity - _was) / maxf(dt, .004)).rotated(Vector3.UP, -body_yaw)
 	_compression *= exp(-11.0 * dt)
-	if not p._air and _was.y < -2.0:
-		_compression = maxf(_compression, clampf(-_was.y * .016, .04, .16))
 	_bank = lerpf(_bank, clampf(accel.x * .005, -.12, .12), ks)
 	_surge = lerpf(_surge, clampf(-accel.z * .006, -.14, .14), ks)
 	var weight := (1.0 - air) * (1.0 - _slump)
@@ -379,6 +403,9 @@ func _process(dt: float) -> void:
 		_rot("Thigh" + free, Vector3(.75 + p.winch.rattle(3.0) * .22, 0, .25 if free == "R" else -.25), lie)
 		_rot("Shin" + free, Vector3(-1.05 + p.winch.rattle(4.0) * .25, 0, 0), lie)
 	parts.Hips.position = rest.Hips + Vector3(sin(phase) * .035 * gait, -s * s * .065 * gait * weight - sink - .02 - _slump * .26 - maxf(0, p.slam_charge) * .1, 0) * leg
+	for side_name in ["L", "R"]:
+		var planted := cos(phase) * (1 if side_name == "L" else -1) < 0
+		_plant(side_name, planted and gait > .05 and not p._air and not p.locked() and _knee < .01 and lie == 0)
 	# Torso: leans into motion, sways with weight, twists into punches
 	_lean = lerpf(_lean, fwd * .022 * (1.5 if p.sprinting else 1.0), ks)
 	# Action offsets are poses, not increments per rendered frame.

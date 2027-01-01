@@ -7,7 +7,7 @@ extends CharacterBody3D
 ## What it did and carries is in Game.city_state(city).truck. Its origin is on the ground below the middle of the frame, front = -Z.
 
 const PRICE := 40.0
-const BAY := Vector3(-8.6, 0, -8.4)          ## its middle, in the space of the yard. The truck backs up to the Drop-off machine
+const BAY := Vector3(-10.8, 0, -9.3)         ## Leave room for the trailer between the post and the Drop-off.
 const BAY_YAW := PI / 2
 const BAY_R := 7.0                           ## parked this close to the bay, it tips
 const BED := [280, 420, 600, 850, 1200, 1700, 2300, 3100, 4200]
@@ -63,6 +63,8 @@ var _hit_t := 0.0
 var _told := 0.0
 var _shake := 0.0
 var _shape := BoxShape3D.new()
+var _wheel_y := {}
+var _suspension := {}
 var _ids := PackedInt32Array()
 var _scraps := PackedInt32Array()
 var _lamp := SpotLight3D.new()
@@ -93,6 +95,8 @@ func _ready() -> void:
 	add_child(_shown)
 	for n in _shown.find_children("*", "Node3D", true, false):
 		_p[String(n.name)] = n
+	for wheel in WHEELS:
+		_wheel_y[wheel] = _p[wheel].position.y
 	for n in ["Gate", "Sides", "Load"]:
 		_p[n].reparent(_p.Bed)
 	_lamp.position = Vector3(0, 1.4, -4.0)
@@ -138,6 +142,10 @@ func _restore() -> void:
 			tools.blocks = PackedInt32Array(st.blocks)
 		at = Vector3(st.x, st.y, st.z)
 		yaw = st.yaw
+		# Older saves parked at the original bay leave the trailer in the machine.
+		var old_bay: Vector3 = world.yard * Vector3(-8.6, 0, -8.4)
+		if Game.rank("f_trailer") and Vector2(at.x - old_bay.x, at.z - old_bay.z).length() < .5 and absf(angle_difference(yaw, world.yard.basis.get_euler().y + BAY_YAW)) < .1:
+			at = bay()
 		for m in 5:
 			load_[m] = maxf(0, st.load[m])
 			amount += load_[m]
@@ -155,9 +163,11 @@ func store() -> void:
 
 func put(at: Vector3, turn: float) -> void:
 	yaw = turn
+	steer = 0
 	speed = 0
 	position = Vector3(at.x, at.y, at.z)
 	_stand(1.0)
+	tools.reset_hitch()
 	_was = _now
 
 
@@ -326,8 +336,12 @@ func beside(p: Player) -> Vector3:
 			Vector3(0, 0, HALF.y + .7 + r), Vector3(0, 0, -HALF.y - 1.6 - r)]:
 		var at := to_global(q)
 		at.y = world.trash.floor_below(at.x, at.z, position.y)
-		if at.y < world.water_level - .3 or absf(at.y - position.y) > 2.2:
+		if not Travel.wadeable(world.trash, at) or absf(at.y - position.y) > 2.2:
 			continue
+		var hit := world.trash.collide(at, r, .55, 1.9 * p.rig.size)
+		if absf(hit.x) + absf(hit.z) > .01:
+			continue
+		at.y = hit.y
 		_query.transform = Transform3D(Basis(), at + Vector3(0, 1.25, 0))
 		if get_world_3d().direct_space_state.intersect_shape(_query, 1).is_empty():
 			return at
@@ -435,7 +449,12 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		speed = move_toward(speed, 0, dt * 3.0)
 	var most := minf(.62, atan(GRIP * BASE_LENGTH / maxf(1, speed * speed)))
 	steer = lerpf(steer, -turn * most, 1.0 - exp(-7.0 * dt))
+	var previous := yaw
 	yaw = wrapf(yaw + speed / BASE_LENGTH * tan(steer) * dt, -PI, PI)
+	if absf(steer * speed) > .01:
+		var turn_pose := Transform3D(Basis(Vector3.UP, angle_difference(previous, yaw)) * basis, position)
+		if test_move(turn_pose, -turn_pose.basis.z * speed * dt, null, .001, true):
+			yaw = previous
 	var way := Vector3(-sin(yaw), 0, -cos(yaw))
 	_push(way, dt)
 	if absf(speed) < .01:
@@ -443,7 +462,18 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 		_stand(1.0 - exp(-12.0 * dt))
 		return
 	var from := position
-	if _edge(way * signf(speed)):
+	var blocked := tools.trailer_blocked(way * speed * dt, dt, yaw == previous)
+	if blocked and yaw != previous:
+		# Unwind the steering before trying to pull the trailer straight out.
+		yaw = previous
+		way = Vector3(-sin(yaw), 0, -cos(yaw))
+		blocked = tools.trailer_blocked(way * speed * dt, dt, true)
+	# Sliding sideways along a wall invalidates the trailer sweep and can
+	# wedge the cab between obstacles. Stop the whole rig before contact.
+	if tools.towing() and test_move(global_transform, way * speed * dt):
+		blocked = true
+	if blocked or _edge(way * signf(speed)):
+		yaw = previous
 		_bump()
 	velocity = way * speed
 	move_and_slide()
@@ -455,8 +485,9 @@ func _roll(gas: float, turn: float, dt: float) -> void:
 	var b := world.def.bounds
 	if position.y < world.water_level - .3 or not b.has_point(Vector2(position.x, position.z)) \
 			or riders.any(func(p: Player): return world.too_far(p, from, position)):
-		position.x = from.x
-		position.z = from.z
+		position = from
+		yaw = previous
+		velocity = Vector3.ZERO
 		speed = 0
 	_spin -= speed * dt / WHEEL_R
 	_stand(1.0 - exp(-14.0 * dt))
@@ -468,7 +499,13 @@ func _edge(way: Vector3) -> bool:
 	for x in [-.9, 0.0, .9]:
 		var a: Vector3 = position + way * (HALF.y - 1.2) + side * x
 		var b: Vector3 = position + way * (HALF.y + .2) + side * x
-		if world.trash.floor_below(b.x, b.z, position.y) - maxf(world.trash.floor_below(a.x, a.z, position.y), position.y) > STEP:
+		var floor_a := world.trash.floor_below(a.x, a.z, position.y)
+		var floor_b := world.trash.floor_below(b.x, b.z, position.y)
+		# Check before the wheels go under. Once submerged, the rollback in
+		# _roll would reject even a move back onto the bank.
+		if floor_b < world.water_level - .3 and floor_b < floor_a:
+			return true
+		if floor_b - maxf(floor_a, position.y) > STEP:
 			return true
 	return false
 
@@ -542,6 +579,9 @@ func _stand(k: float) -> void:
 	var up := s.cross(f).normalized()
 	var want := Basis(up.cross(-f).normalized(), up, -f.normalized())
 	basis = basis.orthonormalized().slerp(want.orthonormalized(), k)
+	for w in WHEELS:
+		var travel := clampf(h[w] - (global_transform * WHEELS[w]).y, -.18, .18)
+		_suspension[w] = lerpf(_suspension.get(w, 0.0), travel, k)
 	_now = global_transform
 
 
@@ -635,6 +675,7 @@ func _process(dt: float) -> void:
 		t.origin.y -= .05
 	_shown.global_transform = t
 	for w: String in WHEELS:
+		_p[w].position.y = _wheel_y[w] + _suspension.get(w, 0.0)
 		_p[w].basis = Basis(Vector3.UP, steer if w.begins_with("WheelF") else 0.0) * Basis(Vector3.RIGHT, _spin)
 	var up := lift()
 	_p.Bed.rotation.x = up * .84

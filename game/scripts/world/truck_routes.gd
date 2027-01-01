@@ -6,6 +6,7 @@ var truck: Truck
 var world: MetroWorld
 var selected := ""
 var hint := ""
+var _travel := Travel.new()
 var _nav: TruckPilot
 var _home := false
 var _pieces := PackedInt32Array()
@@ -218,12 +219,21 @@ func collect_stop(job: Dictionary, site: Crane, dt: float) -> void:
 	var reach := sin(PI * job.wait / 6)
 	for i in 3:
 		var bot: Node3D = job.crew[i]
+		if not bot.visible or bot.position.distance_to(model.position) > 40:
+			bot.position = model.position
 		bot.show()
 		var offset := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 3) * 6
-		bot.position = model.position.lerp(at + offset, reach)
 		var toward: Vector3 = (at + offset - model.position) * (1 if job.wait < 3 else -1)
 		bot.rotation.y = atan2(-toward.x, -toward.z)
-		bot.position.y = world.trash.floor_height(bot.position.x, bot.position.z)
+		var goal := model.position.lerp(at + offset, reach)
+		if world.nearest(goal).position.distance_to(goal) > 80:
+			bot.position = goal
+			bot.position.y = world.trash.support(goal)
+		else:
+			var motion := goal - bot.position
+			motion.y = 0
+			bot.position = _travel.move(world.trash, bot.position, motion.limit_length(10 * dt), .25, Travel.STEP, .6, true)
+			bot.position.y = move_toward(bot.position.y, _travel.floor_y, dt * 4)
 	if job.wait >= 2 and job.wait - dt < 2:
 		truck.tools.break_near(at, 8, 2, 6)
 	if job.wait >= 3 and job.wait - dt < 3:

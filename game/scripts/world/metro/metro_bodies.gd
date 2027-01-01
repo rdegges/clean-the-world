@@ -136,6 +136,9 @@ func _build_piles() -> void:
 			continue
 		WorkerThreadPool.wait_for_task_completion(p.task)
 		p.task = -1
+		if p.stale:
+			_measure(key)
+			return
 		_free_pile(p)
 		p.shape = PhysicsServer3D.heightmap_shape_create()
 		PhysicsServer3D.shape_set_data(p.shape, {"width": PILE, "depth": PILE, "heights": p.data[0], "min_height": p.data[1], "max_height": p.data[2]})
@@ -172,12 +175,19 @@ func wake(i: int, v := Vector3.ZERO) -> void:
 	super(i, v)
 
 
+func sync_static(i: int) -> void:
+	if _body[i].is_valid() and not tf.moving[i] and not tf.held.has(i):
+		PhysicsServer3D.body_set_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM, _at(i))
+
+
 func free_body(i: int) -> void:
+	_waiting.erase(i)
 	_around_t.erase(i)
 	super(i)
 
 
 func _start(i: int, v: Vector3) -> void:
+	sync_static(i)
 	_surround(i)
 	super(i, v)
 
@@ -217,7 +227,7 @@ var _waiting := {}
 ## A piece on the surface of its pile needs no other hold.
 func _check_holds() -> void:
 	for i: int in _doubt.keys():
-		if tf.alive[i] and not tf.moving[i] and tf.pos[i].y < tf.floor_height(tf.pos[i].x, tf.pos[i].z) + .3:
+		if tf.alive[i] and not tf.moving[i] and tf.pos[i].y < tf.support(tf.pos[i]) + .3:
 			_doubt.erase(i)
 		else:
 			break

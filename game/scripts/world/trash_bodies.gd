@@ -216,6 +216,7 @@ func _start(i: int, v: Vector3) -> void:
 	tf.show_item(i)
 	tf.moving[i] = 1
 	PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
+	PhysicsServer3D.body_set_max_contacts_reported(b, 6)
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_MASS, MASS[tier - 1] * (4.0 if tf.slab[i] else 1.0))
 	PhysicsServer3D.body_set_param(b, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, GRAVITY)
 	var response: Vector4 = RESPONSE.get(Data.trash[tf.type[i]].sound, RESPONSE.metal)
@@ -242,10 +243,11 @@ func _start(i: int, v: Vector3) -> void:
 
 func _rest(i: int) -> void:
 	var thrown: bool = is_instance_valid(_item[i].by)
-	if thrown and tf.pos[i].y > tf.floor_height(tf.pos[i].x, tf.pos[i].z) + 4.0:      # on a roof, out of reach for good
+	if thrown and tf.pos[i].y > tf.support(tf.pos[i]) + 4.0:      # on a roof, out of reach for good
 		tf._break(i, tf.center(i), _item[i].by, false, tf.center(i))
 		return
 	_release(i)
+	PhysicsServer3D.body_set_max_contacts_reported(_body[i], 0)
 	PhysicsServer3D.body_set_enable_continuous_collision_detection(_body[i], false)
 	tf.moving[i] = 0
 	PhysicsServer3D.body_set_mode(_body[i], PhysicsServer3D.BODY_MODE_STATIC)
@@ -286,7 +288,7 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 	var x: Transform3D = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_TRANSFORM)
 	var v: Vector3 = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
 	s.t += dt
-	if _sunk(i, x, s):
+	if _sunk(i, x, s) or x.origin.y < tf.base_at(x.origin) - 5 and not tf.wet(x.origin):
 		_wedged[i] = true
 		tf.place(i, _raised(i, x, s))
 		_rest(i)
@@ -302,10 +304,10 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 		tf.pos[i] = s.from
 		wake_above(i)
 		tf.pos[i] = here
-	if tf.world.is_water(p.x, p.z) and p.y < tf.world.water_level - .1:
+	if tf.wet(p) and p.y < tf.world.water_level - .1:
 		_drown(i, s)
 		return
-	if not tf.world.is_water(p.x, p.z):
+	if not tf.wet(p):
 		s.dry = p
 	var was: Vector3 = s.v
 	# What falls slides and settles, so only lost speed counts. What was thrown also hits when it glances off.
@@ -319,7 +321,13 @@ func _move(i: int, s: Dictionary, dt: float) -> void:
 			return
 	var spin: Vector3 = PhysicsServer3D.body_get_state(_body[i], PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
 	s.still = s.still + dt if v.length() < REST and spin.length() < .5 else 0.0
-	if s.still > .35 or s.t > 12.0:
+	if s.t > 12 and s.still <= .35:
+		# Don't freeze a piece in flight when a long collapse times out.
+		if p.y > tf.support(p) + .3:
+			s.t = 11.5
+			return
+		_rest(i)
+	elif s.still > .35:
 		_rest(i)
 
 
@@ -328,16 +336,26 @@ func _sunk(i: int, x: Transform3D, s: Dictionary) -> bool:
 	if x.origin.y > s.x.origin.y - .3 or tf.slab[i] or Data.trash[tf.type[i]].tier < 5:
 		return false
 	var h := tf.box_half(i)
-	return x.origin.y - tf.world.height_at(x.origin.x, x.origin.z) < minf(h.x, minf(h.y, h.z)) * .3
+	return x.origin.y - tf.base_at(x.origin) < minf(h.x, minf(h.y, h.z)) * .3
 
 
 ## Where a sunk wreck goes: back where it lay, or on the ground when it came down from a pile. Never back up there.
 func _raised(i: int, x: Transform3D, s: Dictionary) -> Transform3D:
 	var back: Transform3D = s.x
-	var up: float = s.from.y - tf.world.height_at(s.from.x, s.from.z)
+	var up: float = s.from.y - tf.base_at(s.from)
 	if up > .6:
-		back.origin = Vector3(x.origin.x, tf.world.height_at(x.origin.x, x.origin.z) + s.x.origin.y - s.from.y, x.origin.z)
+		back.origin = Vector3(x.origin.x, tf.base_at(x.origin) + s.x.origin.y - s.from.y, x.origin.z)
 	return back
+
+
+## A strong hit near another item is only a collision if Jolt reports contact.
+func _touches(i: int, j: int) -> bool:
+	var state := PhysicsServer3D.body_get_direct_state(_body[i])
+	if state:
+		for n in state.get_contact_count():
+			if state.get_contact_collider(n) == _body[j]:
+				return true
+	return false
 
 
 ## A hard landing damages the thing that fell and whatever it fell on. No player gets the credit: a heap that comes down
@@ -351,7 +369,7 @@ func _crash(i: int, lost: float, was := Vector3.ZERO) -> void:
 	else:
 		for slot in tf.near_into(_impact, tf.pos[i], tf.rad[i] * .6):
 			var j := _impact[slot]
-			if j != i and Data.trash[tf.type[j]].tier < tier:
+			if j != i and Data.trash[tf.type[j]].tier < tier and _touches(i, j):
 				tf.damage(j, tf.hp0[j] * lost * IMPACT, tf.center(i))
 	if tier >= 4:
 		for p in tf.world.players:
@@ -387,7 +405,7 @@ func _check_holds() -> void:
 			break      # the rest is younger
 		_work[n] = i
 		n += 1
-		if not tf.alive[i] or tf.pos[i].y - tf.world.height_at(tf.pos[i].x, tf.pos[i].z) < .3:
+		if not tf.alive[i] or tf.pos[i].y - tf.base_at(tf.pos[i]) < .3:
 			continue
 		q.shape_rid = _shape(i)
 		q.transform = _at(i).translated(Vector3(0, -.3, 0))
