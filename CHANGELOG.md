@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Space tower windows using mapped floor counts where available.
 
+## [0.64.1] - 2027-01-01
+
+### Fixed
+
+- Quitting while music, ambience or sound effects are playing now releases the audio streams before Godot shuts down.
+
 ## [0.64.0] - 2027-01-01
 
 ### Added
@@ -747,7 +753,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.65.0
+[0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0
+[0.64.1]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/rdegges/clean-the-world/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/rdegges/clean-the-world/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/rdegges/clean-the-world/compare/v0.61.0...v0.62.0

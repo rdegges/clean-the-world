@@ -229,7 +229,7 @@ func _title() -> void:
 	_btn(v, "Settings", func(): open("settings"))
 	_btn(v, "Controls", func(): open("controls"))
 	_btn(v, "Credits", func(): open("credits"))
-	_btn(v, "Quit", func(): get_tree().quit())
+	_btn(v, "Quit", func(): Game.quit_game())
 	var ver := UiKit.label("v%s   Open source, MIT licence\n%s" % [ProjectSettings.get_setting("application/config/version"), MAP_CREDIT], 20, UiKit.DIM, "Medium")
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)

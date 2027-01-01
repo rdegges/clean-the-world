@@ -105,7 +105,7 @@ func _ready() -> void:
 	for s in a.slice(i + 3):
 		var p := s.split(":", true, 1)
 		await _step(p[0], p[1] if p.size() > 1 else "")
-	get_tree().quit()
+	Game.quit_game()
 
 
 func _process(dt: float) -> void:
@@ -115,7 +115,7 @@ func _process(dt: float) -> void:
 		if _last_frame_us:
 			if _samples == _frames.size():
 				push_error("Benchmark sample buffer exhausted")
-				get_tree().quit(2)
+				Game.quit_game(2)
 				return
 			_frames[_samples] = (now - _last_frame_us) * .000001
 			var heap := OS.get_static_memory_usage()
@@ -968,7 +968,7 @@ func _step(k: String, v: String) -> void:
 				size.x, size.y, vp.scaling_3d_scale, Game.settings.quality, vp.use_taa, renderer, RenderingServer.get_video_adapter_name()])
 			if size != Vector2(1920, 1080) or vp.scaling_3d_scale != 1.0 or renderer != "forward_plus" or Game.settings.quality != 3 or not vp.use_taa:
 				push_error("Benchmark requires native 1920x1080 Ultra with Forward+ and TAA")
-				get_tree().quit(2)
+				Game.quit_game(2)
 				await get_tree().process_frame
 		"stats", "playstats", "stressstats":
 			var targets := PackedInt32Array()
@@ -1016,7 +1016,7 @@ func _step(k: String, v: String) -> void:
 			_last_frame_us = 0
 			if _samples == 0:
 				push_error("No benchmark samples")
-				get_tree().quit(2)
+				Game.quit_game(2)
 				return
 			_report_memory(v)
 			print("ACTIVITY %s broken=%d wakes=%d bursts=%d recycled=%d" % [v, Game.broken_total - broken_before,

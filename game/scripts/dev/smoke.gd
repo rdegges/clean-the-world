@@ -6312,7 +6312,11 @@ func _run() -> void:
 
 	DirAccess.remove_absolute(Game.save_path)
 	print("SMOKE %s" % ("PASSED" if _failed == 0 else "FAILED (%d)" % _failed))
-	get_tree().quit(1 if _failed else 0)
+	if _failed:
+		Game.quit_game(1)
+	else:
+		# Exercise the window close path while the game is paused.
+		get_window().close_requested.emit()
 
 
 ## What the city gathered while the game was closed is paid once, and told when play begins again.
