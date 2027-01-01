@@ -1566,3 +1566,8 @@ func _local_checks(w: MetroWorld) -> void:
 	await _reload_shift()
 	w = main.world
 	_check("solo return keeps the bloom and pays once", Game.cores == cores + 1 and Game.record().memories.count(0) == 1 and w.sites_by_zone[0].all(func(s): return s.share() == 1))
+	# A queued city can still draw its last frame after New Game resets the district list.
+	var old_site: LocalBloom = w.sites_by_zone[0][0]
+	main._drop_world()
+	Game.new_game()
+	_check("a departing site can still report progress during New Game", old_site.share() == 1.0)

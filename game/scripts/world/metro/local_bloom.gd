@@ -9,6 +9,7 @@ var original := 0.0
 var left := 0.0
 var patch_mass := {}  # patch key -> mass still present
 var choice := ""
+var _restored: Array  ## Owned by this shift, even during the last frame before the city is freed.
 var _stage := 0
 var _scene: Node3D
 
@@ -18,7 +19,9 @@ func setup_site(w: MetroWorld, z: int, index: int, data: Dictionary) -> void:
 	zone = z
 	title = NAMES[index]
 	key = "%s/%d" % [world.def.zones[z].id, index]
-	choice = Game.city_state(w.key).get("gardens", {}).get(key, "")
+	var shift := Game.city_state(w.key)
+	_restored = shift.restored
+	choice = shift.get("gardens", {}).get(key, "")
 	var center := Vector2(data.pos[0], data.pos[1])
 	var best := INF
 	for row in data.patches:
@@ -65,7 +68,7 @@ func remove_mass(patch: Vector3i, mass: float) -> void:
 
 
 func share() -> float:
-	if Game.city_state(world.key).restored[zone]:
+	if _restored[zone]:
 		return 1.0
 	return 1.0 - left / maxf(1, original)
 
