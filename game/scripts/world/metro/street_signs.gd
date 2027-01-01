@@ -21,6 +21,7 @@ const DAMAGE := [
 var posts := {}
 var board := BoxMesh.new()
 var pole := CylinderMesh.new()
+var film := BoxMesh.new()
 var delay := 0.0
 
 
@@ -35,9 +36,14 @@ func _ready() -> void:
 	steel.set_shader_parameter("pole", true)
 	pole.material = steel
 	pole.height = 3.35
-	pole.top_radius = .055
+	pole.top_radius = .033
 	pole.bottom_radius = .075
 	pole.radial_segments = 8
+	var scuffs := ShaderMaterial.new()
+	scuffs.shader = preload("res://shaders/street_letter_wear.gdshader")
+	scuffs.render_priority = 2  # after the Label3D ink and its outline
+	film.material = scuffs
+	film.size = Vector3(2.92, .42, .098)
 
 
 func update_near(stream: CityStream, dt: float) -> void:
@@ -93,6 +99,15 @@ func _weather(post: MeshInstance3D, at: Vector2, wear: float) -> void:
 		blade.set_instance_shader_parameter("rust_bias", damage[6])
 		blade.set_instance_shader_parameter("dent", damage[7] if i == 0 else -damage[7])
 		blade.set_instance_shader_parameter("wear", wear)
+		var scuffs := blade.get_node("Scuffs") as MeshInstance3D
+		# Each blade has its own exposure, even on the same post.
+		var exposure := clampf(.66 + damage[6] * 3.0 + (.12 if i == 0 else -.12), .25, 1.)
+		for face in blade.get_children():
+			if face is Label3D:
+				face.modulate = Color.WHITE.lerp(Color("c2b392"), exposure * wear)
+		scuffs.visible = wear > .001
+		scuffs.set_instance_shader_parameter("abrasion", exposure * wear)
+		scuffs.set_instance_shader_parameter("pattern_offset", at.posmod(53.) + Vector2(0, i * 7))
 
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3D:
@@ -106,6 +121,9 @@ func _part(parent: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3D:
 func _blade(post: Node3D, street: String, yaw: float, height: float) -> void:
 	var blade := _part(post, board, Vector3.UP * height)
 	blade.rotation.y = yaw
+	var scuffs := _part(blade, film, Vector3.ZERO)
+	scuffs.name = "Scuffs"
+	scuffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var width := FONT.get_string_size(street, HORIZONTAL_ALIGNMENT_LEFT, -1, 80).x
 	for side in [-1, 1]:
 		var letters := Label3D.new()

@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Read street names on Portland corner signs. As you clear the block, chipped paint gives way to fresh green enamel.
+- Read street names on Portland corner signs. As you clear the block, faded letters turn white again and chipped paint gives way to fresh green enamel.
 - Look for Union Station’s clock tower, the convention center’s twin glass spires and the curved arena roof. Visit the stepped fountain in Jamison Square and the six-story courtyard building across NW Johnson Street.
 
 ### Changed

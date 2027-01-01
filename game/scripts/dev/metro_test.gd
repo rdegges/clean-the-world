@@ -1556,6 +1556,8 @@ func _local_checks(w: MetroWorld) -> void:
 			_check("the same corner retains its damage pattern", blade0.transform.is_equal_approx(worn))
 			var assigned: int = post.get_meta(&"pattern")
 			var silhouettes := {}
+			var exposures := {}
+			var scuffs := blade0.get_node("Scuffs") as MeshInstance3D
 			var level := true
 			w.street_signs._weather(post, corner, 0.)
 			var upright := blade0.transform
@@ -1565,8 +1567,10 @@ func _local_checks(w: MetroWorld) -> void:
 				post.set_meta(&"pattern", pattern)
 				w.street_signs._weather(post, corner, 1.)
 				silhouettes[blade0.transform] = true
+				exposures[scuffs.get_instance_shader_parameter("abrasion")] = true
 				w.street_signs._weather(post, corner, 0.)
 				level = level and post.rotation.is_zero_approx() and blade0.transform.is_equal_approx(upright) and upper.transform.is_equal_approx(upper_upright)
+			_check("letter wear varies and disappears after cleanup", exposures.size() >= 5 and not scuffs.visible)
 			_check("ten different damaged signs straighten when restored", silhouettes.size() == 10 and level)
 			post.set_meta(&"pattern", assigned)
 			w.street_signs._weather(post, corner, 1.)
