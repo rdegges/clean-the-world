@@ -794,7 +794,7 @@ def chunk(i, j):
         zones.append(int(crop(ZONE, x0 + a, z0 + b, 1, 1, 32, NOTHING)[0, 0]))
         hearts.append(int(crop(HEART, x0 + a, z0 + b, 1, 1, 32)[0, 0]))
         if hearts[-1]:
-            tiers.append((zones[-1], np.bincount(TIERS[p["types"]][~hide], minlength=7)[1:]))
+            tiers.append((zones[-1], hearts[-1] - 1, q, name, np.bincount(TIERS[p["types"]][~hide], minlength=7)[1:]))
         for slot in range(p["small"], p["n"]):
             if hide[slot]:
                 continue

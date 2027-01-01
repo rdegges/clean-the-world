@@ -10,6 +10,7 @@ var player: Player
 var open := false
 var rows: Array[Dictionary] = []     ## {name, at, icon}
 var post: DistrictOutpost
+var bench: LocalBloom
 var cur := 0
 var _opened := -1                    ## frame in which the list opened: that press must not also choose
 
@@ -43,6 +44,10 @@ func places() -> Array[Dictionary]:
 func offer() -> Dictionary:
 	if player.truck:
 		return {}
+	if player.world is MetroWorld:
+		var local := (player.world as MetroWorld).local_site(player.position)
+		if local and local.nearby(player.position) and local.share() >= .5 and local.choice == "":
+			return {"text": "Choose a local reward", "priority": PRIORITY, "at": local.position, "run": show_list.bind(null, local)}
 	for site: DistrictOutpost in player.world.outposts.values():
 		if site.contains(player.position):
 			if not site.repaired() and site.blocked_by_scrap():
@@ -53,12 +58,16 @@ func offer() -> Dictionary:
 	return {"text": "Travel", "priority": PRIORITY, "at": here(), "run": show_list}
 
 
-func show_list(site: DistrictOutpost = null) -> void:
+func show_list(site: DistrictOutpost = null, local: LocalBloom = null) -> void:
+	bench = local
 	post = site
 	rows = []
-	if post:
+	if bench:
+		rows.append({"name": "Habitat • Grow & charge", "icon": "sprout", "action": "habitat"})
+		rows.append({"name": "Salvage • Empty hopper", "icon": "rail", "action": "salvage"})
+	elif post:
 		rows.append_array(post.choices())
-	if Game.stat.relay > 0 and (not post or post.complete()):
+	if not bench and Game.stat.relay > 0 and (not post or post.complete()):
 		rows.append_array(places())
 	if rows.is_empty():
 		return
@@ -72,6 +81,9 @@ func _go() -> void:
 	open = false
 	var to := rows[cur]
 	Sfx.play("ui_select", -8)
+	if bench:
+		bench.choose(player, to.action)
+		return
 	if to.has("action"):
 		post.choose(player, to.action)
 		return
@@ -92,7 +104,7 @@ func _process(_dt: float) -> void:
 	if not open or now == _opened or now == player._resumed:
 		return
 	var s := player.seat
-	if player.dead or player.flight or (not post and Game.stat.relay <= 0) or s.just("ui_cancel") or s.just("pause"):
+	if player.dead or player.flight or (not bench and not post and Game.stat.relay <= 0) or s.just("ui_cancel") or s.just("pause"):
 		open = false
 		Sfx.play("ui_close", -10)
 	elif s.just("ui_accept") or s.just("interact"):
@@ -114,7 +126,7 @@ func draw(h: Hud) -> void:
 	var first := clampi(cur - MOST / 2, 0, rows.size() - shown)
 	var box := Rect2((h.area.x - w) * .5, h.area.y * .5 - (shown * row + 130 * k) * .5, w, shown * row + 130 * k)
 	h.draw_style_box(UiKit.box(UiKit.PANEL, Color(.24, .225, .20), 1, 0), box)
-	h._text(box.position + Vector2(28, 44 * k), "OUTPOST" if post else "TRAVEL TO", 26, UiKit.TEXT, 0, h._fs)
+	h._text(box.position + Vector2(28, 44 * k), bench.title.to_upper() if bench else "OUTPOST" if post else "TRAVEL TO", 26, UiKit.TEXT, 0, h._fs)
 	if rows.size() > shown:
 		h._text(Vector2(box.end.x - 28, box.position.y + 44 * k), "%d / %d" % [cur + 1, rows.size()], 22, UiKit.DIM, 2, h._fm)
 	for i in range(first, first + shown):

@@ -578,6 +578,14 @@ func _kind_tier(i: int) -> int:
 
 
 # ---- breaking ----------------------------------------------------------------------------------------
+func _local(c: CityStream.Chunk, q: int, mass: float) -> void:
+	if c.heart[q]:
+		var patch := Vector3i(c.at.x, c.at.y, q)
+		var site: LocalBloom = (world as MetroWorld).site_by_patch.get(patch)
+		if site:
+			site.remove_mass(patch, mass)
+
+
 func _remove(i: int) -> void:
 	if not alive[i]:
 		return
@@ -599,6 +607,7 @@ func _remove(i: int) -> void:
 		slot_mm[i] = null
 		_loose.erase(i)
 	stream.remove(b.chunk, b.q, i & 1023)
+	_local(b.chunk, b.q, m)
 	var z := zone[i]
 	zone_mass[z] = maxf(0, zone_mass[z] - m)
 	if zone_left[z] > 0:
@@ -618,6 +627,7 @@ func lift(c: CityStream.Chunk, q: int, i: int) -> PackedFloat32Array:
 		_remove(b.number * SLOTS + i)
 	else:      # _fill() leaves out what goes while a patch loads
 		stream.remove(c, q, i)
+		_local(c, q, u)
 		if c.heart[q] and c.zone[q] != CityStream.NONE:
 			var z := c.zone[q]
 			zone_mass[z] = maxf(0, zone_mass[z] - u)

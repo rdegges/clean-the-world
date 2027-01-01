@@ -23,6 +23,9 @@ if [[ ${1:-} == --check ]]; then
   "${RUN[@]}" godot --headless --path game -- --city-test --bed-test 2>&1 | tee "$out/bed.log"
   "${RUN[@]}" godot --headless --path game -- --city-test --post-test 2>&1 | tee "$out/post.log"
   "${RUN[@]}" godot --headless --path game -- --city-test --lesson-test 2>&1 | tee "$out/lessons.log"
+  "${RUN[@]}" godot --headless --path game -- --city-test --local-test 2>&1 | tee "$out/local.log"
+  grep -q "^LOCAL PASSED" "$out/local.log"
+  if grep -q "SCRIPT ERROR" "$out/local.log"; then exit 1; fi
   grep -q "^LESSONS PASSED" "$out/lessons.log"
   if grep -q "SCRIPT ERROR" "$out/lessons.log"; then exit 1; fi
   grep -q "^OUTPOST PASSED" "$out/post.log"

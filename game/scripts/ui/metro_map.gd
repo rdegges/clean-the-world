@@ -110,6 +110,29 @@ func _gui_input(e: InputEvent) -> void:
 		_mid -= e.relative / size * view.size
 
 
+func _draw() -> void:
+	super()
+	if step != 0:
+		return
+	var closest: LocalBloom
+	var distance := INF
+	for site in (world as MetroWorld).sites:
+		var pin := at(site.position.x, site.position.z)
+		if not Rect2(Vector2.ZERO, size).has_point(pin):
+			continue
+		draw_circle(pin, 5, UiKit.LIFE if site.share() >= .5 else UiKit.AMBER)
+		var d := pin.distance_squared_to(size * .5)
+		if d < distance:
+			distance = d
+			closest = site
+	if closest:
+		var pin := at(closest.position.x, closest.position.z)
+		draw_arc(pin, 12, 0, TAU, 24, UiKit.TEXT, 2, true)
+		var line := "%s • %s %d%% • %s" % [world.def.zones[closest.zone].name, closest.title, floori(closest.share() * 100), closest.goal()]
+		draw_rect(Rect2(2, size.y - 38, size.x - 4, 36), UiKit.PANEL)
+		_text(Vector2(size.x * .5, size.y - 13), line, 18, UiKit.TEXT)
+
+
 func _name_zone(i: int) -> void:
 	var z: Dictionary = world.def.zones[i]
 	if _span > 6000 and float(z.radius) < 500 and i != world.zone_at(world.player.position.x, world.player.position.z):

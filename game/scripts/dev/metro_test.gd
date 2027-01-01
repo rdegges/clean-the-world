@@ -212,6 +212,12 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--local-test"):
+		await _local_checks(w)
+		await _finish_short_test()
+		print("LOCAL FAILED" if _failed else "LOCAL PASSED")
+		get_tree().quit(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--lesson-test"):
 		await _lessons(w)
 		await _finish_short_test()
@@ -1495,3 +1501,68 @@ func _lessons(w: MetroWorld) -> void:
 	await _reload_shift()
 	w = main.world
 	_check("district choice, links and loaners persist", w.lessons.manual(w.cranes.all[0].position) and w.cranes.all[0].linked and not w.lessons.available() and w.lessons.logbook.landmark)
+
+
+func _local_checks(w: MetroWorld) -> void:
+	for z in w.def.zones.size():
+		var total := 0.0
+		for site: LocalBloom in w.sites_by_zone[z]:
+			total += site.original
+			if w.is_water(site.position.x, site.position.z) or site.original <= 0 or w.zone_at(site.position.x, site.position.z) != z:
+				_check("valid bench " + site.key, false)
+		_check("site mass matches " + w.def.zones[z].name, total == w.metro.zone_mass0[z])
+	var t := w.metro
+	var p: Player = main.player
+	var target := floori(t.zone_mass0[0] * .101)
+	var cores := Game.cores
+	var sites: Array = w.sites_by_zone[0].duplicate()
+	sites.reverse()
+	for site: LocalBloom in sites:
+		await _go(site.position.x, site.position.z)
+		var before := t.zone_mass[0]
+		for i in t.count:
+			if not t.alive[i] or t.zone[i] != 0:
+				continue
+			var b := t.by_number[i >> 10]
+			if w.site_by_patch.get(Vector3i(b.chunk.at.x, b.chunk.at.y, b.q)) != site:
+				continue
+			if t.zone_mass[0] - Data.TIER_UNITS[t._kind_tier(i) - 1] < target:
+				continue
+			t.lift(b.chunk, b.q, i & 1023)
+		_check("reverse crane clearing " + site.key, before - t.zone_mass[0] == site.original - site.left and site.share() >= .5)
+		site.update_site(true)
+		p.position = site.position
+		site.choose(p, "salvage" if site == sites[0] else "habitat")
+		site.choose(p, "habitat")
+		if site == sites[0]:
+			_check("first choice wins and unloads here", site.choice == "salvage" and p.unloader.spot().is_finite())
+		else:
+			p.battery = 1
+			p._power(.1, 0)
+			_check("habitat grows and recharges", site.choice == "habitat" and p.near_pad and p.battery > 1)
+			p.battery = Game.stat.battery
+	var left := t.zone_mass[0]
+	print("Boundary ", t.zone_progress(0), " left ", left, " target ", target, " cluster ", w.cluster(0), " cores ", Game.cores, "/", cores)
+	_check("remaining cluster at 89.9 percent", absf(t.zone_progress(0) - .899) < .0002 and w.cluster(0).is_finite() and Game.cores == cores)
+	Controls.seat_players([0, 1])
+	await _reload_shift()
+	w = main.world
+	t = w.metro
+	var sum := 0.0
+	for site: LocalBloom in w.sites_by_zone[0]:
+		sum += site.left
+	_check("saved masks recover exact mass and reward", t.zone_mass[0] == left and sum == left and w.sites_by_zone[0][3].choice == "salvage")
+	var at := w.cluster(0)
+	if at.is_finite():
+		main.players[1].position = Vector3(at.x, w.stream.ground(at.x, at.y), at.y)
+		await _go(at.x, at.y)
+		for i in t.count:
+			if t.alive[i] and t.zone[i] == 0 and t.zone_progress(0) < Data.ZONE_RESTORE:
+				t._remove(i)
+		t._check_zones()
+		t._check_zones()
+	_check("one restoration in co-op", Game.cores == cores + 1 and Game.record().memories.count(0) == 1)
+	Controls.seat_players([])
+	await _reload_shift()
+	w = main.world
+	_check("solo return keeps the bloom and pays once", Game.cores == cores + 1 and Game.record().memories.count(0) == 1 and w.sites_by_zone[0].all(func(s): return s.share() == 1))

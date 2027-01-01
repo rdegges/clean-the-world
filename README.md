@@ -101,6 +101,16 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
+**Local milestones.** Each of Portland’s 179 cleanup sites has its own meter. Zoom in and pan the map to see the site closest to the center. Each meter counts the share of that site’s original scrap mass you and your helpers have cleared.
+
+- At 25%, a bench appears. At 50%, press Interact by the bench to choose one service for the shift. A habitat helps nearby plants grow faster and recharges your battery. A salvage stop takes your hopper loads.
+- At 90%, a lit canopy covers the bench. Restoring a district finishes its sites and leaves unclaimed choices available.
+- At 80% district progress, the HUD points toward the remaining patch with the most scrap. The district still awards its milestone Watts, Core and journal memory on the original schedule.
+
+![Waterfront Park before cleanup and after restoring the Alder Court habitat](docs/img/local-bloom.jpg)
+
+![The choice at the bench](docs/img/local-choice.jpg)
+
 **District outposts.** Finish a local job or clear 25% of a district. Find the outpost on the map, clear the scrap under its roof and press Interact. Choose a charger to stay out longer or a bin relay to empty your hopper into the compound. Park within 14 m and select **Unload parked truck** at a bin relay to send a whole truckload at once.
 
 ![St. Johns before and after installing the charger](docs/img/outpost.jpg)

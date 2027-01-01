@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.61.0] - 2027-01-01
+
+### Added
+
+- Track 179 local cleanup sites. Uncover a bench, choose a habitat or salvage stop, then light the canopy. Existing cleanups count toward each site.
+- At 80% district progress, follow the direction and distance to a remaining pile. Districts still return at 90%.
+
 ## [0.60.0] - 2027-01-01
 
 ### Added
@@ -710,6 +717,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.61.0]: https://github.com/rdegges/clean-the-world/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/rdegges/clean-the-world/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/rdegges/clean-the-world/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/rdegges/clean-the-world/compare/v0.57.0...v0.58.0
