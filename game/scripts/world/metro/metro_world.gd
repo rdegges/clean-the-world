@@ -13,6 +13,7 @@ const WARN := 250.0
 const SPEED := 512                    ## squares for each frame
 
 var stream: CityStream
+var street_signs := preload("res://scripts/world/metro/street_signs.gd").new()
 var metro: MetroTrash
 var fountain: YardFountain
 var projects: PortlandProjects
@@ -48,6 +49,7 @@ func setup(city: String) -> void:
 	stream = CityStream.new()
 	add_child(stream)
 	stream.setup(folder())
+	add_child(street_signs)
 	await pace(.10)
 	var d := MetroDef.new()
 	d.key = city
@@ -619,4 +621,5 @@ func _process(dt: float) -> void:
 		var p := players[i].position
 		stream.eyes[i] = Vector2(p.x, p.z)
 		stream.speeds[i] = Vector2(players[i].velocity.x, players[i].velocity.z)
+	street_signs.update_near(stream, dt)
 	super(dt)

@@ -1541,6 +1541,17 @@ func _lessons(w: MetroWorld) -> void:
 
 
 func _local_checks(w: MetroWorld) -> void:
+	await _go(-182, 872)
+	w.street_signs.update_near(w.stream, 1.)
+	var labels := []
+	for corner: Vector2 in w.street_signs.posts:
+		if corner.distance_to(Vector2(-182, 872)) < 12:
+			for blade in w.street_signs.posts[corner].get_children():
+				for face in blade.get_children():
+					if face is Label3D:
+						labels.append(face.text)
+	_check("both sides of the Pearl corner show the right streets",
+			labels.count("NW Johnson St") == 2 and labels.count("NW 11th Ave") == 2)
 	for z in w.def.zones.size():
 		var total := 0.0
 		for site: LocalBloom in w.sites_by_zone[z]:

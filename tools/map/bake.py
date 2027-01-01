@@ -244,6 +244,47 @@ def drawn_map():
     return np.where(deck, 3, out).astype("u1")
 
 
+def street_signs():
+    """One post per named junction. Shared OSM nodes exclude roads crossing at different heights."""
+    nodes = {}
+    short = dict(zip("Northwest Northeast Southwest Southeast North South East West Street Avenue Boulevard Drive Road Lane Place Court Terrace Parkway Highway".split(),
+                     "NW NE SW SE N S E W St Ave Blvd Dr Rd Ln Pl Ct Ter Pkwy Hwy".split()))
+    for _, t, rings in pdx.load("streets"):
+        if t["highway"] not in {"residential", "unclassified", "living_street", "primary", "secondary", "tertiary"} or not t.get("name"):
+            continue
+        if t.get("bridge", "no") != "no" or t.get("tunnel", "no") != "no":
+            continue
+        name = " ".join(short.get(word, word) for word in t["name"].split())
+        p = rings[0][1]
+        for a, b in zip(p, p[1:]):
+            for point, other in ((a, b), (b, a)):
+                nodes.setdefault(tuple(point), {}).setdefault(name, (other - point, width(t)))
+    posts = {}
+    for point, roads in nodes.items():
+        if len(roads) < 2:
+            continue
+        # Solve for the crossing of two curb lines, then try each corner.
+        (one, (a, w)), (two, (b, h)) = sorted(roads.items(), key=lambda item: -item[1][1])[:2]
+        directions = np.array([a, b])
+        directions /= np.linalg.norm(directions, axis=1)[:, None]
+        normals = directions[:, ::-1] * [-1, 1]
+        if abs(np.linalg.det(normals)) < .6:
+            continue
+        for side in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            x, z = point + np.linalg.solve(normals, (np.array([w, h]) / 2 + 1.5) * side)
+            u, v = int(x + W/2), int(z + H/2)
+            if not (2 <= u < W-2 and 2 <= v < H-2) or np.hypot(x-BASE[0], z-BASE[1]) < YARD:
+                continue
+            area = np.s_[v-2:v+3, u-2:u+3]
+            if BUILT[area].any() or WATER[area].any() or KIND[v, u] == ASPHALT:
+                continue
+            angles = np.arctan2(-directions[:, 1], directions[:, 0])
+            posts.setdefault((int(x // CHUNK), int(z // CHUNK)), []).append([x, z, one, angles[0], two, angles[1]])
+            break
+    print(f"SIGNS posts={sum(map(len, posts.values()))}")
+    return posts
+
+
 def dashes():
     """The yellow line in the middle of the main streets, as corners of its pieces, for each chunk."""
     out = {}
@@ -931,6 +972,8 @@ def chunk(i, j):
     near = {"ground": ground.tobytes(), "left": np.concatenate(left).astype("u1").tobytes(), "zone": np.array(zones, "u1").tobytes(), "heart": np.array(hearts, "u1").tobytes(), "layer": kind.tobytes(), "built": np.packbits(crop(BUILT, x0, z0, CHUNK, CHUNK) > 0, bitorder="little").tobytes(), "low": float(ground.min()), "high": float(ground.max()),
         "patches": np.array(names, "<i4"), "gone": gone,
         "wrecks": [[t, np.array([v[0] for v in e], "<i4"), np.concatenate([v[1] for v in e]).astype("<f4")] for t, e in wrecks.items()], "trees": []}
+    if (i, j) in SIGNS_BY_CHUNK:
+        near["signs"] = SIGNS_BY_CHUNK[i, j]
     tris = 0
     if shape.p:
         near["houses"] = shape.surface()
@@ -1074,7 +1117,7 @@ def work(job):
 
 
 def main():
-    global DASHES, SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
+    global SIGNS_BY_CHUNK, DASHES, SPANS, SMOOTH, FLOOR, KIND, WATER, BUILT, TREES, BUSY, LANES, LEVEL, ZONE, HEART, HOUSES, DECKS, SHADE, TIERS
     from multiprocessing import get_context
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -1090,6 +1133,7 @@ def main():
                 m = b[0].mean(0)
                 HOUSES.setdefault((int(m[0] // CHUNK), int(m[1] // CHUNK)), []).append(b)
     shade = Image.new("L", (W // 2, H // 2), 0)      # below a deck, where no tree fits
+    SIGNS_BY_CHUNK = street_signs()
     DASHES = dashes()
     decks = bridges()
     SPANS = [np.concatenate(v) for v in zip(*[(p[:-1], p[1:], np.stack([y[:-1], y[1:]], 1), np.full(len(p) - 1, w / 2)) for p, y, w in decks])]
