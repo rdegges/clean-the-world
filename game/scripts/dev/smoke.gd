@@ -6037,6 +6037,9 @@ func _run() -> void:
 		fell = maxi(fell, w.trash.bodies.awake())
 	_check("undercut pile falls (%d pieces)" % fell, fell > 0)
 	_check("incremental pile heights match a full rebuild", _heights_ok(w.trash))
+	# process_frame resumes after physics but before TrashField._process
+	# puts newly detached pieces back into the visible draw slots.
+	await get_tree().create_timer(0).timeout
 	_check("draw slots after pile collapse", _draw_slots_ok(w.trash))
 	var bodies := w.trash.bodies
 	_check("wake pool accounts for every state", bodies.starts > 0 and
