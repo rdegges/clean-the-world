@@ -398,7 +398,9 @@ func _draw() -> void:
 			_text(Vector2(M, by - 272), road, 22, tc)
 			if kit.bots.size() and not Game.rank("f_deploy"):
 				_text(Vector2(M,by-242),"%s  Deploy or recall pickers" % Controls.glyph("wave",player.seat.pad()),21,tc)
-			if kit.active == "sweeper":
+			if kit.active == "monitor":
+				_text(Vector2(M, by - 149), "[%s] Switch   [%s] Fire monitor   %d / 15" % [player.seat.glyph("scan"), player.seat.glyph("slam"), kit.power], 21, UiKit.CORE)
+			elif kit.active == "sweeper":
 				var left := CleanupShift.LIMIT - int(world.lessons.logbook.get("swept", 0))
 				var name_ := "Sweeper" if Game.rank("f_scoop") else "Sweeper trial • %d left" % left
 				_text(Vector2(M, by - 149), "[%s] Switch   Hold [%s] %s • Spare glass" % [player.seat.glyph("scan"), player.seat.glyph("slam"), name_], 21, UiKit.CORE)

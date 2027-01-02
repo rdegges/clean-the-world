@@ -88,3 +88,20 @@ func seat(w: MetroWorld) -> void:
 		p.prev_pos = p.position
 		p.position = to_global(Vector3(p.seat.index * 1.5 - .75 if w.players.size() == 2 else 0.0, .83, -2))
 		p.ground_y = p.position.y
+
+
+func restore_river(w: MetroWorld) -> void:
+	if w.has_node("Salmon"):
+		return
+	var shoal := Node3D.new()
+	shoal.name = "Salmon"
+	w.add_child(shoal)
+	for i in 16:
+		var fish := Mats.model("res://assets/models/fauna/fish.glb")
+		shoal.add_child(fish)
+		fish.scale *= 2
+		var start := WEST.lerp(EAST, (i + 1.0) / 17) + Vector3(0, -.22, i % 4 * 3 - 20)
+		fish.position = start
+		var swim := fish.create_tween().set_loops()
+		swim.tween_property(fish, "position:z", start.z + 30, 6 + i % 5)
+		swim.tween_property(fish, "position", start, 0)

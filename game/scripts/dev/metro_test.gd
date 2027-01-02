@@ -273,6 +273,40 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--landmark-test"):
+		_check("eight distinct landmarks", w.landmarks.size() == 8)
+		var robot := w.player
+		for key in w.landmarks:
+			var hall: Landmark = w.landmarks[key]
+			robot.position = hall.position
+			hall._process(1)
+			robot.position = hall.position
+			hall.work(robot)
+			_check("buried switch " + key, not hall.job.on)
+			var old := hall.site.left
+			hall.site.left = hall.site.original * .74
+			hall.work(robot)
+			_check("opened " + key, hall.job.on)
+			hall.site.left = old
+			if key == "downtown":
+				_check("the roof holds the robot", is_equal_approx(w.trash.support(robot.position), hall.deck_y))
+				hall.work(robot)
+				_check("ride back down", robot.position.y < hall.deck_y - 9)
+			if key == "goose_hollow":
+				hall._scored(0, 1, null)
+				_check("no machine points", hall.score == 0 and hall.round_left == 30)
+		robot.spawn_at(w.def.spawn, 0)
+		robot._collect(.01)
+		_check("the scout follows", robot.scout != null)
+		w.truck.tools.active = "monitor"
+		w.truck.tools.fire(robot)
+		_check("fire monitor spends charge", w.truck.tools.power == 85)
+		await _reload_shift()
+		_check("all landmark rewards persist", main.world.landmarks.values().all(func(h): return h.job.on) and main.world.has_node("Salmon"))
+		await _finish_short_test()
+		print("LANDMARK FAILED" if _failed else "LANDMARK PASSED")
+		Game.quit_game(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--ferry-test"):
 		var dock := w.open_outpost(0)
 		var boat := w.ferry
