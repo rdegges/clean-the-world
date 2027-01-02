@@ -88,7 +88,7 @@ func draw(h: Hud, top: float) -> void:
 	for pad in w.pads:
 		if Game.stat.relay > 0 and w.outposts.is_empty():
 			marks.append([pad, "pad", UiKit.CORE])
-	if w.truck and (w.truck.own or Game.needs_truck(Game.pin)) and p.truck == null:
+	if w.truck and not w.truck.own and Game.needs_truck(Game.pin) and p.truck == null:
 		marks.append([w.truck.position, "truck", UiKit.AMBER.lightened(.2)])
 	for site in w.repairs:
 		if site is RoadsideStop and not site.known():
@@ -126,6 +126,19 @@ func draw(h: Hud, top: float) -> void:
 		var r := label(h, named, _side)
 		var full := _width(h, text(h, named), int(r.size.y))
 		h._text(Vector2(r.get_center().x, y + 36), text(h, named), int(23 * minf(1, r.size.x / full)), Color(UiKit.TEXT, alpha), 1, h._fm)
+	if w.truck and w.truck.own and not p.truck:
+		# A separate row keeps the truck visible even directly behind the home marker.
+		var offset := bearing(p, w.truck.position)
+		var distance := "%d m" % roundi(p.position.distance_to(w.truck.position))
+		var half := (36 + _width(h, distance, int(21 * Game.settings.text_scale))) * .5
+		var center := Vector2(cx + clampf(offset, -1, 1) * (cw * .5 - half - 20), y + 70)
+		var tint := UiKit.AMBER.lightened(.2)
+		h.draw_texture_rect(UiKit.icon("truck", tint), Rect2(center - Vector2(half, 15), Vector2(30, 30)), false)
+		h._text(center + Vector2(36 - half, 8), distance, 21, tint, 0, h._fm)
+		if absf(offset) > 1:
+			var tip := center + Vector2((half + 18) * signf(offset), 0)
+			var back := tip - Vector2(9 * signf(offset), 0)
+			h.draw_polyline(PackedVector2Array([back + Vector2.UP * 8, tip, back + Vector2.DOWN * 8]), tint, 4, true)
 
 
 func _district(h: Hud, zone: int, at: Vector2, al: float) -> void:
