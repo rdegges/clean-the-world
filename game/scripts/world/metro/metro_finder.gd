@@ -60,6 +60,18 @@ func _copy(field: TrashField) -> Array:
 			var x := cells[n] % SIDE + int(_yard0.x - _t0.x)
 			var z := cells[n] / SIDE + int(_yard0.y - _t0.y)
 			cells[n] = z * SIDE + x if x >= 0 and z >= 0 and x < SIDE and z < SIDE else -1
+	# A truck can appear anywhere after the static scenery was recorded.
+	var truck := _world.truck
+	if wheels and truck and absf(truck.speed) < .2 and absf(truck.position.y - _from.y) < 3:
+		var footprint := PackedInt32Array()
+		var center := Vector2i((Vector2(truck.position.x, truck.position.z) - _t0).round())
+		for dx in range(-5, 6):
+			for dz in range(-5, 6):
+				var cell := center + Vector2i(dx, dz)
+				var point := Vector3(_t0.x + cell.x, truck.position.y, _t0.y + cell.y)
+				if region.has_point(cell) and truck.gap(point) < BODY:
+					footprint.append(cell.y * SIDE + cell.x)
+		city[2].append(footprint)
 	for c: Crane in _world.cranes.all if _world.cranes else []:
 		var cells := PackedInt32Array()
 		var mid := Vector2i((Vector2(c.position.x, c.position.z) - _t0).round())
@@ -92,6 +104,7 @@ func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
 				break
 		super(city, from, [Vector3(next.x, 0, next.y)] as Array[Vector3])
 		if way.size() > 1:
+			destination = goals[0]
 			return
 
 

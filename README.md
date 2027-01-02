@@ -105,7 +105,7 @@ With **Rhythm Drive** or **Flurry**, keep landing punches or dives to build bonu
 
 ![A Chip found in a broken computer](docs/img/chips.jpg)
 
-**Your first hauling crew.** Buy a Picker Bot, Bigger Bins and Hauler Drones for a total of 205 W and 3 Chips. Pickers gather loose scrap. Drones empty your hopper once it passes 45% full. Park an empty truck nearby to shorten their trips. In split screen, the first drone upgrade gives each player a drone and bot bins hold 25% more. Later ranks add one shared drone each.
+**Your first hauling crew.** Buy a Picker Bot, Bigger Bins and Hauler Drones for a total of 205 W and 3 Chips. Pickers gather loose scrap. Drones empty your hopper once it passes 45% full. Park the truck nearby and get out to shorten their trips. Pickers compare routes to scrap and back around obstacles. Both pickers and drones can use the base, outposts with bin service, or a parked truck with room for their load. In split screen, the first drone upgrade gives each player a drone and bot bins hold 25% more. Later ranks add one shared drone each.
 
 The first 50, 250 and 1,000 units cleared in Portland earn 10, 25 and 50 W. Clearing your first street section and your first block earns one Chip each. Both players share these rewards.
 
