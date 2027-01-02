@@ -273,6 +273,21 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--ferry-test"):
+		var dock := w.open_outpost(0)
+		var boat := w.ferry
+		await _go(dock.position.x, dock.position.z)
+		var robot := w.player
+		var charge: float = robot.battery
+		boat.cross(dock, robot, dock.position)
+		await _until(func(): return boat.elapsed > 3, 30)
+		_check("the robot rides over actual water", robot.on_ferry and w.is_water(robot.position.x, robot.position.z) and boat.position.x > boat.WEST.x and robot.battery == charge)
+		await _until(func(): return not boat.sailing, 35)
+		_check("the ferry releases at the requested stop", not robot.on_ferry and robot.position.distance_to(dock.position) < 5 and not boat.visible)
+		await _finish_short_test()
+		print("FERRY FAILED" if _failed else "FERRY PASSED")
+		Game.quit_game(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--local-test"):
 		await _local_checks(w)
 		await _finish_short_test()

@@ -141,12 +141,14 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 | Outpost | Service |
 |---|---|
-| Waterfront Park and Lloyd | Shuttle to the other bank |
+| Waterfront Park and Lloyd | Ride a paddle ferry across the Willamette. Bring both robots within 12 m with hands free. Interact again to dock early. |
 | Cully | Exchange 100 spare Watts for a Chip |
 | University Park | Borrow powered tools for two minutes |
 | Northwest Industrial | Start Overdrive |
 | Forest Park | Encourage wildlife and local growth |
 | Brooklyn | Unload a parked truck within 45 m |
+
+![Crossing the Willamette](docs/img/boat.png)
 
 Between Lloyd and the community garden, look for a windmill charger, a crew locker with three Chips and a seed library that helps the surrounding area grow back. Approach each one on foot and press Interact.
 

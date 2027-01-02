@@ -15,6 +15,7 @@ const SPEED := 512                    ## squares for each frame
 var stream: CityStream
 var street_signs := preload("res://scripts/world/metro/street_signs.gd").new()
 var metro: MetroTrash
+var ferry := preload("res://scripts/world/metro/river_ferry.gd").new()
 var fountain: YardFountain
 var projects: PortlandProjects
 var _next_post := 0.0
@@ -110,6 +111,8 @@ func setup(city: String) -> void:
 			sites.append(site)
 			sites_by_zone[z].append(site)
 	_build_yard()
+	ferry.hide()
+	add_child(ferry)
 	pads_unload = false
 	lessons = CleanupShift.new()
 	lessons.world = self

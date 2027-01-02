@@ -76,6 +76,7 @@ var _dash_t := 0.0
 var _slam_window := 0.0
 var _slam_at := Vector3.ZERO
 var _perfect := false
+var on_ferry := false
 var trial := 0.0
 var _resumed := -1   # frame in which the last menu closed
 var _dash_dir := Vector3.ZERO
@@ -226,7 +227,7 @@ func capacity() -> float:
 
 
 func locked() -> bool:
-	return input_locked or dead or travel.open or flight != null or get_tree().paused
+	return on_ferry or input_locked or dead or travel.open or flight != null or get_tree().paused
 
 
 ## Do buttons act here? The one that closed a menu must not.
@@ -248,7 +249,7 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	haul_wait = haul_wait + dt if carried > capacity() * .45 and not near_base and not truck else 0.0
 	prev_pos = position
-	if winch.pulls():
+	if on_ferry or winch.pulls():
 		return
 	if truck:      # Truck moves whoever sits in it
 		_power(dt, 0)
