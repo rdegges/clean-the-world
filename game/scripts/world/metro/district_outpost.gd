@@ -89,6 +89,50 @@ func can_unload() -> bool:
 	return accepts() and world.truck.can_relay(position)
 
 
+## Completed roofs offer a local service even before Relay Pads are installed.
+const SERVICES := {
+	"waterfront": ["River shuttle to Lloyd", "rail"],
+	"lloyd": ["River shuttle to Waterfront", "rail"],
+	"cully": ["Farm stand • 100 W for 1 Chip", "chip"],
+	"university_park": ["Lab • Borrow powered tools", "wave"],
+	"northwest_industrial": ["Foundry • Prime Overdrive", "wave"],
+	"forest_park": ["Trailhead • Call wildlife", "bird"],
+	"brooklyn": ["Freight • Empty nearby truck", "truck"]}
+
+
+func _service(p: Player) -> void:
+	if not complete() or not SERVICES.has(id()):
+		return
+	match id():
+		"waterfront", "lloyd":
+			var dest := "waterfront" if id() == "lloyd" else "lloyd"
+			var index := world.def.zones.find_custom(func(z): return z.id == dest)
+			if index < 0:
+				return
+			var landing := world.outpost_point(index)
+			p.beam_to(Vector3(landing.x, world.stream.ground(landing.x, landing.y) + 1, landing.y))
+		"cully":
+			if Game.watts < 100 or Game.uses_repair_money(100):
+				p.denied.emit("Need 100 spare Watts")
+				return
+			Game.add_watts(-100)
+			Game.add_chips(1)
+		"university_park":
+			p.trial = 120
+		"northwest_industrial":
+			p.streak.overdrive = BreakStreak.BOOST
+		"forest_park":
+			(world.fauna as MetroFauna).visit_fountain(position + Vector3(2, .2, 0))
+			world.boost_heal(position.x, position.z, 80, .35, 1)
+		"brooklyn":
+			if not world.truck.can_relay(position, 45):
+				p.denied.emit("Park a loaded truck within 45 m")
+				return
+			world.truck.start_tip(position + Vector3.UP)
+	world.fx.ring(position, 4, .6, GREEN)
+	Sfx.play_at("memory_found", position, -6)
+
+
 func choices() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	if not repaired():
@@ -96,6 +140,9 @@ func choices() -> Array[Dictionary]:
 		rows.append({"name": "Install bin relay", "icon": "rail", "action": "bin"})
 	elif complete():
 		rows.append({"name": "Start at home" if is_start() else "Start here next time", "icon": "home", "action": "start"})
+		if SERVICES.has(id()):
+			var extra: Array = SERVICES[id()]
+			rows.append({"name": extra[0], "icon": extra[1], "action": "service"})
 		if can_load():
 			rows.append({"name": "Take parcel home • 12 W", "icon": "truck", "action": "parcel"})
 	if repaired():
@@ -110,6 +157,8 @@ func choose(p: Player, choice: String) -> void:
 		return
 	var st := Game.city_state(world.key)
 	match choice:
+		"service":
+			_service(p)
 		"power", "bin":
 			if repaired() or blocked_by_scrap():
 				return

@@ -131,7 +131,7 @@ func setup(city: String) -> void:
 	bell = OldTownBell.new()
 	siding = PearlSiding.new()
 	repairs.assign([school, garden, pipe, bell, siding])
-	for kind in [RoadsideStop.Stop.POWER, RoadsideStop.Stop.CAMERA, RoadsideStop.Stop.LANE]:
+	for kind in RoadsideStop.Stop.values():
 		var stop := RoadsideStop.new(kind)
 		stops.append(stop)
 		repairs.append(stop)
@@ -592,7 +592,7 @@ func opening_site() -> LocalBloom:
 	if Game.shift != 1 or not fountain or fountain.cleared < YardFountain.GOAL or not sites_by_zone.has(0):
 		return null
 	var first: LocalBloom = sites_by_zone[0][0]
-	if first.share() >= .25 or trash.zone_progress(0) >= DistrictPanel.NEAR:
+	if first.has_bench() or trash.zone_progress(0) >= DistrictPanel.NEAR:
 		return null
 	return first
 

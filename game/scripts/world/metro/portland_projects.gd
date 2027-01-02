@@ -14,7 +14,7 @@ const REWARDS := [
 	"Matching lanterns mark the bridge camera and Lloyd lane",
 	"Relay riders can visit Pearl siding from any connected pad",
 	"A crown of lights shines above the Old Town bell",
-	"Lanterns at every district pad and two city postcards"]
+	"Lanterns at every district pad, two postcards and a celebration at the yard fountain"]
 
 var count: int
 var tasks: Array[bool]

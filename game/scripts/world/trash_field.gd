@@ -1299,6 +1299,8 @@ func damage(i: int, amount: float, from: Vector3, by: Player = null, shove := 0.
 	at = pose(i) * on_model      # the blow squashes the item, and the point goes with it
 	if hp[i] <= 0.0 and Data.trash[type[i]].has("volatile") and (by or _hush <= 0):      # it blows up a moment later
 		blasts.light(i, from, by)
+		if by and shove >= 5 and Data.trash[type[i]].id == "gas_cylinder":
+			shove = 16.0   # a heavy blow launches the cylinder while its fuse burns
 	elif hp[i] <= 0.0:
 		_break(i, from, by, false, at)
 		return true

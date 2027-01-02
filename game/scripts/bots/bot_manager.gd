@@ -5,6 +5,10 @@ extends Node3D
 var world: CityWorld
 var player: Player
 var bots: Array[Bot] = []
+const CALLSIGNS := ["Pip", "Bolt", "Bean", "Juniper", "Gizmo", "Patch", "Rusty", "Bumble", "Scout", "Pixel", "Sprout", "Mochi"]
+const TOPPERS := ["None", "Sprout", "Duck"]
+const PAINT := ["Amber", "Mint", "Sky", "Rose"]
+const INK := [Color("ffb03d"), Color("72ffd2"), Color("6fcbff"), Color("ff88ab")]
 var lens: ClearLens
 var _tiers := {}
 var _ranks := {}       ## swarm upgrades the bots show
@@ -231,7 +235,39 @@ class Bot extends Node3D:
 	var _in_view := PackedFloat32Array([0, 0])      ## s in the zone of each player's lens, see ClearLens
 	var _ghost := Vector2.ZERO          ## share of it that each player's camera leaves out
 
+	var badge: Label3D
+	var topper: Node3D
+	var profile: Dictionary
+
+	func refresh_badge() -> void:
+		badge.text = BotManager.CALLSIGNS[int(profile.callsign)] + "  •  " + kind.capitalize()
+		badge.modulate = BotManager.INK[int(profile.paint)]
+		if topper:
+			topper.queue_free()
+			topper = null
+		match int(profile.get("topper", 0)):
+			1:
+				topper = Mats.model("res://assets/models/flora/fern_1_leaves.glb")
+				topper.scale = Vector3.ONE * .55
+			2:
+				topper = Mats.model("res://assets/models/fauna/duck.glb")
+				topper.scale = Vector3.ONE * .65
+		if topper:
+			topper.position.y = _middle * 2
+			add_child(topper)
+		badge.position.y = _middle * 2 + (.65 if topper else .35)
+		_show_ghost()
+
 	func _ready() -> void:
+		var crew: Dictionary = Game.record(world.key).get_or_add("crew", {})
+		var number := index + 3 * ["picker", "breaker", "hauler", "sower"].find(kind)
+		profile = crew.get_or_add("%s/%d" % [kind, index], {"callsign": posmod(number, BotManager.CALLSIGNS.size()), "paint": index % 4, "loads": 0})
+		badge = Label3D.new()
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.pixel_size = .003
+		badge.visibility_range_end = 9
+		badge.outline_size = 10
+		add_child(badge)
 		_scrap_ids.resize(8)
 		rebuild(tier, false)
 		_goal = position
@@ -253,7 +289,7 @@ class Bot extends Node3D:
 			picker.mount(_model, _parts, tier)
 		_measure()
 		_meshes.assign(_model.find_children("*", "MeshInstance3D", true, false))
-		_show_ghost()
+		refresh_badge()
 		if _parts.has("ArmC"):
 			_ram_z = _parts.ArmC.position.z
 		if show:
@@ -296,7 +332,15 @@ class Bot extends Node3D:
 			_show_ghost()
 
 	func _show_ghost() -> void:
-		var mat := faded_material() if _ghost else Mats.surf("bot", LOOK)
+		badge.visible = _ghost == Vector2.ZERO
+		if topper:
+			topper.visible = badge.visible
+		var paint := int(profile.paint)
+		var mat := Mats.surf("bot", LOOK)
+		if _ghost:
+			mat = faded_material()
+		elif paint:
+			mat = Mats.surf("crew_%d" % paint, LOOK.merged({"repaint": true, "crew_color": BotManager.INK[paint]}))
 		for m in _meshes:
 			m.material_override = mat
 			if _ghost:
@@ -492,6 +536,8 @@ class Bot extends Node3D:
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
 		if amount < .05:
+			if g > 0:
+				_count_delivery()
 			load_.fill(0)
 			amount = 0
 			_dock = Vector3.INF
@@ -501,7 +547,20 @@ class Bot extends Node3D:
 				waits = true
 				get_parent()._asked = true
 
+	func _count_delivery() -> void:
+		profile.loads += 1
+		if int(profile.loads) % 20 == 0:
+			Game.add_chips(1)
+			var first: bool = profile.loads == 20 and not profile.has("topper")
+			if first:
+				profile.topper = 2
+				refresh_badge()
+			var found := "a Chip and a duck!" if first else "a spare Chip!"
+			Game.toast.emit("%s found %s" % [BotManager.CALLSIGNS[int(profile.callsign)], found], "chips")
+
 	func _deliver(at: Vector3) -> void:
+		if amount > 0:
+			_count_delivery()
 		var into := _stops[at] as Truck
 		if into:
 			into.add(load_)

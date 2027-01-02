@@ -1,13 +1,13 @@
 class_name Carry
 extends Node
-## Interact picks up a piece of trash of tier 2 or 3. HOD-7 holds it overhead, and punch or interact throws it where the
+## Interact picks up a piece of trash of tier 2 or 3, plus tier 4 with Ground Slam. HOD-7 holds it overhead, and punch or interact throws it where the
 ## reticle points. It is the item itself, not a copy: TrashBodies keeps its body aside meanwhile and lets it fly again.
 
 const PRIORITY := 1             ## the least of all: trash lies everywhere
 const LIFT := .34               ## seconds from the ground to overhead
-const SPEED := [16.0, 13.5]     ## m/s, tier 2 and 3
+const SPEED := [16.0, 13.5, 11.0]     ## m/s, tier 2 through 4
 const COST := 1.0               ## battery for a throw. A punch costs .3, a full Ground Slam 3
-const POWER := [3.0, 5.0]       ## a direct hit, times the damage of a punch. A full Ground Slam does 5 to everything around it
+const POWER := [3.0, 5.0, 10.0]       ## a direct hit, times the damage of a punch. A full Ground Slam does 5 to everything around it
 const SLOW := .85               ## walking speed with a load
 const LESSONS := 3              ## throws after which the prompt stays away
 const WATCH := 1.3              ## seconds in which HOD-7 keeps looking at what it threw
@@ -49,11 +49,22 @@ func lifted() -> float:
 	return smoothstep(0, LIFT, _t) if item >= 0 else player.blocks.lifted()
 
 
+## A second magnet can support a heavy load until the throw.
+func _support() -> Player:
+	for friend in player.world.players:
+		if friend != player and friend.awake() and not friend.truck and not friend.carry.holding() and friend.seat.pressed("magnet") and player.position.distance_to(friend.position) <= 4:
+			return friend
+	return null
+
+
 func can_lift(i: int) -> bool:
 	var tf := player.world.trash
 	if i == _gone and _since < WATCH and tf.moving[i]:      # it is just leaving the hands
 		return false
-	return i >= 0 and tf.alive[i] and Data.trash[tf.type[i]].tier in [2, 3] and not tf.slab[i] and not tf.wreck.has(i) and not tf.held.has(i)
+	if i < 0 or not tf.alive[i] or tf.slab[i] or tf.wreck.has(i) or tf.held.has(i):
+		return false
+	var tier: int = Data.trash[tf.type[i]].tier
+	return tier in [2, 3] or (tier == 4 and (Game.stat.slam > 0 or _support() != null))
 
 
 ## Source for Interact.
@@ -74,6 +85,11 @@ func lift(i: int) -> void:
 	if holding() or not can_lift(i) or not tf.bodies.grab(i):
 		return
 	item = i
+	if Data.trash[tf.type[i]].tier == 4:
+		var friend := _support()
+		if friend:
+			friend.told.emit("Team lift! Hold Magnet and stay close", "good")
+			player.told.emit("Team lift! Punch to launch", "good")
 	player._punch_hit = -1      # a swing on its way does not land any more
 	player.aim_help._goal = -1
 	player.slam_charge = -1
@@ -111,12 +127,14 @@ func _exit_tree() -> void:      # the city can outlive its robots, see "Loading"
 func _process(dt: float) -> void:
 	_since += dt
 	if item < 0:
+		if player.world.players.size() > 1 and player.seat.pressed("magnet"):
+			catch_pass()
 		return
 	var tf := player.world.trash
 	if not tf.alive[item]:      # it blew up, or its district was restored
 		item = -1
 		return
-	if player.dead:
+	if player.dead or (Data.trash[tf.type[item]].tier == 4 and Game.stat.slam <= 0 and not _support()):
 		drop()
 		return
 	player._punch_cd = .4      # no fist is free. This keeps up while the item is held and a moment after
@@ -135,6 +153,25 @@ func _process(dt: float) -> void:
 		_throw()
 	elif _t >= LIFT:
 		_preview()
+
+
+## A pass uses the same airborne body and the normal lift animation.
+func catch_pass() -> void:
+	if not player.awake() or holding() or player.truck or player.unloader.busy() or player.slam_charge >= 0:
+		return
+	var tf := player.world.trash
+	for friend in player.world.players:
+		if friend == player or friend.carry._since > WATCH:
+			continue
+		var i := friend.carry._gone
+		if i < 0 or not tf.bodies.flying_from(i, friend) or not can_lift(i):
+			continue
+		if tf.center(i).distance_to(player.chest()) < 2.6 and tf.center(i).distance_to(friend.chest()) > 2:
+			lift(i)
+			if item == i:
+				friend.carry._gone = -1
+				player.told.emit("Caught! Punch to throw", "good")
+			return
 
 
 ## Where the middle of a load with these half sizes belongs. The long side lies across both hands.
@@ -169,6 +206,10 @@ func _release_pose(i: int) -> Transform3D:
 	return _safe_pose(i, player.world.trash.bodies._at(i))
 
 
+func _speed(tier: int) -> float:
+	return 17.0 if tier == 4 and _support() else SPEED[tier - 2]
+
+
 func _make_trail() -> void:
 	var ink := StandardMaterial3D.new()
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -196,7 +237,7 @@ func _preview() -> Vector3:
 	var tf := player.world.trash
 	var tier: int = Data.trash[tf.type[item]].tier
 	var x := _release_pose(item)
-	var v := aim(x.origin, SPEED[tier - 2])
+	var v := aim(x.origin, _speed(tier))
 	var spin := TrashBodies.spin(v)
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var gravity := _gravity() * dt
@@ -248,7 +289,7 @@ func _throw() -> void:
 	tf.place(i, _release_pose(i))
 	p.battery -= COST * Game.stat.drain
 	p.rig.slam()      # both arms come down
-	tf.bodies.launch(i, aim(tf.bodies._at(i).origin, SPEED[tier - 2]), p)
+	tf.bodies.launch(i, aim(tf.bodies._at(i).origin, _speed(tier)), p)
 	Sfx.play("swing", -1, .75)
 	Sfx.play("jump_servo", -8, .8)
 	p.cam.kick(.05)
@@ -297,6 +338,7 @@ func land(i: int, lost: float, along: Vector3) -> void:
 		tf.blasts.light(i, from, player, 0.0)
 		return
 	var hard := minf(1.0, lost * TrashBodies.IMPACT)
+	var tyre: bool = Data.trash[tf.type[i]].id == "car_tyre"
 	var reach := tf.rad[i] + .35
 	var hits := {}      # item -> the point that was struck
 	var main := -1
@@ -320,7 +362,9 @@ func land(i: int, lost: float, along: Vector3) -> void:
 			dmg = maxf(dmg, tf.hp0[j] * lost * TrashBodies.IMPACT)
 		if j == main:
 			player.world.fx.number(hits[j], Game.fmt(dmg), Color(.95, .9, .82), hard > .8)
-		tf.damage(j, dmg, from, player, 5.0 * hard, hits[j])
+		if tyre and hard > .4:
+			tf.bodies.wake_above(j)
+		tf.damage(j, dmg, from, player, (12.0 if tyre else 5.0) * hard, hits[j])
 	player.world.fx.hit(at if main < 0 else hits[main], Data.trash[tf.type[i]].sound, 1.6)
 	var near := 1.0 - smoothstep(4.0, 16.0, player.position.distance_to(at))
 	player.cam.kick(.10 * hard * near)

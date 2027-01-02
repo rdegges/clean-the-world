@@ -52,7 +52,7 @@ func offer() -> Dictionary:
 		return {}
 	if player.world is MetroWorld:
 		var local := (player.world as MetroWorld).local_site(player.position)
-		if local and local.nearby(player.position) and local.share() >= .5 and local.choice == "":
+		if local and local.nearby(player.position) and local.ready_to_choose() and local.choice == "":
 			return {"text": "Choose a local reward", "priority": PRIORITY, "at": local.position, "run": show_list.bind(null, local)}
 	for site: DistrictOutpost in player.world.outposts.values():
 		if site.contains(player.position):

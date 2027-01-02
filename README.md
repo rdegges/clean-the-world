@@ -18,7 +18,7 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 ## Status
 
-**Early preview (v0.50).** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
+**Early preview.** One of six cities is playable: Portland, all 190 km² of it, with its real streets, river, bridges and hills. Los Angeles, San Francisco, Miami, Washington D.C. and Hong Kong come next. Balance is a first draft.
 
 ## Play
 
@@ -32,13 +32,17 @@ Every upgrade adds a part you can see, on your robot and on the helper bots. The
 
 You need a GPU with Vulkan (Linux, Windows) or Metal (macOS). If the game is slow, open Settings and set Graphics to Low. If the picture is too dark on your TV, raise Brightness there.
 
-Break 16 pieces of street trash within 48 m of the charging pad center to bring the fountain back to life. Both players help. Follow the directions under the district bar to Alder Court. Clear 25% of that site to uncover a bench, then choose habitat or salvage at 50%. Each piece cleared there also helps restore Waterfront Park. The label above your target tells you which pieces restore a district and which earn scrap alone.
+Break 16 pieces of street trash within 48 m of the charging pad center to bring the fountain back to life. Both players help. Earn a Chip and try the upgraded slam, wave, dash and magnet for 30 seconds on foot. Head to Alder Court in Waterfront Park and clear scrap there to light the lamp at 40 units, uncover the bench at 75, grow flowers at 125 and attract a robin at 200. Choose habitat or salvage at 300. At 500, the plaza gets a canopy and planters. Every unit still counts toward Waterfront Park.
 
-Your first battery lasts about 30 seconds. It charges anywhere on the circular pad around the whole compound. To unload, stand still on the steel plate in front of the Drop-off machine. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring. The edge of the view pulses amber, faster as the power runs out, and the headlamp flickers. Camera shake at 0 keeps the headlamp steady.
+**Break a pile.** Hold punch to attack. Every third consecutive hit deals triple damage and knocks more debris away. Press again when the ring turns green on the third swing for a wider hit. Land a haymaker on a large wreck’s weak point to shear off at least a quarter of its health. Watch for the next weak point as the wreck comes apart. Circuit-rich electronics can discharge into nearby trash and ignite fuel. Launch a hissing gas cylinder with a heavy blow, throw a tire at the base of a stack, or shatter a glass panel to damage nearby junk.
 
-**Uptime** earns you 10% more Watts per hour of active play, up to 50% after five hours. The bonus grows continuously and applies when the compound pays out, including automated deliveries, biogas and blocks you burn. Recharging, changing cities and saving keep your streak. Menus and 30 seconds without input pause the clock. A shutdown resets your streak even with Black Box. The pause menu shows your personal best, which keeps growing past five hours.
+**Overdrive.** Rapid breaks fill the meter faster. A full meter gives you eight seconds of double damage and an automatic magnet. Each player has their own meter.
 
-In split screen, each robot keeps its own streak. The compound averages the two bonuses. If one robot shuts down, the other keeps its streak. Solo play uses player one's streak.
+**Battery.** A new cell lasts about 70 seconds walking or 50 seconds sprinting on flat ground. Standing still costs nothing. Attacks use extra power. The warning estimates the return trip to a charger, allowing extra distance for detours. Follow the light trail home. Restored districts recharge you anywhere. Each robot keeps its cargo on its first shutdown in a city. Later shutdowns leave half the load behind unless you have Black Box.
+
+**Unload.** Sprint across the steel plate at the Drop-off for an instant handoff. For a bonus, stop there instead. Press punch as the ring closes on each landing to speed up the next armful and earn up to 15% more. Every fifth time you bring the furnace to full heat, the sorting line finds a Chip. The sorting line sends material to your machines or to the Reclaimer for Watts.
+
+**Uptime** earns 10% more Watts per hour of active play up to 50% after five hours. Shutdowns keep the bonus. Menus and 30 seconds without input pause the clock. Check the pause menu for active time and the current bonus. In split screen the compound averages the two bonuses.
 
 ### Controls
 
@@ -65,7 +69,11 @@ Interact picks up a piece of trash in front of you, up to the size of a televisi
 
 Press punch in the air to dive onto trash fist first. The higher the fall, the harder it hits.
 
-Some actions need an upgrade first.
+The starter robot can slam, dash, fire a short wave and pull scrap from 5 m away. Upgrades improve their reach or power. Burst Thrusters lets a dash break light trash. Ground Slam also lets you lift larger loose items. Recall still needs Homing Beacon.
+
+![The four starter upgrades and a preview of the next rank](docs/img/first-upgrades.png)
+
+**First upgrades.** Preview the next rank on a rotating model before you buy. Choose Heavier Fists, Wider Hopper, Magnet Coil or Picker Bots. Select **Open full upgrade web** at any time to keep using the full tree. It also opens automatically on your next visit after buying two different upgrades.
 
 The survey pulse lights up the trash around you for a few seconds. The colour shows the material that makes up most of an item's worth: green for organics, blue for polymers, orange for metals, mint for glass, yellow for circuits. The brighter the mark, the more the item is worth. What blinks red explodes when you break it, and a shaft of light marks a buried time capsule.
 
@@ -109,6 +117,8 @@ With **Rhythm Drive** or **Flurry**, keep landing punches or dives to build bonu
 
 The first 50, 250 and 1,000 units cleared in Portland earn 10, 25 and 50 W. Clearing your first street section and your first block earns one Chip each. Both players share these rewards.
 
+In **Pause → Crew**, cycle through the robots and choose their names, paint and toppers. A robot with its original fittings brings back a duck on its twentieth delivery. Every twentieth delivery by a Picker Bot or Hauler Drone turns up a Chip.
+
 **Solar Pickers** unlock after the first Bigger Bins upgrade. Each rank gives Swarm Pickers 5% more driving and unloading speed while charged. The hood charges under open sky, faster as the city heals. The second rank doubles charging speed. Rear batteries extend the reserve from 6 seconds to 18 and then 30. In shade, a drained Picker keeps working at normal speed.
 
 ![Pickers before and after the arm upgrades, then lifting scrap into the bin](docs/img/solar-pickers.jpg)
@@ -117,7 +127,7 @@ To call your bots, aim at a piece of trash and hold the survey button. Breaker a
 
 Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Each has a few main places, orange on the map. When 90% of the trash there is gone, the whole district comes back to life.
 
-**Local milestones.** Each of Portland’s 179 cleanup sites has its own meter. Zoom in and pan the map to see the site closest to the center. Each meter counts the share of that site’s original scrap mass you and your helpers have cleared.
+**Local milestones.** Outside the first Alder Court project, the following thresholds apply. Each of Portland’s 179 cleanup sites has its own meter. Zoom in and pan the map to see the site closest to the center. Each meter counts the share of that site’s original scrap mass you and your helpers have cleared.
 
 - At 25%, a bench appears. At 50%, press Interact by the bench to choose one service for the shift. A habitat helps nearby plants grow faster and recharges your battery. A salvage stop takes your hopper loads.
 - At 90%, a lit canopy covers the bench. Restoring a district finishes its sites and leaves unclaimed choices available.
@@ -126,6 +136,19 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 ![Waterfront Park before cleanup and after restoring the Alder Court habitat](docs/img/local-bloom.jpg)
 
 ![The choice at the bench](docs/img/local-choice.jpg)
+
+**Local services.** Restore a district and repair its outpost to use its specialty where available.
+
+| Outpost | Service |
+|---|---|
+| Waterfront Park and Lloyd | Shuttle to the other bank |
+| Cully | Exchange 100 spare Watts for a Chip |
+| University Park | Borrow powered tools for two minutes |
+| Northwest Industrial | Start Overdrive |
+| Forest Park | Encourage wildlife and local growth |
+| Brooklyn | Unload a parked truck within 45 m |
+
+Between Lloyd and the community garden, look for a windmill charger, a crew locker with three Chips and a seed library that helps the surrounding area grow back. Approach each one on foot and press Interact.
 
 **District outposts.** Finish a local job or clear 25% of a district. Find the outpost on the map, clear the scrap under its roof and press Interact. Choose a charger to stay out longer or a bin relay to empty your hopper into the compound. Park within 14 m and select **Unload parked truck** at a bin relay to send a whole truckload at once.
 
@@ -214,6 +237,8 @@ The truck stores 100 power and recovers 6 per second. The numbers next to Fire s
 
 ![Portland projects after three districts](docs/img/portland-projects.jpg)
 
+After restoring all 36 districts, return to the yard fountain and press Interact for a celebration. In solo play the camera circles the fountain and returns to the opening view over the restored city. Press any button after the first second to skip.
+
 **Optional shifts.** Try growing three habitats on even shifts or opening three salvage stops on odd shifts after the first. See progress on the projects screen. Return to the original city from the world map whenever you like.
 
 **School solar array.** Follow the sun on the Portland map southwest of the base. Clear the switch box outside the school. Use Interact there to send up to 10 glass blocks, 5 metal ingots and 3 crates of parts from the compound racks. You can send a few at a time. Anything in a player’s hands stays there. After the first request, the survey pulse highlights materials you still need. Interact again when the order is full to unfold the panels and light the classrooms. The school earns 2 W per second and stays lit on later shifts. If all 36 districts are clean, an empty delivery recovers missing supplies from swept scrap.
@@ -290,6 +315,12 @@ Two people can clean one city together on the same screen. Select **Split screen
 - Pause, upgrades, the map and the Compound screen stop the game for both players. Whoever opens the upgrades chooses them.
 - If a controller disconnects, the game pauses. Reconnect it, or press A on another one to take over.
 - In co-op, controllers aim with the right stick. The game cannot tell whose trackpad moved the mouse, so trackpad motion turns the keyboard player's camera, or nothing if both players use controllers.
+- Check Pause to compare both players’ longest break streaks in this city.
+- Interact within 4 m of a partner who needs charge to share power while you have more than 40% left.
+- Hold Magnet within 4 m of your partner while they pick up a heavy loose object. Keep close until they throw for extra range. Without the Ground Slam upgrade the load drops if you let go.
+- Hold Magnet to catch a partner’s throw. Punch to throw it again.
+- Land slams within 0.45 seconds of each other and within 7 m for a bigger shockwave. Jump just before a nearby partner slams to get launched for a dive.
+- The truck passenger controls the tools with Survey and Slam. Aim directional shots with the camera.
 - Stay within 300 m of each other. Fast travel takes both of you along, and the truck has a second seat.
 - The game draws the city twice. If it is slow, set Graphics lower.
 

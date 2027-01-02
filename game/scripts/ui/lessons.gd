@@ -129,8 +129,8 @@ func _line(seat: Seat) -> String:
 			if seat.index < 0 and Controls.game_mode and Input.get_connected_joypads().is_empty():
 				return "No gamepad detected. Turn your controller off and back on."
 			return "Move with W A S D"
-		BREAK: return "[%s]  Break trash apart" % g.call("punch")
-		COLLECT: return "Walk over scrap to collect it.  Fill your hopper."
+		BREAK: return "Break trash apart with [%s]. Every third hit deals triple damage." % g.call("punch")
+		COLLECT: return "Walk over scrap or hold [%s] to pull it into your hopper." % g.call("magnet")
 		CARRY: return "Carry it to the Drop-off machine.  Stand on the plate to unload.  The ring charges you."
 		SPEND:
 			if can_spend():
@@ -139,7 +139,10 @@ func _line(seat: Seat) -> String:
 				return ""
 			return "The belt takes scrap to the Reclaimer, which turns it into Watts."
 		VIEW: return "[%s]  Switch between first and third person" % g.call("view")
-		RESTORE: return ("Clear 90% of a district" if Game.classic else "Clear 90% of the orange places on the map of a district,") + " and life will do the rest." if Game.broken_total < 110 else ""
+		RESTORE:
+			if Game.broken_total < 40:
+				return "Hold [%s] and release to slam. Try [%s] to send a wave through a pile." % [g.call("slam"), g.call("wave")]
+			return ("Clear 90% of a district" if Game.classic else "Clear 90% of the orange places on the map of a district,") + " and life will do the rest." if Game.broken_total < 110 else ""
 		SURVEY: return "[%s]  Survey the trash around you.  The brightest is worth the most." % g.call("scan")
 		DIVE: return "[%s], then [%s] in the air:  dive fist first" % [g.call("jump"), g.call("punch")]
 	return ""

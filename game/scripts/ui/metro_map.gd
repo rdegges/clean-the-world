@@ -121,7 +121,7 @@ func _draw() -> void:
 		var pin := at(site.position.x, site.position.z)
 		if not Rect2(Vector2.ZERO, size).has_point(pin):
 			continue
-		draw_circle(pin, 5, UiKit.LIFE if site.share() >= .5 else UiKit.AMBER)
+		draw_circle(pin, 5, UiKit.LIFE if site.ready_to_choose() else UiKit.AMBER)
 		if site == opening:
 			draw_arc(pin, 9, 0, TAU, 24, UiKit.LIFE, 3, true)
 		var d := pin.distance_squared_to(size * .5)
@@ -131,7 +131,7 @@ func _draw() -> void:
 	if closest:
 		var pin := at(closest.position.x, closest.position.z)
 		draw_arc(pin, 12, 0, TAU, 24, UiKit.TEXT, 2, true)
-		var line := "%s • %s %d%% • %s" % [world.def.zones[closest.zone].name, closest.title, floori(closest.share() * 100), closest.goal()]
+		var line := "%s %d%% • %s" % [closest.title, floori(closest.share() * 100), closest.goal()]
 		draw_rect(Rect2(2, size.y - 38, size.x - 4, 36), UiKit.PANEL)
 		_text(Vector2(size.x * .5, size.y - 13), line, 18, UiKit.TEXT)
 

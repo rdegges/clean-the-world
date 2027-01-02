@@ -53,10 +53,20 @@ These are tier eligibility estimates at speed. Steering, damage, bed limits and 
 
 At each restoration, compare the diary checkpoints for elapsed play, district count, gross lifetime Watts, current balances and skill spending since recording began. Compare changes between checkpoints within a single shift. Refunds change the balance and leave gross spending intact. Keep the same starting save for hand tools, truck and helper runs. Check time spent travelling and unloading before attributing slow progress to prices.
 
-For the optional garden drive, append `-- --garden-detour` to the game command. Drive south from Lloyd toward the community garden. The hint appears once near the turn for Lloyd’s Alder Court if unfinished. The estimate covers roads to the stop and onward, excluding walking. Compare with a run without the flag and alternate the order between players. Check whether participants can stay on the main road without confusion.
+The garden turnoff is on by default. Append `-- --no-garden-detour` for the control run. Drive south from Lloyd toward the community garden. The hint appears once near the turn for Lloyd’s Skaters’ Court if unfinished. The estimate covers roads to the stop and onward, excluding walking. Compare with a run without the flag and alternate the order between players. Check whether participants can stay on the main road without confusion.
 
 The upgrade panel previews the Core balance after buying. Ask players which purchase they would defer and where they would earn the next Core.
 
 | Before | After |
 |---|---|
 | ![Ground Slam price](img/core-before.png) | ![Ground Slam with the balance and a source for the next Core](img/core-after.png) |
+
+## Opening and co-op checks
+
+Use fresh saves. Let the player decide what to break. Mark the first satisfying hit, the fountain, first purchase, each permanent plaza change, first shutdown, first truck ride and any moment they choose to stop. Ask what they expected the power warning to mean. Record whether the light trail got them to charge and whether sprinting helped.
+
+Use the report’s first_s values for the first recorded break, fountain, purchase, Overdrive, truck boarding, Alder Court milestones and shutdown, in seconds since recording began. A missing event is unknown. Ask whether that first break felt satisfying.
+
+Aim for a satisfying break within 20 seconds, a visible restoration within two minutes, a purchase within three and three permanent changes within ten. Check the percentage of new players shutting down in ten minutes across a larger sample. The target is below 10%. Record unscripted discoveries, whether they can name a next goal, and who voluntarily continues after 30 minutes. The test route and automated checks cannot establish these outcomes.
+
+For pairs, try a team lift, catching a thrown appliance, launching a partner into a dive, sharing power, landing a double slam and driving while the passenger fires. Swap seats. Note accidental actions, missed prompts and moments when either player has nothing to do.

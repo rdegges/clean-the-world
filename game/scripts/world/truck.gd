@@ -483,7 +483,7 @@ func _physics_process(dt: float) -> void:
 			if driver.seat.just("recall") and Game.rank("f_bed") >= BIN_RANK:
 				if not bin.detach(self):
 					driver.denied.emit("Park outside the bay with cargo and an empty bin")
-		tools.tick(dt,driver)
+		tools.tick(dt, riders[1] if riders.size() > 1 else driver)
 		routes.tick(dt,driver)
 	if driver == null and pilot == null and _tip < 0:
 		if own:
@@ -673,8 +673,8 @@ func _on_bridge(at: Vector3) -> bool:
 
 
 # ---- the bay ---------------------------------------------------------------------------------
-func can_relay(at: Vector3) -> bool:
-	return own and amount > .5 and _tip < 0 and riders.is_empty() and not routes.travelling() and absf(speed) < .2 and position.distance_to(at) < 14
+func can_relay(at: Vector3, reach := 14.0) -> bool:
+	return own and amount > .5 and _tip < 0 and riders.is_empty() and not routes.travelling() and absf(speed) < .2 and position.distance_to(at) < reach
 
 
 func start_tip(mouth := Vector3.INF) -> void:

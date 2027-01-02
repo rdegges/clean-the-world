@@ -36,6 +36,7 @@ func start() -> bool:
 	p._dash_t = 0
 	# The dive takes the place of a swing that has not landed yet. With both, dives in a row would beat Ground Slam.
 	p._punch_hit = -1
+	p._landed = 0      # a dive interrupts the three-punch sequence
 	p.rig._punch = 1
 	p.cam.hands._punch = 1
 	p._side = -p._side

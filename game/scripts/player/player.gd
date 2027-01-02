@@ -37,7 +37,9 @@ var dead := false
 const AFK_AFTER := 30.0
 var _active_left := 0.0
 var mouse_moved := false
-var lost_uptime := 0.0
+var cargo_protected := false
+var reserve := 0.0
+var _reserve_in := 0.0
 var flight: CamFlight                 ## while the camera is away the robot is locked and uses no power
 var speed_now := 0.0
 var sprinting := false
@@ -66,11 +68,15 @@ var _coyote := 0.0
 var _jump_buffer := 0.0
 var _punch_cd := 0.0
 var _punch_hit := -1.0
-var _haymaker := false       ## the swing on its way is an overhand. Only looks and feel: time and damage are those of any punch
+var _haymaker := false       ## the third swing hits harder and pushes debris forward
 var _landed := 0             ## punches in a row
 var _since_landed := INF
 var _side := 1
 var _dash_t := 0.0
+var _slam_window := 0.0
+var _slam_at := Vector3.ZERO
+var _perfect := false
+var trial := 0.0
 var _resumed := -1   # frame in which the last menu closed
 var _dash_dir := Vector3.ZERO
 var _full_warn := 0.0
@@ -148,6 +154,9 @@ func _ready() -> void:
 	greeting.player = self
 	add_child(greeting)
 	interact.add(greeting.offer)
+	interact.add(_share_offer)
+	if world is MetroWorld:
+		interact.add((world as MetroWorld).fountain.festival_offer.bind(self))
 	hopper_full = HopperFull.new()
 	hopper_full.player = self
 	add_child(hopper_full)      # before the rig, which puts its lamps on the hopper
@@ -332,7 +341,27 @@ func _physics_process(dt: float) -> void:
 	_power(dt, amt)
 
 
+func _share_offer() -> Dictionary:
+	for friend in world.players:
+		if friend != self and friend.needs_charge() and position.distance_to(friend.position) < 4 and battery > maxf(friend.battery + 1, Game.stat.battery * .4):
+			return {"priority": 90, "text": "Share battery", "at": friend.position, "run": _share.bind(friend)}
+	return {}
+
+
+func _share(friend: Player) -> void:
+	var amount := minf(Game.stat.battery * .25, (battery - friend.battery) * .5)
+	if amount <= 0 or friend.dead or position.distance_to(friend.position) >= 4:
+		return
+	battery -= amount
+	friend.battery += amount
+	world.fx.ring(friend.position, 2, .5, UiKit.CORE)
+	Sfx.play("pickup", -2)
+
+
 func _process(dt: float) -> void:
+	_slam_window = maxf(0, _slam_window - dt)
+	if awake() and not truck:
+		trial = maxf(0, trial - dt)
 	aim_item = world.trash.pick(cam.aim_from(), cam.aim_dir(), chest(), reach()) if world.trash.ready_ and truck == null else -1
 	aim_weak = aim_item >= 0 and world.trash.weak.aimed(cam.aim_from(), cam.aim_dir(), chest(), reach()) == aim_item
 	aim_help.look(dt)
@@ -425,12 +454,12 @@ func reach() -> float:
 
 # ---- power and hopper ---------------------------------------------------------------
 func needs_charge() -> bool:
-	return battery > 0 and battery < Game.stat.battery * LOW and not (
+	return battery > 0 and battery < maxf(Game.stat.battery * LOW, reserve) and not (
 		near_base or near_pad or dead or flight or truck or Game.settings.assist_battery)
 
 
 static func drain_for(stats: Dictionary, moving: float, sprint: bool, h: float) -> float:
-	return (Data.DRAIN_IDLE + moving * (Data.DRAIN_SPRINT if sprint else Data.DRAIN_WALK)) * stats.drain * (1.0 - minf(.85, stats.heal_drain * h))
+	return moving * (Data.DRAIN_IDLE + (Data.DRAIN_SPRINT if sprint else Data.DRAIN_WALK)) * stats.drain * (1.0 - minf(.85, stats.heal_drain * h))
 
 
 func _power(dt: float, moving: float) -> void:
@@ -443,6 +472,9 @@ func _power(dt: float, moving: float) -> void:
 	if world is MetroWorld:
 		var site := (world as MetroWorld).local_site(position)
 		near_pad = site != null and site.choice == "habitat" and site.nearby(position)
+		var district := world.zone_at(position.x, position.z)
+		if district >= 0 and (world as MetroWorld)._restored(district):
+			near_pad = true
 	for post: DistrictOutpost in world.outposts.values():
 		if post.charges() and post.contains(position):
 			near_pad = true
@@ -468,13 +500,20 @@ func _power(dt: float, moving: float) -> void:
 	battery = minf(battery, Game.stat.battery)
 	if Game.settings.assist_battery:
 		battery = maxf(battery, Game.stat.battery * .5)
+	_reserve_in -= dt
+	if near_base or near_pad:
+		reserve = 0
+		_reserve_in = 0
+	elif _reserve_in <= 0:
+		reserve = way_home.reserve()
+		_reserve_in = .5
 	if needs_charge() and not _low_warn:
 		Sfx.play("battery_low", -6)
 		_low_told += 1
 		if _low_told <= 4:
 			told.emit("Battery low. Follow the light to a charging ring.", "warn")
 	# Stepping in and out of a ring shouldn't repeat the alert.
-	_low_warn = battery < Game.stat.battery * LOW
+	_low_warn = battery < maxf(Game.stat.battery * LOW, reserve)
 	if battery <= 0 and not flight:
 		_shutdown()
 
@@ -523,22 +562,25 @@ func _collect(dt: float) -> void:
 			_full_warn = 14
 			told.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
 		return
-	var stash := world.bundles.closest(position, Game.stat.magnet + .5)
-	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), Game.stat.magnet, 24):
+	var boosted := streak.overdrive > 0
+	var magnet: float = Game.stat.magnet + (5.0 if boosted else 0.0)
+	var stash := world.bundles.closest(position, magnet + .5)
+	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), magnet, 24):
 		var i := _scrap_ids[slot]
 		world.scrap.pull_to(i, self)
-	var cannon: bool = Game.stat.pull > 0 and seat.pressed("magnet") and battery > 0 and not carry.holding()
+	var cannon: bool = seat.pressed("magnet") and battery > 0 and not carry.holding()
 	var distant := false
 	if cannon:
+		var reach_: float = Game.stat.pull_range if Game.stat.pull > 0 or trial > 0 else 5.0
 		var d := cam.aim_dir()
-		for slot in world.scrap.near_into(_scrap_ids, position, Game.stat.pull_range, 80):
+		for slot in world.scrap.near_into(_scrap_ids, position, reach_, 80):
 			var i := _scrap_ids[slot]
 			var to := (world.scrap.p[i] - position)
 			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				world.scrap.pull_to(i, self, true)
 		for b in world.bundles.all:
 			var to := b.position - position
-			if stash == null and to.length() < Game.stat.pull_range and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
+			if stash == null and to.length() < reach_ and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				stash = b
 				distant = true
 				break
@@ -552,13 +594,23 @@ func _collect(dt: float) -> void:
 
 
 # ---- attacks -------------------------------------------------------------------------
+func haymaker_next() -> bool:
+	return _landed >= HAYMAKER - 1 and _since_landed + minf(.38 / Game.stat.rate, .2) <= HAYMAKER_GAP
+
+
+func perfect_window() -> bool:
+	var t: float = 1.0 / Game.stat.rate
+	return haymaker_next() and _since_landed + minf(t * .38, .2) <= t + .14
+
+
 func _start_punch() -> void:
 	var t: float = 1.0 / Game.stat.rate
 	_punch_cd = t
 	_side = -_side
 	battery -= .30 * Game.stat.drain
 	_punch_hit = minf(t * .38, .2)
-	_haymaker = _landed >= HAYMAKER - 1 and _since_landed + _punch_hit <= HAYMAKER_GAP
+	_haymaker = haymaker_next()
+	_perfect = seat.just("punch") and perfect_window()
 	rig.punch(_side, t, _haymaker)
 	aim_help.start(_punch_hit)
 	Sfx.play("swing", -8 if _haymaker else -12, randf_range(.92, 1.08) * (.68 if _haymaker else 1.0))
@@ -578,7 +630,7 @@ func _decay_combo(dt: float) -> void:
 
 
 func _damage_now() -> float:
-	return punch_for(Game.stat, world.heal, combo)
+	return punch_for(Game.stat, world.heal, combo) * (2.0 if streak.overdrive > 0 else 1.0)
 
 
 static func punch_for(stats: Dictionary, heal: float, chain: float) -> float:
@@ -595,6 +647,7 @@ func _land_punch() -> void:
 	if i < 0:
 		i = tf.pick(cam.aim_from(), cam.aim_dir(), chest(), reach())
 	if i < 0:
+		_landed = 0
 		return
 	var at := tf.center(i)
 	var toward := (at - chest())
@@ -609,17 +662,26 @@ func _land_punch() -> void:
 			world.lessons.precision(self, spot)
 		Sfx.play_at("break_glass", spot, -9, 1.35)
 	var crit: bool = weak or randf() < Game.stat.crit
-	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0)
+	var dmg: float = _damage_now() * (Game.stat.crit_mult if crit else 1.0) * (3.0 if big else 1.0)
+	var splash_damage := dmg * .7
+	# Aimed finishers shear a section off even a giant wreck.
+	if weak and big and Data.trash[tf.type[i]].tier >= 4:
+		dmg = maxf(dmg, tf.hp0[i] * .25)
+		world.fx.shatter(spot, 1.2, sound, 2, position)
+	var spread: float = Game.stat.splash
+	if big:
+		spread += 1.6 if _perfect else .65
+		world.fx.ring(contact, spread, .24, UiKit.LIFE if _perfect else UiKit.AMBER)
 	var broke := false
 	var hits := 0
 	var top := 0      # the heaviest thing this blow broke
-	for slot in tf.near_into(_attack_ids, contact, Game.stat.splash):
+	for slot in tf.near_into(_attack_ids, contact, spread):
 		var j := _attack_ids[slot]
-		if j != i and hits > 14:
-			break
+		if j != i and (hits > 14 or (big and (tf.center(j) - contact).dot(toward) < -.3)):
+			continue
 		hits += 1
-		var dj: float = dmg * tf.item_mult(j) * (1.0 if j == i else .7)
-		if tf.damage(j, dj, position, self, 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)):
+		var dj: float = (dmg if j == i else splash_damage) * tf.item_mult(j)
+		if tf.damage(j, dj, position, self, 6.0 if big else 1.3 if j == i else 0.0, spot if j == i else tf.surface(j, spot)):
 			broke = true
 			top = maxi(top, Data.trash[tf.type[j]].tier)
 	if hits > 0:
@@ -644,15 +706,11 @@ func slam_center() -> Vector3:
 
 
 func slam_radius(charge: float) -> float:
-	return Game.stat.slam_radius * (.55 + .45 * charge)
+	return (Game.stat.slam_radius if Game.stat.slam > 0 or trial > 0 else 2.2) * (.55 + .45 * charge)
 
 
 func _do_slam(dt: float) -> void:
 	if carry.holding():
-		return
-	if Game.stat.slam <= 0:
-		if seat.just("slam"):
-			denied.emit("Unlock Ground Slam in Upgrades")
 		return
 	if seat.pressed("slam") and _punch_cd <= 0 and battery > 2:
 		slam_charge = minf(1.0, maxf(0, slam_charge) + dt * 1.25)
@@ -671,7 +729,23 @@ func _do_slam(dt: float) -> void:
 		return
 	var r := slam_radius(c)
 	var at := slam_center()
-	var d: float = _damage_now() * Game.stat.slam_power * c * c
+	var d: float = _damage_now() * (Game.stat.slam_power if Game.stat.slam > 0 or trial > 0 else 3.0) * c * c
+	for friend in world.players:
+		if friend != self and friend.awake() and not friend.truck and friend._air and friend._vy > 0 and friend.position.distance_to(at) < 4:
+			friend._vy = maxf(friend._vy, 13.0)
+			friend.told.emit("Launch! Punch in the air to dive", "good")
+	_slam_at = at
+	_slam_window = .45
+	for friend in world.players:
+		if friend != self and friend._slam_window > 0 and friend._slam_at.distance_to(at) < 7:
+			friend._slam_window = 0
+			_slam_window = 0
+			at = at.lerp(friend._slam_at, .5)
+			r *= 2.2
+			d *= 2
+			friend.told.emit("Double slam!", "good")
+			told.emit("Double slam!", "good")
+			break
 	world.fx.ring(at, r, .4)
 	world.fx._fire("dust", at, 1.4 + r * .3)
 	charge_fx.crack(at, c)
@@ -693,11 +767,8 @@ func _do_slam(dt: float) -> void:
 func _do_wave() -> void:
 	if carry.holding():
 		return
-	if Game.stat.wave <= 0 or wave_cd > 0 or battery < 6:
-		if Game.stat.wave <= 0:
-			denied.emit("Unlock Kinetic Wave in Upgrades")
-		else:
-			wave_refused.emit()
+	if wave_cd > 0 or battery < 6:
+		wave_refused.emit()
 		return
 	wave_cd = 5.0
 	battery -= 5.0 * Game.stat.drain
@@ -709,8 +780,8 @@ func _do_wave() -> void:
 	var d := cam.aim_dir()
 	d.y = 0
 	d = d.normalized()
-	var dmg: float = _damage_now() * Game.stat.wave_power
-	var rng: float = Game.stat.wave_range
+	var dmg: float = _damage_now() * (Game.stat.wave_power if Game.stat.wave > 0 or trial > 0 else 2.0)
+	var rng: float = Game.stat.wave_range if Game.stat.wave > 0 or trial > 0 else 4.5
 	facing = atan2(-d.x, -d.z)
 	_wave_hits.fill(0)
 	for s in int(rng / 1.5):
@@ -734,14 +805,11 @@ func _do_wave() -> void:
 
 
 func _do_dash() -> void:
-	if Game.stat.dash <= 0:
-		denied.emit("Unlock Burst Thrusters in Upgrades")
-		return
 	if dash_cd > 0 or battery < 3:
 		thrusters.cough()
 		return
 	dash_cd = 1.6
-	_dash_t = .26
+	_dash_t = .26 if Game.stat.dash > 0 or trial > 0 else .17
 	battery -= 2.0 * Game.stat.drain
 	var w := seat.move()
 	_dash_dir = (Vector3(w.x, 0, w.y) if w.length() > .2 else Vector3(0, 0, -1)).normalized().rotated(Vector3.UP, cam.yaw)
@@ -753,7 +821,7 @@ func _do_dash() -> void:
 func _dash_hits() -> void:
 	for slot in world.trash.near_into(_attack_ids, position + Vector3(0, .7, 0), 1.0):
 		var j := _attack_ids[slot]
-		if Data.trash[world.trash.type[j]].tier <= 2:
+		if (Game.stat.dash > 0 or trial > 0) and Data.trash[world.trash.type[j]].tier <= 2:
 			world.trash.damage(j, _damage_now() * 2.0, Thrusters.aside(world.trash.center(j), position, _dash_dir), self, 5.0)
 
 
@@ -833,8 +901,13 @@ func _shutdown() -> void:
 		return
 	dead = true
 	var slot := maxi(0, seat.index)
-	lost_uptime = Game.uptime[slot]
-	Game.uptime[slot] = 0
+	var record := Game.record(world.key)
+	var rescue := "first_rescue_%d" % slot
+	cargo_protected = Game.stat.blackbox > 0 or not record.get(rescue, false)
+	Game.diary.event("shutdown", "protected" if cargo_protected else "loss", str(slot), carried)
+	record[rescue] = true
+	_landed = 0
+	_haymaker = false
 	_active_left = 0
 	combo = 0
 	_combo_grace = 0
@@ -845,7 +918,7 @@ func _shutdown() -> void:
 	seat.rumble(.5, .2, .8)
 	winch.start()
 	shutdown_started.emit()
-	if Game.stat.blackbox <= 0:
+	if not cargo_protected:
 		var drop := ScrapSim.Recovery.new()
 		for m in 5:
 			var lost := hopper[m] * (1.0 - Data.SHUTDOWN_KEEP)
