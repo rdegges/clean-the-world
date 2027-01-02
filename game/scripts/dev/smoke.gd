@@ -3518,7 +3518,10 @@ func _winch() -> void:
 		p.mouse_moved = true
 		p.tick_uptime(1)
 		var before := Game.uptime[0]
+		Input.action_press(p.seat.act("pin"))
 		p.tick_uptime(60)
+		p.tick_uptime(1)
+		Input.action_release(p.seat.act("pin"))
 		_check("uptime: idle time stops counting", is_equal_approx(Game.uptime[0], before + Player.AFK_AFTER - 1))
 		Game.advance_uptime(0, 3600)
 		# A last pickup arrives just as the magnet loses power.

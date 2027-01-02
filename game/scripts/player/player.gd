@@ -818,7 +818,7 @@ func boards(yes: bool) -> void:
 
 func tick_uptime(dt: float) -> void:
 	if not locked():
-		if mouse_moved or seat.active():
+		if mouse_moved or seat.playing():
 			_active_left = AFK_AFTER
 		if _active_left > 0:
 			Game.advance_uptime(maxi(0, seat.index), minf(dt, _active_left))
