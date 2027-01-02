@@ -4,12 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [0.69.1] - 2027-01-02
+## [0.70.1] - 2027-01-02
 
 ### Fixed
 
 - Pickers called to a wreck collect visible scrap within claw reach while approaching a bundle they cannot drive to.
 - Breakers make room for one another while staying in striking range of curved wrecks.
+
+## [0.70.0] - 2027-01-02
+
+### Added
+
+- Uptime earns 10% more Watts per hour of active play, up to 50% after five hours. A shutdown resets your bonus. Automated deliveries earn it too.
+- See your current streak on the HUD and your personal best in the pause menu. In split screen, the compound averages both bonuses and each robot keeps its own streak.
 
 ## [0.69.0] - 2027-01-02
 
@@ -800,7 +807,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.69.1]: https://github.com/rdegges/clean-the-world/compare/v0.69.0...v0.69.1
+[0.70.1]: https://github.com/rdegges/clean-the-world/compare/v0.70.0...v0.70.1
+[0.70.0]: https://github.com/rdegges/clean-the-world/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.69.0
 [0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/rdegges/clean-the-world/compare/v0.65.0...v0.66.0

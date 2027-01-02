@@ -29,6 +29,7 @@ var tone := 1.2                            ## pitch of the sound of a new block
 var blocks: Array[MeshInstance3D] = []     ## a pool, one for each place on the rack
 var state := -1
 var arrival: PlantArrival                  ## while its parts drop in and are put together
+var _rack_value := 0.0
 var _shown := -1                           ## how many blocks the rack was last set to
 var _stood := false                        ## it was built when the books were last looked at
 var _green := false                        ## the light is green for the first turns, whatever the state
@@ -134,7 +135,7 @@ func _call(there: Array) -> void:
 	_glow.visible = there.size() >= CALLS
 	var full := clampf(float(there.size() - CALLS + 1) / (places - CALLS + 1), 0, 1)
 	_glow.material_override.emission_energy_multiplier = 1.8 * full
-	_label.text = "%d %s, %s W" % [there.size(), String(Data.BLOCKS[Data.machines[id].product][1]).to_lower(), Game.fmt(there.reduce(func(a, b): return a + b.watts, 0.0))]
+	_rack_value = there.reduce(func(a, b): return a + b.watts, 0.0)
 
 
 ## Only the cameras of the players it is meant for draw the label.
@@ -143,6 +144,8 @@ func _show_label() -> void:
 	for p in line.world.players:
 		if _glow.visible and _is_for(p):
 			layers |= CamRig.hands_layer(p.seat.index)
+	if layers != 0:
+		_label.text = "%d %s, %s W" % [_shown, String(Data.BLOCKS[Data.machines[id].product][1]).to_lower(), Game.fmt(Game.recycling_value(_rack_value))]
 	_label.visible = layers != 0
 	_label.layers = layers
 

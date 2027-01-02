@@ -30,6 +30,16 @@ func active() -> bool:
 	return Controls.MAP.keys().any(func(a: String) -> bool: return pressed(a) or just(a))
 
 
+## A held menu shortcut cannot keep an unattended robot earning Uptime.
+func playing() -> bool:
+	if move() != Vector2.ZERO or look() != Vector2.ZERO or pressed("punch"):
+		return true
+	for action in ["slam", "magnet", "scan", "wave", "interact", "jump", "dash", "view", "zoom_in", "zoom_out", "recall"]:
+		if just(action):
+			return true
+	return false
+
+
 func move() -> Vector2:
 	return Input.get_vector(_names.move_left, _names.move_right, _names.move_forward, _names.move_back)
 

@@ -40,7 +40,7 @@ func at_fire() -> bool:
 func offer() -> Dictionary:
 	if holding():
 		var what: String = Data.BLOCKS[Data.machines[id].product][0]
-		return {"text": "Burn the %s for %s W" % [what, Game.fmt(block.watts)] if at_fire() else "Put the %s back" % what,
+		return {"text": "Burn the %s for %s W" % [what, Game.fmt(Game.recycling_value(block.watts))] if at_fire() else "Put the %s back" % what,
 			"priority": PRIORITY, "at": player.position, "run": let_go}
 	if player.carry.holding() or player.unloader.busy() or player.slam_charge >= 0 or player.dive.state != Dive.NONE:
 		return {}
@@ -48,7 +48,7 @@ func offer() -> Dictionary:
 	if plant == null:
 		return {}
 	var there: Array = player.world.compound.on_rack(plant.id)
-	return {"text": "Take a %s  (%s W)" % [Data.BLOCKS[Data.machines[plant.id].product][0], Game.fmt(there[-1].watts)],
+	return {"text": "Take a %s  (%s W)" % [Data.BLOCKS[Data.machines[plant.id].product][0], Game.fmt(Game.recycling_value(there[-1].watts))],
 		"priority": PRIORITY, "at": plant.to_global(plant.rack), "run": take.bind(plant.id)}
 
 

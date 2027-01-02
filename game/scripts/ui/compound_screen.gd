@@ -428,7 +428,7 @@ func _refresh_machine(id: String) -> void:
 	row.input_bar.parts = it.buffer.keys().map(func(s): return [it.buffer[s] / spec.capacity, Data.STREAMS[s].color])
 	row.batch.text = "Batch %d of %d s" % [int(it.batch), spec.seconds] if runs else "Batch stopped" if full else "Batch of %d units" % spec.batch
 	row.batch_bar.parts = [[it.batch / spec.seconds, INK.machine]] if runs else []
-	row.rack.text = "Rack %d / %d      %s W" % [it.blocks.size(), spec.storage, Game.fmt(c.stock(id))]
+	row.rack.text = "Rack %d / %d      %s W" % [it.blocks.size(), spec.storage, Game.fmt(Game.recycling_value(c.stock(id)))]
 	row.rack_bar.filled = it.blocks.size()
 	for bar in [row.input_bar, row.batch_bar, row.rack_bar]:
 		bar.queue_redraw()
