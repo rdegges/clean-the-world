@@ -91,8 +91,8 @@ func can_unload() -> bool:
 
 ## Completed roofs offer a local service even before Relay Pads are installed.
 const SERVICES := {
-	"waterfront": ["River shuttle to Lloyd", "rail"],
-	"lloyd": ["River shuttle to Waterfront", "rail"],
+	"waterfront": ["Ferry to Lloyd", "rail"],
+	"lloyd": ["Ferry to Waterfront", "rail"],
 	"cully": ["Farm stand • 100 W for 1 Chip", "chip"],
 	"university_park": ["Lab • Borrow powered tools", "wave"],
 	"northwest_industrial": ["Foundry • Prime Overdrive", "wave"],
@@ -110,7 +110,7 @@ func _service(p: Player) -> void:
 			if index < 0:
 				return
 			var landing := world.outpost_point(index)
-			p.beam_to(Vector3(landing.x, world.stream.ground(landing.x, landing.y) + 1, landing.y))
+			world.ferry.cross(self, p, Vector3(landing.x, world.stream.ground(landing.x, landing.y) + 1, landing.y))
 		"cully":
 			if Game.watts < 100 or Game.uses_repair_money(100):
 				p.denied.emit("Need 100 spare Watts")

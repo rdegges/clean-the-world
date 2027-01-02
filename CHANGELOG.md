@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.73.0] - 2027-01-02
+
+### Added
+
+- Ride a paddle ferry across the Willamette from the Waterfront Park and Lloyd outposts. Both robots ride together. Interact to skip the crossing.
+
 ## [0.72.0] - 2027-01-02
 
 ### Added
