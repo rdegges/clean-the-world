@@ -92,6 +92,7 @@ func _celebrate(p: Player) -> void:
 		return
 	_festival = 12
 	world.bots._celebrate(world.key, 0)
+	world.works.release_bird(position)
 	Sfx.play("city_restored", -3)
 	var stats := "%s pieces cleared  •  %d species seen" % [Game.fmt(Game.broken_total), Game.total_species()]
 	Game.toast.emit("Portland lives!  " + stats, "sprout")

@@ -47,6 +47,10 @@ func places() -> Array[Dictionary]:
 
 
 ## Source for Interact.
+func connected() -> bool:
+	return Game.stat.relay > 0 or (player.world is MetroWorld and (player.world as MetroWorld).works.stage > 0)
+
+
 func offer() -> Dictionary:
 	if player.truck:
 		return {}
@@ -59,7 +63,7 @@ func offer() -> Dictionary:
 			if not site.repaired() and site.blocked_by_scrap():
 				return {"text": "Clear scrap under the roof", "priority": 9, "at": site.position, "run": site.blocked.bind(player)}
 			return {"text": "Outpost" if site.repaired() else "Repair outpost", "priority": PRIORITY, "at": site.position, "run": show_list.bind(site)}
-	if Game.stat.relay <= 0 or here() == Vector3.INF or places().is_empty():
+	if not connected() or here() == Vector3.INF or places().is_empty():
 		return {}
 	return {"text": "Travel", "priority": PRIORITY, "at": here(), "run": show_list}
 
@@ -73,7 +77,7 @@ func show_list(site: DistrictOutpost = null, local: LocalBloom = null) -> void:
 		rows.append({"name": "Salvage • Empty hopper", "icon": "rail", "action": "salvage"})
 	elif post:
 		rows.append_array(post.choices())
-	if not bench and Game.stat.relay > 0 and (not post or post.complete()):
+	if not bench and connected() and (not post or post.complete()):
 		rows.append_array(places())
 	if rows.is_empty():
 		return
@@ -110,7 +114,7 @@ func _process(_dt: float) -> void:
 	if not open or now == _opened or now == player._resumed:
 		return
 	var s := player.seat
-	if player.dead or player.flight or (not bench and not post and Game.stat.relay <= 0) or s.just("ui_cancel") or s.just("pause"):
+	if player.dead or player.flight or (not bench and not post and not connected()) or s.just("ui_cancel") or s.just("pause"):
 		open = false
 		Sfx.play("ui_close", -10)
 	elif s.just("ui_accept") or s.just("interact"):

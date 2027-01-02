@@ -229,6 +229,12 @@ func _step(k: String, v: String) -> void:
 						await get_tree().process_frame
 				site.work(p)
 			print("WHERE ", site.status())
+		"works":
+			var city := w as MetroWorld
+			for i in 3:
+				city.works._install(i)
+			city.works.stage = 3
+			city.works.call_atlas(p, p.position)
 		"landmark":
 			var hall: Landmark = (w as MetroWorld).landmarks[v]
 			p.spawn_at(hall.position, 0)
