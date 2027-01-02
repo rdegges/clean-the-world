@@ -239,6 +239,23 @@ The truck stores 100 power and recovers 6 per second. The numbers next to Fire s
 
 ![Portland projects after three districts](docs/img/portland-projects.jpg)
 
+### Landmark projects
+
+![Lloyd Arcade before the freight belt starts](docs/img/arcade.png)
+
+Clear a quarter of the marked site, then interact beneath the sign. The journal keeps each crew’s account of how the city filled up.
+
+| District | What comes back |
+|---|---|
+| Old Town | Engine House 7 adds a water jet to the truck tool selector. Aim with the camera to clear light debris and water the ground. |
+| Lloyd | The arcade freight belt sends a hopper load home. |
+| Pearl | A salvage scout follows each robot and extends automatic collection by 2.5 m. |
+| Goose Hollow | The stadium scores 10 points per tier for each player break within 45 m during a 30-second round. Return for another attempt. |
+| Washington Park | Wildlife exhibits reappear as the pile shrinks. Open the corridor to encourage local growth. |
+| South Waterfront | Raise a sunken launch and bring fish back to the ferry channel. |
+| Central Eastside | The experimental magnet reaches 3 m farther and pulls in every direction. |
+| Downtown | Take the lift to the rooftop planters. Use the center plate to come back down. |
+
 After restoring all 36 districts, return to the yard fountain and press Interact for a celebration. In solo play the camera circles the fountain and returns to the opening view over the restored city. Press any button after the first second to skip.
 
 **Optional shifts.** Try growing three habitats on even shifts or opening three salvage stops on odd shifts after the first. See progress on the projects screen. Return to the original city from the world map whenever you like.

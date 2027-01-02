@@ -76,6 +76,7 @@ var _dash_t := 0.0
 var _slam_window := 0.0
 var _slam_at := Vector3.ZERO
 var _perfect := false
+var scout: Node3D
 var on_ferry := false
 var trial := 0.0
 var _resumed := -1   # frame in which the last menu closed
@@ -563,8 +564,15 @@ func _collect(dt: float) -> void:
 			_full_warn = 14
 			told.emit("Hopper full. What you break now waits here in a glowing bundle.", "warn")
 		return
+	var city := world as MetroWorld
+	if not scout and city and city.unlocked("pearl"):
+		scout = Mats.model("res://assets/models/robots/hauler_0.glb")
+		scout.scale *= .32
+		add_child(scout)
+	if scout:
+		scout.position = Vector3(1.2, 1.7 + .16 * sin(Time.get_ticks_msec() * .004), .6).rotated(Vector3.UP, cam.yaw)
 	var boosted := streak.overdrive > 0
-	var magnet: float = Game.stat.magnet + (5.0 if boosted else 0.0)
+	var magnet: float = Game.stat.magnet + (2.5 if scout else 0.0) + (5.0 if boosted else 0.0)
 	var stash := world.bundles.closest(position, magnet + .5)
 	for slot in world.scrap.near_into(_scrap_ids, position + Vector3(0, .5, 0), magnet, 24):
 		var i := _scrap_ids[slot]
@@ -572,16 +580,19 @@ func _collect(dt: float) -> void:
 	var cannon: bool = seat.pressed("magnet") and battery > 0 and not carry.holding()
 	var distant := false
 	if cannon:
+		var vortex := city != null and city.unlocked("central_eastside")
 		var reach_: float = Game.stat.pull_range if Game.stat.pull > 0 or trial > 0 else 5.0
+		if vortex:
+			reach_ += 3
 		var d := cam.aim_dir()
 		for slot in world.scrap.near_into(_scrap_ids, position, reach_, 80):
 			var i := _scrap_ids[slot]
 			var to := (world.scrap.p[i] - position)
-			if to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
+			if vortex or to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
 				world.scrap.pull_to(i, self, true)
 		for b in world.bundles.all:
 			var to := b.position - position
-			if stash == null and to.length() < reach_ and to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35:
+			if stash == null and to.length() < reach_ and (vortex or to.normalized().dot(Vector3(d.x, 0, d.z).normalized()) > .35):
 				stash = b
 				distant = true
 				break

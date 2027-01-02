@@ -346,6 +346,9 @@ func base_at(at: Vector3) -> float:
 
 
 func support(at: Vector3, step := .2) -> float:
+	var roof: Landmark = (world as MetroWorld).landmarks.get("downtown")
+	if roof and roof.job.on and roof.deck_y > 0 and at.y + step >= roof.deck_y and absf(at.x - roof.position.x) < 12 and absf(at.z - roof.position.z) < 12:
+		return roof.deck_y
 	var up := stream.deck(at.x, at.z, at.y + step)
 	return up if up > -900 else stream.ground(at.x, at.z) + stream.pile(at.x, at.z)
 
