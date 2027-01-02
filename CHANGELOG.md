@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
-## [0.68.0] - 2027-01-02
+## [0.69.0] - 2027-01-02
 
 ### Added
 
@@ -13,6 +13,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Towing costs 10 W plus 1 W per full 10 m, capped at 10% of your balance and rounded down. Review the fee, remaining Watts and cargo losses before confirming. Recovery stays free below 10 W.
+
+## [0.67.0] - 2027-01-02
+
+### Added
+
+- Track the first 50, 250 and 1,000 units cleared in Portland and earn Watts at each milestone. Clear your first street section and block for a Chip each.
+
+### Changed
+
+- Start with a 20-unit hopper. Pickers carry twice as much and travel faster. Bigger Bins and Bot Motors give their largest gains in the first three ranks.
+- Unlock Hauler Drones for 205 W and three Chips including prerequisites. Drones fly faster and carry more.
+- In split screen, the first drone upgrade gives each player a drone. Bots carry 25% more and prioritize full hoppers and players who have waited longer.
+
+### Fixed
+
+- Drones check whether a parked truck has room for their actual load, even when they picked up less than a full bin.
 
 ## [0.66.0] - 2027-01-01
 
@@ -777,7 +793,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.68.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.68.0
+[0.69.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.69.0
+[0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/rdegges/clean-the-world/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.64.1

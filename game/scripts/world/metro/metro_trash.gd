@@ -579,6 +579,8 @@ func _kind_tier(i: int) -> int:
 
 # ---- breaking ----------------------------------------------------------------------------------------
 func _local(c: CityStream.Chunk, q: int, mass: float) -> void:
+	if world.milestones:
+		(world.milestones as MetroMilestones).cleared(mass)
 	if c.heart[q]:
 		var patch := Vector3i(c.at.x, c.at.y, q)
 		var site: LocalBloom = (world as MetroWorld).site_by_patch.get(patch)

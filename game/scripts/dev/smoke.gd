@@ -6601,11 +6601,11 @@ func _check_goal(p: Player) -> void:
 	await _frames(3)
 	_check("pin: holding Y rewires and leaves the pin alone", Game.skills.is_empty() and Game.pin == "s_pick")
 	Game.skills = {"d_pow": 5}
-	Game.watts = 60
+	Game.watts = 25
 	Game.recompute()
 	await _press(JOY_BUTTON_B)
 	_check("goal line: shows the pin, though cheaper ones are ready", line.id == "s_pick" and Game.ready_upgrades().size() > 0 and not line.ready)
-	_check("goal line: has a bar for Chips too", line.parts().size() == 2 and line._fill == [1.0, 0.0] and line.text(p.seat) == "60 / 60 W   0 / 1 Chip")
+	_check("goal line: has a bar for Chips too", line.parts().size() == 2 and line._fill == [1.0, 0.0] and line.text(p.seat) == "25 / 25 W   0 / 1 Chip")
 	Game.skills = {"d_pow": 4}
 	Game.chips = 1
 	Game.watts = 1000
