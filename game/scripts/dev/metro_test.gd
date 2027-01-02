@@ -63,6 +63,39 @@ func _facts() -> Array:
 func _rally_routes(w: MetroWorld) -> void:
 	var manager := w.bots
 	var start: Vector3 = main.player.position
+	# A picker already targeting the pile must still notice a bundle by its claw.
+	manager._add("picker", 0)
+	var picker := manager.bots.back() as BotManager.Bot
+	picker.position = start
+	var blocked := w.bundles._make(start + Vector3.FORWARD * 3)
+	blocked.position.y = start.y + 2
+	blocked.collect(2, 5)
+	var near := w.bundles._make(start + Vector3.FORWARD * 2.1)
+	near.position.y = start.y
+	near.collect(2, 5)
+	w.rally.at = blocked.position
+	w.rally.left = Rally.TIME
+	picker.stash = blocked
+	picker._hit_t = 1
+	picker._picker(1.0 / 60)
+	_check("picker switches from a high pile to scrap within claw reach", picker.stash == near and picker._hit_t < 1)
+	for bundle in [blocked, near]:
+		w.bundles.recycle(w.bundles.take(bundle), bundle.kind)
+	manager.bots.erase(picker)
+	picker.free()
+
+	# Both breakers start at the edge of their swing on a round target.
+	for i in 2:
+		manager._add("breaker", i)
+		manager.bots[-1].position = start + Vector3.BACK.rotated(Vector3.UP, i * .1) * 1.8
+	var crew := manager.bots.slice(-2)
+	for frame in 60:
+		for b in crew:
+			w.rally.spread(b, crew, start, 1.0 / 60)
+	_check("breakers separate without walking out of reach", crew[0].position.distance_to(crew[1].position) > .9 and crew.all(func(b): return b.position.distance_to(start) <= 1.8))
+	for b in crew:
+		manager.bots.erase(b)
+		b.free()
 	for direction: Vector3 in [Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
 		var goal := start + direction * 45
 		goal.y = w.trash.support(goal)

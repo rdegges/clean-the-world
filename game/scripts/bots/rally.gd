@@ -119,5 +119,7 @@ func spread(bot: BotManager.Bot, others: Array[BotManager.Bot], around: Vector3,
 			push += (APART - d) * (signf(way) if absf(way) > .02 else signf(bot.get_instance_id() - o.get_instance_id()))
 	if push == 0:
 		return
-	var to := bot.position + side * clampf(push * 3.0, -1.6, 1.6) * dt
-	bot.shift(to - bot.position)
+	var step := clampf(push * 3.0, -1.6, 1.6) * dt
+	# Leave room for the next swing as the contact surface curves away.
+	var inward := absf(step) * .25 if bot.kind == "breaker" else 0.0
+	bot.shift(side * step - out * inward)

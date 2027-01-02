@@ -178,6 +178,7 @@ class Bot extends Node3D:
 	var load_ := PackedFloat32Array([0, 0, 0, 0, 0])
 	var amount := 0.0
 	var _think := 0.0
+	var _look_near := 0.0
 	var _hit_t := 0.0
 	var _stuck := 0.0
 	var _travel := Travel.new()
@@ -318,6 +319,7 @@ class Bot extends Node3D:
 		_fall = 0
 		_route.clear()
 		_reply = wait if kind == "breaker" or amount < Game.stat.bot_bin * .95 else -1.0
+		_look_near = 0
 		_think = 0
 		_stuck = 0
 		item = -1
@@ -681,6 +683,26 @@ class Bot extends Node3D:
 		f = (f - up * f.dot(up)).normalized()
 		basis = Basis(f.cross(up), up, -f).orthonormalized()
 
+	const SWEEP := 2.0
+
+	func _within_reach(bundle: ScrapBundles.Bundle) -> bool:
+		var grip := collect_point()
+		var target := bundle.collect_point()
+		return grip.distance_squared_to(target) <= SWEEP * SWEEP and _travel.visible_from(world, grip, target)
+
+	func _rally_bundle(from: Vector3) -> ScrapBundles.Bundle:
+		var best: ScrapBundles.Bundle
+		var distance := INF
+		var grip := collect_point()
+		for bundle in world.bundles.all:
+			var d := grip.distance_squared_to(bundle.collect_point())
+			if d >= distance or d > SWEEP * SWEEP or bundle.position.distance_squared_to(from) > Rally.AREA * Rally.AREA:
+				continue
+			if _travel.visible_from(world, grip, bundle.collect_point()):
+				best = bundle
+				distance = d
+		return best
+
 	func _picker(dt: float) -> void:
 		var sp: float = 2.8 * Game.stat.bot_speed * eff() * picker.boost() * (1.0 - .1 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
@@ -702,15 +724,22 @@ class Bot extends Node3D:
 		if _rush > 0:      # get there first, then look around
 			_drive(_toward(world.rally.at), sp, dt)
 			return
-		# Once inside the rally, take reachable bundles before chasing a
-		# loose piece under the wreck at the centre of the call.
-		if called and not is_instance_valid(stash):
-			var nearby := world.bundles.closest(position, 1.5)
-			if nearby and nearby.position.distance_to(from) <= far and _travel.visible_from(world, collect_point(), nearby.collect_point()):
+		# The nearest bundle to the call may be on top of the wreck. Recheck
+		# along the approach and measure the same 2 m sweep as loose scrap
+		# from the claw, even when the wheels cannot reach the bundle.
+		_look_near -= dt
+		if called and _look_near <= 0:
+			_look_near = .1 / Game.stat.bot_speed
+			var nearby := _rally_bundle(from)
+			if nearby and nearby != stash:
 				stash = nearby
 				item = -1
+				_route.clear()
+				_stuck = 0
+				_best = INF
 		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
-			if _drive(stash.position, sp, dt) < 1.5 and is_instance_valid(stash):
+			var reached := called and _within_reach(stash)
+			if reached or (_drive(stash.position, sp, dt) < 1.5 and is_instance_valid(stash)):
 				_vel = 0
 				_hit_t -= dt
 				if _hit_t <= 0:
@@ -741,7 +770,7 @@ class Bot extends Node3D:
 					_drive(home() + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 4, sp * .5, dt)
 				return
 		if _drive(world.scrap.p[item], sp, dt) < 1.5:
-			for slot in world.scrap.near_into(_scrap_ids, position, 2.0, 8):
+			for slot in world.scrap.near_into(_scrap_ids, position, SWEEP, 8):
 				var i := _scrap_ids[slot]
 				if amount < Game.stat.bot_bin:
 					world.scrap.pull_to(i, self)
