@@ -26,6 +26,7 @@ func _ready() -> void:
 	Game.reward_first_haul(scrap)
 	Game.reward_first_haul(scrap)
 	_check("two deliveries pay one shared bonus", Game.watts == Game.FIRST_HAUL and Game.total_watts == Game.FIRST_HAUL)
+	_uptime()
 	_pin_saved()
 	DirAccess.remove_absolute(Game.save_path)
 	Game.has_save = false
@@ -56,6 +57,39 @@ func _bench_route(w: CityWorld) -> void:
 
 
 ## The pin is an optional key of the save.
+func _uptime() -> void:
+	Game.new_game()
+	Game.advance_uptime(0, 1800)
+	_check("uptime: half an hour earns 5%", is_equal_approx(Game.recycling_bonus(), .05))
+	Game.advance_uptime(0, 16200)
+	_check("uptime: five hours earns 50%", Game.recycling_bonus() == .5)
+	Game.advance_uptime(0, 3600)
+	Game.advance_uptime(1, 3600)
+	Controls.seat_players([Controls.KEYBOARD, 0])
+	_check("uptime: average capped bonuses", is_equal_approx(Game.recycling_bonus(), .3))
+	Game.uptime[1] = 0
+	_check("uptime: partner keeps their half", Game.recycle(100) == 125)
+	Controls.seat_players([])
+	var line := Compound.new()
+	line.route(0, 1, 0)
+	line.press(20, 0)
+	var paid := line.bale()
+	_check("uptime: bale pays once at the solo rate", is_equal_approx(paid.watts, Game.unit_value(Data.MATERIALS[0], 0) * 1.5) and is_equal_approx(Game.watts, 125 + paid.watts))
+	Game.compound.machines.composter = Game.new_machine()
+	var machine: Dictionary = Game.compound.machines.composter
+	machine.load = 20.0
+	machine.load_value = 100.0
+	var start := Game.watts
+	line.work(60)
+	var brick := line.lift("composter")
+	var burned := line.burn(brick)
+	_check("uptime: biogas and brick share one bonus", burned > 0 and burned < 150 and is_equal_approx(Game.watts - start, 150))
+	Game.save()
+	Game.new_game()
+	_check("uptime: a new game clears both records", Game.best_uptime == PackedFloat64Array([0, 0]))
+	_check("uptime: both seats survive save and load", Game.load_game() and Game.uptime == PackedFloat64Array([21600, 0]) and Game.best_uptime == PackedFloat64Array([21600, 3600]))
+
+
 func _pin_saved() -> void:
 	Game.new_game()
 	Game.pin = "s_pick"
@@ -1790,8 +1824,11 @@ func _coop() -> void:
 	b.hopper.fill(0)
 	b.hopper[2] = 6
 	b.carried = 6
+	Game.advance_uptime(0, 60)
+	Game.advance_uptime(1, 120)
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
+	_check("uptime: only the unpowered seat resets", Game.uptime[0] >= 60 and Game.uptime[1] == 0 and b.lost_uptime >= 120)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
 	await _until(func(): return b.winch.away, 3)
 	_check("co-op: only the view of the player without power changes", b.winch.away and not a.winch.on and a.rig.global_basis.y.y > .9 and
@@ -3478,6 +3515,15 @@ func _winch() -> void:
 		p.hopper = PackedFloat32Array([4, 0, 0, 0, 0])
 		p.carried = 4
 		p.recovery = null
+		p.mouse_moved = true
+		p.tick_uptime(1)
+		var before := Game.uptime[0]
+		Input.action_press(p.seat.act("pin"))
+		p.tick_uptime(60)
+		p.tick_uptime(1)
+		Input.action_release(p.seat.act("pin"))
+		_check("uptime: idle time stops counting", is_equal_approx(Game.uptime[0], before + Player.AFK_AFTER - 1))
+		Game.advance_uptime(0, 3600)
 		# A last pickup arrives just as the magnet loses power.
 		p.shutdown_started.connect(func():
 			var piece := w.scrap.spawn(p.collect_point(), Vector3.ZERO, 1, 1)
@@ -3487,6 +3533,7 @@ func _winch() -> void:
 		, CONNECT_ONE_SHOT)
 		p.battery = 0
 		await _until(func(): return p.dead, 3)
+		_check("uptime: shutdown resets only the streak", Game.uptime[0] == 0 and p.lost_uptime >= 3600 and Game.best_uptime[0] >= p.lost_uptime)
 		var begun := Engine.get_physics_frames()
 		var from := p.position
 		_check("%s: half the load stays behind" % who, is_equal_approx(p.carried, 2) and p.recovery != null)
@@ -4151,7 +4198,8 @@ func _compound() -> void:
 	var playing := func(): return main.state == "play" and not main._busy
 	var load_ := PackedFloat32Array([3.0, 5.5, 7.25, 2.0, 1.5])
 	var worth := func(units: Array) -> float: return range(5).reduce(func(a, m): return a + units[m] * Game.unit_value(Data.MATERIALS[m], main.world.heal), 0.0)
-	# The Reclaimer burns every unit for the plain price.
+	# Isolate base-price conservation from the Uptime payout tested above.
+	Game.uptime.fill(0)
 	var c := Compound.new()
 	for m in 5:
 		c.route(m, load_[m], main.world.heal)
@@ -4284,7 +4332,7 @@ func _compound() -> void:
 		for a in p.unloader.flying:
 			for m in 5:
 				pays[m] += a.units[m]
-		var due: float = Game.watts + w.compound._paid + worth.call(pays) + (0 if p.streak.count == 0 else p.streak.worth())
+		var due: float = Game.watts + Game.recycling_value(w.compound._paid + worth.call(pays)) + (0 if p.streak.count == 0 else p.streak.worth())
 		Game.chips = 17
 		Game.salvage = 3.5
 		Game.cores = 3
@@ -5126,8 +5174,11 @@ func _burn_blocks() -> void:
 	var p: Player = main.player
 	var c := w.compound
 	var lesson := Game.tutorial
-	var paid := []      # every payment since the last clear(). The living city pays a little each second too
-	var note := func(_all, v): paid.append(v)
+	# Check the rate at the moment of payment. The living city also pays every second.
+	var paid := []
+	var note := func(_all, v):
+		if is_equal_approx(v, Game.recycling_value(17.5)):
+			paid.append(v)
 	Game.watts_changed.connect(note)
 	Game.tutorial = 7
 	Game.stat.relay = 1      # some racks are inside the ring where travel is on offer
@@ -5149,7 +5200,7 @@ func _burn_blocks() -> void:
 		paid.clear()
 		await _press(JOY_BUTTON_X)
 		await _until(func(): return Game.compound.machines[id].blocks.size() == 2, 3)
-		_check("%s: at the hearth on its side, Interact burns it for exactly its Watts" % id, paid.count(17.5) == 1 and not p.blocks.holding() and not p.travel.open and Game.compound.machines[id].blocks.size() == 2 and c.on_rack(id).size() == 2)
+		_check("%s: at the hearth on its side, Interact burns it for its stored Watts plus Uptime" % id, paid.size() == 1 and not p.blocks.holding() and not p.travel.open and Game.compound.machines[id].blocks.size() == 2 and c.on_rack(id).size() == 2)
 	# Anywhere else it goes back.
 	var blocks: Array = Game.compound.machines.composter.blocks
 	paid.clear()
@@ -5164,7 +5215,7 @@ func _burn_blocks() -> void:
 	_check("blocks: away from the hearths, even on the steel plate, it can only go back", p.interact.best.get("text", "") == "Put the compost brick back")
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return c.on_rack("composter").size() == 2, 3)
-	_check("blocks: and it does, unpaid", not p.blocks.holding() and c.on_rack("composter").size() == 2 and not 17.5 in paid)
+	_check("blocks: and it does, unpaid", not p.blocks.holding() and c.on_rack("composter").size() == 2 and paid.is_empty())
 	# Punch burns too, at the old price while scrap is worth more.
 	await _at_rack(p, "composter")
 	await _press(JOY_BUTTON_X)
@@ -5174,7 +5225,7 @@ func _burn_blocks() -> void:
 	await _frames(10)
 	await _tap("punch")
 	await _until(func(): return blocks.size() == 1, 3)
-	_check("blocks: punch throws it in as well, and pays no more for it once scrap is worth more", blocks.size() == 1 and paid.count(17.5) == 1)
+	_check("blocks: punch throws it in as well, and pays no more for it once scrap is worth more", blocks.size() == 1 and paid.size() == 1)
 	Game.stat.value /= 6
 	# A robot that shuts down on the way.
 	await _at_rack(p, "composter")
@@ -5363,7 +5414,7 @@ func _yard() -> void:
 	c.settle(w.heal)
 	var paid := Game.watts - watts
 	c.press(60, w.heal)
-	_check("yard: leaving the city pays for what is still on the belt, once", absf(paid - 10 * Game.unit_value("metals", w.heal)) < .01 and c.queued == 0 and c.waiting() == 0 and c._paid == 0)
+	_check("yard: leaving the city pays for what is still on the belt, once", absf(paid - Game.recycling_value(10 * Game.unit_value("metals", w.heal))) < .01 and c.queued == 0 and c.waiting() == 0 and c._paid == 0)
 	main.bots.process_mode = PROCESS_MODE_INHERIT
 	# A helper robot from the far side of the Reclaimer brings its load around the line.
 	main.bots._add("picker", 9)

@@ -94,6 +94,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if player.locked() or override:
 		return
 	if e is InputEventMouseMotion and player.seat.mouse() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		player.mouse_moved = true
 		var s: float = .0022 * Game.settings.mouse_sens
 		yaw -= e.relative.x * s
 		pitch -= e.relative.y * s * (-1.0 if Game.settings.invert_y else 1.0)

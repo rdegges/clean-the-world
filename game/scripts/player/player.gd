@@ -34,6 +34,10 @@ var recovery: ScrapSim.Recovery
 var facing := 0.0
 var input_locked := false
 var dead := false
+const AFK_AFTER := 30.0
+var _active_left := 0.0
+var mouse_moved := false
+var lost_uptime := 0.0
 var flight: CamFlight                 ## while the camera is away the robot is locked and uses no power
 var speed_now := 0.0
 var sprinting := false
@@ -814,10 +818,24 @@ func boards(yes: bool) -> void:
 	_body.disabled = yes
 
 
+func tick_uptime(dt: float) -> void:
+	if not locked():
+		if mouse_moved or seat.playing():
+			_active_left = AFK_AFTER
+		if _active_left > 0:
+			Game.advance_uptime(maxi(0, seat.index), minf(dt, _active_left))
+			_active_left = maxf(0, _active_left - dt)
+	mouse_moved = false
+
+
 func _shutdown() -> void:
 	if dead:
 		return
 	dead = true
+	var slot := maxi(0, seat.index)
+	lost_uptime = Game.uptime[slot]
+	Game.uptime[slot] = 0
+	_active_left = 0
 	combo = 0
 	_combo_grace = 0
 	battery = 0

@@ -36,6 +36,10 @@ Break 16 pieces of street trash within 48 m of the charging pad center to bring 
 
 Your first battery lasts about 30 seconds. It charges anywhere on the circular pad around the whole compound. To unload, stand still on the steel plate in front of the Drop-off machine. A ring closes as each armful lands: press punch at that moment, and the next armful is faster and pays up to 15% more. A conveyor carries what you deliver past the sorting stations, and you can set each of its lanes (see [The Compound](#the-compound)). You can build machines beside it that press scrap into blocks, and burn the blocks later. Everything else rides to the Reclaimer at the end and becomes power. When the battery runs low, a trail of light on the ground shows the way back to a charging ring. The edge of the view pulses amber, faster as the power runs out, and the headlamp flickers. Camera shake at 0 keeps the headlamp steady.
 
+**Uptime** earns you 10% more Watts per hour of active play, up to 50% after five hours. The bonus grows continuously and applies when the compound pays out, including automated deliveries, biogas and blocks you burn. Recharging, changing cities and saving keep your streak. Menus and 30 seconds without input pause the clock. A shutdown resets your streak even with Black Box. The pause menu shows your personal best, which keeps growing past five hours.
+
+In split screen, each robot keeps its own streak. The compound averages the two bonuses. If one robot shuts down, the other keeps its streak. Solo play uses player one's streak.
+
 ### Controls
 
 | Action | Controller | Keyboard and mouse |
