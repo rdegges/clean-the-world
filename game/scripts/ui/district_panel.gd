@@ -12,9 +12,9 @@ const LEAST := 5.0          ## width of the bright end right after a break, howe
 const MOST_ROWS := 6       ## of a survey
 const BRIGHT := Color(1, .96, .84)
 
-# Opt-in comparison on the measured Lloyd to garden drive.
+# Optional route hint on the Lloyd to garden drive.
 const JUNCTION := Vector2(1431.8, 555.3)
-var _detour := OS.get_cmdline_user_args().has("--garden-detour")
+var _detour := not OS.get_cmdline_user_args().has("--no-garden-detour")
 var _offered := false
 var _extra := -1
 
@@ -186,9 +186,10 @@ func _site_hint(h: Hud, w: MetroWorld, right: float, top: float, row_h: float) -
 			return false
 		progress = site.share()
 		line = "%s  %d%% • %s" % [site.title, floori(progress * 100), site.goal()]
-		if opening:
-			line = "%s  %d%% • Bench at 25%% here" % [site.title, floori(progress * 100)]
-		elif progress >= .25 and progress < .5:
+		if site.starter():
+			line = "%s • %s" % [site.title, site.goal()]
+			progress = minf(1, site.cleared() / 500.0)
+		elif site.has_bench() and not site.ready_to_choose():
 			line = "%s %d%% • Habitat or salvage at 50%%" % [site.title, floori(progress * 100)]
 	if line == "":
 		return false

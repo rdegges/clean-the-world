@@ -907,7 +907,7 @@ func _haymaker_ok(p: Player, target: int) -> void:
 	for i in 7:
 		swing.call(INF if i == 0 else .5)
 	_check("haymaker: every third punch in a row %s" % [swings], swings == [false, false, true, false, false, true, false])
-	_check("haymaker: the same damage as any punch", dealt.all(func(d): return d > 0 and is_equal_approx(d, dealt[0])))
+	_check("haymaker: triple damage every third hit", range(7).all(func(i): return dealt[i] > 0 and is_equal_approx(dealt[i], dealt[0] * (3 if swings[i] else 1))))
 	_check("haymaker: the same timing as any punch", waits.all(func(w): return w == waits[0]))
 	_check("haymaker: it kicks the view harder", fov[2] == 3.0 and fov[5] == 3.0 and fov[0] < 1 and fov[3] < 1)
 	_check("haymaker: leaves time alone", Engine.time_scale == 1.0 and p.impact._throw == Vector3.ZERO)
@@ -972,7 +972,7 @@ func _weight_ok(p: Player) -> void:
 	if target < 0:
 		return
 	var power: float = Game.stat.power
-	Game.stat.power = .001
+	Game.stat.power = 1.0 / 64.0      # exactly representable in the wreck’s float32 health
 	await _haymaker_ok(p, target)
 	p._land_punch()
 	await _frames(1)
@@ -1375,7 +1375,7 @@ func _rhythm() -> void:
 	_check("rhythm: a chain that breaks, by a bad press or none, is one miss (%d of 2)" % misses[0], misses[0] == 2 and r.chain == 0)
 	r.clear()
 	r.chain = PressRhythm.TOP
-	var fastest: float = Unloader.CYCLE / pow(1.16, 8)
+	var fastest: float = Unloader.CYCLE / Game.derive({"l_hand": 8}).unload
 	_check("rhythm: windows never touch, and a hit never slows an armful", r.cycle(fastest) > PressRhythm.EARLY + PressRhythm.LATE + .05 and r.cycle(fastest) < fastest and r.cycle(.2) == .2)
 	var unload: float = Game.stat.unload
 	var plain := await _unload("idle")
@@ -1383,7 +1383,11 @@ func _rhythm() -> void:
 	_check("furnace: stays cold without a press on the beat", _hottest == 0 and _surges == 0)
 	_check("each beat is the moment an armful lands (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
 	_check("the hint stays from the first armful to the last (%d frames without)" % _gaps, _gaps == 0 and main.player.unloader.rhythm._loads == 1)
+	var record := Game.record(main.world.key)
+	record.hot_loads = 4
+	var chips := Game.chips
 	var good := await _unload("beat")
+	_check("sorting: the fifth full heat chain uncovers one Chip", record.hot_loads == 5 and Game.chips == chips + 1)
 	_check("on the beat it pays more and goes faster (x%.3f, %.1f s instead of %.1f s)" % [good[0], good[1], plain[1]], good[0] > 1.06 and good[0] <= 1.15 and good[1] < plain[1] * .9)
 	_check("furnace: a whole load on the beat heats it up, to one surge (%.2f, %d)" % [_hottest, _surges], _hottest >= 1 and _surges == 1)
 	_check("the press takes the punch button", not good[2])
@@ -1402,7 +1406,7 @@ func _rhythm() -> void:
 	p.near_base = true
 	_check("on the plate the press keeps it", p.unloader.owns_punch())
 	p.unloader.mode = Unloader.IDLE
-	Game.stat.unload = pow(1.16, 8)
+	Game.stat.unload = Game.derive({"l_hand": 8}).unload
 	plain = await _unload("idle")
 	_check("so it is with every Quick Hands rank (%d, %.3f s off at most)" % [_landed, _astray], _landed >= 4 and _astray < .06)
 	good = await _unload("beat")
@@ -1663,6 +1667,55 @@ func _key(code: Key, shift := false) -> void:
 		await _frames(3)
 
 
+func _team_lift(a: Player, b: Player) -> void:
+	var tf := a.world.trash
+	var old := b.position
+	var slam: float = Game.stat.slam
+	Game.stat.slam = 0
+	b.position = a.position + Vector3.RIGHT * 2.5
+	var heavy := -1
+	var small := -1
+	for i in tf.count:
+		if not tf.alive[i] or tf.slab[i] or tf.wreck.has(i) or tf.moving[i] or tf.hid[i]:
+			continue
+		if Data.trash[tf.type[i]].tier == 4:
+			heavy = i
+		elif Data.trash[tf.type[i]].tier == 2:
+			small = i
+		if heavy >= 0 and small >= 0:
+			break
+	_check("team lift: a heavy item needs help", heavy >= 0 and not a.carry.can_lift(heavy))
+	Input.action_press(b.seat.act("magnet"))
+	_check("team lift: a nearby magnet supports the load and adds range", a.carry.can_lift(heavy) and a.carry._speed(4) > Carry.SPEED[2])
+	b.position += Vector3.RIGHT * 2
+	_check("team lift: both players have to stay close", not a.carry.can_lift(heavy))
+	b.position -= Vector3.RIGHT * 2
+	if small >= 0:
+		a.carry.lift(small)
+		if a.carry.item == small:
+			tf.place(small, Transform3D(Basis(), b.chest()))
+			a.carry._clear = tf.bodies._at(small)
+			a.carry._throw()
+			b.carry.catch_pass()
+	_check("catch: the same thrown body ends up in the other player's hands", small >= 0 and b.carry.item == small and tf.held.has(small) and a.carry.item == -1)
+	b.carry.drop()
+	Input.action_release(b.seat.act("magnet"))
+	# Keep the partner in the rising phase of a jump until the impact.
+	b.set_physics_process(false)
+	b.position = a.slam_center() + Vector3.UP
+	b._air = true
+	b._vy = 2
+	b._slam_at = b.position
+	b._slam_window = .45
+	a.slam_charge = 1
+	await a._do_slam(0)
+	_check("the slam launches a rising partner", b._vy >= 13)
+	_check("two nearby slams consume both windows", a._slam_window == 0 and b._slam_window == 0)
+	b.set_physics_process(true)
+	b.position = old
+	Game.stat.slam = slam
+
+
 ## Two controllers on one city, from the title screen and back.
 func _coop() -> void:
 	var menus: Menus = main.menus
@@ -1826,9 +1879,11 @@ func _coop() -> void:
 	b.carried = 6
 	Game.advance_uptime(0, 60)
 	Game.advance_uptime(1, 120)
+	# Exercise recovery after the free first rescue.
+	Game.record(b.world.key).first_rescue_1 = true
 	b.battery = 0
 	await _until(func(): return b.dead, 3)
-	_check("uptime: only the unpowered seat resets", Game.uptime[0] >= 60 and Game.uptime[1] == 0 and b.lost_uptime >= 120)
+	_check("uptime: both seats retain their bonuses", Game.uptime[0] >= 60 and Game.uptime[1] >= 120)
 	_check("co-op: only the player without power shuts down", b.dead and not a.dead)
 	await _until(func(): return b.winch.away, 3)
 	_check("co-op: only the view of the player without power changes", b.winch.away and not a.winch.on and a.rig.global_basis.y.y > .9 and
@@ -1977,6 +2032,7 @@ func _coop() -> void:
 	_check("co-op: a new controller takes the free seat", Controls.seats == [1, 4] and b._air and not a._air)
 	await _aim_help(b, "co-op: aim help of player 2")
 	await _shy(a, b)
+	await _team_lift(a, b)
 	await main.to_title()
 	_check("co-op: the title is for one player again", main.players.size() == 1 and Controls.seats.is_empty() and main._huds().size() == 1 and not get_tree().root.disable_3d)
 	# Player 2 on the keyboard.
@@ -2456,7 +2512,7 @@ func _idle_acts() -> void:
 	var acting: float = await drain.call()
 	_check("idle: every act plays %s" % [played], played.size() == IdleActs.ACTS.size())
 	_check("idle: the head follows the bird", looks)
-	_check("idle: the battery drains as when standing still (%.4f, %.4f)" % [still, acting], d.act == "tap" and still > 0 and absf(acting - still) < still * .1)
+	_check("idle: no drain while standing or acting (%.4f, %.4f)" % [still, acting], d.act == "tap" and is_zero_approx(still) and is_zero_approx(acting))
 	d._stop()
 	p.cam.third = third
 	p.greeting._wait = 0
@@ -2981,11 +3037,14 @@ func _streaks(p: Player) -> void:
 	var watts := Game.watts
 	s.finish()
 	s._paid_t = 0
+	s._bursts.clear()      # measure a fixed number of breaks without electrical cascades
+	s.overdrive = 0
+	s.charge = 0
 	var small := []
 	var big := -1
 	for i in t.count:
 		if t.alive[i] and not t.hid[i] and not t.wreck.has(i) and t.pos[i].distance_to(p.position) > 25:
-			if Data.trash[t.type[i]].tier <= 2 and small.size() < 60 and not Data.trash[t.type[i]].has("volatile"):
+			if Data.trash[t.type[i]].tier <= 2 and small.size() < 60 and not Data.trash[t.type[i]].has("volatile") and Data.trash[t.type[i]].mix.get("circuits", 0.0) < .2:
 				small.append(i)
 			elif Data.trash[t.type[i]].tier >= 5 and t.hp[i] == t.hp0[i]:
 				big = i
@@ -3028,6 +3087,7 @@ func _streaks(p: Player) -> void:
 	s.finish()
 	_check("streak: pays once", absf(Game.watts - had - due) < .01)
 	smash.call(30, p)
+	_check("chains fill Overdrive and double damage", s.overdrive == BreakStreak.BOOST and is_equal_approx(p._damage_now(), 2 * Player.punch_for(Game.stat, main.world.heal, p.combo)))
 	_check("streak: the bonus stops at a quarter", s.count == 30 and s.share() == BreakStreak.CAP)
 	s._process(.1)
 	_check("streak: the top note sounds", s._note == BreakStreak.TOP and not s._ring)
@@ -3282,6 +3342,56 @@ func _tail_covered(tier: int) -> bool:
 	return ok
 
 
+## Test the same routes in a fresh city. Earlier demolition and rally checks
+## can throw a car into the only gap, or block the hauler's approach.
+func _navigation() -> void:
+	var w: CityWorld = main.world
+	var had := Game.tutorial
+	Game.tutorial = 99
+	await _clear_lens(main.player)
+	w.trash.sweep_zone(0)
+	await _until(func(): return w.trash.zone_progress(0) > .97, 40)
+	Game.restore_zone(w.key, 0)
+	await _until(func(): return main.player.flight == null and not w.pads.is_empty(), 25)
+	var capacity: float = Game.stat.carry
+	Game.stat.carry = 1000000    # pickups must not start an unloading trail
+	await _way_home()
+	Game.stat.carry = capacity
+	Game.tutorial = had
+	_materials(main.player)
+
+
+func _materials(p: Player) -> void:
+	var tf := p.world.trash
+	var s := p.streak
+	s._bursts.clear()
+	var cylinder := -1
+	var screen := -1
+	for i in tf.count:
+		if not tf.alive[i] or tf.hid[i] or tf.moving[i] or tf.wreck.has(i):
+			continue
+		var d: Dictionary = Data.trash[tf.type[i]]
+		if d.id == "gas_cylinder":
+			cylinder = i
+		if d.tier >= 2 and d.mix.get("circuits", 0.0) >= .2:
+			screen = i
+		if cylinder >= 0 and screen >= 0:
+			break
+	_check("a charged device and a cylinder remain", screen >= 0 and cylinder >= 0)
+	if cylinder < 0 or screen < 0:
+		return
+	var at := tf.center(cylinder)
+	tf.place(screen, Transform3D(Basis(), at + Vector3.UP * .65))
+	tf.damage(screen, 1e8, tf.center(screen), p)
+	_check("electronics queue a pulse", s._bursts.size() == 1 and s._bursts[0].electric)
+	s._pulse_in = 0
+	s._process(.01)
+	_check("the pulse lights nearby fuel without scheduling another pulse", tf.blasts.burning.has(cylinder) and s._bursts.is_empty())
+	tf.damage(cylinder, 1e8, at - Vector3.RIGHT, p, 6)
+	var v: Vector3 = tf.bodies._queue.get(cylinder, Vector3.ZERO)
+	_check("a haymaker sends a hissing gas cylinder forward", v.x > 10 and v.y > 0)
+
+
 func _way_home() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
@@ -3289,12 +3399,6 @@ func _way_home() -> void:
 	var relay: float = Game.stat.relay
 	Game.stat.relay = 0
 	var start := Vector3(-13.6, 0, -12.9)      # the parkway, behind a pile
-	# Earlier checks shove heavy pieces about, differently in each run. A car can then close the only gap, so that no way is clear.
-	var tf := w.trash
-	for i in tf.count:
-		var at := Vector2(tf.pos[i].x, tf.pos[i].z)
-		if tf.alive[i] and Data.trash[tf.type[i]].tier >= 2 and not tf.slab[i] and not tf.wreck.has(i) and at.distance_to(tf.home[i]) > .1 and at.distance_to(Vector2(start.x, start.z)) < 16:
-			tf._remove(i)
 	p.spawn_at(start, 0)
 	p.battery = Game.stat.battery * .5
 	await _frames(10)
@@ -3501,6 +3605,7 @@ func _dash() -> void:
 func _winch() -> void:
 	var p: Player = main.player
 	var w: CityWorld = main.world
+	Game.record(w.key).first_rescue_0 = true
 	var wi := p.winch
 	var third := p.cam.third
 	for first in [false, true]:
@@ -3533,7 +3638,7 @@ func _winch() -> void:
 		, CONNECT_ONE_SHOT)
 		p.battery = 0
 		await _until(func(): return p.dead, 3)
-		_check("uptime: shutdown resets only the streak", Game.uptime[0] == 0 and p.lost_uptime >= 3600 and Game.best_uptime[0] >= p.lost_uptime)
+		_check("uptime: shutdown keeps earned time", Game.uptime[0] >= before + 3600 and Game.best_uptime[0] >= Game.uptime[0])
 		var begun := Engine.get_physics_frames()
 		var from := p.position
 		_check("%s: half the load stays behind" % who, is_equal_approx(p.carried, 2) and p.recovery != null)
@@ -4023,13 +4128,18 @@ func _clear_lens(p: Player) -> void:
 			var left := 8
 			for step in 18000:
 				p.carried = p.capacity()
+				p.hopper.fill(0)
+				p.hopper[0] = p.carried
 				var was: String = b.state
 				b._physics_process(1 / 30.0)
 				b.load_.fill(0)      # nothing gets paid
+				b.amount = 0
 				steps += 1
 				left -= int(was == "home" and b.state == "seek")
 				if left == 0:
 					break
+			if left:
+				print("Hauler ", b.index, " missed ", left, " trips in ", b.state, " at ", b.position, " heading for ", b.home(), " or ", p.rig.hopper_pos())
 			done = done and left == 0
 		secs.append(steps / 30.0 / (8 * crew.size()))
 	p.cam.override = false
@@ -6259,7 +6369,6 @@ func _run() -> void:
 	await _aim_help(p)
 	await _target_in_view(p)
 	await _rally(p)
-	await _clear_lens(p)
 
 	# Restore a whole district the way the game does it.
 	w.trash.sweep_zone(0)
@@ -6288,7 +6397,6 @@ func _run() -> void:
 	Game.stat.carry = 1000000
 	_named_compass()
 	await _low_power()
-	await _way_home()
 	Game.stat.carry = capacity
 	await _winch()
 	await _throwing(main.player)
@@ -6376,6 +6484,7 @@ func _run() -> void:
 	_check("new game starts with all trash back (%d)" % main.world.trash.alive_total, main.world.trash.alive_total == full)
 	_check("new game starts with no upgrades", Game.skills.is_empty() and Game.cores == 0 and Game.os == 1 and Game.chips == 0)
 	await _opening_whole()
+	await _navigation()
 	await main.to_title()
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	main.menus.play_new.emit()

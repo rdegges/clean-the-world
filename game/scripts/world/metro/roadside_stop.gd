@@ -1,9 +1,10 @@
 class_name RoadsideStop
 extends NeighborhoodJob
-## Three optional discoveries on the Waterfront–Lloyd drive. Keep the visit history in this save only.
+## Optional discoveries between the yard and the garden. Keep the visit history in this save only.
 
-enum Stop { POWER, CAMERA, LANE }
-const LOCATIONS := [Vector3(770, 10.09, 1450), Vector3(722, 11.38, 1120), Vector3(1180, 38.52, 392)]
+enum Stop { POWER, CAMERA, LANE, WIND, CACHE, NURSERY }
+const LOCATIONS := [Vector3(770, 10.09, 1450), Vector3(722, 11.38, 1120), Vector3(1180, 38.52, 392),
+	Vector3(1434, 27.38, 959), Vector3(1759, 26.43, 1427), Vector3(2082, 25.69, 1904)]
 const EXIT := Vector3(1250, 38.94, 388)
 var kind: Stop
 var fixture := Node3D.new()
@@ -49,6 +50,31 @@ func _ready() -> void:
 				beam(Vector3(0, 0, .12 * side), Vector3(2, .12, .08), Color.WHITE, fixture)
 				for slope in [-1, 1]:
 					beam(Vector3(.7, slope * .23, .12 * side), Vector3(.8, .12, .08), Color.WHITE, fixture).rotation.z = -.65 * slope
+		Stop.WIND:
+			setup("wind_stop", {}, "socket", "Kerns windmill", "Free the jammed rotor")
+			story = "Someone made the blades from bent street signs."
+			cue = "charge_on"
+			beam(Vector3(0, 2.4, 0), Vector3(.25, 4.8, .25), IRON)
+			fixture.position = Vector3(0, 4.8, .3)
+			for i in 4:
+				var angle := PI * .5 * i
+				beam(Vector3.RIGHT.rotated(Vector3.BACK, angle) * 1.1, Vector3(2, .32, .14), BLUE, fixture).rotation.z = angle
+		Stop.CACHE:
+			setup("crew_stop", {}, "chip", "Lost repair kit", "Open the crew locker")
+			story = "Three sockets. Three spare chips. One glove."
+			cue = "bot_chirp"
+			beam(Vector3(0, .6, 0), Vector3(1.8, 1.2, 1.2), BLUE)
+			fixture.position = Vector3(0, 1.2, -.6)
+			beam(Vector3(0, .05, .6), Vector3(1.9, .16, 1.3), BRASS, fixture)
+		Stop.NURSERY:
+			setup("seed_stop", {}, "sprout", "Seed library", "Open the seed vault")
+			story = "A handwritten label reads: Take one, grow a thousand."
+			cue = "memory_found"
+			drum(Vector3(0, .43, 0), 1.3, 1.6, .86, IRON)
+			for i in 9:
+				var spot := Vector3(1, 1, 0).rotated(Vector3.UP, TAU * i / 9)
+				drum(spot, .22, .06, 1.1, GREEN, fixture)
+				drum(spot + Vector3.UP * .6, .14, .26, .2, BRASS, fixture)
 	var beacon := drum(Vector3(0, 2.95, 0), .22, .18, .36, BRASS)
 	beam(Vector3(0, 1.4, 0), Vector3(.09, 2.8, .09), IRON)
 	lamp = beacon.material_override
@@ -64,12 +90,16 @@ func known() -> bool:
 func status() -> String:
 	if not job.on:
 		return action
-	return ["Charge here", "River view · Open Photo mode solo", "Follow the lights east through Lloyd"][kind]
+	return ["Charge here", "River view · Open Photo mode solo", "Follow the lights east through Lloyd", "Wind charger online", "Three Chips recovered", "Seed library • Faster local growth"][kind]
 
 
 func _restore() -> void:
 	lamp.emission = GREEN if job.on else BRASS
-	if kind == Stop.CAMERA:
+	if kind == Stop.CACHE:
+		fixture.rotation.x = 1.9 if job.on else 0.0
+	elif kind == Stop.NURSERY:
+		fixture.visible = job.on
+	elif kind == Stop.CAMERA:
 		fixture.position = Vector3(0, 2, 0) if job.on else Vector3(1, .55, 0)
 	elif kind == Stop.LANE:
 		fixture.position.y = 2.1 if job.on else .36
@@ -100,6 +130,10 @@ func _process(dt: float) -> void:
 		away = true
 		return
 	elapsed += dt
+	if job.on and kind == Stop.WIND:
+		fixture.rotation.z += dt * 1.35
+	if job.on and kind == Stop.NURSERY:
+		world.quicken(position.x, position.z, 60, .06 * dt)
 	if not job.on:
 		lamp.emission_energy_multiplier = 2.5 + 2 * sin(elapsed * 4)
 		_next_sound -= dt
@@ -129,6 +163,8 @@ func work(p: Player) -> void:
 	discover()
 	away = false
 	job.on = true
+	if kind == Stop.CACHE:
+		Game.add_chips(3)
 	Game.diary.event("complete", title)
 	lamp.emission_energy_multiplier = 2
 	_restore()
@@ -139,4 +175,4 @@ func work(p: Player) -> void:
 
 
 func charges(at: Vector3) -> bool:
-	return kind == Stop.POWER and job.on and at.distance_squared_to(position) <= 36
+	return kind in [Stop.POWER, Stop.WIND] and job.on and at.distance_squared_to(position) <= 36

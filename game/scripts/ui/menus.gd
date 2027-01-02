@@ -128,6 +128,7 @@ func _show() -> void:
 	match stack[-1]:
 		"title": _title()
 		"pause": _pause()
+		"crew": _crew()
 		"diary": _diary()
 		"settings": _settings()
 		"map": _map()
@@ -337,6 +338,38 @@ func _join(e: InputEvent) -> bool:
 	return false
 
 
+var _crew_index := 0
+
+
+func _crew() -> void:
+	var v := _panel("CREW", 680)
+	var bots := world.bots.bots
+	if bots.is_empty():
+		_btn(v, "Back", back)
+		return
+	_crew_index = wrapi(_crew_index, 0, bots.size())
+	var bot := bots[_crew_index]
+	var data := bot.profile
+	v.add_child(UiKit.label("%s    %d / %d     •     %d deliveries" % [bot.kind.capitalize(), _crew_index + 1, bots.size(), data.loads], 28))
+	_btn(v, "Next robot", func():
+		_crew_index += 1
+		_show())
+	_btn(v, "Name     " + BotManager.CALLSIGNS[int(data.callsign)], func():
+		data.callsign = (int(data.callsign) + 1) % BotManager.CALLSIGNS.size()
+		bot.refresh_badge()
+		_show())
+	_btn(v, "Paint     " + BotManager.PAINT[int(data.paint)], func():
+		data.paint = (int(data.paint) + 1) % BotManager.PAINT.size()
+		bot.refresh_badge()
+		_show())
+	_btn(v, "Topper     " + BotManager.TOPPERS[int(data.get("topper", 0))], func():
+		data.topper = (int(data.get("topper", 0)) + 1) % BotManager.TOPPERS.size()
+		bot.refresh_badge()
+		_show())
+	v.add_child(UiKit.label("Pickers and haulers find a Chip every 20 deliveries.", 23, UiKit.DIM))
+	_btn(v, "Back", back)
+
+
 func _pause() -> void:
 	var v := _panel("PAUSED", 460)
 	if Controls.seat_lost():
@@ -347,6 +380,8 @@ func _pause() -> void:
 	if Controls.seats.is_empty():
 		_btn(v, "Photo mode", func(): open("photo", true))
 	_btn(v, "Compound", func(): open("compound", true))
+	if world.bots and not world.bots.bots.is_empty():
+		_btn(v, "Crew", func(): open("crew", true))
 	_btn(v, "Settings", func(): open("settings", true))
 	_btn(v, "Controls", func(): open("controls", true))
 	if world is MetroWorld or Game.diary.file:
@@ -355,7 +390,9 @@ func _pause() -> void:
 	var best := Game.uptime_clock(Game.best_uptime[0])
 	if not Controls.seats.is_empty():
 		best = "P1 %s     P2 %s" % [best, Game.uptime_clock(Game.best_uptime[1])]
-	v.add_child(UiKit.label("Best uptime   " + best, 21, UiKit.DIM, "Medium"))
+		var record := Game.record(world.key)
+		v.add_child(UiKit.label("Longest streak   P1 %d    P2 %d" % [record.get("streak_0", 0), record.get("streak_1", 0)], 21, UiKit.AMBER, "Medium"))
+	v.add_child(UiKit.label("Active time   " + best, 21, UiKit.DIM, "Medium"))
 	v.add_child(UiKit.label("Recycling +%.1f%%   •   +10%% per hour up to 50%%" % (floorf(Game.recycling_bonus() * 1000) / 10), 21, UiKit.AMBER, "Medium"))
 	var t := int(Game.play_time)
 	v.add_child(UiKit.label("%dh %02dm played     %s pieces broken" % [t / 3600, t / 60 % 60, Game.fmt(Game.broken_total)], 21, UiKit.DIM, "Medium"))

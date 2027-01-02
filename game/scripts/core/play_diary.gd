@@ -9,6 +9,7 @@ var _start := 0
 var _last := 0.0
 var _flows := {}
 var _visits := {}
+var _broken := {}
 var _hits := {}
 var _preview := ""
 var failed := false
@@ -32,6 +33,7 @@ func start(path := "") -> void:
 	_preview = ""
 	_hits.clear()
 	_visits.clear()
+	_broken.clear()
 	event("start", ProjectSettings.get_setting("application/config/version"))
 	if file:
 		file.flush()
@@ -92,6 +94,12 @@ func depart() -> void:
 		_hits.clear()
 		_visits.clear()
 		_preview = ""
+
+
+func first_break(seat: int) -> void:
+	if file and not _broken.has(seat):
+		_broken[seat] = true
+		event("break", "", str(seat))
 
 
 func visit(p: Player, site: LocalBloom) -> void:

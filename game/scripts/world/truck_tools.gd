@@ -299,6 +299,8 @@ func fire(driver: Player) -> void:
 	driver.seat.rumble(.45, .8, .2)
 	var at := truck.position
 	var forward := -truck.basis.z
+	if truck.riders.size() > 1 and driver == truck.riders[1]:
+		forward = Vector3.FORWARD.rotated(Vector3.UP, driver.cam.yaw)
 	var target := at + forward * (30 if active == "f_artillery" else 15) + Vector3.UP
 	match active:
 		"f_pulse", "f_vortex":

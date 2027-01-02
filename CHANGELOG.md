@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.72.0] - 2027-01-02
+
+### Added
+
+- Start with a short dash, a ground slam, a kinetic wave and a magnet. Restore the yard fountain for a Chip and a 30-second trial of stronger tools.
+- Time the third punch for a wider haymaker. Break electronics to ignite fuel and build Overdrive for eight seconds of double damage and magnetic pickup.
+- Watch Alder Court change as the first 500 units come out. Find three new roadside stops, use seven outposts’ local services and celebrate at the fountain after restoring Portland.
+- Preview four starter upgrades on a rotating model. Name, paint and accessorize individual helpers in the Crew menu.
+- Share battery power, catch throws, lift heavy items together, combine slams, launch a partner into a dive and operate truck tools from the passenger seat.
+- Compare opening milestones in the optional local playtest diary.
+
+### Changed
+
+- Doubled starter battery capacity, reduced sprint cost and stopped idle drain. The return warning accounts for charger distance. Restored districts recharge the robot.
+- The first rescue in a city protects each player’s load. Shutdowns preserve the recycling bonus.
+- Empty the hopper faster, sprint across the plate for an instant handoff or earn a Chip for every five full-heat chains.
+
 ## [0.71.0] - 2027-01-02
 
 ### Changed

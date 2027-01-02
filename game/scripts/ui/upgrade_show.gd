@@ -12,6 +12,7 @@ const SHOWN_ON := {"s_pick": ["picker"], "s_break": ["breaker"], "s_haul": ["hau
 	"s_solar": ["picker"], "s_bin": ["picker", "hauler"], "s_power": ["breaker"]}
 const SQUADS := ["s_pick", "s_break", "s_haul", "s_sow", "s_hive"]   ## upgrades that add bots
 
+var preview := false
 var id := ""
 var swapped := false          ## the upgraded form is on the stand
 var new_parts := 0            ## how many meshes the last upgrade added or changed
@@ -130,9 +131,23 @@ func _stage() -> void:
 	_cam.current = true
 
 
-## Shows upgrade `up` taking the robots from the ranks `from` to the ranks `to`.
-func present(up: String, from: Dictionary, to: Dictionary) -> void:
-	var chain := visible and not _leaving and up == id and _since < CHAIN
+## Show the next rank without charging the player or playing the purchase sound.
+func preview_rank(up: String) -> void:
+	hide_now()
+	if up.is_empty() or Game.rank(up) >= Data.SKILLS[up][3]:
+		return
+	var next := Game.skills.duplicate()
+	next[up] = Game.rank(up) + 1
+	present(up, Game.skills, next, true)
+	swapped = true
+	_t = BEFORE + .6
+	_table.rotation.y = _facing(_fresh)
+	_show_form()
+
+
+func present(up: String, from: Dictionary, to: Dictionary, sample := false) -> void:
+	var chain := not preview and visible and not _leaving and up == id and _since < CHAIN
+	preview = sample
 	if not chain:
 		_from = from.duplicate()
 	_since = 0
@@ -183,6 +198,10 @@ func _drop(n: Node3D) -> void:
 ## On the side of the screen away from the upgrade that was bought.
 func _place() -> void:
 	var tree: SkillTree = get_parent()
+	if tree._starter:
+		size = tree.size * Vector2(.345, .615)
+		position = tree.size * Vector2(.605, .21)
+		return
 	var wide := tree.size.x - 520
 	size = Vector2(minf(610, wide * .5 - 70), minf(820, tree.size.y - 220))
 	var left := tree.node_goal(id).x > wide * .5 - 4
@@ -349,7 +368,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	if not swapped and _t >= BEFORE:
 		_swap()
-	if _t > BEFORE + AFTER:
+	if not preview and _t > BEFORE + AFTER:
 		_leaving = true
 	var u := _t - BEFORE
 	var close := 0.0
@@ -364,7 +383,9 @@ func _process(dt: float) -> void:
 	else:
 		_mat.set_shader_parameter("flash", 0.0)
 		_flare.light_energy = 0
-	_table.rotation.y += TURN * dt * (1.0 - .65 * close)      # lingers on the new parts
+	if preview:
+		close *= .15   # keep the whole model in the smaller preview
+	_table.rotation.y += TURN * dt * (.35 if preview else 1.0 - .65 * close)      # lingers on the new parts
 	var c := _center.lerp(Vector3(0, _focus, 0), close * .75)
 	var d := _reach * (1.0 - .32 * close)
 	_flare.position = _center + Vector3(0, 0, _reach * .35)
@@ -375,6 +396,7 @@ func _process(dt: float) -> void:
 
 
 func hide_now() -> void:
+	preview = false
 	visible = false
 	_fade = 0
 	_since = 99
@@ -396,6 +418,11 @@ func _draw() -> void:
 	var col: Color = Data.BRANCHES[s[0]].color
 	var w := size.x
 	var hot := col.lightened(.25)
+	if preview:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(col, .75), false, 2)
+		draw_string(_fs, Vector2(26, 50), "PREVIEW", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, hot)
+		draw_string(_fb, Vector2(26, size.y - 30), "%s   •   Rank %d" % [s[1], Game.rank(id) + 1], HORIZONTAL_ALIGNMENT_LEFT, w - 52, 30, UiKit.TEXT)
+		return
 	draw_rect(Rect2(0, 0, w, 78), Color(.055, .056, .058, .92))
 	draw_rect(Rect2(0, size.y - 112, w, 112), Color(.055, .056, .058, .92))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(col, .75), false, 2)
