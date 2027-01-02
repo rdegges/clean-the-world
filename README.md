@@ -150,6 +150,18 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 ![Crossing the Willamette](docs/img/boat.png)
 
+### City construction
+
+Buy these projects in order at any completed outpost. Both robots share the benefits across shifts.
+
+| Restored districts | Cost | Project |
+|---|---|---|
+| 3 | 200 W | Rail and freight connects completed stops to the yard. Park an empty-cab truck within 14 m of a completed stop to unload it automatically. Haulers gain cargo platforms and carry twice as much. |
+| 9 | 600 W | Recycling works doubles machine and Reclaimer speed. With a full hopper, hold Magnet and tap Punch to shred half the load and send it home. |
+| 18 | 1,500 W | Heavy construction gives haymakers two hydraulic follow-up hits. Fully charge a slam to call Atlas every 12 seconds. In the truck, cycle to the claw with Scan and fire with Slam. |
+
+![The recycling works at the yard](docs/img/factory.png)
+
 Between Lloyd and the community garden, look for a windmill charger, a crew locker with three Chips and a seed library that helps the surrounding area grow back. Approach each one on foot and press Interact.
 
 **District outposts.** Finish a local job or clear 25% of a district. Find the outpost on the map, clear the scrap under its roof and press Interact. Choose a charger to stay out longer or a bin relay to empty your hopper into the compound. Park within 14 m and select **Unload parked truck** at a bin relay to send a whole truckload at once.
@@ -256,7 +268,7 @@ Clear a quarter of the marked site, then interact beneath the sign. The journal 
 | Central Eastside | The experimental magnet reaches 3 m farther and pulls in every direction. |
 | Downtown | Take the lift to the rooftop planters. Use the center plate to come back down. |
 
-After restoring all 36 districts, return to the yard fountain and press Interact for a celebration. In solo play the camera circles the fountain and returns to the opening view over the restored city. Press any button after the first second to skip.
+After restoring all 36 districts, return to the yard fountain and press Interact for a celebration. Open the Washington Park wildlife corridor first to release a pair of condors during the celebration. In solo play the camera circles the fountain and returns to the opening view over the restored city. Press any button after the first second to skip.
 
 **Optional shifts.** Try growing three habitats on even shifts or opening three salvage stops on odd shifts after the first. See progress on the projects screen. Return to the original city from the world map whenever you like.
 

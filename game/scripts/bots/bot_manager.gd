@@ -238,6 +238,7 @@ class Bot extends Node3D:
 	var badge: Label3D
 	var topper: Node3D
 	var profile: Dictionary
+	var platform: MeshInstance3D
 
 	func refresh_badge() -> void:
 		badge.text = BotManager.CALLSIGNS[int(profile.callsign)] + "  •  " + kind.capitalize()
@@ -276,6 +277,7 @@ class Bot extends Node3D:
 		tier = t
 		if _model:
 			_model.queue_free()
+		platform = null
 		_parts = {}
 		var mat := Mats.surf("bot", LOOK)
 		_model = Mats.model("res://assets/models/robots/%s_%d.glb" % [kind, tier], mat)
@@ -333,6 +335,8 @@ class Bot extends Node3D:
 
 	func _show_ghost() -> void:
 		badge.visible = _ghost == Vector2.ZERO
+		if platform:
+			platform.visible = badge.visible
 		if topper:
 			topper.visible = badge.visible
 		var paint := int(profile.paint)
@@ -1040,6 +1044,14 @@ class Bot extends Node3D:
 		var sp: float = 6.5 * Game.stat.bot_speed * eff()
 		var to: Vector3
 		var cap: float = Game.stat.bot_bin * 4.0 * eff()
+		if world is MetroWorld and (world as MetroWorld).works.stage > 0:
+			if not platform:
+				var kit := (world as MetroWorld).siding
+				platform = kit.beam(Vector3.DOWN * .12, Vector3(2.4, .14, 1.7), NeighborhoodJob.BRASS, _model)
+				_parts["Platform"] = platform
+				_measure()
+			platform.visible = not _ghost
+			cap *= 2
 		var available := state != "home" and not _far_from_home()
 		var loaded := func(p: Player) -> bool: return available and p.carried > minf(p.capacity() * .45, cap) and not p.near_base and p.truck == null
 		var who := world.players[index % world.players.size()]

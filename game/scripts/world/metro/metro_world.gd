@@ -16,6 +16,7 @@ var stream: CityStream
 var street_signs := preload("res://scripts/world/metro/street_signs.gd").new()
 var metro: MetroTrash
 var ferry := preload("res://scripts/world/metro/river_ferry.gd").new()
+var works := preload("res://scripts/world/metro/city_works.gd").new()
 var landmarks := {}
 var fountain: YardFountain
 var projects: PortlandProjects
@@ -151,6 +152,8 @@ func setup(city: String) -> void:
 	for site in repairs:
 		site.world = self
 		add_child(site)
+	works.world = self
+	add_child(works)
 	if unlocked("south_waterfront"):
 		ferry.restore_river(self)
 	check_outposts()

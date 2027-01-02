@@ -3,6 +3,7 @@ extends Node
 ## One shared capacitor. Only the driver can select or fire a tool.
 const TRAILER_OFFSET := 4.2
 const COST := {"f_pulse": 30, "f_vortex": 85, "f_gun": 12, "f_bomb": 35, "f_cluster": 55, "f_sonic": 65, "f_siege": 100, "f_implosion": 75, "f_artillery": 40}
+var claw: Node3D
 var truck: Truck
 var active := ""
 var power := 100.0
@@ -66,6 +67,8 @@ func cycle() -> void:
 		list.append("sweeper")
 	if truck.world is MetroWorld and (truck.world as MetroWorld).unlocked("old_town"):
 		list.append("monitor")
+	if truck.world is MetroWorld and (truck.world as MetroWorld).works.stage >= 3:
+		list.append("claw")
 	if list.size():
 		active = list[(list.find(active) + 1) % list.size()]
 
@@ -277,7 +280,59 @@ func _impact(origin: Vector3, target: Vector3) -> Vector3:
 	return target
 
 
+## Pin the base to the truck and solve each section from the live elbow.
+func _grab(driver: Player) -> void:
+	var w := truck.world as MetroWorld
+	if not w or w.works.stage < 3 or cooling > 0 or power < 25 or claw:
+		return
+	cooling = 1.8
+	power -= 25
+	claw = Node3D.new()
+	add_child(claw)
+	var upper := w.siding.beam(Vector3.ZERO, Vector3(.34, .34, 1), NeighborhoodJob.BRASS, claw)
+	var lower := w.siding.beam(Vector3.ZERO, Vector3(.24, .24, 1), NeighborhoodJob.IRON, claw)
+	var hand := Node3D.new()
+	claw.add_child(hand)
+	for i in 4:
+		var finger := Node3D.new()
+		hand.add_child(finger)
+		finger.rotation.y = i * TAU / 4
+		w.siding.beam(Vector3(0, -.55, .6), Vector3(.24, 1.5, .24), NeighborhoodJob.BRASS, finger).rotation.x = -.75
+		w.siding.beam(Vector3(0, -1.4, .8), Vector3(.23, .95, .23), NeighborhoodJob.IRON, finger).rotation.x = .55
+	var target := truck.position + Vector3.FORWARD.rotated(Vector3.UP, driver.cam.yaw) * 8
+	target.y = w.trash.support(target) + 1
+	var swing := claw.create_tween()
+	var pose := func(u: float):
+		var base := truck.position + Vector3.UP * 2.6
+		var tip := (base + Vector3.UP * 2).lerp(target + Vector3.UP * 1.4, u)
+		var elbow := base.lerp(tip, .45) + Vector3.UP * 3
+		_link(upper, base, elbow)
+		_link(lower, elbow, tip)
+		hand.position = tip
+		for finger in hand.get_children():
+			finger.rotation.x = -.55 * (1 - u)
+	swing.tween_method(pose, 0.0, 1.0, .65)
+	swing.tween_callback(func():
+		blast(target, 3.8, 5, 10)
+		pull(target, 5))
+	swing.tween_interval(.18)
+	swing.tween_method(pose, 1.0, 0.0, .65)
+	swing.tween_callback(func():
+		pull(target, 5)
+		claw.queue_free()
+		claw = null)
+
+
+func _link(part: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var along := b - a
+	var up := Vector3.RIGHT if absf(along.normalized().y) > .99 else Vector3.UP
+	part.transform = Transform3D(Basis.looking_at(along, up).scaled_local(Vector3(1, 1, along.length())), a.lerp(b, .5))
+
+
 func fire(driver: Player) -> void:
+	if active == "claw":
+		_grab(driver)
+		return
 	if active == "monitor" and truck.world is MetroWorld and (truck.world as MetroWorld).unlocked("old_town"):
 		if cooling > 0 or power < 15:
 			return
