@@ -13,6 +13,7 @@ signal finished(id: String, gas: float)                ## a machine made a block
 
 enum {MISSING, OPEN, FULL, SHUT}     ## what the gate of a lane shows. SHUT: the lane is set to burn
 
+var throughput := 1.0
 var queue := PackedFloat32Array([0, 0, 0, 0, 0])      ## bound for the Reclaimer: on the belt, or waiting at its mouth
 var queued := 0.0
 var _riding := PackedFloat32Array([0, 0, 0, 0, 0])    ## the part of the queue that is still on the belt
@@ -152,7 +153,7 @@ func work(dt: float) -> void:
 			it.value -= it.load_value
 			for stream in it.buffer:
 				it.buffer[stream] *= 1.0 - part
-		it.batch += dt
+		it.batch += dt * throughput
 		if it.batch < spec.seconds:
 			continue
 		# Biogas pays a part of the locked Watts now, and the block keeps the rest: never more than burning.
@@ -257,7 +258,7 @@ func press(dt: float, heal: float) -> float:
 	var n := 0.0
 	var there := waiting()
 	if there > .001:
-		n = minf(there, Game.stat.press * dt)
+		n = minf(there, Game.stat.press * dt * throughput)
 		var share := n / there
 		queued = 0.0      # added up again, or rounding lets it drift away from the queue while a large load is pressed
 		for m in 5:

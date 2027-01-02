@@ -558,6 +558,10 @@ func _set_pulling(active: bool) -> void:
 
 
 func _collect(dt: float) -> void:
+	if carried >= capacity() and world is MetroWorld and (world as MetroWorld).works.stage >= 2 and not unloader.busy() and seat.pressed("magnet") and seat.just("punch"):
+		world.press_add_all(take_from_hopper(carried * .5))
+		world.fx._fire("spark", collect_point(), 1.2)
+		told.emit("Shredder sent half a hopper home", "rail")
 	if carried >= capacity():
 		_set_pulling(false)
 		if _full_warn <= 0 and (world.scrap.near_into(_scrap_ids, position, Game.stat.magnet, 1) > 0 or world.bundles.closest(position, Game.stat.magnet) != null):
@@ -708,9 +712,26 @@ func _land_punch() -> void:
 	cam.kick(.035 if not broke else .06)
 	cam.punch_fov(3.0 if big else 1.2 if broke else .6)
 	if big:
+		if world is MetroWorld and (world as MetroWorld).works.stage >= 3 and tf.alive[i]:
+			_hydraulics(i, at, spot, dmg * .5)
 		seat.rumble(.6, 1.0, .16)
 	else:
 		seat.rumble(.25, .35 if not broke else .7, .09)
+
+
+func _hydraulics(index: int, at: Vector3, spot: Vector3, damage: float) -> void:
+	var tf := world.trash
+	var pulses := create_tween()
+	for delay in [.065, .075]:
+		pulses.tween_interval(delay)
+		pulses.tween_callback(func():
+			# Streaming can recycle a slot between impacts.
+			if dead or truck or not tf.alive[index] or not tf.center(index).is_equal_approx(at) or chest().distance_to(spot) > reach() + 1:
+				return
+			tf.damage(index, damage * tf.item_mult(index), position, self, 2, spot)
+			world.fx._fire("spark", spot, .7)
+			Sfx.play_at("slam", spot, -9, 1.5)
+			cam.kick(.025))
 
 
 func slam_center() -> Vector3:
@@ -741,6 +762,8 @@ func _do_slam(dt: float) -> void:
 		return
 	var r := slam_radius(c)
 	var at := slam_center()
+	if c >= .99 and world is MetroWorld:
+		(world as MetroWorld).works.call_atlas(self, at)
 	var d: float = _damage_now() * (Game.stat.slam_power if Game.stat.slam > 0 or trial > 0 else 3.0) * c * c
 	for friend in world.players:
 		if friend != self and friend.awake() and not friend.truck and friend._air and friend._vy > 0 and friend.position.distance_to(at) < 4:

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.75.0] - 2027-01-02
+
+### Added
+
+- Fund rail and freight, recycling works and heavy construction at completed outposts. Upgrade haulers with cargo platforms, shred loads, land hydraulic punches, call Atlas and operate the truck claw.
+- Open the wildlife corridor to release a pair of condors at the city celebration.
+
 ## [0.74.0] - 2027-01-02
 
 ### Added

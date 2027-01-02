@@ -140,6 +140,9 @@ func choices() -> Array[Dictionary]:
 		rows.append({"name": "Install bin relay", "icon": "rail", "action": "bin"})
 	elif complete():
 		rows.append({"name": "Start at home" if is_start() else "Start here next time", "icon": "home", "action": "start"})
+		var order := world.works.quote()
+		if order != "":
+			rows.append({"name": order, "action": "build_%d" % world.works.stage, "icon": "rail"})
 		if SERVICES.has(id()):
 			var extra: Array = SERVICES[id()]
 			rows.append({"name": extra[0], "icon": extra[1], "action": "service"})
@@ -157,6 +160,9 @@ func choose(p: Player, choice: String) -> void:
 		return
 	var st := Game.city_state(world.key)
 	match choice:
+		"build_0", "build_1", "build_2":
+			if complete():
+				world.works.build(p, int(choice.right(1)))
 		"service":
 			_service(p)
 		"power", "bin":

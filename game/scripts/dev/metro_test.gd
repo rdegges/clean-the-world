@@ -273,6 +273,75 @@ func _run() -> void:
 	_check("the robot starts on dry ground at the base", main.player.position.y > w.water_level and w.yard.origin.distance_to(main.player.position) < 30)
 	await _until(_quiet)
 
+	if OS.get_cmdline_user_args().has("--works-test"):
+		var works := w.works
+		var robot := w.player
+		var stop := w.open_outpost(0)
+		var record := Game.record(w.key)
+		record.get_or_add("outposts", {})["waterfront"] = "power"
+		var home := robot.position
+		robot.position = stop.position
+		Game.watts = 2300
+		_check("construction starts locked", works.quote().is_empty())
+		for index in 3:
+			for i in works.NEED[index]:
+				record.restored[i] = true
+			var action := "build_%d" % index
+			_check("construction order offered", stop.choices().any(func(row): return row.action == action))
+			stop.choose(robot, action)
+			stop.choose(robot, action)
+			_check("order executes once", works.stage == index + 1)
+		_check("three orders paid", Game.watts == 0 and w.compound.throughput == 2 and robot.travel.connected())
+		var drone := BotManager.Bot.new()
+		drone.kind = "hauler"
+		drone.player = robot
+		drone.world = w
+		add_child(drone)
+		drone._hauler(0)
+		_check("hauler gains a cargo platform", drone.platform != null and drone._radius >= 1.2)
+		drone.queue_free()
+		robot.travel.open = true
+		robot.travel._process(.1)
+		_check("rail list stays open without relay", robot.travel.open)
+		robot.travel.open = false
+		robot.carried = robot.capacity()
+		robot.hopper[2] = robot.carried
+		Input.action_press(robot.seat.act("magnet"))
+		Input.action_press(robot.seat.act("punch"))
+		robot._collect(.01)
+		Input.action_release(robot.seat.act("punch"))
+		Input.action_release(robot.seat.act("magnet"))
+		_check("shredder clears half a hopper", is_equal_approx(robot.carried, robot.capacity() * .5))
+		w.truck.own = true
+		w.truck.put(stop.position + Vector3.RIGHT * 7, 0)
+		w.truck.add(PackedFloat32Array([0, 0, 10, 0, 0]))
+		works.freight()
+		_check("the train accepts a parked truck", w.truck._tip >= 0)
+		w.truck._wait_to_tip(Truck.TIP_TIME + .1)
+		_check("freight unloads", w.truck.amount == 0)
+		robot.spawn_at(home, 0)
+		var targets := t.near(home, 36)
+		_check("hydraulic test has a target", not targets.is_empty())
+		if not targets.is_empty():
+			var slot: int = targets[0]
+			var center := t.center(slot)
+			robot.position = center + Vector3.RIGHT
+			robot._hydraulics(slot, center, center, 1e9)
+			_check("hydraulic follow-up breaks the target", await _until(func(): return not t.alive[slot], 1))
+			robot.spawn_at(home, 0)
+		w.truck.tools.active = "claw"
+		w.truck.tools.fire(robot)
+		_check("the claw deploys", w.truck.tools.claw != null)
+		works.call_atlas(robot, robot.position)
+		_check("Atlas drops in", works.atlas.visible)
+		await _until(func(): return w.truck.tools.claw == null and not works.atlas.visible, 8)
+		_check("both arms retract", w.truck.tools.claw == null and not works.atlas.visible and works.cooldown > 0)
+		await _reload_shift()
+		_check("construction survives reload", main.world.works.stage == 3 and main.world.compound.throughput == 2)
+		await _finish_short_test()
+		print("WORKS FAILED" if _failed else "WORKS PASSED")
+		Game.quit_game(_failed)
+		return
 	if OS.get_cmdline_user_args().has("--landmark-test"):
 		_check("eight distinct landmarks", w.landmarks.size() == 8)
 		var robot := w.player
