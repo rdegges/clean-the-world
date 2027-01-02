@@ -11,6 +11,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Uptime earns 10% more Watts per hour of active play, up to 50% after five hours. A shutdown resets your bonus. Automated deliveries earn it too.
 - See your current streak on the HUD and your personal best in the pause menu. In split screen, the compound averages both bonuses and each robot keeps its own streak.
 
+## [0.67.0] - 2027-01-02
+
+### Added
+
+- Track the first 50, 250 and 1,000 units cleared in Portland and earn Watts at each milestone. Clear your first street section and block for a Chip each.
+
+### Changed
+
+- Start with a 20-unit hopper. Pickers carry twice as much and travel faster. Bigger Bins and Bot Motors give their largest gains in the first three ranks.
+- Unlock Hauler Drones for 205 W and three Chips including prerequisites. Drones fly faster and carry more.
+- In split screen, the first drone upgrade gives each player a drone. Bots carry 25% more and prioritize full hoppers and players who have waited longer.
+
+### Fixed
+
+- Drones check whether a parked truck has room for their actual load, even when they picked up less than a full bin.
+
 ## [0.66.0] - 2027-01-01
 
 ### Added
@@ -774,7 +790,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.68.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.68.0
+[0.68.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.68.0
+[0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/rdegges/clean-the-world/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/rdegges/clean-the-world/compare/v0.64.0...v0.64.1

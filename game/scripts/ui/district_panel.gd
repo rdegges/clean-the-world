@@ -27,11 +27,17 @@ var _left := 0.0
 var _hold := 0.0
 var _heat := 0.0            ## 1 at a break, then falls
 var _time := 0.0
+var _early := ""
 
 
 func tick(world: CityWorld, z: int, dt: float) -> void:
 	if not world.trash.ready_ or world.get_tree().paused:
 		return
+	if world.milestones is MetroMilestones:
+		var goal := (world.milestones as MetroMilestones).next_goal()
+		if goal != _early:
+			_early = goal
+			_left = SHOW
 	var now := world.trash.zone_progress(z) if z >= 0 else 0.0
 	if z != zone:      # another district: show how far it is, without a jump
 		zone = z
@@ -54,7 +60,7 @@ func tick(world: CityWorld, z: int, dt: float) -> void:
 	shown = minf(shown, at)
 	var done: bool = z >= 0 and Game.city_state(world.key).restored[z]
 	open = move_toward(open, 1.0 if (_left > 0 or (world is MetroWorld and at >= NEAR)) and z >= 0 and not done else 0.0, dt * 4)
-	near = move_toward(near, 1.0 if at >= NEAR and not done else 0.0, dt * 2)
+	near = move_toward(near, 1.0 if (at >= NEAR or _early != "") and not done else 0.0, dt * 2)
 
 
 ## Rounded down, so that it never says 90 % too early.
@@ -136,7 +142,7 @@ func _guide(p: Player, w: MetroWorld) -> String:
 			var angle := Compass.bearing(p, Vector3(point.x, p.position.y, point.y)) * Compass.RANGE
 			var direction := "Ahead" if absf(angle) < .2 else "Left" if angle < 0 else "Right"
 			return "%s %d m • Restores at 90%%" % [direction, roundi(point.distance_to(Vector2(p.position.x, p.position.z)))]
-	return "Restores at 90%"
+	return _early if _early != "" else "Restores at 90%"
 
 
 func garden_hint(w: MetroWorld, t: Truck) -> String:

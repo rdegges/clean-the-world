@@ -467,12 +467,37 @@ func _run() -> void:
 
 ## Two players: neither can walk off, and who travels far takes the other along.
 func _pair() -> void:
+	var plan := TripPlan.new("s_haul")
+	_check("starter fleet costs 205 W and three Chips", plan.watts == 205 and plan.chips == 3 and plan.cores == 0)
+	_check("solo starter stats", Game.stat.carry == 20 and Game.stat.bot_bin == 8 and plan.stats.haulers == 1)
+	var fourth := Game.derive({"s_bin": 4, "s_speed": 4})
+	_check("bin and motor gains taper after three ranks", is_equal_approx(fourth.bot_bin, 33.75) and is_equal_approx(fourth.bot_speed, pow(1.25, 3) * 1.15))
+	Game.skills = plan.ranks
 	Controls.seat_players([0, 1])
 	main._add_players()
 	var w: MetroWorld = main.world
 	var a: Player = main.players[0]
 	var b: Player = main.players[1]
 	await get_tree().process_frame
+	var drones := w.bots.bots.filter(func(bot): return bot.kind == "hauler")
+	_check("split screen grants two drones and larger bins", drones.size() == 2 and Game.stat.bot_bin == 15 and Game.derive({"s_haul": 2}).haulers == 3)
+	if drones.size() == 2:
+		a.near_base = false
+		b.near_base = false
+		a.carried = 12
+		b.carried = 18
+		for drone in drones:
+			drone.position = a.position + Vector3.UP * 20
+			drone._hauler(0)
+		_check("drones split pickups, fuller hopper first", drones[0]._pickup == b and drones[1]._pickup == a)
+		drones[1].state = "home"
+		a.haul_wait = 5
+		drones[0]._hauler(0)
+		_check("a waiting player overtakes a fuller hopper", drones[0]._pickup == a)
+		a.carried = 0
+		b.carried = 0
+	Game.skills = {}
+	Game.recompute()
 	var at := a.position
 	var far := at + Vector3(0, 0, MetroWorld.APART + 1)
 	_check("two players: 300 m is the limit, and the way back is free", w.too_far(b, at + Vector3(0, 0, MetroWorld.APART - 1), far) and not w.too_far(b, far, at + Vector3(0, 0, MetroWorld.APART + .5)))
@@ -531,10 +556,11 @@ func _truck() -> void:
 	if w.bots and w.bots.bots.size():
 		var b: BotManager.Bot = w.bots.bots[0]
 		b.position = t.position + Vector3(8, 0, 0)
-		b.load_ = PackedFloat32Array([4, 0, 0, 0, 0])
-		b.amount = 4
-		await _until(func(): return t.amount > 16.9, 30)
-		_check("a picker brings its scrap to it (%.1f)" % t.amount, t.amount > 16.9)
+		b.amount = Game.stat.bot_bin
+		b.load_ = PackedFloat32Array([b.amount, 0, 0, 0, 0])
+		var expected := t.amount + b.amount
+		await _until(func(): return t.amount > expected - .1, 30)
+		_check("a picker brings its full bin to the truck (%.1f)" % t.amount, t.amount > expected - .1)
 	p.interact.poll()
 	_check("a robot can drive it (%s)" % p.interact.best.get("text", ""), "Drive" in p.interact.best.get("text", ""))
 	p.interact.use()
@@ -1573,6 +1599,26 @@ func _lessons(w: MetroWorld) -> void:
 			keep.append(i)
 	for i in 12:
 		field.sweep(t, .3)
+	var marks := w.milestones as MetroMilestones
+	_check("street sweep advances early goals", marks.firsts.get("units", 0) > 0)
+	# Exercise the last two fields of a street patch without changing the live city.
+	var street := w.stream.ways.find(1)
+	var chunk := CityStream.Chunk.new()
+	chunk.at = CityStream.FIRST + Vector2i(street % 464 / 4, street / 464 / 4)
+	var patch := street % 4 + (street / 464 % 4) * 4
+	chunk.left.resize(256)
+	chunk.left[patch * 16 + 1] = 1
+	var chips := Game.chips
+	var remaining := int(not marks.firsts.has("street")) + int(not marks.firsts.has("block"))
+	marks._field_cleared(chunk, patch, 0)
+	chunk.left[patch * 16 + 1] = 0
+	marks._field_cleared(chunk, patch, 1)
+	marks._field_cleared(chunk, patch, 1)
+	_check("street and block each pay one Chip", marks.firsts.has("street") and marks.firsts.has("block") and Game.chips == chips + remaining)
+	var start_watts := Game.watts
+	marks.cleared(1000)
+	marks.cleared(1000)
+	_check("early rewards pay once across thresholds", Game.watts == start_watts + 85 and marks.next_goal().is_empty())
 	_check("loaner stops after twelve light pieces", not field.available() and field.logbook.get("swept") == 12)
 	_check("fragile, dense and off-axis pieces stay intact", not keep.is_empty() and keep.all(func(i): return tf.alive[i] > 0))
 	_check("5 metre arc", CleanupShift.inside(Vector3.FORWARD * 5, Vector3.FORWARD) and not CleanupShift.inside(Vector3.FORWARD * 5.01, Vector3.FORWARD) and not CleanupShift.inside(Vector3.RIGHT, Vector3.FORWARD))
@@ -1645,6 +1691,7 @@ func _lessons(w: MetroWorld) -> void:
 	_check("two sites and a find pay once", Game.cores == cores + 1)
 	await _reload_shift()
 	w = main.world
+	_check("early goals survive reload", (w.milestones as MetroMilestones).next_goal().is_empty())
 	_check("district choice, links and loaners persist", w.lessons.manual(w.cranes.all[0].position) and w.cranes.all[0].linked and not w.lessons.available() and w.lessons.logbook.landmark)
 
 

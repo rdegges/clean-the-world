@@ -105,6 +105,10 @@ With **Rhythm Drive** or **Flurry**, keep landing punches or dives to build bonu
 
 ![A Chip found in a broken computer](docs/img/chips.jpg)
 
+**Your first hauling crew.** Buy a Picker Bot, Bigger Bins and Hauler Drones for a total of 205 W and 3 Chips. Pickers gather loose scrap. Drones empty your hopper once it passes 45% full. Park an empty truck nearby to shorten their trips. In split screen, the first drone upgrade gives each player a drone and bot bins hold 25% more. Later ranks add one shared drone each.
+
+The first 50, 250 and 1,000 units cleared in Portland earn 10, 25 and 50 W. Clearing your first street section and your first block earns one Chip each. Both players share these rewards.
+
 **Solar Pickers** unlock after the first Bigger Bins upgrade. Each rank gives Swarm Pickers 5% more driving and unloading speed while charged. The hood charges under open sky, faster as the city heals. The second rank doubles charging speed. Rear batteries extend the reserve from 6 seconds to 18 and then 30. In shade, a drained Picker keeps working at normal speed.
 
 ![Pickers before and after the arm upgrades, then lifting scrap into the bin](docs/img/solar-pickers.jpg)

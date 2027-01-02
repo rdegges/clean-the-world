@@ -27,6 +27,7 @@ var view: SubViewport                 ## split screen: where this player's camer
 var rig: Rig
 var cam: CamRig
 var battery := 100.0
+var haul_wait := 0.0
 var hopper := PackedFloat32Array([0, 0, 0, 0, 0])
 var carried := 0.0
 var recovery: ScrapSim.Recovery
@@ -236,6 +237,7 @@ func _notification(what: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	haul_wait = haul_wait + dt if carried > capacity() * .45 and not near_base and not truck else 0.0
 	prev_pos = position
 	if winch.pulls():
 		return

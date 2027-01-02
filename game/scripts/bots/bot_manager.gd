@@ -164,6 +164,7 @@ func _clank(at: Vector3) -> void:
 class Bot extends Node3D:
 	signal struck(target: int)
 
+	var _pickup: Player
 	var kind := ""
 	var tier := 0
 	var index := 0
@@ -681,7 +682,7 @@ class Bot extends Node3D:
 		basis = Basis(f.cross(up), up, -f).orthonormalized()
 
 	func _picker(dt: float) -> void:
-		var sp: float = 1.45 * Game.stat.bot_speed * eff() * picker.boost() * (1.0 - .3 * clampf(amount / Game.stat.bot_bin, 0, 1))
+		var sp: float = 2.8 * Game.stat.bot_speed * eff() * picker.boost() * (1.0 - .1 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
 		if (state == "home" or full) and _far_from_home():      # it walks along with its full bin
 			state = "home"
@@ -841,14 +842,25 @@ class Bot extends Node3D:
 		return best
 
 	func _hauler(dt: float) -> void:
-		var sp: float = 3.6 * Game.stat.bot_speed * eff()
+		var sp: float = 6.5 * Game.stat.bot_speed * eff()
 		var to: Vector3
-		var cap: float = Game.stat.bot_bin * 3.0 * eff()
+		var cap: float = Game.stat.bot_bin * 4.0 * eff()
 		var loaded := func(p: Player) -> bool: return p.carried > minf(p.capacity() * .45, cap) and not p.near_base and p.truck == null and not _far_from_home()
-		var who := world.players[index % world.players.size()]      # split screen: the drones share out, and help whoever needs it
-		for p in world.players:
-			if not loaded.call(who):
-				who = p if loaded.call(p) else who
+		var who := world.players[index % world.players.size()]
+		if state != "home":
+			var best := -INF
+			for p in world.players:
+				if not loaded.call(p):
+					continue
+				var score := p.carried / p.capacity() + p.haul_wait / 10.0
+				# Spread drones across requests before doubling up.
+				for other in world.bots.bots:
+					if other != self and other.state != "home" and other._pickup == p:
+						score -= 2.0
+				if score > best:
+					best = score
+					who = p
+			_pickup = who if best > -INF else null
 		if state == "home":
 			to = home() + Vector3(0, 3.4, 0)
 			if position.distance_to(to) < 1.2 and _travel.clear_path(world, position, to, .12):
@@ -878,7 +890,10 @@ class Bot extends Node3D:
 				to += _approach
 			if position.distance_to(to) < 2.6 and loaded.call(who) and _travel.visible_from(world, who.rig.hopper_pos(), position):
 				load_ = who.take_from_hopper(cap)
-				amount = cap
+				amount = 0
+				for units in load_:
+					amount += units
+				who.haul_wait = 0
 				for k in 4:
 					world.toss(who.rig.hopper_pos(), position)
 				Sfx.play_at("bot_chirp", position, -6)

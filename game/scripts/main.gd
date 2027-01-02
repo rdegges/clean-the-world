@@ -143,6 +143,7 @@ func _add_players() -> void:
 		world.add_child(p)
 		p.spawn_at(world.def.spawn + Basis(Vector3.UP, yaw) * Vector3(i * 1.8, 0, 0), yaw)
 	bots.player = player
+	Game.recompute()  # Reapply shared fleet bonuses when seats change.
 
 
 # Submit actual first-use draw variants once before handing over to the player.
