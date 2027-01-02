@@ -71,7 +71,7 @@ const CHIP_COST := {
 	"f_mdrone": 1,
 	"f_botbomb": 3,
 	"f_convoy": 3,
-	"s_pick": 1, "s_break": 2, "s_haul": 4, "s_sow": 2, "s_hive": 10}      ## upgrades that build robots: Chips, times the rank
+	"s_pick": 1, "s_break": 2, "s_haul": 2, "s_sow": 2, "s_hive": 10}      ## upgrades that build robots: Chips, times the rank
 
 ## Index 0 = tier 1.
 const TIER_HP := [2.0, 6.0, 20.0, 70.0, 260.0, 900.0]
@@ -140,11 +140,11 @@ const BASE := {
 	"power": 1.0, "rate": 1.7, "reach": 2.5, "splash": 0.75, "crit": 0.0, "crit_mult": 2.0, "combo": 0.0,
 	"big_mult": 1.0, "small_mult": 1.0, "quake": 0.0,
 	"slam": 0.0, "slam_power": 5.0, "slam_radius": 3.2, "wave": 0.0, "wave_power": 14.0, "wave_range": 12.0,
-	"carry": 14.0, "battery": 30.0, "drain": 1.0, "speed": 4.3, "sprint": 1.55, "jump": 1.0, "dash": 0.0, "recall": 0.0,
+	"carry": 20.0, "battery": 30.0, "drain": 1.0, "speed": 4.3, "sprint": 1.55, "jump": 1.0, "dash": 0.0, "recall": 0.0,
 	"solar": 0.0, "blackbox": 0.0,
 	"magnet": 1.9, "value": 1.0, "press": 5.0, "unload": 1.0, "grab": .18, "tip": 0.0, "pull": 0.0, "pull_range": 9.0, "scan": 30.0, "lucky": 0.0, "relay": 0.0,
 	"v_organics": 1.0, "v_polymers": 1.0, "v_metals": 1.0, "v_glass": 1.0, "v_circuits": 1.0, "charge_on_deposit": 0.0,
-	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 4.0,
+	"pickers": 0.0, "breakers": 0.0, "haulers": 0.0, "sowers": 0.0, "bot_power": 1.6, "bot_speed": 1.0, "bot_bin": 8.0,
 	"bot_eff": 1.0, "bot_near": 1.0, "bot_away": 0.0,
 	"truck_bed": 1.0, "truck_speed": 1.0, "truck_plow": 0.0, "truck_scoop": .3,
 	"heal_speed": 1.0, "heal_spread": 1.0, "photo": 0.0, "species": 0.0, "heal_drain": 0.0, "pollen": 0.0, "canopy": 0.0,
@@ -162,7 +162,7 @@ const BRANCHES := {
 
 ## id: [branch, name, description ({v} = effect at the current rank), max rank, cost, cost growth, cores,
 ##      requires [[id, rank], ...], effects {stat: [op, value per rank]}, [depth, lane]]
-## op "+" adds per rank. op "x" multiplies by (1 + value) per rank.
+## op "+" adds per rank. op "x" multiplies by (1 + value) per rank. A third entry replaces value after rank 3.
 ## Nodes that share a "fork" are exclusive (FORKS).
 const SKILLS := {
 	# --- DEMOLITION
@@ -265,13 +265,13 @@ const SKILLS := {
 	"f_scoop": ["fleet", "Side Scoops", "Unlock the 5 m Sweeper for light scrap. Keep 10% more road scrap per rank.", 5, 120, 1.7, 0, [["f_bed", 2]], {"truck_scoop": ["+", .1]}, [2, 1]],
 	"f_plow": ["fleet", "Plow", "Breaks larger trash in the way of the truck, and wrecks at rank 2.", 2, 700, 5.0, 1, [["f_motor", 2]], {"truck_plow": ["+", 1]}, [3, 0]],
 	# --- SWARM
-	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 60, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
-	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry x1.35 more per rank.", 12, 110, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .35]}, [2, -1]],
+	"s_pick": ["swarm", "Picker Bots", "+1 picker per rank. Pickers gather loose scrap and bring it home. Hold Survey to call them.", 6, 25, 2.1, 0, [], {"pickers": ["+", 1]}, [1, 0]],
+	"s_bin": ["swarm", "Bigger Bins", "Pickers and haulers carry 50% more per rank for three ranks, then 25%. Co-op adds 25%.", 12, 30, 1.6, 0, [["s_pick", 1]], {"bot_bin": ["x", .50, .25]}, [2, -1]],
 	"s_solar": ["swarm", "Solar Pickers", "Pickers drive and unload 5% faster per rank on solar charge. Clear skies recharge faster. Ranks 3 and 4 add reserve batteries. Empty batteries keep normal speed.", 4, 400, 2.0, 0, [["s_bin", 1]], {}, [2, -2]],
-	"s_speed": ["swarm", "Bot Motors", "Bots move and work 17% faster per rank.", 8, 90, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .17]}, [2, 1]],
+	"s_speed": ["swarm", "Bot Motors", "Bots move and work 25% faster per rank for three ranks, then 15%.", 8, 35, 1.6, 0, [["s_pick", 1]], {"bot_speed": ["x", .25, .15]}, [2, 1]],
 	"s_break": ["swarm", "Breaker Bots", "+1 breaker per rank. Breakers demolish trash on their own. Hold Survey to call them.", 6, 260, 2.2, 0, [["s_pick", 2]], {"breakers": ["+", 1]}, [3, 0]],
 	"s_power": ["swarm", "Breaker Bits", "Breaker damage x1.3 per rank.", 16, 320, 1.56, 0, [["s_break", 1]], {"bot_power": ["x", .3]}, [4, 0]],
-	"s_haul": ["swarm", "Hauler Drones", "+1 hauler per rank. Haulers empty your hopper and unlock repeat haul lanes near the truck.", 4, 900, 2.6, 1, [["s_bin", 2]], {"haulers": ["+", 1]}, [3, -2]],
+	"s_haul": ["swarm", "Hauler Drones", "One drone per player, then one shared drone per rank. Empties hoppers and unlocks repeat truck haul lanes.", 4, 150, 2.6, 0, [["s_bin", 1]], {"haulers": ["+", 1]}, [3, -2]],
 	"s_sow": ["swarm", "Sower Bots", "+1 sower per rank. Sowers walk healed ground and spread life.", 4, 700, 2.4, 0, [["s_speed", 2]], {"sowers": ["+", 1]}, [3, 2]],
 	"s_brain": ["swarm", "Shared Mind", "All bot work +10% per rank.", 8, 2400, 1.75, 0, [["s_power", 3]], {"bot_eff": ["x", .1]}, [5, 0]],
 	"s_hive": ["swarm", "Doctrine: Hive", "+2 pickers and +2 breakers, but each bot works 20% slower.", 1, 3000, 1, 1, [["s_power", 2]], {"pickers": ["+", 2], "breakers": ["+", 2], "bot_eff": ["x", -.2]}, [5, -1]],

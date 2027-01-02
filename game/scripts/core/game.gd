@@ -161,7 +161,11 @@ func core_cost(id: String) -> int:
 
 
 func chip_cost(id: String, r := -1) -> int:
-	return Data.CHIP_COST.get(id, 0) * ((rank(id) if r < 0 else r) + 1)
+	var level := rank(id) if r < 0 else r
+	# Only the first drone is discounted.
+	if id == "s_haul" and level > 0:
+		return 4 * (level + 1)
+	return Data.CHIP_COST.get(id, 0) * (level + 1)
 
 
 ## Everything that is missing for a price, or "".
@@ -404,8 +408,14 @@ static func derive(ranks: Dictionary) -> Dictionary:
 				if eff[k][0] == pass_:
 					if pass_ == "+":
 						out[k] += eff[k][1] * ranks[id]
+					elif eff[k].size() == 3:
+						out[k] *= pow(1.0 + eff[k][1], mini(3, ranks[id])) * pow(1.0 + eff[k][2], maxi(0, ranks[id] - 3))
 					else:
 						out[k] *= pow(1.0 + eff[k][1], ranks[id])
+	if Controls.seats.size() > 1:
+		out.bot_bin *= 1.25
+		if out.haulers > 0:
+			out.haulers += 1
 	return out
 
 
