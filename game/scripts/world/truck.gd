@@ -258,9 +258,13 @@ func gap(at: Vector3) -> float:
 	return Vector2(maxf(0, absf(q.x) - HALF.x), maxf(0, absf(q.z) - HALF.y)).length() if absf(q.y) < 3 else INF
 
 
+func can_receive() -> bool:
+	return own and riders.is_empty() and not routes.travelling() and _tip < 0 and room() > .001
+
+
 func takes(at: Vector3) -> bool:
 	var side := Game.rank("f_bed") >= SIDE_RANK and absf(to_local(at).z) <= HALF.y
-	return own and riders.is_empty() and not routes.travelling() and _tip < 0 and room() > .001 and gap(at) < (5.5 if side else REACH)
+	return can_receive() and gap(at) < (5.5 if side else REACH)
 
 
 func charges(at: Vector3) -> bool:
