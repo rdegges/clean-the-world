@@ -127,8 +127,11 @@ func _release(i: int) -> void:
 		tf.held.erase(i)
 
 
-## Someone takes item i in their hands and moves it with TrashField.place(). It keeps its place among the awake ones,
-## so that it can always fly on. False when none is free.
+func flying_from(i: int, source: Player) -> bool:
+	return _item.has(i) and _item[i].by == source and not _item[i].held
+
+
+## Keep a body reserved for the item so it can fly again on release.
 func grab(i: int) -> bool:
 	if not _item.has(i):
 		if _available == 0:

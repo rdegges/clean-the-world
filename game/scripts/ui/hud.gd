@@ -61,7 +61,7 @@ func _ready() -> void:
 	Game.chips_changed.connect(func(_v, d):
 		if d > 0:
 			_chip_pulse = 1.0
-			if Game.total_chips == d:      # the first ones
+			if Game.total_chips == d and not world is MetroWorld:      # the Portland fountain explains Chips
 				card("RARE SALVAGE", "+" + Game.chips_text(d).to_upper(), "Robots and machines are built with Chips. Break electronics to find more.", UiKit.CHIP))
 	Game.toast.connect(toast)
 	Game.zone_restored.connect(_on_zone)
@@ -120,6 +120,7 @@ func bind(w: CityWorld, p: Player) -> void:
 		w.cranes.told.connect(func(title, sub, body): card(title, sub, body, UiKit.AMBER))
 	_card = {}      # of the game before
 	_cards.clear()
+	_toasts.clear()
 	_fade = 1
 	_fade_goal = 0
 	_fade_speed = .9
@@ -130,9 +131,14 @@ func toast(text: String, kind := "info") -> void:
 		if t.text == text:
 			t.t = 0.0
 			return
-	_toasts.append({"text": text, "kind": kind, "t": 0.0})
-	if _toasts.size() > 4:
-		_toasts.pop_front()
+	# Keep the reticle clear when several milestones land together.
+	var entry := {"text": text, "kind": kind, "t": 0.0}
+	if kind in ["warn", "tow"]:
+		_toasts.push_front(entry)
+	else:
+		_toasts.append(entry)
+	if _toasts.size() > 6:
+		_toasts.pop_back()
 
 
 func card(title: String, sub := "", body := "", col := UiKit.AMBER) -> void:
@@ -155,7 +161,7 @@ func _on_zone(key: String, z: int) -> void:
 	if player == null or player.seat.index < 1:
 		Sfx.play("city_restored" if full else "district_restored", -2)
 		Sfx.duck(Sfx.DUCK_MOST)
-	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE", zn.memory if Game.shift == 1 else "", UiKit.LIFE)      # a memory is found only once
+	card(String(zn.name).to_upper(), "DISTRICT RESTORED     +1 CORE     •     CHARGING ONLINE" if world is MetroWorld else "DISTRICT RESTORED     +1 CORE", zn.memory if Game.shift == 1 else "", UiKit.LIFE)      # a memory is found only once
 	if Game.has_truck_bay() and Game.total_restored() == 1:
 		card("FIRST CORE", "Slam, Plow or save 2 for OS 2?", "Free trials in Upgrades → Plan this trip → Core practice", UiKit.CORE)
 	if Game.has_truck_bay() and Game.shift == 1 and Game.zones_restored(key) == 3:
@@ -164,6 +170,8 @@ func _on_zone(key: String, z: int) -> void:
 		card(Game.city_title(), "SHIFT DONE     +2 CORES", "The same bench, the same river. You sit down for a minute before you look at the world map.", UiKit.LIFE)
 	elif full:
 		card(Data.CITIES[key].title + " LIVES", "CITY RESTORED     +2 CORES", "Something is singing in the trees. You stop to listen. It takes you a while to notice you have stopped.", UiKit.LIFE)
+		if world is MetroWorld:
+			card("ONE LAST STOP", "Celebrate at the fountain", "Return to the yard and interact beside the water.", UiKit.LIFE)
 		card("SHIFT 2 IS OPEN", "The world map has it. This city stays as it is.", "", UiKit.CORE)
 	_flash = 1
 
@@ -183,7 +191,7 @@ func _process(dt: float) -> void:
 	_hit_left = maxf(0, _hit_left - dt)
 	_fade = move_toward(_fade, _fade_goal, dt * _fade_speed)
 	_zone_t += dt
-	for t in _toasts.duplicate():
+	for t in _toasts.slice(0, 2):
 		if player == null or player.flight == null:      # they wait until the camera is back
 			t.t += dt
 		if t.t > 4.2 or (t.kind == "tow" and (not player or not world or not world.truck or not world.truck.tow_confirmed(player))):
@@ -327,11 +335,13 @@ func _draw() -> void:
 		var grow := 5 * _chip_pulse
 		draw_texture_rect(UiKit.icon("chip", hc), Rect2(cx + 4, M + 48, 34, 34).grow(grow), false)
 		_text(Vector2(cx + 56, M + 76), Game.chips_text(Game.chips), 28, hc)
-	var seconds := Game.uptime[maxi(0, player.seat.index)]
-	var tint := UiKit.AMBER if seconds >= Game.UPTIME_CAP else UiKit.TEXT
-	var bonus := Game.uptime_bonus(seconds)
-	_text(Vector2(M, ly), "UPTIME   %s    +%.1f%%" % [Game.uptime_clock(seconds), floorf(bonus * 1000) / 10], 22, tint, 0, _fm)
-	_bar(Rect2(M, ly + 10, 280, 4), seconds / Game.UPTIME_CAP, tint)
+	var boost := player.streak.overdrive
+	var fill := boost / BreakStreak.BOOST if boost > 0 else player.streak.charge
+	var title := "OVERDRIVE   %ds   ×2" % ceili(boost) if boost > 0 else "OVERDRIVE   %d%%" % floori(fill * 100)
+	_text(Vector2(M, ly), title, 22, UiKit.AMBER if boost > 0 else UiKit.TEXT, 0, _fm)
+	_bar(Rect2(M, ly + 10, 280, 6), fill, UiKit.AMBER)
+	if player.trial > 0:
+		_text(Vector2(M + 295, ly), "TOOL TRIAL  %ds" % ceili(player.trial), 22, UiKit.CORE, 0, _fm)
 	ly += 46 + 24 * maxf(0, Game.settings.text_scale - 1.0)
 	if world.compound.queued > .5:
 		var below: float = ly + 24 + 28 * Game.settings.text_scale if _goal_line.wanted() else ly      # so that the goal stays in place
@@ -363,8 +373,8 @@ func _draw() -> void:
 	_text(Vector2(M + 334, by - 15), "%s / %s" % [Game.fmt(floorf(player.carried)), Game.fmt(player.capacity())], 24, lc)
 	if player.near_base or player.near_pad:
 		_text(Vector2(M + 334, by - 57), "Charging" if _batt < .985 else "Charged", 24, UiKit.CORE)
-	elif _batt < .3:
-		_text(Vector2(M + 334, by - 57), "%d s left" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
+	elif player.needs_charge():
+		_text(Vector2(M + 334, by - 57), "%d s walking" % ceili(player.battery / (Data.DRAIN_IDLE + Data.DRAIN_WALK) / Game.stat.drain), 24, bc)
 	var truck := world.truck
 	if truck and truck.own and (player.truck or truck.gap(player.position) < 14):
 		var share := truck.volume() / Truck.capacity()
@@ -374,10 +384,14 @@ func _draw() -> void:
 		_text(Vector2(M + 334, by - 99), "%s / %s" % [Game.fmt(floorf(truck.volume())), Game.fmt(Truck.capacity())], 24, tc)
 		if not player.truck and world.lessons and world.lessons.can_mark(player):
 			_text(Vector2(M, by - 149), "Aim at trash • Hold [%s] for a haul lane" % player.seat.glyph("scan"), 21, UiKit.CORE)
-		if player.truck and truck.riders[0] == player:
+		if player.truck and truck.riders.size() > 1 and truck.riders[0] == player:
+			_text(Vector2(M, by - 149), "Passenger controls the tools", 21, UiKit.CORE)
+		elif player.truck:
 			var kit := truck.tools
 			var road := "[%s] Road pickup %s" % [player.seat.glyph("sprint"), "on" if truck.pickup else "off"]
-			if truck.bin.left > 0:
+			if truck.riders[0] != player:
+				road = "Passenger • Aim with the camera"
+			elif truck.bin.left > 0:
 				road += "     Bin  %d s" % ceili(truck.bin.left)
 			elif Game.rank("f_bed") >= Truck.BIN_RANK:
 				road += "     [%s] Drop bin when stopped" % player.seat.glyph("recall")
@@ -397,7 +411,7 @@ func _draw() -> void:
 	# --- bottom right: unlocked abilities
 	var ax := W - M
 	for a in [["scan", "scan", player.scan_cd / Player.SCAN_COOLDOWN], ["wave", "wave", player.wave_cd / 5.0], ["slam", "slam", 0.0], ["dash", "dash", player.dash_cd / 1.6], ["pull", "magnet", 0.0], ["recall", "recall", 0.0]]:
-		if Game.stat[a[0]] > 0:
+		if a[0] != "recall" or Game.stat.recall > 0:
 			ax -= 66
 			var no := _wave_no if a[0] == "wave" else 0.0
 			var r := Rect2(ax + sin(no * 40) * 7 * no, by - 66, 56, 56)
@@ -432,7 +446,18 @@ func _draw() -> void:
 			var label := "Clear for fountain" if local else ("Restores district" if restores else "Scrap for Watts")
 			if player.aim_weak and i == player.aim_item and not world.lessons.logbook.get("precision", false):
 				label = "Punch the glow • Reveal nearby capsules"
-			_text(c - Vector2(0, 38), label, 22, UiKit.LIFE if local or restores else UiKit.AMBER, 1)
+			var color := UiKit.LIFE if local or restores else UiKit.AMBER
+			if not player.carry.holding() and player.slam_charge < 0 and not player.unloader.owns_punch():
+				if player._haymaker:
+					label = "Perfect haymaker!" if player._perfect else "Haymaker!"
+					color = UiKit.LIFE if player._perfect else UiKit.AMBER
+				elif player.haymaker_next():
+					var ready := player._punch_cd <= 0 and player.perfect_window()
+					color = UiKit.LIFE if ready else UiKit.AMBER
+					label = "Punch now!" if ready else "Haymaker"
+					var progress := 1.0 - clampf(player._punch_cd * Game.stat.rate / .62, 0, 1)
+					draw_arc(c, 27, -PI / 2, -PI / 2 + TAU * progress, 32, color, 3, true)
+			_text(c - Vector2(0, 38), label, 22, color, 1)
 		var hp := world.trash.hp[i] / world.trash.hp0[i]
 		if d.tier >= 2 or hp < 1:
 			_text(c + Vector2(0, 58), d.name, 24, Color(UiKit.TEXT, .92), 1)
@@ -485,13 +510,14 @@ func _draw() -> void:
 			draw_texture_rect(UiKit.icon("check", UiKit.LIFE), Rect2(c.x - tw / 2 - 4, H - 166, 28, 28), false)
 		_text(Vector2(c.x + room / 2, H - 143), _hint, 28, UiKit.LIFE if tick else UiKit.TEXT, 1)
 	var toast_y := H - 210 if _card.is_empty() else H * CARD_Y - 108      # above the card
-	for k in _toasts.size():
+	var shown := mini(2, _toasts.size())
+	for k in shown:
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
 		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "tow": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "cores": UiKit.CORE, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
 		if t.kind in Data.MATERIALS:      # a survey, in the colour of its marks
 			col = Survey.color(t.kind).lerp(UiKit.TEXT, .35)
-		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
+		_text(Vector2(c.x, toast_y - (shown - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)
 	if not _card.is_empty():
 		_draw_card(c)
 	if player.travel.open:
@@ -507,10 +533,9 @@ func _power_lost() -> void:
 	var at := Vector2(area.x * .5, area.y * .77)
 	var a := smoothstep(.1, .5, player.winch.t)
 	_text(at, "POWER LOST", 54, Color(UiKit.WARN, a), 1, _title)
-	_text(at + Vector2(0, 46), "A winch drags you back. %s" % ("Half your load stays behind." if Game.stat.blackbox <= 0 else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
+	_text(at + Vector2(0, 46), "A winch drags you back. %s" % ("Half your load stays behind." if not player.cargo_protected else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
 
-	var lost := player.lost_uptime
-	_text(at + Vector2(0, 88), "Uptime lost   %s      +%.1f%% → 0%%" % [Game.uptime_clock(lost), floorf(Game.uptime_bonus(lost) * 1000) / 10], 26, Color(UiKit.AMBER, a), 1)
+	_text(at + Vector2(0, 88), "Recycling bonus kept", 26, Color(UiKit.AMBER, a), 1)
 
 
 ## Fixed ticks leave the aim dot clear. Critical hits point inward, even without colour.

@@ -50,7 +50,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	var share: float = player.battery / Game.stat.battery
 	# Only a charging trail stays on past LOW. A full hopper can still need directions inside the ring.
-	var charging := not (player.near_base or player.near_pad) and share < (.4 if on and not _unloading else Player.LOW)
+	var charging := not (player.near_base or player.near_pad) and (player.needs_charge() or (on and not _unloading and share < .4))
 	var unload := not charging and player.carried >= player.capacity() and player.unloader.spot() == Vector3.INF
 	on = not player.dead and player.truck == null and (charging or unload)
 	var truck_goal := _nearer_truck() if on and unload else Vector2.INF
@@ -98,34 +98,44 @@ func _find(dt: float) -> void:
 	_wait = 1.5
 
 
-## Active Relay Pads charge, and in a small city they take scrap too. At home only the plate does. A truck serves both needs.
-func places() -> Array[Vector3]:
+## Sample charger destinations independently of the current unloading trail.
+func reserve() -> float:
 	var w := player.world
-	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if _unloading else w.charge.middle]
+	var distance := maxf(0, player.position.distance_to(w.charge.middle) - w.charge.radius)
+	for goal in places(false):
+		distance = minf(distance, player.position.distance_to(goal))
+	# Allow for obstacles, turning and one last attack on the way out.
+	return distance * 1.35 * Player.drain_for(Game.stat, 1, false, 0) / Game.stat.speed + 4
+
+
+## Active Relay Pads charge, and in a small city they take scrap too. At home only the plate does. A truck serves both needs.
+func places(unload := _unloading) -> Array[Vector3]:
+	var w := player.world
+	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if unload else w.charge.middle]
 	var t := w.truck
-	if _unloading and t and player == w.player:
+	if unload and t and player == w.player:
 		if _truck_goal.is_finite():
 			var beside := t.beside(player)
 			if t.takes(beside):
 				out[0] = beside
 		return out
-	if t and (t.can_receive() if _unloading else t.own and t.riders.is_empty()):
+	if t and (t.can_receive() if unload else t.own and t.riders.is_empty()):
 		out.append(t.beside(player))
 	for stop in w.stops:
-		if not _unloading and stop.kind == RoadsideStop.Stop.POWER and stop.job.on:
+		if not unload and stop.charges(stop.position):
 			out.append(stop.position)
-	if w.pipe and w.pipe.job.on and not _unloading:
+	if w.pipe and w.pipe.job.on and not unload:
 		out.append(w.pipe.position)
-	if w.siding and w.siding.job.on and _unloading:
+	if w.siding and w.siding.job.on and unload:
 		out.append(w.siding.position)
 	if w is MetroWorld:
 		for local in (w as MetroWorld).sites:
-			if local.choice == ("salvage" if _unloading else "habitat"):
+			if local.choice == ("salvage" if unload else "habitat"):
 				out.append(local.position)
 	for post: DistrictOutpost in w.outposts.values():
-		if (post.accepts() if _unloading else post.charges()):
+		if (post.accepts() if unload else post.charges()):
 			out.append(post.position)
-	if Game.stat.relay > 0 and w.outposts.is_empty() and (w.pads_unload or not _unloading):
+	if Game.stat.relay > 0 and w.outposts.is_empty() and (w.pads_unload or not unload):
 		out.append_array(w.pads)
 	return out
 

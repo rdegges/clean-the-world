@@ -203,7 +203,12 @@ void fragment() {
 
 	vec3 tint = pow(COLOR.rgb, vec3(2.2)) * (1. + v_inst.x);
 #ifdef REPAINT
-	tint = tint.bgr;
+	if (crew_color.a > 0.) {
+		float paint = smoothstep(.07, .32, max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b)));
+		tint = mix(tint, crew_color.rgb * max(tint.r, max(tint.g, tint.b)), paint);
+	} else {
+		tint = tint.bgr;
+	}
 #endif
 	vec3 alb = mix(a.rgb, a.rgb * tint * GAIN[int(layer)] * 1.3, d.a);
 	float rough = a.a, metal = d.b;

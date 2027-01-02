@@ -11,6 +11,7 @@ def summarize(rows):
     discoveries, sites, jobs, previews, purchases = (set() for _ in range(5))
     entered, delays, answers = {}, [], []
     checkpoints = []
+    first = {}
     trip = None
     empty_runs = 0
     for row in rows:
@@ -20,6 +21,10 @@ def summarize(rows):
             checkpoints.append(dict(play=now, shift=row["shift"], districts=row["districts"],
                                     earned=row["earned"], watts=row["watts"], chips=row["chips"],
                                     cores=row["cores"], skill_spend=totals["skill_watts/player"]))
+        if kind in ("break", "fountain", "purchase", "overdrive", "board", "shutdown"):
+            first.setdefault(kind, now)
+        elif kind == "discovery" and detail.startswith("waterfront/0/"):
+            first.setdefault(detail, now)
         if kind == "enter":
             sites.add(detail)
             entered[actor] = (detail, now)
@@ -55,7 +60,7 @@ def summarize(rows):
             totals[f"{kind}/{actor}"] += value
         if kind in ("restore", "save"):
             totals[kind] += 1
-    return dict(checkpoints=checkpoints, version=rows[0]["detail"], complete=rows[-1]["event"] == "stop",
+    return dict(first_s=first, checkpoints=checkpoints, version=rows[0]["detail"], complete=rows[-1]["event"] == "stop",
                 seconds=rows[-1]["play"], sites=len(sites), discoveries=len(discoveries),
                 median_hit_s=statistics.median(delays) if delays else None,
                 longest_hit_s=max(delays, default=None), empty_trips=empty_runs,

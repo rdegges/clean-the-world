@@ -20,6 +20,12 @@ class DiaryTest(unittest.TestCase):
         self.assertEqual(result["discoveries"], 1)
         self.assertFalse(result["complete"])
 
+    def test_opening(self):
+        result = summarize([event("start"), event("break", actor="1", play=8),
+                            event("break", actor="0", play=12), event("fountain", play=75),
+                            event("discovery", "waterfront/0/40", play=200), event("stop")])
+        self.assertEqual(result["first_s"], {"break": 8, "fountain": 75, "waterfront/0/40": 200})
+
     def test_checkpoint(self):
         restored = dict(event("restore", play=60), earned=38, watts=30, chips=1, districts=1, shift=1)
         result = summarize([event("start"), event("skill_watts", "d_pow", "player", 8), restored])

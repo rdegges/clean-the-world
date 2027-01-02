@@ -362,6 +362,7 @@ func _run() -> void:
 		_check("garden survives a reload", main.world.garden.job.on and main.world.garden.plants != null)
 		_neighborhood_reload(main.world)
 		await _finish_short_test()
+		print("REPAIR FAILED" if _failed else "REPAIR PASSED")
 		Game.quit_game(_failed)
 		return
 	# The street cleanup belongs to both players and leaves district mass alone.
@@ -1192,7 +1193,7 @@ func _neighborhoods() -> void:
 
 func _neighborhood_reload(w: MetroWorld) -> void:
 	_check("pipe, bell and siding survive reload", w.pipe.charges(w.pipe.position) and w.pipe.water.visible and w.bell.job.on and w.siding.car.visible)
-	_check("all three detours stay on the map after reload", w.stops.size() == 3 and w.stops.all(func(stop): return stop.known() and stop.job.on and stop.signpost.visible))
+	_check("all detours stay on the map after reload", w.stops.size() == RoadsideStop.LOCATIONS.size() and w.stops.all(func(stop): return stop.known() and stop.job.on and stop.signpost.visible))
 
 
 func _detours() -> void:
@@ -1210,11 +1211,11 @@ func _detours() -> void:
 		p.interact.use()
 		stop.work(p)
 		_check(stop.title + " is permanent", stop.job.on and stop.offer(p).is_empty())
-		if stop.kind == RoadsideStop.Stop.POWER:
+		if stop.kind in [RoadsideStop.Stop.POWER, RoadsideStop.Stop.WIND]:
 			_check("the outlet charges locally", stop.charges(at) and not stop.charges(at + Vector3.RIGHT * 7))
 		elif stop.kind == RoadsideStop.Stop.CAMERA:
 			_check("the camera is on its tripod under the bridge", stop.fixture.position.y > 1.9 and w.stream.deck(at.x, at.z, 100) > at.y + 4)
-		else:
+		elif stop.kind == RoadsideStop.Stop.LANE:
 			_check("lane has one pair of lights per marker", stop.get_child_count() >= 30 and w.stream.kind(RoadsideStop.EXIT.x, RoadsideStop.EXIT.z) == CityStream.ASPHALT)
 		p.position = at + Vector3.RIGHT * 80
 		stop._process(.1)
@@ -1293,7 +1294,7 @@ func _pinned_goals(w: MetroWorld) -> void:
 	_check("first upgrade distinguishes two common targets", "2 HP · 2 → 2" in preview and "6 HP · 6 → 4" in preview and "19 W total" in preview)
 	_check("storage and pickup previews", "+7 units" in TripPlan.outcome("c_carry", Game.derive({"c_carry": 1}), null) and "0.6 m" in TripPlan.outcome("l_mag", Game.derive({"l_mag": 1}), null))
 	var cell := Game.derive({"c_batt": 1})
-	_check("walk estimate assumes a recharge", "35 s → 49 s" in TripPlan.outcome("c_batt", cell, null))
+	_check("walk estimate assumes a recharge", "70 s → 84 s" in TripPlan.outcome("c_batt", cell, null))
 	var assist: bool = Game.settings.assist_battery
 	Game.settings.assist_battery = true
 	_check("battery assist has no countdown", "assist" in TripPlan.outcome("c_batt", cell, null))
@@ -1301,6 +1302,16 @@ func _pinned_goals(w: MetroWorld) -> void:
 
 
 func _trip_test(w: MetroWorld) -> void:
+	var start_tree: SkillTree = main.tree
+	start_tree.open(w.player.seat, w.player)
+	_check("new robot starts with four purchases", start_tree._starter and start_tree.cur == "d_pow")
+	start_tree._starter_select(3)
+	_check("preview renders the next picker without buying it", start_tree.show_.preview and start_tree.show_.new_parts > 0 and Game.skills.is_empty())
+	_check("starter picker has a chip price", start_tree.cur == "s_pick" and Game.chip_cost(start_tree.cur) == 1)
+	start_tree._starter_select(4)
+	start_tree._starter_accept()
+	_check("full web is one choice away", not start_tree._starter and Game.skills.is_empty())
+	start_tree.visible = false
 	var panel := DistrictPanel.new()
 	var truck := w.truck
 	var old_pose := truck.transform
@@ -1308,7 +1319,7 @@ func _trip_test(w: MetroWorld) -> void:
 	truck.rotation.y = PI
 	truck.speed = 5
 	var hint := panel.garden_hint(w, truck)
-	_check("optional garden turnoff has a connected road", "Alder Court" in hint and panel._extra > 0)
+	_check("optional garden turnoff has a connected road", "Skaters’ Court" in hint and panel._extra > 0)
 	truck.transform = old_pose
 	truck.speed = 0
 	var web: SkillTree = main.tree
@@ -1559,12 +1570,20 @@ func _crew_stops(w: MetroWorld, post: DistrictOutpost) -> void:
 		_check("%s needs room for the whole load" % kind, bot.home() == post.position)
 		bot.amount = 2
 		bot.position = post.position
+		bot.profile.loads = 19
+		var chips := Game.chips
 		if kind == "picker":
 			bot._picker(1.0 / 60)
 		else:
 			bot.position += Vector3.UP * 3.4
 			bot._hauler(1.0 / 60)
 		_check("%s delivers through the outpost exactly once" % kind, bot.amount == 0 and is_equal_approx(w.compound.queued - queued, 2) and t.amount == 0)
+		_check("%s earns a Chip on its twentieth delivery" % kind, Game.chips == chips + 1 and bot.profile.loads == 20)
+		_check("the first find rides on the robot", bot.topper != null and bot.profile.get("topper") == 2)
+		bot.profile.paint = 2
+		bot.profile.topper = 1
+		bot.refresh_badge()
+		_check("a painted bot can wear a sprout", bot.topper != null and bot.badge.modulate == BotManager.INK[2] and bot._meshes[0].material_override.get_shader_parameter("crew_color") == BotManager.INK[2])
 		queued = w.compound.queued
 		manager.bots.erase(bot)
 		bot.free()
@@ -1666,8 +1685,26 @@ func _post_checks(w: MetroWorld) -> void:
 	t.add(PackedFloat32Array([0, 0, 10, 0, 0]))
 	Controls.seat_players([0, 1])
 	main._add_players()
+	var helper: Player = main.players[0]
+	var partner: Player = main.players[1]
+	helper.position = post.position + Vector3.RIGHT * 6
+	partner.position = helper.position + Vector3.RIGHT
+	helper.battery = 50
+	partner.battery = 5
+	partner.near_base = false
+	partner.near_pad = false
+	var offer := helper._share_offer()
+	_check("a stranded partner can request power", not offer.is_empty())
+	if offer:
+		offer.run.call()
+		_check("sharing preserves the sum of both batteries", partner.battery > 5 and helper.battery + partner.battery == 55)
 	t.enter(main.players[1])
 	t.enter(main.players[0])
+	var deployed := t.tools.deployed
+	Input.action_press(helper.seat.act("wave"))
+	t._physics_process(1.0 / 60)
+	Input.action_release(helper.seat.act("wave"))
+	_check("passenger operates the truck tools", t.tools.deployed != deployed)
 	await _reload_shift()
 	t = main.world.truck
 	_check("occupied truck cannot be towed", t.position.distance_to(t.bay()) > 60 and not t.tow_available())
@@ -1853,6 +1890,44 @@ func _lessons(w: MetroWorld) -> void:
 
 
 func _local_checks(w: MetroWorld) -> void:
+	var start: LocalBloom = w.sites_by_zone[0][0]
+	var titles := {}
+	for site in w.sites:
+		titles[site.title] = true
+	_check("each cleanup site has a distinct map name", titles.size() == w.sites.size())
+	for mark in [0, 39, 40, 74, 75, 124, 125, 199, 200, 299, 300, 499, 500]:
+		start.left = start.original - mark
+		start.update_site(true)
+		_check("plaza stage at %d" % mark, start.signpost.visible == (mark >= 75) and start.ready_to_choose() == (mark >= 300) and start.covered() == (mark >= 500))
+	start.left = start.original
+	start.update_site(false)
+	var robot := w.player
+	var old := robot.position
+	robot.position = start.position
+	var distance := robot.position.distance_to(w.charge.middle) - w.charge.radius
+	for sprint in [false, true]:
+		var speed: float = Game.stat.speed * (Game.stat.sprint if sprint else 1.0)
+		var required := distance / speed * Player.drain_for(Game.stat, 1, sprint, 0)
+		_check("straight return from Alder Court leaves charge", robot.way_home.reserve() > required)
+	_check("standing still costs no power", Player.drain_for(Game.stat, 0, false, 0) == 0)
+	robot.position = old
+	robot.hopper[0] = 4
+	robot.carried = 4
+	Game.advance_uptime(0, 120)
+	var active := Game.uptime[0]
+	robot._shutdown()
+	_check("the first rescue keeps cargo and active time", robot.cargo_protected and robot.carried == 4 and robot.hopper[0] == 4 and Game.uptime[0] >= active)
+	await _until(func(): return not robot.dead, 12)
+	_check("the free rescue is spent", not robot.dead and Game.record(w.key).get("first_rescue_0", false))
+	robot.position = w.dropoff.to_global(Dropoff.PLATE)
+	robot.speed_now = 4
+	robot.sprinting = true
+	var queued := w.compound.queued
+	for frame in 2:
+		robot.unloader._process(1.0 / 60)
+	_check("running over the plate sends the load exactly once", robot.carried == 0 and is_equal_approx(w.compound.queued, queued + 4) and not robot.unloader.busy())
+	robot.sprinting = false
+	robot.speed_now = 0
 	await _go(-182, 872)
 	w.street_signs.update_near(w.stream, 1.)
 	var labels := []
@@ -1896,11 +1971,11 @@ func _local_checks(w: MetroWorld) -> void:
 	_check("the fountain comes before the bench", w.opening_site() == null)
 	w.fountain.cleared = YardFountain.GOAL
 	var mass := w.metro.zone_mass[0]
-	for removed in [0.0, 1.0, first.original * .24, first.original * .25, first.original * .5]:
+	for removed in [0.0, 1.0, 74.0, 75.0, 300.0]:
 		first.left = first.original - removed
 		w.metro.zone_mass[0] = mass - removed
-		_check("bench guidance follows local progress %s" % removed, (w.opening_site() == first) == (removed < first.original * .25))
-	_check("half the site still leaves most of the park", first.goal() == "Choose at bench" and w.metro.zone_progress(0) < .25)
+		_check("bench guidance follows local progress %s" % removed, (w.opening_site() == first) == (removed < 75))
+	_check("plaza choice still leaves most of the park", first.goal() == "Choose at bench" and w.metro.zone_progress(0) < .25)
 	first.left = first.original
 	w.metro.zone_mass[0] = mass * .19
 	_check("the final pile takes priority", w.opening_site() == null)
@@ -2029,6 +2104,35 @@ func _project_checks(w: MetroWorld) -> void:
 	st.restored.fill(true)
 	w._update_projects()
 	var before := w.bell.get_child_count()
+	var home := p.position
+	var wallets := [Game.watts, Game.chips]
+	for service in DistrictOutpost.SERVICES:
+		var index := w.def.zones.find_custom(func(z): return z.id == service)
+		var post := w.open_outpost(index)
+		st.get_or_add("outposts", {})[service] = "bin"
+		p.position = post.position
+		_check("restored roof offers " + service, post.choices().any(func(row): return row.get("action") == "service"))
+		if service == "cully":
+			Game.watts = 100
+			post.choose(p, "service")
+			_check("market trades exactly 100 W for a Chip", Game.watts == 0 and Game.chips == wallets[1] + 1)
+		if service == "university_park":
+			post.choose(p, "service")
+			_check("lab tool loan", p.trial == 120)
+	Game.watts = wallets[0]
+	Game.chips = wallets[1]
+	p.position = w.fountain.position + Vector3.RIGHT * 4
+	var festival := w.fountain.festival_offer(p)
+	_check("the finished city offers a celebration", not festival.is_empty())
+	if festival:
+		festival.run.call()
+		_check("the celebration starts once", p.flight != null and w.fountain.festival_offer(p).is_empty())
+		if p.flight:
+			var last: Transform3D = p.flight.path.call(1.0)
+			_check("the finale returns to the opening view", last.is_equal_approx(Opening.at(w.def.opening.path, 0)))
+			p.flight.skip()
+			await _until(func(): return not p.flight, 3)
+	p.position = home
 	w._update_projects()
 	_check("festival builds once without extra Cores", w.projects.done[3] and before == w.bell.get_child_count() and Game.cores == earned)
 	var later := {"gardens": {"a": "habitat", "b": "habitat", "c": "habitat"}}
@@ -2108,6 +2212,10 @@ func _diary_test(w: MetroWorld) -> void:
 	diary.hit(p, w, site.position)
 	diary.hit(p, w, site.position)
 	diary.visit(p, site)
+	diary.first_break(0)
+	diary.depart()
+	diary.first_break(0)
+	diary.first_break(1)
 	p.position = old
 	diary.preview("d_pow")
 	diary.preview("d_pow")
@@ -2127,6 +2235,7 @@ func _diary_test(w: MetroWorld) -> void:
 		events.append(row.event)
 		if row.actor == "crew":
 			crew += row.value
+	_check("the first break counts once per seat across visits", events.count("break") == 2)
 	_check("visits and previews debounce", events.count("enter") == 1 and events.count("first_hit") == 1 and events.count("preview") == 1)
 	_check("aggregates separate work and stop is final", crew == 5 and events.count("work") == 2 and "answer" in events and "save" in events and events.back() == "stop")
 	DirAccess.remove_absolute(path)

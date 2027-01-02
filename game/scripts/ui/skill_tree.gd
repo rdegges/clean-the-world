@@ -11,6 +11,10 @@ const HUB := TripPlan.OS_HUB                ## the node in the middle: the OS, w
 const HUB_R := 46.0
 const TAP := .3                  ## on a controller, pin and Rewire share a button: shorter than this pins
 
+const START := ["d_pow", "c_carry", "l_mag", "s_pick", ""]
+const BENEFITS := ["Hit harder with every punch", "Bring home 7 more units", "Pick up scrap from farther away", "Send a helper to collect loose scrap", "See every upgrade and plan a build"]
+var _starter := false
+var _pick := 0
 var pos := {}
 var cur := "d_pow"
 var view := Vector2.ZERO
@@ -76,6 +80,8 @@ static func catches(tier: int) -> int:
 
 func open(who := Seat.new(), shopper: Player = null) -> void:
 	_shopper = shopper
+	_starter = is_instance_valid(shopper) and shopper.world is MetroWorld and Game.skills.size() < 2 and Game.pin.is_empty() and not "web" in Game.hinted
+	_pick = 0
 	_planning = false
 	seat = who
 	visible = true
@@ -88,6 +94,9 @@ func open(who := Seat.new(), shopper: Player = null) -> void:
 		var can := ready_nodes()
 		if can:
 			cur = can[0]
+	if _starter:
+		cur = START[0]
+		show_.preview_rank(cur)
 	_goal = pos[cur]
 	view = _goal
 	_hold = 0
@@ -128,7 +137,67 @@ func _at(m: Vector2) -> String:
 	return ""
 
 
+func _starter_rect(i: int) -> Rect2:
+	return Rect2(size.x * .05, size.y * (.21 + .126 * i), size.x * .54, size.y * .111)
+
+
+func _starter_select(i: int) -> void:
+	_pick = wrapi(i, 0, START.size())
+	show_.preview_rank(START[_pick])
+	if START[_pick] != "":
+		cur = START[_pick]
+		_goal = pos[cur]
+		view = _goal
+	Sfx.play("ui_move", -14)
+
+
+func _starter_accept() -> void:
+	if START[_pick] == "":
+		show_.hide_now()
+		_starter = false
+		Game.hinted.append("web")
+		return
+	buy()
+
+
+func _starter_draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("10191bef"))
+	_txt(Vector2(size.x * .05, size.y * .14), "FIRST UPGRADES", 36, UiKit.TEXT, 0, _fs)
+	_txt(Vector2(size.x * .95, size.y * .14), "%s W     %s" % [Game.fmt(Game.watts), Game.chips_text(Game.chips)], 32, UiKit.AMBER, 2)
+	for i in START.size():
+		var id: String = START[i]
+		var r := _starter_rect(i)
+		var col := UiKit.LIFE if i == _pick else UiKit.DIM
+		draw_rect(r, Color("1b3939") if i == _pick else Color("1c272e"))
+		if i == _pick:
+			draw_rect(r, col, false, 2)
+		var icon := UiKit.skill_icon(id, col) if id != "" else UiKit.icon("core", col)
+		var icon_box := Rect2(r.position + Vector2(32, r.size.y * .5 - 26), Vector2(52, 52))
+		draw_texture_rect(icon, icon_box, false)
+		var at := r.position + Vector2(112, r.size.y * .42)
+		_txt(at, "Open full upgrade web" if id == "" else Data.SKILLS[id][1], 30, col, 0, _fb)
+		_txt(at + Vector2(0, 34), BENEFITS[i], 24, UiKit.TEXT, 0, _fm)
+		if id != "":
+			var cost := "%s W" % Game.fmt(Game.cost(id))
+			if Game.chip_cost(id):
+				cost += " + " + Game.chips_text(Game.chip_cost(id))
+			var why := Game.locked_reason(id)
+			if why != "" and i == _pick:
+				cost = why
+			_txt(r.end - Vector2(32, r.size.y * .4), cost, 28, UiKit.AMBER if why == "" else UiKit.DIM, 2)
+	_txt(Vector2(size.x * .05, size.y * .91), "[A] Select     [B] Back" if seat.pad() else "[Click / Enter] Select     [Esc] Back", 24, UiKit.DIM)
+
+
 func _gui_input(e: InputEvent) -> void:
+	if _starter:
+		if e is InputEventMouseMotion or e is InputEventMouseButton:
+			for i in START.size():
+				if _starter_rect(i).has_point(e.position):
+					if i != _pick:
+						_starter_select(i)
+					if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+						_starter_accept()
+		return
 	if _planning:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			_plan_click(e.position)
@@ -176,7 +245,7 @@ func _input(e: InputEvent) -> void:
 		_planning = false
 		get_viewport().set_input_as_handled()
 		return
-	if e.is_action_pressed(seat.act("ui_cancel")) and show_.visible:
+	if e.is_action_pressed(seat.act("ui_cancel")) and show_.visible and not show_.preview:
 		get_viewport().set_input_as_handled()
 		show_.dismiss()
 		return
@@ -246,6 +315,14 @@ func _process(dt: float) -> void:
 		return
 	if Game.diary.file:
 		Game.diary.preview((LANES[_lane] if _yard else _choice(_row)) if _planning else cur)
+	if _starter:
+		if seat.just("ui_down") or seat.just("ui_up"):
+			show_.dismiss()
+			_starter_select(_pick + (1 if seat.just("ui_down") else -1))
+		if seat.just("ui_accept"):
+			_starter_accept()
+		queue_redraw()
+		return
 	if seat.just("view") and is_instance_valid(_shopper):
 		if _planning:
 			_planning = false
@@ -368,6 +445,9 @@ func _hex(c: Vector2, r: float, rot := 0.0) -> PackedVector2Array:
 
 
 func _draw() -> void:
+	if _starter:
+		_starter_draw()
+		return
 	if _planning:
 		_plan_draw()
 		return
@@ -730,6 +810,7 @@ func _trip_button() -> Rect2:
 
 
 func _plan_open() -> void:
+	_starter = false
 	if not is_instance_valid(_shopper):
 		return
 	show_.dismiss()

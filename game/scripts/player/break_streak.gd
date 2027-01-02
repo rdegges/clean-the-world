@@ -12,6 +12,12 @@ const SHOW := 1.8                    ## seconds the payment stays at the reticle
 const NOTES := [1.0, 1.122, 1.335, 1.498]     ## D E G A: they fit every mood of the score, major or minor
 const TOP := 8                         ## the highest note, two octaves up
 
+const BOOST := 8.0
+var charge := 0.0
+var _bursts: Array[Dictionary] = []
+var _pulse_in := 0.0
+var _discharging := false
+var overdrive := 0.0
 var player: Player
 var count := 0
 var left := 0.0                      ## seconds until the streak ends
@@ -31,10 +37,33 @@ func _on_break(i: int, tier: int, by: Player) -> void:
 	if by != player:
 		return
 	count += 1
+	if Game.diary.file:
+		Game.diary.first_break(player.seat.index)
+	if player.world.players.size() > 1:
+		var record := Game.record(player.world.key)
+		var best := "streak_%d" % player.seat.index
+		if count > int(record.get(best, 0)):
+			record[best] = count
+	if overdrive <= 0:
+		charge += .04 + .01 * mini(tier - 1, 3) + .005 * mini(count - 1, 6)
+		if charge >= 1:
+			charge = 0
+			overdrive = BOOST
+			Game.diary.event("overdrive", "", str(player.seat.index))
+			player.world.fx.ring(player.position, 6, .5, UiKit.AMBER)
+			player.seat.rumble(.6, .9, .3)
+			player.told.emit("Overdrive! Double damage • Automatic magnet", "good")
+			Sfx.play("shockwave", -4)
 	left = WINDOW
 	_pop = 1
 	_ring = true
-	var mix: Dictionary = Data.trash[player.world.trash.type[i]].mix
+	var field := player.world.trash
+	var mix: Dictionary = Data.trash[field.type[i]].mix
+	# Queue positions, never streamed slot IDs. A discharge cannot schedule itself.
+	if not _discharging and _bursts.size() < 4 and tier >= 2:
+		var electric: bool = mix.get("circuits", 0.0) >= .2
+		if electric or Data.trash[field.type[i]].sound == "glass":
+			_bursts.append({"at": field.center(i), "electric": electric})
 	for m in 5:
 		_scrap[m] += Data.TIER_UNITS[tier - 1] * mix.get(Data.MATERIALS[m], 0.0)
 
@@ -81,12 +110,43 @@ func _process(dt: float) -> void:
 			Sfx.play("streak", -10, NOTES[n % 4] * (1 << n / 4))
 	if player.flight or player.dead:      # the player can do nothing now, and does not see it
 		return
+	_pulse_in -= dt
+	if _pulse_in <= 0 and not _bursts.is_empty():
+		var burst: Dictionary = _bursts.pop_front()
+		_discharge(burst.at, burst.electric)
+		_pulse_in = .12
+	if not player.truck:
+		overdrive = maxf(0, overdrive - dt)
 	_pop = maxf(0, _pop - dt * 5)
 	_paid_t = maxf(0, _paid_t - dt)
 	if count > 0:
 		left -= dt
 		if left <= 0:
 			finish()
+
+
+func _discharge(at: Vector3, electric: bool) -> void:
+	var w := player.world
+	var radius := 3.5 if electric else 2.5
+	if electric:
+		w.fx.ring(at, radius, .28, UiKit.CORE)
+		w.fx._fire("spark", at, 1.5)
+		Sfx.play_at("scan", at, -8, 1.4)
+	else:
+		w.fx.shatter(at, radius, "glass", 3, at - Vector3.UP)
+		Sfx.play_at("break_glass", at, -6)
+	_discharging = true
+	# A dense pile may fill the budget before the scan reaches its centre.
+	var targets := Array(w.trash.near(at, radius))
+	targets.sort_custom(func(a: int, b: int) -> bool:
+		return at.distance_squared_to(w.trash.center(a)) < at.distance_squared_to(w.trash.center(b)))
+	for j in targets.slice(0, 12):
+		var d: Dictionary = Data.trash[w.trash.type[j]]
+		if electric and d.has("volatile"):
+			w.trash.blasts.light(j, at, player, .25)
+		else:
+			w.trash.damage(j, (3 if electric else 1) * player._damage_now(), at, player, 4)
+	_discharging = false
 
 
 ## Right of the reticle, on one line with the damage that Rhythm Drive adds. Called by the Hud from its _draw().

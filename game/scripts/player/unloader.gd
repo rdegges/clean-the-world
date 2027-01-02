@@ -6,8 +6,8 @@ extends Node3D
 
 enum {IDLE, ARMFUL, TIP}
 
-const CYCLE := 1.25                  ## seconds for one armful, before upgrades
-const TIP_TIME := 3.4                ## seconds to lift the whole hopper overhead and empty it
+const CYCLE := .52                  ## seconds for one armful, before upgrades
+const TIP_TIME := 1.65                ## seconds to lift the whole hopper overhead and empty it
 const TIP_POUR := .40                ## the moment in it when the first scrap falls
 const GRIP := .38                    ## moments in the cycle, 0..1
 const LET_GO := .76
@@ -21,6 +21,7 @@ var armful: Armful
 var flying: Array[Armful] = []        ## thrown, not landed yet
 var _units := PackedFloat32Array([0, 0, 0, 0, 0])
 var _still := 0.0
+var _passed := false
 var _poured := 0.0
 var _due := 0.0
 var _full := 0.0
@@ -124,6 +125,16 @@ func fights() -> bool:
 func _process(dt: float) -> void:
 	var at := spot()
 	_guide_plate(dt, at)
+	# Sprint through the plate to trade the rhythm bonus for an instant handoff.
+	if not on_plate():
+		_passed = false
+	elif not _passed and not busy() and _air <= 0 and player.sprinting and player.speed_now > 1 and player.carried > 0 and player.awake() and not player.truck:
+		_passed = true
+		rhythm.clear()
+		_deliver(player.take_from_hopper(player.carried))
+		player.world.dropoff.stamp()
+		player.world.fx.ring(player.position, 2, .4, UiKit.AMBER)
+		Sfx.play("haul_drop", -4)
 	var calm: bool = player.truck == null and player.speed_now < .9 and not player.locked() and (owns_punch() or not player.seat.pressed("punch")) and player.slam_charge < 0 and not player.carry.holding()
 	_still = _still + dt if calm and at != Vector3.INF else 0.0
 	_listen(dt, at)
@@ -148,12 +159,19 @@ func _listen(dt: float, at: Vector3) -> void:
 		rhythm.drop()
 	if not player.seat.just("punch") or at == Vector3.INF or not owns_punch() or not player.awake():
 		return
+	var before := heat()
 	if rhythm.press(PressRhythm.TIP_HITS if mode == TIP else 1):
 		if mode == TIP:      # what is already in the machine counts too
 			_pay(_tipped, rhythm.bonus())
 		if player.near_base:
 			player.world.dropoff.stamp()
 			player.world.reclaimer.stoke(heat())
+			if before < 1 and heat() >= 1:
+				var record := Game.record(player.world.key)
+				record.hot_loads = int(record.get("hot_loads", 0)) + 1
+				if record.hot_loads % 5 == 0:
+					Game.add_chips(1)
+					player.told.emit("Sorting line found a Chip!", "chips")
 		player.world.fx._fire("spark", at, 1.6)
 		Sfx.play("pickup", -3, Sfx.PENTA[mini(rhythm.chain, 5)])
 		player.cam.kick(.06)
@@ -247,7 +265,7 @@ func _armful(dt: float, at: Vector3) -> void:
 		player.cam.kick(.018)
 		player.seat.rumble(.15, .3, .10)
 		armful = Armful.new()
-		armful.setup(_units, player.rig.size * (.85 + Game.stat.grab * 1.0))
+		armful.setup(_units, player.rig.size * (.85 + Game.stat.grab) * (1.0 + rhythm.bonus()))
 		player.world.add_child(armful)
 		if player.carried > 0:      # the bonus is for the next armful, so the last one has no beat
 			rhythm.expect(1.0, true)
