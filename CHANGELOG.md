@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - In Portland, the main player’s full-hopper trail leads to the sorting plate or a closer parked truck that can take scrap. The trail updates when the truck moves or fills up.
 
+## [0.70.1] - 2027-01-02
+
+### Fixed
+
+- Pickers called to a wreck collect visible scrap within claw reach while approaching a bundle they cannot drive to.
+- Breakers make room for one another while staying in striking range of curved wrecks.
+
 ## [0.70.0] - 2027-01-02
 
 ### Added
@@ -806,7 +813,8 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
-[0.70.2]: https://github.com/rdegges/clean-the-world/compare/v0.70.0...v0.70.2
+[0.70.2]: https://github.com/rdegges/clean-the-world/compare/v0.70.1...v0.70.2
+[0.70.1]: https://github.com/rdegges/clean-the-world/compare/v0.70.0...v0.70.1
 [0.70.0]: https://github.com/rdegges/clean-the-world/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.69.0
 [0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0
