@@ -229,6 +229,13 @@ func _step(k: String, v: String) -> void:
 						await get_tree().process_frame
 				site.work(p)
 			print("WHERE ", site.status())
+		"ferry":
+			var metro := w as MetroWorld
+			var dock := metro.open_outpost(0)
+			p.spawn_at(dock.position, 0)
+			metro.ferry.cross(dock, p, dock.position)
+			while metro.ferry.sailing and metro.ferry.elapsed < 3:
+				await get_tree().process_frame
 		"yard":   # break this many pieces of street trash on the edge of the compound
 			var left := int(v)
 			for i in w.trash.near(p.position, 36):

@@ -14,6 +14,9 @@ if [[ ${1:-} == --check ]]; then
   [ "$(grep -Ec '^STREAM (drive|jumps) .* late=0 ' "$out/check.log")" == 2 ]
   # The game in this city: breaking, healing, ways, the truck, saving.
   export CTW_TIMEOUT=1200
+  "${RUN[@]}" godot --headless --path game -- --city-test --ferry-test 2>&1 | tee "$out/ferry.log"
+  grep -q "^FERRY PASSED" "$out/ferry.log"
+  if grep -q "SCRIPT ERROR" "$out/ferry.log"; then exit 1; fi
   "${RUN[@]}" godot --headless --path game -- --city-test 2>&1 | tee "$out/test.log" | grep -E "^(ok|FAIL|METRO)|SCRIPT ERROR|^   at:" || true
   "${RUN[@]}" godot --headless --path game -- --city-test --fleet-test 2>&1 | tee "$out/fleet.log"
   "${RUN[@]}" godot --headless --path game -- --city-test --trip-test 2>&1 | tee "$out/trip.log"
