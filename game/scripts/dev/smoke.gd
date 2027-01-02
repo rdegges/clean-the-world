@@ -4254,7 +4254,7 @@ func _compound() -> void:
 	bot.load_ = load_.duplicate()
 	bot.amount = 19.25
 	var queued := w.compound.queued
-	bot._deliver()
+	bot._deliver(bot.home())
 	_check("sorter: what a bot delivers comes in", absf(w.compound.queued - queued - 19.25) < .01)
 	await _until(func(): return line.pieces.any(func(n): return n.visible), 3)
 	_check("sorter: and rides on the belt", line.pieces.any(func(n): return n.visible))

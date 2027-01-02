@@ -9,6 +9,8 @@ var lens: ClearLens
 var _tiers := {}
 var _ranks := {}       ## swarm upgrades the bots show
 var _finder: WayFinder
+var _options := {}
+var _returning := false
 var _detour: Bot
 var _detour_goal := Vector3.ZERO
 var _asked := false                 ## the bots need a way to the rally
@@ -102,12 +104,16 @@ func _lead() -> void:
 	if _finder.busy():
 		return
 	if is_instance_valid(_detour):
-		if not _asked and _detour._rush > 0 and world.rally.at.distance_to(_detour_goal) < 2:
+		if not _options.is_empty():
+			if not _asked and _detour._target == _detour_goal and _returning == (_detour.state == "home"):
+				_detour._take_route(_options, _finder.destination, _finder.way)
+		elif not _asked and _detour._rush > 0 and world.rally.at.distance_to(_detour_goal) < 2:
 			_detour.follow(_finder.way)
 		elif not _asked and _detour._target.distance_to(_detour_goal) < 2:
 			_detour._route = _finder.way
 			_detour._node = 0
 		_detour = null
+	_options.clear()
 	if not _runners.is_empty():
 		for i in _runners.size():
 			if is_instance_valid(_runners[i]) and not _asked:      # asked again: it may be another place now
@@ -185,6 +191,9 @@ class Bot extends Node3D:
 	var _route := PackedVector2Array()
 	var _node := 0
 	var _target := Vector3.INF
+	var _planned := false
+	var _stops := {}
+	var _dock := Vector3.INF
 	var _best := INF
 	var _retry := 0.0
 	var _fall := 0.0
@@ -320,6 +329,8 @@ class Bot extends Node3D:
 		_route.clear()
 		_reply = wait if kind == "breaker" or amount < Game.stat.bot_bin * .95 else -1.0
 		_look_near = 0
+		_planned = false
+		_target = Vector3.INF
 		_think = 0
 		_stuck = 0
 		item = -1
@@ -383,25 +394,54 @@ class Bot extends Node3D:
 				return m
 		return 0
 
-	## Beside the Drop-off machine, so that the steel plate stays free for the player. A truck that is nearer and has room comes first.
-	func home() -> Vector3:
-		if truck():
-			var side := 1.0 if world.truck.to_local(position).x > 0 else -1.0
-			return world.truck.to_global(Vector3(side * (Truck.HALF.x + .8), 0, .2 + (index % 3) * .9))
-		return world.dropoff.tray(index)
-
-	func truck() -> Truck:
+	## Ground bots compare routes to both sides of the truck, working
+	## bin relays and the base. Drones fly directly to the nearest stop.
+	func _dropoffs() -> Dictionary:
+		var stops := {world.dropoff.tray(index): world.dropoff}
+		for post in world.outposts.values():
+			if post.accepts():
+				stops[post.position] = post
 		var t := world.truck
-		return t if t and t.own and t.riders.is_empty() and t.room() >= maxf(.001, amount) and t._tip < 0 \
-			and t.position.distance_to(position) < minf(FOLLOW * 1.5, world.dropoff.position.distance_to(position)) else null
+		if t and t.own and t.riders.is_empty() and not t.routes.travelling() and not t.pilot and absf(t.speed) < .2 and t._tip < 0 and t.room() >= maxf(.001, amount):
+			for side in [-1, 1]:
+				var at := t.to_global(Vector3(side * (Truck.HALF.x + .8), 0, .2 + (index % 3) * .9))
+				stops[at] = t
+		return stops
 
-	## In the large city: no place to unload that a robot can walk to. It keeps its scrap until there is one.
+	func home() -> Vector3:
+		var choices := _dropoffs()
+		if choices != _stops:
+			_stops = choices
+			_dock = Vector3.INF
+			_planned = false
+			_route.clear()
+		if state == "home" and _dock.is_finite():
+			return _dock
+		var nearest := Vector3.INF
+		var best := INF
+		for at: Vector3 in choices:
+			var distance := position.distance_squared_to(at)
+			if distance < best:
+				best = distance
+				nearest = at
+		return nearest
+
 	func _far_from_home() -> bool:
-		return world.truck != null and truck() == null and world.dropoff.position.distance_to(position) > FOLLOW * 2
+		return world.truck != null and position.distance_to(home()) > FOLLOW * 2
+
+	func _mouth(at: Vector3) -> Vector3:
+		var stop: Node3D = _stops[at]
+		if stop is Truck:
+			return stop.mouth(position)
+		if stop is DistrictOutpost:
+			return stop.position + Vector3.UP * .25
+		return world.dropoff.mouth()
 
 	## Nobody walks after a player for kilometers. Whoever is left behind comes on its thrusters once the player stops.
 	func _keep_up() -> void:
 		if world.truck == null or player == null or player.truck or player.velocity.length() > 9 or position.distance_to(player.position) < FOLLOW:
+			return
+		if state == "home" and amount > 0 and not _far_from_home():
 			return
 		for k in 8:
 			var at: Vector3 = player.position + Vector3.FORWARD.rotated(Vector3.UP, index * 1.3 + kind.length() + k) * (4.0 + index % 3)
@@ -418,17 +458,20 @@ class Bot extends Node3D:
 			world.fx._fire("spark", position + Vector3(0, .5, 0), .8)
 			item = -1
 			stash = null
-			state = "seek"
+			state = "home" if amount > 0 else "seek"
+			_dock = Vector3.INF
+			_target = Vector3.INF
+			_planned = false
 			_dest = position
 			_think = 0
 			_stuck = 0
 			return
 
 	## Pickers hand their scrap over piece by piece.
-	func _unload(dt: float) -> void:
+	func _unload(dt: float, at: Vector3) -> void:
 		_hit_t -= dt * Game.stat.bot_speed * eff() * picker.boost()
-		var into := truck()
-		var to := (into.position if into else world.dropoff.position) - position
+		var into := _stops[at] as Truck
+		var to := _mouth(at) - position
 		yaw += angle_difference(yaw, atan2(-to.x, -to.z)) * (1.0 - exp(-6.0 * dt))
 		if _hit_t > 0:
 			return
@@ -445,25 +488,27 @@ class Bot extends Node3D:
 			world.press_add_all(parts)
 		amount -= g
 		Game.diary.flow("unload", "crew", g)
-		world.toss(to_global(picker.mouth()), into.mouth(position) if into else world.dropoff.mouth(), m, into == null)
+		world.toss(to_global(picker.mouth()), _mouth(at), m, into == null)
 		if player and position.distance_to(player.position) < 25:
 			Sfx.play_at("hit_metal", position, -19, 1.3)
 		if amount < .05:
 			load_.fill(0)
 			amount = 0
+			_dock = Vector3.INF
+			_planned = false
 			state = "seek"
 			if _rush > 0 and world.rally.on():      # called with a full bin: now it can come
 				waits = true
 				get_parent()._asked = true
 
-	func _deliver() -> void:
-		var into := truck()
+	func _deliver(at: Vector3) -> void:
+		var into := _stops[at] as Truck
 		if into:
 			into.add(load_)
 		else:
 			world.press_add_all(load_)
 		for n in 7:
-			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), into.mouth(position) if into else world.dropoff.mouth(), _main_material(), into == null)
+			world.toss(position + Vector3(randf_range(-.3, .3), 1.0, randf_range(-.3, .3)), _mouth(at), _main_material(), into == null)
 		load_ = PackedFloat32Array([0, 0, 0, 0, 0])
 		amount = 0
 		if player and position.distance_to(player.position) < 25:
@@ -518,13 +563,61 @@ class Bot extends Node3D:
 	func shift(motion: Vector3) -> void:
 		position = _travel.move(world.trash, position, motion, _foot(), Travel.STEP, maxf(.6, _middle * 2), true)
 
-	## Share a single background search with rallies. Only a lack of progress
-	## warrants a detour. Long unobstructed trips never time out.
-	func _drive(to: Vector3, speed: float, dt: float) -> float:
+	## Compare alternative pickups in one terrain survey. Keep moving toward
+	## the nearest candidate while the shared worker prices paths around walls.
+	func _trip_options() -> Dictionary:
+		if state == "home":
+			return _stops.duplicate()
+		var choices := {}
+		var center := world.rally.at if world.rally.on() else position
+		var radius := Rally.AREA if world.rally.on() else FOLLOW
+		var scrap := world.scrap
+		for i in scrap.MAX:
+			if scrap.state[i] == 2 and not scrap.claimed[i] and scrap.p[i].distance_squared_to(center) <= radius * radius:
+				choices[scrap.p[i]] = i
+		for bundle in world.bundles.all:
+			if bundle.position.distance_squared_to(center) <= radius * radius:
+				choices[bundle.position] = bundle
+		return choices
+
+	func _take_route(options: Dictionary, goal: Vector3, path: PackedVector2Array) -> void:
+		if not options.has(goal) or path.is_empty() or _rush > 0 or not _planned:
+			return
+		var selected: Variant = options[goal]
+		if state == "home":
+			if _stops != options:
+				return
+			_dock = goal
+		elif selected is int:
+			var scrap := world.scrap
+			if scrap.state[selected] != 2 or scrap.claimed[selected] or scrap.p[selected] != goal:
+				_planned = false
+				return
+			item = selected
+			stash = null
+		else:
+			if not is_instance_valid(selected) or selected.is_queued_for_deletion() or selected.position.distance_to(goal) > 1:
+				_planned = false
+				return
+			stash = selected
+			item = -1
+		_target = goal
+		_route = path
+		_node = 0
+		# Join the route without doubling back to its start.
+		var here := Vector2(position.x, position.z)
+		for i in mini(24, path.size()):
+			if here.distance_squared_to(path[i]) < here.distance_squared_to(path[_node]):
+				_node = i
+		_stuck = 0
+		_best = INF
+
+	func _drive(to: Vector3, speed: float, dt: float, trip := false) -> float:
 		var here := Vector2(position.x, position.z)
 		var target := Vector2(to.x, to.z)
 		var dist := here.distance_to(target)
-		if _target.distance_to(to) > 2:
+		if _target.distance_to(to) > 2 or (trip and _target.distance_to(to) > .5):
+			_planned = false
 			_target = to
 			_best = INF
 			_stuck = 0
@@ -535,12 +628,22 @@ class Bot extends Node3D:
 		else:
 			_stuck += dt
 		var manager := world.bots
-		if _stuck > (1.6 if _rush > 0 else .65) and _retry <= 0 and not manager._asked and not is_instance_valid(manager._detour) and manager._runners.is_empty() and not manager._finder.busy():
+		var blocked := _stuck > (1.6 if _rush > 0 else .65) and _retry <= 0
+		var plan := trip and not _planned and dist > 4 and _rush == 0
+		if (plan or blocked) and not manager._asked and not is_instance_valid(manager._detour) and manager._runners.is_empty() and not manager._finder.busy():
 			manager._detour = self
 			manager._detour_goal = world.rally.at if _rush > 0 else to
-			manager._finder.avoid = here.move_toward(target, 1.5)
-			manager._finder.find(world.trash, position, [manager._detour_goal])
-			_retry = 3
+			manager._finder.avoid = here.move_toward(target, 1.5) if blocked else Vector2.INF
+			var goals: Array[Vector3] = [manager._detour_goal]
+			if trip and _rush == 0:
+				manager._options = _trip_options()
+				manager._returning = state == "home"
+				if not manager._options.is_empty():
+					goals.assign(manager._options.keys())
+				_planned = true
+			manager._finder.find(world.trash, position, goals)
+			if blocked:
+				_retry = 3
 		while _node < _route.size() and here.distance_to(_route[_node]) < .65:
 			_node += 1
 		if _node < _route.size():
@@ -706,15 +809,15 @@ class Bot extends Node3D:
 	func _picker(dt: float) -> void:
 		var sp: float = 2.8 * Game.stat.bot_speed * eff() * picker.boost() * (1.0 - .1 * clampf(amount / Game.stat.bot_bin, 0, 1))
 		var full: bool = amount >= Game.stat.bot_bin * .95
-		if (state == "home" or full) and _far_from_home():      # it walks along with its full bin
-			state = "home"
-			if player and position.distance_to(player.position) > 7:
-				_drive(player.position, sp, dt)
-			return
 		if state == "home" or full:
 			state = "home"
-			if _drive(home(), sp, dt) < 1.6:
-				_unload(dt)
+			var at := home()
+			if world.truck and position.distance_to(at) > FOLLOW * 2:
+				if player and position.distance_to(player.position) > 7:
+					_drive(player.position, sp, dt)
+				return
+			if _drive(at, sp, dt, true) < 1.6:
+				_unload(dt, at)
 			return
 		_think -= dt
 		var called := world.rally.on()
@@ -733,13 +836,14 @@ class Bot extends Node3D:
 			var nearby := _rally_bundle(from)
 			if nearby and nearby != stash:
 				stash = nearby
+				_target = Vector3.INF
 				item = -1
 				_route.clear()
 				_stuck = 0
 				_best = INF
 		if is_instance_valid(stash) and not stash.is_queued_for_deletion() and stash.total > .01:
 			var reached := called and _within_reach(stash)
-			if reached or (_drive(stash.position, sp, dt) < 1.5 and is_instance_valid(stash)):
+			if reached or (_drive(stash.position, sp, dt, true) < 1.5 and is_instance_valid(stash)):
 				_vel = 0
 				_hit_t -= dt
 				if _hit_t <= 0:
@@ -769,7 +873,7 @@ class Bot extends Node3D:
 				elif player:
 					_drive(home() + Vector3(cos(index * 2.0), 0, sin(index * 2.0)) * 4, sp * .5, dt)
 				return
-		if _drive(world.scrap.p[item], sp, dt) < 1.5:
+		if _drive(world.scrap.p[item], sp, dt, true) < 1.5:
 			for slot in world.scrap.near_into(_scrap_ids, position, SWEEP, 8):
 				var i := _scrap_ids[slot]
 				if amount < Game.stat.bot_bin:
@@ -874,7 +978,8 @@ class Bot extends Node3D:
 		var sp: float = 6.5 * Game.stat.bot_speed * eff()
 		var to: Vector3
 		var cap: float = Game.stat.bot_bin * 4.0 * eff()
-		var loaded := func(p: Player) -> bool: return p.carried > minf(p.capacity() * .45, cap) and not p.near_base and p.truck == null and not _far_from_home()
+		var available := state != "home" and not _far_from_home()
+		var loaded := func(p: Player) -> bool: return available and p.carried > minf(p.capacity() * .45, cap) and not p.near_base and p.truck == null
 		var who := world.players[index % world.players.size()]
 		if state != "home":
 			var best := -INF
@@ -891,9 +996,10 @@ class Bot extends Node3D:
 					who = p
 			_pickup = who if best > -INF else null
 		if state == "home":
-			to = home() + Vector3(0, 3.4, 0)
+			var at := home()
+			to = at + Vector3(0, 3.4, 0)
 			if position.distance_to(to) < 1.2 and _travel.clear_path(world, position, to, .12):
-				_deliver()
+				_deliver(at)
 				state = "seek"
 		else:
 			var orbit := 2.6 + tier * .7   # bigger drones keep more distance from the player and each other

@@ -15,6 +15,7 @@ const HEAD := 2.2           ## what hangs higher does not block
 var way := PackedVector2Array()       ## the last way found: x and z, a point every STEP metres. Read it when find() has finished
 var ways: Array[PackedVector2Array] = []      ## the same after find_all(), one for each start. Empty = no way
 var clear := false          ## nothing has to be broken on it
+var destination := Vector3.INF       ## original goal selected by the last find()
 var partial := false        ## the goal is far, and `way` ends on the way there
 const STEP := .25
 
@@ -94,6 +95,7 @@ func _cover(c: CollisionShape3D, world: CityWorld, cells: PackedInt32Array) -> v
 func find(field: TrashField, from: Vector3, goals: Array[Vector3]) -> void:
 	if busy():
 		return
+	destination = Vector3.INF
 	var city := _copy(field)
 	# Include late-built machines and the parked truck on a detour.
 	# Only query the small area around an actual blocked approach.
@@ -167,12 +169,16 @@ func _search(city: Array, from: Vector3, goals: Array[Vector3]) -> void:
 	var cells: Array[Vector2i] = []
 	goals.sort_custom(func(p, q): return p.distance_squared_to(from) < q.distance_squared_to(from))
 	for g in goals:
-		if Vector2(g.x - from.x, g.z - from.z).length() >= best:      # even in a straight line it is further
-			break
-		var ids := get_id_path(a, _open(g))
+		# The 3D order can differ from the grid order on hills and bridges.
+		# Only skip this goal if its shortest possible drive cannot win.
+		var end := _open(g)
+		if Vector2(a - end).length() >= best:
+			continue
+		var ids := get_id_path(a, end)
 		var cost := _length(ids)
 		if ids.size() > 0 and cost < best:
 			best = cost
+			destination = g
 			cells = ids
 	clear = false
 	for i in range(1, cells.size()):

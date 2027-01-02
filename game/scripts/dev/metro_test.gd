@@ -128,6 +128,34 @@ func _rally_routes(w: MetroWorld) -> void:
 		w.rally.left = 0
 
 
+func _pickup_route(w: MetroWorld) -> void:
+	# The closer bundle is across the truck. The longer straight line on
+	# this side costs less than driving around it.
+	var t := w.truck
+	var parked := t.position
+	var angle := t.yaw
+	var center: Vector3 = main.player.position
+	t.put(center, 0)
+	var manager := w.bots
+	manager._add("picker", 0)
+	var bot := manager.bots.back() as BotManager.Bot
+	bot.position = center + Vector3.LEFT * 2.5
+	var across := w.bundles._make(center + Vector3.RIGHT * 2.5)
+	var beside := w.bundles._make(bot.position + Vector3.FORWARD * 6)
+	for bundle in [across, beside]:
+		bundle.collect(2, 5)
+	bot.stash = across
+	bot._picker(1.0 / 60)
+	manager._finder.finish()
+	manager._lead()
+	_check("picker chooses the shorter drive before getting stuck", bot.stash == beside and not bot._route.is_empty())
+	for bundle in [across, beside]:
+		w.bundles.recycle(w.bundles.take(bundle), bundle.kind)
+	manager.bots.erase(bot)
+	bot.free()
+	t.put(parked, angle)
+
+
 func _contacts(w: MetroWorld) -> void:
 	var t := w.trash
 	var bot := BotManager.Bot.new()
@@ -295,6 +323,7 @@ func _run() -> void:
 	_contacts(w)
 	if OS.get_cmdline_user_args().has("--contact-test"):
 		_rally_routes(w)
+		_pickup_route(w)
 	if OS.get_cmdline_user_args().has("--trip-test"):
 		_diary_test(w)
 		_trip_test(w)
@@ -1485,6 +1514,43 @@ func _reload_shift() -> void:
 	await main.start("portland")
 
 
+func _crew_stops(w: MetroWorld, post: DistrictOutpost) -> void:
+	var t := w.truck
+	var manager := w.bots
+	var queued := w.compound.queued
+	for kind in ["picker", "hauler"]:
+		manager._add(kind, 0)
+		var bot := manager.bots.back() as BotManager.Bot
+		bot.state = "home"
+		bot.amount = 2
+		bot.load_[2] = 2
+		bot.position = post.position
+		_check("%s prefers a nearby bin relay over the truck" % kind, bot.home() == post.position and not bot._far_from_home())
+		bot.position = t.to_global(Vector3(-2, 0, .2))
+		var dock := bot.home()
+		_check("%s prefers the nearer truck" % kind, bot._stops[dock] == t)
+		bot._dock = dock
+		t.speed = 2
+		_check("%s switches when the truck leaves" % kind, bot.home() == post.position)
+		t.speed = 0
+		t._tip = 0
+		_check("%s skips a tipping truck" % kind, bot.home() == post.position)
+		t._tip = -1
+		bot.amount = t.room() + 1
+		_check("%s needs room for the whole load" % kind, bot.home() == post.position)
+		bot.amount = 2
+		bot.position = post.position
+		if kind == "picker":
+			bot._picker(1.0 / 60)
+		else:
+			bot.position += Vector3.UP * 3.4
+			bot._hauler(1.0 / 60)
+		_check("%s delivers through the outpost exactly once" % kind, bot.amount == 0 and is_equal_approx(w.compound.queued - queued, 2) and t.amount == 0)
+		queued = w.compound.queued
+		manager.bots.erase(bot)
+		bot.free()
+
+
 func _post_checks(w: MetroWorld) -> void:
 	var p: Player = main.player
 	var z := 28
@@ -1570,6 +1636,7 @@ func _post_checks(w: MetroWorld) -> void:
 	var t := w.truck
 	t.own = true
 	t.put(post.position + Vector3.RIGHT * 8, 0)
+	_crew_stops(w, post)
 	t.add(PackedFloat32Array([0, 0, 168, 0, 0]))
 	var queued := w.compound.queued
 	post.choose(p, "unload")
