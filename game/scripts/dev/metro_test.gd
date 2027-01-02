@@ -606,6 +606,25 @@ func _truck() -> void:
 	_check("a second repair prompt cannot charge again", is_equal_approx(Game.watts, 60.0))
 	_check("repair unlocks the pinned bed", "f_bed" in Game.ready_upgrades() and Game.buy("f_bed") and Game.pin == "")
 	t.put(Vector3(759.5, w.stream.ground(759.5, 1600), 1600), 0)
+	await _go(759.5, 1612)
+	var trail := p.way_home
+	var plate := w.dropoff.to_global(Dropoff.PLATE)
+	var parked := t.position
+	p.battery = Game.stat.battery
+	p.carried = p.capacity()
+	p.hopper[0] = p.carried
+	await _until(func(): return trail._unloading and not trail.way.is_empty(), 5)
+	_check("the unloading trail leads to the nearer truck", trail.places().size() == 1 and t.takes(trail.places()[0]))
+	t.amount = Truck.capacity()
+	var sorting := Vector2(plate.x, plate.z)
+	_check("a full truck redirects the trail to sorting", await _until(func(): return not trail.way.is_empty() and trail.way[-1].distance_to(sorting) < Unloader.PLATE_R, 5))
+	t.amount = 0
+	t.put(Vector3(759.5, w.stream.ground(759.5, 1500), 1500), 0)
+	await get_tree().process_frame
+	_check("sorting stays selected when the truck is farther away", trail.places() == [plate])
+	t.put(parked, 0)
+	_check("the trail switches back when the truck returns", await _until(func(): return trail._unloading and not trail.way.is_empty() and t.takes(trail.places()[0]), 5))
+	p.take_from_hopper(p.carried)
 	await _go(759.5 + Truck.HALF.x + 1.2, 1600)
 	p.hopper = PackedFloat32Array([2, 2, 6, 2, 1])
 	p.carried = 13
