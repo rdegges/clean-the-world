@@ -96,7 +96,9 @@ func bind(w: CityWorld, p: Player) -> void:
 		_fade_goal = 0
 		_fade_speed = 4.0      # in time to see it drop onto the plate
 		toast("Rebooted " + ("at the Drop-off" if p.position.distance_to(w.dropoff.position) < 30 \
-			else "beside the truck" if w.truck and p.position.distance_to(w.truck.position) < 12 else "beside the other robot"), "info"))
+			else "beside the truck" if w.truck and p.position.distance_to(w.truck.position) < 12 else "beside the other robot"), "info")
+		if p.position.distance_to(w.dropoff.position) < 30 and w.truck and w.truck.tow_available():
+			toast("Truck %d m away • Recover it at the truck bay beside the Drop-off" % roundi(p.position.distance_to(w.truck.position)), "info"))
 	p.denied.connect(func(r):
 		toast(r, "warn")
 		Sfx.play("denied", -10))
@@ -184,7 +186,7 @@ func _process(dt: float) -> void:
 	for t in _toasts.duplicate():
 		if player == null or player.flight == null:      # they wait until the camera is back
 			t.t += dt
-		if t.t > 4.2:
+		if t.t > 4.2 or (t.kind == "tow" and (not player or not world or not world.truck or not world.truck.tow_confirmed(player))):
 			_toasts.erase(t)
 	if _card.is_empty() and _cards.size():
 		_card = _cards.pop_front()
@@ -486,7 +488,7 @@ func _draw() -> void:
 	for k in _toasts.size():
 		var t := _toasts[k]
 		var a := minf(1, t.t * 5) * minf(1, (4.2 - t.t) * 1.6)
-		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "cores": UiKit.CORE, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
+		var col: Color = {"life": UiKit.LIFE, "warn": UiKit.WARN.lightened(.2), "tow": UiKit.WARN.lightened(.2), "watts": UiKit.AMBER, "cores": UiKit.CORE, "chips": UiKit.CHIP}.get(t.kind, UiKit.TEXT)
 		if t.kind in Data.MATERIALS:      # a survey, in the colour of its marks
 			col = Survey.color(t.kind).lerp(UiKit.TEXT, .35)
 		_text(Vector2(c.x, toast_y - (_toasts.size() - 1 - k) * 36 + (1 - minf(1, t.t * 5)) * 12), t.text, 26, Color(col, a), 1)

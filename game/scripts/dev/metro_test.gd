@@ -1551,6 +1551,7 @@ func _post_checks(w: MetroWorld) -> void:
 	t.enter(main.players[0])
 	await _reload_shift()
 	t = main.world.truck
+	_check("occupied truck cannot be towed", t.position.distance_to(t.bay()) > 60 and not t.tow_available())
 	_check("driver order, passenger, parcel and load restored", t.riders == [main.players[1], main.players[0]] and t.amount == 10 and t.parcel == "st_johns")
 	t.leave(main.players[0])
 	Controls.seat_players([])
@@ -1578,11 +1579,48 @@ func _post_checks(w: MetroWorld) -> void:
 	t.leave(main.player)
 	t.put(main.world.outposts[z].position, 0)
 	t.add(PackedFloat32Array([10, 0, 0, 0, 0]))
+	main.player.position = main.world.dropoff.position
+	main.player.rebooted.emit()
+	_check("base reboot points to the bay", main.hud._toasts.any(func(note): return note.text.contains("m away") and note.text.contains("truck bay")))
+	t.request_tow(main.player)
+	_check("tow requires a visit to the bay", t._confirm_by == 0)
 	main.player.position = t.bay()
+	t._process(0)
+	_check("empty bay advertises recovery", t._beacon.visible and t.offer(main.player).text.contains("Recover Truck"))
+	_check("tow lists only scrap on board", t.tow_warning() == "Leave 10 scrap at the truck's location")
+	_check("tow charges per complete ten metres", Truck.tow_cost(109.9, 10000) == 20 and Truck.tow_cost(1000, 10000) == 110)
+	_check("tow caps at whole Watts", Truck.tow_cost(5000, 209.99) == 20 and Truck.tow_cost(5000, 9.99) == 0)
+	Game.watts = 200
 	t.request_tow(main.player)
-	_check("tow waits for confirmation", t.amount == 10 and t.position.distance_to(t.bay()) > 60)
+	_check("tow waits for confirmation", Game.watts == 200 and t.amount == 10 and t.position.distance_to(t.bay()) > 60)
+	t.add(PackedFloat32Array([30, 0, 0, 0, 0]))
+	t.tools.blocks[0] = 2
+	t.parcel = "st_johns"
 	t.request_tow(main.player)
-	_check("confirmed tow drops cargo", t.amount == 0 and t.position.distance_to(t.bay()) < 5)
+	_check("changed cargo needs new consent", t.amount == 40 and t.tow_warning().contains("2 blocks") and t.tow_warning().contains("parcel (12 W)"))
+	t.request_tow(main.player)
+	t._process(0)
+	_check("confirmed tow drops cargo", Game.watts == 180 and t.amount == 0 and t.position.distance_to(t.bay()) < 5 and t.tools.blocks[0] == 0 and t.parcel.is_empty())
+	_check("bay clears after recovery", not t._beacon.visible and not t.tow_available())
+	t.put(parked, 0)
+	t.request_tow(main.player)
+	_check("paid empty tow waits for confirmation", t.tow_available() and Game.watts == 180)
+	t._confirm_by = 0
+	t.request_tow(main.player)
+	_check("expired quote requires another press", t.tow_available() and Game.watts == 180)
+	Game.add_watts(30)
+	t.request_tow(main.player)
+	_check("passive income cannot raise the quote", Game.watts == 192 and not t.tow_available())
+	t.put(parked, 0)
+	Game.watts = 100
+	t.request_tow(main.player)
+	Game.add_watts(-80)
+	t.request_tow(main.player)
+	_check("lower balance reduces the charge", Game.watts == 18 and not t.tow_available())
+	t.put(parked, 0)
+	Game.watts = 0
+	t.request_tow(main.player)
+	_check("no Watts needed to recover an empty truck", not t.tow_available() and Game.watts == 0)
 
 
 func _lessons(w: MetroWorld) -> void:
