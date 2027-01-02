@@ -229,6 +229,14 @@ func _step(k: String, v: String) -> void:
 						await get_tree().process_frame
 				site.work(p)
 			print("WHERE ", site.status())
+		"landmark":
+			var hall: Landmark = (w as MetroWorld).landmarks[v]
+			p.spawn_at(hall.position, 0)
+			await w.arrive(p, hall.position)
+			hall._process(1)
+			print("HALL ", hall.position)
+			var eye := hall.position + Vector3(5, 7, 28)
+			await _step("cam", "%s,%s,%s,10,-4,54" % [eye.x, eye.y, eye.z])
 		"ferry":
 			var metro := w as MetroWorld
 			var dock := metro.open_outpost(0)

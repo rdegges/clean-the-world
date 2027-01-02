@@ -64,6 +64,8 @@ func cycle() -> void:
 	var list := COST.keys().filter(func(id): return Game.rank(id) > 0)
 	if truck.world.lessons and truck.world.lessons.available():
 		list.append("sweeper")
+	if truck.world is MetroWorld and (truck.world as MetroWorld).unlocked("old_town"):
+		list.append("monitor")
 	if list.size():
 		active = list[(list.find(active) + 1) % list.size()]
 
@@ -276,6 +278,20 @@ func _impact(origin: Vector3, target: Vector3) -> Vector3:
 
 
 func fire(driver: Player) -> void:
+	if active == "monitor" and truck.world is MetroWorld and (truck.world as MetroWorld).unlocked("old_town"):
+		if cooling > 0 or power < 15:
+			return
+		cooling = .75
+		power -= 15
+		var jet := Vector3.FORWARD.rotated(Vector3.UP, driver.cam.yaw)
+		for i in range(2, 9):
+			var point := truck.position + jet * i * 2
+			point.y = truck.world.trash.support(point) + .7
+			truck.world.fx._fire("spray", point, 2)
+			break_near(point, 2.5, 3, 4)
+			(truck.world as MetroWorld).boost_heal(point.x, point.z, 7, .1)
+		Sfx.play_at("scan", truck.position)
+		return
 	if not COST.has(active) or cooling > 0:
 		return
 	if power < COST[active]:

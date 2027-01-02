@@ -16,6 +16,7 @@ var stream: CityStream
 var street_signs := preload("res://scripts/world/metro/street_signs.gd").new()
 var metro: MetroTrash
 var ferry := preload("res://scripts/world/metro/river_ferry.gd").new()
+var landmarks := {}
 var fountain: YardFountain
 var projects: PortlandProjects
 var _next_post := 0.0
@@ -138,9 +139,20 @@ func setup(city: String) -> void:
 		var stop := RoadsideStop.new(kind)
 		stops.append(stop)
 		repairs.append(stop)
+	for zi in sites_by_zone:
+		var id: String = def.zones[zi].id
+		if not Landmark.PLANS.has(id):
+			continue
+		var hall := Landmark.new()
+		hall.district = id
+		hall.site = sites_by_zone[zi][0]
+		landmarks[id] = hall
+		repairs.append(hall)
 	for site in repairs:
 		site.world = self
 		add_child(site)
+	if unlocked("south_waterfront"):
+		ferry.restore_river(self)
 	check_outposts()
 	_update_projects()
 	capsules = MetroCapsules.new()
@@ -177,6 +189,10 @@ func setup(city: String) -> void:
 	stream.hurry = false
 	stream.ready_ = true
 	trash.ready_ = true
+
+
+func unlocked(id: String) -> bool:
+	return landmarks.has(id) and landmarks[id].job.on
 
 
 func arrive(p: Player, at: Vector3) -> void:

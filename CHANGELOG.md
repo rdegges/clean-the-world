@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.74.0] - 2027-01-02
+
+### Added
+
+- Restore eight landmark projects, compete in the stadium, unlock a truck fire monitor and send a scout out for scrap. Read the recovered accounts in the journal.
+
 ## [0.73.0] - 2027-01-02
 
 ### Added
