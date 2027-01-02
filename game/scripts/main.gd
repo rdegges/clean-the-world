@@ -362,6 +362,8 @@ func _process(dt: float) -> void:
 		beds[n] = .5 * smoothstep(.35, .85, maxf(h, here * .8))
 	Sfx.ambience(beds)
 	if not get_tree().paused:
+		for p in players:
+			p.tick_uptime(dt)
 		_autosave += dt
 		if _autosave > 45:
 			_autosave = 0

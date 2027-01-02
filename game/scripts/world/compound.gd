@@ -6,7 +6,7 @@ extends RefCounted
 ## The belt sorts the five materials into the streams of Data.STREAMS. The station of a stream catches a part of it, and the
 ## lane setting says how much of that goes to the machine. All the rest rides past the machines and burns at the end of the belt.
 ## A machine works once it has an entry in Game.compound.machines. It presses its scrap into blocks. What scrap is worth is
-## locked when it enters the machine, so waiting never pays.
+## locked when it enters the machine. Uptime applies when the Watts are paid.
 
 signal fed(stream: String, u: float, taken: float)      ## scrap came in, and `taken` of it goes to a machine
 signal finished(id: String, gas: float)                ## a machine made a block, and its biogas paid this many Watts. Its Chips are in Data.machines
@@ -162,7 +162,7 @@ func work(dt: float) -> void:
 		it.load_value = 0.0
 		it.batch = 0.0
 		if gas > 0:
-			Game.add_watts(gas)
+			gas = Game.recycle(gas)
 		if spec.get("chips", 0) > 0:      # on top: they are no Watts, and the block keeps all of those
 			Game.add_chips(int(spec.chips))
 		finished.emit(id, gas)
@@ -213,8 +213,7 @@ func put_back(block: Dictionary) -> void:
 			return
 
 
-## Burns a lifted block for the Watts that were locked when its scrap came in, whatever scrap is worth now. Returns them, or -1 if
-## the block is not in the books.
+## Burns a lifted block for its stored value plus current Uptime. Returns -1 for an unknown block.
 func burn(block: Dictionary) -> float:
 	if not _is_lifted(block):
 		return -1.0
@@ -224,8 +223,7 @@ func burn(block: Dictionary) -> float:
 		for i in blocks.size():
 			if is_same(blocks[i], block):
 				blocks.remove_at(i)
-				Game.add_watts(block.watts)
-				return block.watts
+				return Game.recycle(block.watts)
 	return -1.0
 
 
@@ -280,7 +278,7 @@ func bale() -> Dictionary:
 		out.units += _batch[m]
 		if _batch[m] > _batch[out.m]:
 			out.m = m
-	Game.add_watts(_paid)
+	out.watts = Game.recycle(_paid)
 	_clear_bale()
 	return out
 
@@ -294,7 +292,7 @@ func settle(heal: float) -> void:
 	_riding.fill(0)
 	_loads.clear()
 	if _paid > 0:
-		Game.add_watts(_paid)
+		Game.recycle(_paid)
 	_clear_bale()
 
 

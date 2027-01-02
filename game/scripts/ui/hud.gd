@@ -296,7 +296,7 @@ func _draw() -> void:
 	var now := Time.get_ticks_msec() * .001
 	player.low_power.draw(self)      # below everything else
 	# Soft dark corners keep the overlay readable against bright skies.
-	_scrim(Rect2(0, 0, 520, 260), 0)
+	_scrim(Rect2(0, 0, 520, 305), 0)
 	_scrim(Rect2(W - 560, 0, 560, 330), 1)
 	_scrim(Rect2(0, H - 220, 640, 220), 2)
 	# --- top left: currencies
@@ -325,8 +325,14 @@ func _draw() -> void:
 		var grow := 5 * _chip_pulse
 		draw_texture_rect(UiKit.icon("chip", hc), Rect2(cx + 4, M + 48, 34, 34).grow(grow), false)
 		_text(Vector2(cx + 56, M + 76), Game.chips_text(Game.chips), 28, hc)
+	var seconds := Game.uptime[maxi(0, player.seat.index)]
+	var tint := UiKit.AMBER if seconds >= Game.UPTIME_CAP else UiKit.TEXT
+	var bonus := Game.uptime_bonus(seconds)
+	_text(Vector2(M, ly), "UPTIME   %s    +%.1f%%" % [Game.uptime_clock(seconds), floorf(bonus * 1000) / 10], 22, tint, 0, _fm)
+	_bar(Rect2(M, ly + 10, 280, 4), seconds / Game.UPTIME_CAP, tint)
+	ly += 46 + 24 * maxf(0, Game.settings.text_scale - 1.0)
 	if world.compound.queued > .5:
-		var below: float = ly + 24 + 28 * Game.settings.text_scale if _goal_line.wanted() else M + 118      # so that the goal stays in place
+		var below: float = ly + 24 + 28 * Game.settings.text_scale if _goal_line.wanted() else ly      # so that the goal stays in place
 		_text(Vector2(M, below), "%s scrap on the line" % Game.fmt(ceilf(world.compound.queued)), 22, UiKit.DIM, 0, _fm)
 	_goal_line.draw(self, M, ly)
 	# --- top right: city and district
@@ -496,10 +502,13 @@ func _draw() -> void:
 
 ## In the lower third, so that the rescue can be seen above it. It stays there on the black screen.
 func _power_lost() -> void:
-	var at := Vector2(area.x * .5, area.y * .84)
+	var at := Vector2(area.x * .5, area.y * .77)
 	var a := smoothstep(.1, .5, player.winch.t)
 	_text(at, "POWER LOST", 54, Color(UiKit.WARN, a), 1, _title)
 	_text(at + Vector2(0, 46), "A winch drags you back. %s" % ("Half your load stays behind." if Game.stat.blackbox <= 0 else "Your load is safe."), 26, Color(UiKit.TEXT, a), 1)
+
+	var lost := player.lost_uptime
+	_text(at + Vector2(0, 88), "Uptime lost   %s      +%.1f%% → 0%%" % [Game.uptime_clock(lost), floorf(Game.uptime_bonus(lost) * 1000) / 10], 26, Color(UiKit.AMBER, a), 1)
 
 
 ## Fixed ticks leave the aim dot clear. Critical hits point inward, even without colour.

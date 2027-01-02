@@ -352,6 +352,11 @@ func _pause() -> void:
 	if world is MetroWorld or Game.diary.file:
 		_btn(v, "Playtest diary   •   Recording" if Game.diary.file else "Playtest diary", func(): open("diary", true))
 	_btn(v, "Save and quit to title", func(): to_title.emit())
+	var best := Game.uptime_clock(Game.best_uptime[0])
+	if not Controls.seats.is_empty():
+		best = "P1 %s     P2 %s" % [best, Game.uptime_clock(Game.best_uptime[1])]
+	v.add_child(UiKit.label("Best uptime   " + best, 21, UiKit.DIM, "Medium"))
+	v.add_child(UiKit.label("Recycling +%.1f%%   •   +10%% per hour up to 50%%" % (floorf(Game.recycling_bonus() * 1000) / 10), 21, UiKit.AMBER, "Medium"))
 	var t := int(Game.play_time)
 	v.add_child(UiKit.label("%dh %02dm played     %s pieces broken" % [t / 3600, t / 60 % 60, Game.fmt(Game.broken_total)], 21, UiKit.DIM, "Medium"))
 
