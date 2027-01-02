@@ -402,7 +402,7 @@ class Bot extends Node3D:
 			if post.accepts():
 				stops[post.position] = post
 		var t := world.truck
-		if t and t.own and t.riders.is_empty() and not t.routes.travelling() and not t.pilot and absf(t.speed) < .2 and t._tip < 0 and t.room() >= maxf(.001, amount):
+		if t and t.can_receive() and not t.pilot and absf(t.speed) < .2 and t.room() >= amount:
 			for side in [-1, 1]:
 				var at := t.to_global(Vector3(side * (Truck.HALF.x + .8), 0, .2 + (index % 3) * .9))
 				stops[at] = t
@@ -660,11 +660,14 @@ class Bot extends Node3D:
 			var climb := maxf(0, -basis.y.dot(dir))
 			_vel = lerpf(_vel, speed * (1 - climb), 1.0 - exp(-4.0 * dt))
 			var motion := dir * minf(_vel * dt, d.length())
-			if _boost > 0 and world.rally.on() and (_rush > 0 or _sent):
+			var rallying := world.rally.on() and (_rush > 0 or _sent)
+			if _boost > 0 and (trip or rallying):
 				_hop(motion, dt)
 				return maxf(dist, absf(position.y - to.y))
 			shift(motion)
-			if (_travel.blocked or _stuck > .55) and world.rally.on() and (_rush > 0 or _sent) and _fall == 0:
+			# A grid route can clip the corner of a rotated scrap pile.
+			var caught := trip and _travel.blocked and _travel.reason == "item" and _stuck > .3
+			if _fall == 0 and (caught or (rallying and (_travel.blocked or _stuck > .55))):
 				_takeoff = position.y
 				_boost = .6
 				world.fx._fire("spark", position, .45)
@@ -679,7 +682,7 @@ class Bot extends Node3D:
 			_stuck = 0
 		return maxf(dist, absf(position.y - to.y))
 
-	## Thrusters carry a called helper over a short obstruction on its route.
+	## Thrusters carry a helper over a short obstruction on its route.
 	## Sweep the body during takeoff and landing, just as for a flying hauler.
 	func _hop(motion: Vector3, dt: float) -> void:
 		var r := _foot()
