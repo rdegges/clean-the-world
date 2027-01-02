@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.70.2] - 2027-01-02
+
+### Fixed
+
+- In Portland, the main player’s full-hopper trail leads to the sorting plate or a closer parked truck that can take scrap. The trail updates when the truck moves or fills up.
+
 ## [0.70.0] - 2027-01-02
 
 ### Added
@@ -800,6 +806,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.70.2]: https://github.com/rdegges/clean-the-world/compare/v0.70.0...v0.70.2
 [0.70.0]: https://github.com/rdegges/clean-the-world/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.69.0
 [0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0

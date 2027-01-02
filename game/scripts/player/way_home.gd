@@ -18,6 +18,7 @@ var _finder: WayFinder
 var _lights: Array[Decal] = []
 var _glow := PackedFloat32Array()     ## of each arrow, 0 to 1
 var _slot := PackedInt32Array()       ## the arrow's place on the way, -1 for none
+var _truck_goal := Vector2.INF
 var _asked := false
 var _wait := 0.0           ## until the next search
 var _t := 0.0
@@ -52,7 +53,9 @@ func _process(dt: float) -> void:
 	var charging := not (player.near_base or player.near_pad) and share < (.4 if on and not _unloading else Player.LOW)
 	var unload := not charging and player.carried >= player.capacity() and player.unloader.spot() == Vector3.INF
 	on = not player.dead and player.truck == null and (charging or unload)
-	if not on or unload != _unloading:
+	var truck_goal := _nearer_truck() if on and unload else Vector2.INF
+	if not on or unload != _unloading or truck_goal != _truck_goal:
+		_truck_goal = truck_goal
 		way.clear()
 		_asked = false
 		_wait = 0
@@ -60,6 +63,17 @@ func _process(dt: float) -> void:
 	if on:
 		_find(dt)
 	_show(dt)
+
+
+## Track the parked truck on the ground so suspension movement doesn't restart the search.
+func _nearer_truck() -> Vector2:
+	var t := player.world.truck
+	if not t or player != player.world.player or not t.can_receive():
+		return Vector2.INF
+	var plate := player.world.dropoff.to_global(Dropoff.PLATE)
+	var here := Vector2(player.position.x, player.position.z)
+	var truck := Vector2(t.position.x, t.position.z)
+	return truck if here.distance_squared_to(truck) < here.distance_squared_to(Vector2(plate.x, plate.z)) else Vector2.INF
 
 
 func _find(dt: float) -> void:
@@ -89,7 +103,13 @@ func places() -> Array[Vector3]:
 	var w := player.world
 	var out: Array[Vector3] = [w.dropoff.to_global(Dropoff.PLATE) if _unloading else w.charge.middle]
 	var t := w.truck
-	if t and t.own and t.riders.is_empty() and (t.room() > .001 or not _unloading):
+	if _unloading and t and player == w.player:
+		if _truck_goal.is_finite():
+			var beside := t.beside(player)
+			if t.takes(beside):
+				out[0] = beside
+		return out
+	if t and (t.can_receive() if _unloading else t.own and t.riders.is_empty()):
 		out.append(t.beside(player))
 	for stop in w.stops:
 		if not _unloading and stop.kind == RoadsideStop.Stop.POWER and stop.job.on:
