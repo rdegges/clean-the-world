@@ -131,9 +131,11 @@ Portland has 36 districts, from the waterfront to Mount Tabor and St. Johns. Eac
 
 - Restore the district to get both services. At the roof, select **Start here next time**. Select **Start at home** there to reset it. A saved truck ride takes priority, including the passenger in split screen.
 - With Relay Pads, travel between the Drop-off and repaired outposts in restored districts. Visit each roof in person to repair it, including in old saves.
-- Park your truck within 14 m and get out. Each restored outpost offers one parcel per shift. Drive it back to the home bay for 12 W. Towing drops scrap at the truck’s old location and forfeits blocks and the parcel. Press again within five seconds to confirm.
+- Park your truck within 14 m and get out. Each restored outpost offers one parcel per shift. Drive it back to the home bay for 12 W.
 
 **The truck** stands as a wreck beside the Drop-off machine. Repair it for 40 W. Before repair, select a Fleet upgrade to pin the truck and set aside 40 W. To spend that money on a different upgrade, confirm the purchase twice. Unpin Fleet to spend it on a crane or machine. After repair your pin follows the upgrade you chose. Stand beside it to fill it and to charge, and press Interact to drive. The large streets have a lane that is free enough for it. Back at its bay, it tips the load onto the sorting line. The Fleet upgrades give it a longer bed, a better motor, scoops and a plow. If your battery runs out, the winch brings you to the truck, or to the base if that is nearer.
+
+**Lost your truck?** On foot, follow the truck icon and distance below the compass. An arrow tells you which way to turn when the truck is outside the compass strip. For a tow, go to the glowing truck at the bay beside the Drop-off and press Interact. Recovery is available when the repaired truck is empty of riders and more than 60 m from the bay. A tow costs 10 W plus 1 W per full 10 m from the bay, capped at 10% of your balance rounded down. If you have less than 10 W, towing is free. If there’s a fee or cargo, review the warning and press again within five seconds to confirm. Scrap stays where the truck was parked. You lose any compacted blocks and the parcel bonus.
 
 **Ways to work.** The first weak spot you punch highlights buried time capsules within 65 m. You can still clean every district by hand.
 

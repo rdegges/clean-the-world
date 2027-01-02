@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are the GitHub release dates, in UTC.
 
+## [0.69.0] - 2027-01-02
+
+### Added
+
+- Follow the truck’s distance and direction on the compass. After a reboot at the compound, look for the glowing truck at the bay to recover a distant truck.
+
+### Changed
+
+- Towing costs 10 W plus 1 W per full 10 m, capped at 10% of your balance and rounded down. Review the fee, remaining Watts and cargo losses before confirming. Recovery stays free below 10 W.
+
 ## [0.67.0] - 2027-01-02
 
 ### Added
@@ -783,6 +793,7 @@ The first release. It has no written release notes, so this entry comes from the
 - Ground, plants, water and animals that come back where you clean.
 - Packages for Linux, Windows and macOS.
 
+[0.69.0]: https://github.com/rdegges/clean-the-world/compare/v0.67.0...v0.69.0
 [0.67.0]: https://github.com/rdegges/clean-the-world/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/rdegges/clean-the-world/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/rdegges/clean-the-world/compare/v0.64.1...v0.65.0

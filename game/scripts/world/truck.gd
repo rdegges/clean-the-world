@@ -37,6 +37,9 @@ var world: CityWorld
 var own := false                             ## repaired
 var parcel := ""
 var pending_seats: Array = []  ## held until Continue has created the real players
+var _beacon: Node3D
+var _confirm_fee := 0
+var _confirm_cargo := ""
 var _confirm_by := 0
 var _confirm_seat := -2
 var riders: Array[Player] = []               ## the first one drives
@@ -269,9 +272,11 @@ func charges(at: Vector3) -> bool:
 func offer(p: Player) -> Dictionary:
 	if p.truck:
 		return {"text": "Get out" if absf(speed) < 1.5 and _tip < 0 else "", "priority": 100, "at": position, "run": leave.bind(p)}
-	if own and _tip < 0 and p.position.distance_to(bay()) < 5 and position.distance_to(bay()) > 60 and riders.is_empty():
-		var confirm := _confirm_seat == p.seat.index and Time.get_ticks_msec() < _confirm_by
-		return {"text": "Confirm tow • Leave cargo behind" if confirm else "Tow truck home", "priority": 12, "at": bay(), "run": request_tow.bind(p)}
+	if tow_available() and p.position.distance_to(bay()) < 5:
+		var confirm := tow_confirmed(p)
+		var fee := mini(_confirm_fee, tow_fee()) if confirm else tow_fee()
+		var price := "%d W" % fee if fee else "Free"
+		return {"text": ("Confirm tow" if confirm else "Recover Truck") + " • " + price, "priority": 12, "at": bay(), "run": request_tow.bind(p)}
 	if gap(p.position) > REACH or p.carry.holding():
 		return {}
 	if not own:
@@ -355,15 +360,80 @@ func beside(p: Player) -> Vector3:
 	return position + Vector3(0, 3.2, 0)      # on its roof there is always room
 
 
+func tow_available() -> bool:
+	return own and _tip < 0 and riders.is_empty() and position.distance_to(bay()) > 60
+
+
+func _make_beacon() -> Node3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(.2, .85, 1, .55)
+	mat.emission_enabled = true
+	mat.emission = Color(.1, .65, 1)
+	var model := Mats.model("res://assets/models/robots/truck.glb", mat, false)
+	for part in ["Plow1", "Plow2", "Sides", "Load"]:
+		model.find_child(part, true, false).visible = false
+	model.top_level = true
+	add_child(model)
+	model.global_position = bay() + Vector3.UP * 1.5
+	model.scale = Vector3.ONE * .45
+	var label := Label3D.new()
+	label.text = "Recover Truck"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font = UiKit.font("Bold")
+	label.font_size = 64
+	label.position.y = 5
+	label.pixel_size = .018
+	label.visibility_range_end = 50
+	model.add_child(label)
+	return model
+
+
+static func tow_cost(distance: float, balance: float) -> int:
+	return mini(10 + floori(distance / 10), floori(maxf(balance, 0) / 10))
+
+
+func tow_fee() -> int:
+	return tow_cost(position.distance_to(bay()), Game.watts)
+
+
+func tow_warning() -> String:
+	var losses := PackedStringArray()
+	if amount > 0:
+		var units := str(int(amount)) if amount == floorf(amount) else String.num(amount, 2)
+		losses.append("Leave %s scrap at the truck's location" % units)
+	var blocks := 0
+	for count in tools.blocks:
+		blocks += count
+	if blocks:
+		losses.append("Lose %d block%s" % [blocks, "" if blocks == 1 else "s"])
+	if not parcel.is_empty():
+		losses.append("Lose parcel (12 W)")
+	return " • ".join(losses)
+
+
+func tow_confirmed(p: Player) -> bool:
+	return _confirm_seat == p.seat.index and Time.get_ticks_msec() < _confirm_by and _confirm_cargo == tow_warning()
+
+
 func request_tow(p: Player) -> void:
-	if _tip >= 0 or not riders.is_empty() or p.position.distance_to(bay()) >= 5 or position.distance_to(bay()) <= 60:
+	if not tow_available() or p.position.distance_to(bay()) >= 5:
 		return
-	if amount > 0 or tools.blocks.count(0) < tools.blocks.size() or not parcel.is_empty():
-		if _confirm_seat != p.seat.index or Time.get_ticks_msec() >= _confirm_by:
-			_confirm_by = Time.get_ticks_msec() + 5000
-			_confirm_seat = p.seat.index
-			p.denied.emit("Tow drops scrap and forfeits blocks and parcel. Press again within 5s.")
-			return
+	var warning := tow_warning()
+	var fee := tow_fee()
+	if (fee > 0 or warning != "") and not tow_confirmed(p):
+		_confirm_fee = fee
+		_confirm_by = Time.get_ticks_msec() + 5000
+		_confirm_seat = p.seat.index
+		_confirm_cargo = warning
+		if warning != "":
+			p.told.emit(warning, "tow")
+		p.told.emit("Tow for %d W • %d W left • Press again within 5s" % [fee, floori(Game.watts) - fee], "tow")
+		return
+	# Passive income cannot raise a quote while the player is confirming.
+	if fee > 0:
+		Game.add_watts(-mini(_confirm_fee, fee))
 	_tow()
 
 
@@ -674,6 +744,13 @@ func lift() -> float:
 
 # ---- looks -------------------------------------------------------------------------------------
 func _process(dt: float) -> void:
+	var available := tow_available()
+	if available and not _beacon:
+		_beacon = _make_beacon()
+	if _beacon:
+		_beacon.visible = available
+		if available:
+			_beacon.rotate_y(dt * .65)
 	var t := _was.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	_shake = move_toward(_shake, 0, dt * 2.5)
 	var on := not riders.is_empty()
