@@ -6147,6 +6147,9 @@ func _run() -> void:
 		fell = maxi(fell, w.trash.bodies.awake())
 	_check("undercut pile falls (%d pieces)" % fell, fell > 0)
 	_check("incremental pile heights match a full rebuild", _heights_ok(w.trash))
+	# process_frame resumes after physics but before TrashField._process
+	# puts newly detached pieces back into the visible draw slots.
+	await get_tree().create_timer(0).timeout
 	_check("draw slots after pile collapse", _draw_slots_ok(w.trash))
 	var bodies := w.trash.bodies
 	_check("wake pool accounts for every state", bodies.starts > 0 and
@@ -6425,8 +6428,18 @@ func _run() -> void:
 	Game.load_game()
 	_check("older saves skip the first haul bonus", Game.first_haul_paid)
 	main._drop_world()
+	# The first physics tick can move scrap into a hopper. Sample after
+	# bundles.restore(), when the city gets its crew, before anyone moves.
+	var restored_scrap := []
+	var sample_scrap := func(node: Node):
+		if node is BotManager and node.get_parent() == main.world:
+			restored_scrap.append(_loose())
+	get_tree().node_added.connect(sample_scrap)
 	main.menus.play_continue.emit()
 	await _until(func(): return main.state == "play" and not main._busy)
+	get_tree().node_added.disconnect(sample_scrap)
+	var recovered: float = restored_scrap[0] if restored_scrap.size() == 1 else -1.0
+	_check("scrap on the ground survives (%.1f, was %.1f)" % [recovered, loose], loose >= 7 and absf(recovered - loose) < .5)
 	_check("draw slots after reload", _draw_slots_ok(main.world.trash))
 	_check("loading lights no fuse", main.world.trash.blasts.burning.is_empty())
 	_check("cleared trash stays cleared (%d left, was %d)" % [_left(), left], _left() == left)
@@ -6441,7 +6454,6 @@ func _run() -> void:
 	caps = main.world.capsules
 	_check("time capsules survive in their places", Game.city_state().capsules == opened and caps.all.size() == hidden_left and
 		caps.all.all(func(c): return Vector2(c.position.x, c.position.z).distance_to(Vector2(places[c.id].x, places[c.id].z)) < .01))
-	_check("scrap on the ground survives (%.1f, was %.1f)" % [_loose(), loose], loose >= 7 and absf(_loose() - loose) < .5)
 	_check("currencies survive (%.1f, was %.1f)" % [Game.watts, had[0]], Game.watts >= had[0] - 1 and Game.cores == had[1])
 	_check("upgrades survive", Game.skills == had[2])
 	var ms: Milestones = main.world.milestones
